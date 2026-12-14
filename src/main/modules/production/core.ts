@@ -1,8 +1,16 @@
 import Decimal from 'decimal.js'
 import type Database from 'better-sqlite3'
+import { writeFile } from 'fs/promises'
 import { canViewCostAndProfit, type Department, type UserRole } from '@shared/constants'
-import type { CostLineDto, ProductionOrderDto, ProductionStatus, SewingMode } from '@shared/contracts'
-import { MONEY_SCALE, fromMoneyInt } from '@shared/money'
+import type {
+  CostLineDto,
+  ProductionOrderDetailsDto,
+  ProductionOrderDto,
+  ProductionStatus,
+  ProfitabilityMetricsDto,
+  SewingMode
+} from '@shared/contracts'
+import { MONEY_SCALE, fromMoneyInt, toMoneyInt } from '@shared/money'
 import { writeAuditLog } from '@main/services/audit'
 
 export interface CostingResult {
@@ -10,6 +18,7 @@ export interface CostingResult {
   sellingPriceInt: number
   profitInt: number
   profitMarginPctInt: number // x10000
+  profitability: ProfitabilityMetricsDto
   lines: Array<{
     category: string
     description: string
@@ -28,7 +37,9 @@ export interface CostingStrategy<Input, Result extends CostingResult = CostingRe
  * (+ cancelled from any non-delivered state)
  */
 export const VALID_STATUS_TRANSITIONS: Record<ProductionStatus, readonly ProductionStatus[]> = {
-  new: ['in_progress', 'cancelled'],
+  draft: ['confirmed', 'cancelled'],
+  confirmed: ['in_progress', 'cancelled'],
+  new: ['confirmed', 'in_progress', 'cancelled'],
   in_progress: ['completed', 'cancelled'],
   completed: ['delivered', 'cancelled'],
   delivered: [],
@@ -51,7 +62,10 @@ export function computeProfitAndMargin(
 ): { profitInt: number; profitMarginPctInt: number } {
   const profitInt = sellingPriceInt - costInt
   if (sellingPriceInt <= 0) {
-    return { profitInt, profitMarginPctInt: 0 }
+    return {
+      profitInt,
+      profitMarginPctInt: profitInt < 0 ? -100 * MONEY_SCALE : 0
+    }
   }
   const marginPct = fromMoneyInt(profitInt)
     .div(fromMoneyInt(sellingPriceInt))
@@ -60,6 +74,66 @@ export function computeProfitAndMargin(
     .toDecimalPlaces(0, Decimal.ROUND_HALF_UP)
     .toNumber()
   return { profitInt, profitMarginPctInt: marginPct }
+}
+
+/**
+ * Compute per-unit cost, break-even price, and recommended selling prices at 20/30/40/50% margins
+ * matching the reference ERP calculations (no early intermediate rounding).
+ */
+export function computeProfitabilityMetrics(params: {
+  qty: number
+  estimatedCostInt: number
+  sellingPriceInt: number
+  profitInt: number
+  profitMarginPctInt: number
+  lowMarginThresholdPct: number
+}): ProfitabilityMetricsDto {
+  const { qty, estimatedCostInt, sellingPriceInt, profitInt, profitMarginPctInt, lowMarginThresholdPct } = params
+  if (qty <= 0) {
+    return {
+      unitCostInt: 0,
+      profitPerPieceInt: 0,
+      breakEvenPriceInt: 0,
+      recommendedPrice20Int: 0,
+      recommendedPrice30Int: 0,
+      recommendedPrice40Int: 0,
+      recommendedPrice50Int: 0,
+      isLoss: false,
+      isLowMargin: false,
+      lowMarginThresholdPct
+    }
+  }
+
+  const qtyDec = new Decimal(qty)
+  const totalCost = fromMoneyInt(estimatedCostInt)
+  const totalSelling = fromMoneyInt(sellingPriceInt)
+  const unitCost = totalCost.div(qtyDec)
+  const unitSelling = totalSelling.div(qtyDec)
+
+  const toInt = (d: Decimal) =>
+    d.times(MONEY_SCALE).toDecimalPlaces(0, Decimal.ROUND_HALF_UP).toNumber()
+
+  const unitCostInt = toInt(unitCost)
+  const profitPerPieceInt = toInt(unitSelling.minus(unitCost))
+  const marginPct = fromMoneyInt(profitMarginPctInt).toNumber()
+  const isLoss = profitInt < 0
+  const isLowMargin = !isLoss && marginPct < lowMarginThresholdPct
+
+  const recPrice = (divisor: number) =>
+    unitCost.gt(0) ? toInt(unitCost.div(divisor)) : 0
+
+  return {
+    unitCostInt,
+    profitPerPieceInt,
+    breakEvenPriceInt: unitCostInt,
+    recommendedPrice20Int: recPrice(0.8),
+    recommendedPrice30Int: recPrice(0.7),
+    recommendedPrice40Int: recPrice(0.6),
+    recommendedPrice50Int: recPrice(0.5),
+    isLoss,
+    isLowMargin,
+    lowMarginThresholdPct
+  }
 }
 
 export function createProductionOrderWithStrategy<Input>(
@@ -233,7 +307,7 @@ export function transitionProductionOrderStatus(
 }
 
 export function redactCostLines(
-  lines: Array<{ category: string; description: string; estimatedInt: number }>,
+  lines: Array<{ category: string; description: string; estimatedInt: number; actualInt?: number }>,
   role: UserRole
 ): CostLineDto[] {
   const showCost = canViewCostAndProfit(role)
@@ -241,6 +315,198 @@ export function redactCostLines(
     category: l.category,
     description: l.description,
     estimatedInt: showCost ? l.estimatedInt : null,
-    actualInt: showCost ? l.estimatedInt : null
+    actualInt: showCost ? (l.actualInt ?? l.estimatedInt) : null
   }))
+}
+
+export function getProductionOrderDetails(
+  sqlite: Database.Database,
+  role: UserRole,
+  orderId: number
+): ProductionOrderDetailsDto {
+  const order = listProductionOrders(sqlite, role).find((o) => o.id === orderId)
+  if (!order) throw new Error('أمر الإنتاج غير موجود')
+
+  const rawLines = sqlite
+    .prepare(
+      `SELECT category, description, estimated_int AS estimatedInt, actual_int AS actualInt
+       FROM order_cost_lines WHERE production_order_id = ? ORDER BY id ASC`
+    )
+    .all(orderId) as Array<{
+    category: string
+    description: string
+    estimatedInt: number
+    actualInt: number
+  }>
+
+  let summaryLabel = order.garmentModel ?? ''
+  if (order.department === 'silk_screen') {
+    const silk = sqlite
+      .prepare(`SELECT design_name AS designName, color_count AS colorCount FROM silkscreen_order_details WHERE production_order_id = ?`)
+      .get(orderId) as { designName: string; colorCount: number } | undefined
+    if (silk) summaryLabel = `${silk.designName} (${silk.colorCount} ألوان)`
+  } else if (order.department === 'dtf') {
+    const dtf = sqlite
+      .prepare(`SELECT job_name AS jobName, roll_width_cm AS rollWidthCm FROM dtf_order_details WHERE production_order_id = ?`)
+      .get(orderId) as { jobName: string; rollWidthCm: number } | undefined
+    if (dtf) summaryLabel = `${dtf.jobName} (${dtf.rollWidthCm} سم)`
+  }
+
+  return {
+    order,
+    costLines: redactCostLines(rawLines, role),
+    summaryLabel
+  }
+}
+
+export function updateProductionOrderActualCost(
+  sqlite: Database.Database,
+  actorUserId: number,
+  role: UserRole,
+  orderId: number,
+  actualCostEgp: number
+): ProductionOrderDto {
+  const row = sqlite
+    .prepare(
+      `SELECT actual_cost_int AS actualCostInt, selling_price_int AS sellingPriceInt
+       FROM production_orders WHERE id = ? AND deleted_at IS NULL`
+    )
+    .get(orderId) as { actualCostInt: number; sellingPriceInt: number } | undefined
+  if (!row) throw new Error('أمر الإنتاج غير موجود')
+
+  const actualCostInt = toMoneyInt(actualCostEgp)
+  const { profitInt, profitMarginPctInt } = computeProfitAndMargin(row.sellingPriceInt, actualCostInt)
+
+  sqlite
+    .prepare(
+      `UPDATE production_orders
+       SET actual_cost_int = ?, profit_int = ?, profit_margin_pct_int = ?
+       WHERE id = ?`
+    )
+    .run(actualCostInt, profitInt, profitMarginPctInt, orderId)
+
+  writeAuditLog(sqlite, {
+    userId: actorUserId,
+    action: 'UPDATE_ACTUAL_COST',
+    tableName: 'production_orders',
+    recordId: String(orderId),
+    oldValue: { actualCostInt: row.actualCostInt },
+    newValue: { actualCostInt, profitInt }
+  })
+
+  const updated = listProductionOrders(sqlite, role).find((o) => o.id === orderId)
+  if (!updated) throw new Error('تعذر استرجاع الأمر')
+  return updated
+}
+
+export async function printProductionJobCardPdf(
+  sqlite: Database.Database,
+  orderId: number,
+  filePath: string
+): Promise<void> {
+  const row = sqlite
+    .prepare(
+      `SELECT po.order_number AS orderNumber, po.department, po.status,
+              po.start_date AS startDate, po.due_date AS dueDate, po.qty,
+              c.name AS customerName
+       FROM production_orders po
+       INNER JOIN customers c ON c.id = po.customer_id
+       WHERE po.id = ? AND po.deleted_at IS NULL`
+    )
+    .get(orderId) as
+    | {
+        orderNumber: string
+        department: Department
+        status: ProductionStatus
+        startDate: string
+        dueDate: string
+        qty: number
+        customerName: string
+      }
+    | undefined
+  if (!row) throw new Error('أمر الإنتاج غير موجود')
+
+  let specRows = ''
+  if (row.department === 'silk_screen') {
+    const s = sqlite
+      .prepare(`SELECT design_name AS designName, color_count AS colorCount FROM silkscreen_order_details WHERE production_order_id = ?`)
+      .get(orderId) as { designName: string; colorCount: number } | undefined
+    if (s) {
+      specRows = `<tr><th>اسم التصميم</th><td>${s.designName}</td><th>عدد الألوان</th><td>${s.colorCount}</td></tr>`
+    }
+  } else if (row.department === 'dtf') {
+    const d = sqlite
+      .prepare(`SELECT job_name AS jobName, roll_width_cm AS rollWidthCm FROM dtf_order_details WHERE production_order_id = ?`)
+      .get(orderId) as { jobName: string; rollWidthCm: number } | undefined
+    if (d) {
+      specRows = `<tr><th>اسم التشغيلة</th><td>${d.jobName}</td><th>عرض الرول</th><td>${d.rollWidthCm} سم</td></tr>`
+    }
+  } else {
+    const sew = sqlite
+      .prepare(`SELECT garment_model AS garmentModel, mode FROM sewing_order_details WHERE production_order_id = ?`)
+      .get(orderId) as { garmentModel: string; mode: string } | undefined
+    if (sew) {
+      specRows = `<tr><th>الموديل</th><td>${sew.garmentModel}</td><th>نوع التشغيل</th><td>${sew.mode === 'own' ? 'إنتاج خاص' : 'تشغيل للغير CMT'}</td></tr>`
+    }
+  }
+
+  const deptMap: Record<Department, string> = {
+    silk_screen: 'سلك سكرين حرير',
+    dtf: 'طباعة DTF',
+    sewing_own: 'خياطة (إنتاج خاص)',
+    sewing_cmt: 'خياطة (CMT)',
+    lc: 'قسم القص والنقش'
+  }
+
+  const html = `<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+  <meta charset="utf-8" />
+  <style>
+    @page { size: A4; margin: 14mm; }
+    body { font-family: 'Cairo', 'Tahoma', sans-serif; color: #191c1e; direction: rtl; font-size: 13px; }
+    .hdr { border-bottom: 3px solid #00288e; padding-bottom: 10px; margin-bottom: 16px; display: flex; justify-content: space-between; }
+    .title { font-size: 20px; font-weight: 700; color: #00288e; }
+    .sub { color: #565e74; font-size: 12px; }
+    table { width: 100%; border-collapse: collapse; margin-top: 12px; }
+    th, td { border: 1px solid #cbd5e1; padding: 8px 10px; text-align: right; }
+    th { background: #f1f5f9; width: 22%; }
+    .sign-box { margin-top: 28px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
+    .sign { border: 1px dashed #94a3b8; padding: 16px; height: 70px; border-radius: 6px; font-weight: 700; color: #475569; }
+  </style>
+</head>
+<body>
+  <div class="hdr">
+    <div>
+      <div class="title">بطاقة أمر تشغيل إنتاجي (Job Card)</div>
+      <div class="sub">ALLAM Textile ERP — نسخة صالة الإنتاج (بدون أسعار)</div>
+    </div>
+    <div style="text-align:left">
+      <div style="font-size:18px;font-weight:700">${row.orderNumber}</div>
+      <div class="sub">${new Date().toISOString().slice(0, 10)}</div>
+    </div>
+  </div>
+  <table>
+    <tr><th>العميل</th><td>${row.customerName}</td><th>القسم</th><td>${deptMap[row.department]}</td></tr>
+    <tr><th>الكمية المطلوبة</th><td><strong>${row.qty}</strong> قطعة</td><th>تاريخ التسليم</th><td><strong>${row.dueDate}</strong></td></tr>
+    <tr><th>تاريخ البدء</th><td>${row.startDate}</td><th>الحالة</th><td>${row.status}</td></tr>
+    ${specRows}
+  </table>
+  <div class="sign-box">
+    <div class="sign">مسؤول القص / التجهيز</div>
+    <div class="sign">مشرف خط الإنتاج / الطباعة</div>
+    <div class="sign">مراقب الجودة والتسليم</div>
+  </div>
+</body>
+</html>`
+
+  const { BrowserWindow } = await import('electron')
+  const win = new BrowserWindow({ show: false, webPreferences: { nodeIntegration: false, contextIsolation: true } })
+  try {
+    await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
+    const pdf = await win.webContents.printToPDF({ printBackground: true, pageSize: 'A4' })
+    await writeFile(filePath, pdf)
+  } finally {
+    win.destroy()
+  }
 }

@@ -277,6 +277,13 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
     );
     CREATE INDEX IF NOT EXISTS idx_invoice_payments_inv ON invoice_payments(invoice_id);
 
+    CREATE TABLE IF NOT EXISTS invoice_tax_details (
+      invoice_id INTEGER PRIMARY KEY REFERENCES invoices(id),
+      subtotal_amount_int INTEGER NOT NULL,
+      vat_amount_int INTEGER NOT NULL DEFAULT 0,
+      vat_rate_pct_int INTEGER NOT NULL DEFAULT 0
+    );
+
     CREATE TABLE IF NOT EXISTS employees (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       code TEXT NOT NULL UNIQUE,
@@ -302,5 +309,2359 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
     );
     CREATE INDEX IF NOT EXISTS idx_payroll_month ON payroll_runs(month);
     CREATE INDEX IF NOT EXISTS idx_payroll_employee ON payroll_runs(employee_id);
+
+    CREATE TABLE IF NOT EXISTS expenses (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL,
+      category TEXT NOT NULL,
+      amount_int INTEGER NOT NULL DEFAULT 0,
+      expense_date TEXT NOT NULL,
+      notes TEXT NOT NULL DEFAULT '',
+      created_by INTEGER REFERENCES users(id),
+      deleted_at TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_expenses_date ON expenses(expense_date, deleted_at);
+
+    CREATE TABLE IF NOT EXISTS expense_payments (
+      expense_id INTEGER PRIMARY KEY REFERENCES expenses(id),
+      method TEXT NOT NULL DEFAULT 'cash'
+    );
+
+    CREATE TABLE IF NOT EXISTS hr_attendance_advances (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      employee_id INTEGER NOT NULL REFERENCES employees(id),
+      month TEXT NOT NULL,
+      absent_days INTEGER NOT NULL DEFAULT 0,
+      advance_amount_int INTEGER NOT NULL DEFAULT 0,
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      UNIQUE(employee_id, month)
+    );
+    CREATE INDEX IF NOT EXISTS idx_hr_adj_month ON hr_attendance_advances(month);
+
+    CREATE TABLE IF NOT EXISTS hr_daily_attendance (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      employee_id INTEGER NOT NULL REFERENCES employees(id),
+      work_date TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'present',
+      check_in TEXT NOT NULL DEFAULT '',
+      check_out TEXT NOT NULL DEFAULT '',
+      late_minutes INTEGER NOT NULL DEFAULT 0,
+      overtime_hours REAL NOT NULL DEFAULT 0,
+      deduction_amount_int INTEGER NOT NULL DEFAULT 0,
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      UNIQUE(employee_id, work_date)
+    );
+    CREATE INDEX IF NOT EXISTS idx_hr_daily_date ON hr_daily_attendance(work_date);
+    CREATE INDEX IF NOT EXISTS idx_hr_daily_emp_date ON hr_daily_attendance(employee_id, work_date);
+
+    CREATE TABLE IF NOT EXISTS stock_locations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE,
+      name_ar TEXT NOT NULL,
+      department TEXT,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS stock_balances (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      item_id INTEGER NOT NULL REFERENCES items(id),
+      location_id INTEGER NOT NULL REFERENCES stock_locations(id),
+      owner_type TEXT NOT NULL DEFAULT 'own',
+      owner_customer_id INTEGER REFERENCES customers(id),
+      qty_int INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_stock_balances_key
+      ON stock_balances(item_id, location_id, owner_type, COALESCE(owner_customer_id, 0));
+    CREATE INDEX IF NOT EXISTS idx_stock_balances_item_loc ON stock_balances(item_id, location_id);
+    CREATE INDEX IF NOT EXISTS idx_stock_balances_owner_cust ON stock_balances(owner_type, owner_customer_id);
+
+    CREATE TABLE IF NOT EXISTS fabric_rolls (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      roll_no TEXT NOT NULL UNIQUE,
+      item_id INTEGER NOT NULL REFERENCES items(id),
+      location_id INTEGER NOT NULL REFERENCES stock_locations(id),
+      owner_type TEXT NOT NULL DEFAULT 'own',
+      owner_customer_id INTEGER REFERENCES customers(id),
+      initial_qty_int INTEGER NOT NULL,
+      qty_int INTEGER NOT NULL,
+      weight_kg_int INTEGER,
+      color_lot TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'in_stock',
+      received_at TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_fabric_rolls_item_loc ON fabric_rolls(item_id, location_id);
+    CREATE INDEX IF NOT EXISTS idx_fabric_rolls_owner ON fabric_rolls(owner_type, owner_customer_id);
   `)
+
+  const ensureColumn = (table: string, col: string, defSql: string) => {
+    const cols = sqlite.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>
+    if (!cols.some((c) => c.name === col)) {
+      sqlite.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${defSql}`)
+    }
+  }
+
+  ensureColumn('items', 'category', `TEXT NOT NULL DEFAULT 'general'`)
+  ensureColumn('items', 'tracked_by_roll', `INTEGER NOT NULL DEFAULT 0`)
+
+  ensureColumn('stock_movements', 'production_order_id', `INTEGER`)
+  ensureColumn('stock_movements', 'location_id', `INTEGER`)
+  ensureColumn('stock_movements', 'to_location_id', `INTEGER`)
+  ensureColumn('stock_movements', 'owner_type', `TEXT NOT NULL DEFAULT 'own'`)
+  ensureColumn('stock_movements', 'owner_customer_id', `INTEGER`)
+  ensureColumn('stock_movements', 'roll_id', `INTEGER`)
+  ensureColumn('stock_movements', 'delivery_note_no', `TEXT NOT NULL DEFAULT ''`)
+  ensureColumn('stock_movements', 'reason', `TEXT NOT NULL DEFAULT ''`)
+  ensureColumn('stock_movements', 'department', `TEXT`)
+
+  ensureColumn('order_cost_lines', 'source', `TEXT NOT NULL DEFAULT 'own'`)
+  ensureColumn('order_cost_lines', 'item_id', `INTEGER`)
+  ensureColumn('order_cost_lines', 'qty_int', `INTEGER NOT NULL DEFAULT 0`)
+
+  ensureColumn('journal_lines', 'department', `TEXT`)
+
+  // Seed default stock locations idempotently
+  const nowIso = new Date().toISOString()
+  const seedLoc = sqlite.prepare(
+    `INSERT OR IGNORE INTO stock_locations (code, name_ar, department, is_active, created_at)
+     VALUES (?, ?, ?, 1, ?)`
+  )
+  seedLoc.run('MAIN', 'المخزن الرئيسي', null, nowIso)
+  seedLoc.run('SEWING', 'مخزن الخياطة', 'sewing', nowIso)
+  seedLoc.run('SILKSCREEN', 'مخزن السلك سكرين', 'silk_screen', nowIso)
+  seedLoc.run('DTF', 'مخزن DTF', 'dtf', nowIso)
+  seedLoc.run('LC', 'مخزن قسم القص والنقش', 'lc', nowIso)
+
+  const mainLoc = sqlite
+    .prepare(`SELECT id FROM stock_locations WHERE code = 'MAIN' LIMIT 1`)
+    .get() as { id: number } | undefined
+
+  if (mainLoc) {
+    // Migrate existing item balances into (MAIN, own) idempotently
+    sqlite
+      .prepare(
+        `INSERT INTO stock_balances (item_id, location_id, owner_type, owner_customer_id, qty_int, updated_at)
+         SELECT i.id, ?, 'own', NULL, i.current_qty_int, ?
+         FROM items i
+         WHERE i.deleted_at IS NULL
+           AND i.current_qty_int != 0
+           AND NOT EXISTS (
+             SELECT 1 FROM stock_balances sb WHERE sb.item_id = i.id
+           )`
+      )
+      .run(mainLoc.id, nowIso)
+
+    // Backfill legacy stock_movements without location_id -> MAIN, own
+    sqlite
+      .prepare(
+        `UPDATE stock_movements
+         SET location_id = ?, owner_type = COALESCE(NULLIF(owner_type, ''), 'own')
+         WHERE location_id IS NULL`
+      )
+      .run(mainLoc.id)
+  }
+
+  // Seed inventory ownership settings idempotently
+  const seedSetting = sqlite.prepare(
+    `INSERT OR IGNORE INTO app_settings (key, value, unit, min, max, is_example)
+     VALUES (?, ?, ?, ?, ?, 0)`
+  )
+  seedSetting.run('allow_negative_stock', 'false', '', null, null)
+  seedSetting.run('allow_direct_issue_from_main', 'false', '', null, null)
+  seedSetting.run('custody_reconciliation_tolerance_pct', '2', '%', '0', '20')
+  seedSetting.run('operator_department', 'sewing', '', null, null)
+
+  // SEW-1 tables & settings
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS styles (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      sizes_json TEXT NOT NULL DEFAULT '["S","M","L","XL"]',
+      colors_json TEXT NOT NULL DEFAULT '["أبيض","أسود"]',
+      deleted_at TEXT,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS style_versions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      style_id INTEGER NOT NULL REFERENCES styles(id),
+      version_no TEXT NOT NULL,
+      notes TEXT NOT NULL DEFAULT '',
+      attachments_json TEXT NOT NULL DEFAULT '[]',
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL,
+      UNIQUE(style_id, version_no)
+    );
+
+    CREATE TABLE IF NOT EXISTS style_bom_lines (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      style_version_id INTEGER NOT NULL REFERENCES style_versions(id),
+      group_name TEXT NOT NULL,
+      item_id INTEGER NOT NULL REFERENCES items(id),
+      qty_per_piece_int INTEGER NOT NULL,
+      size_variations_json TEXT NOT NULL DEFAULT '{}',
+      waste_pct_x100 INTEGER NOT NULL DEFAULT 0,
+      source_default TEXT NOT NULL DEFAULT 'own',
+      sort_order INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS sewing_operations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      sam_minutes_x100 INTEGER NOT NULL DEFAULT 100,
+      skill_level TEXT NOT NULL DEFAULT 'skilled',
+      piece_rate_int INTEGER NOT NULL DEFAULT 0,
+      deleted_at TEXT,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS style_routing_steps (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      style_version_id INTEGER NOT NULL REFERENCES style_versions(id),
+      operation_id INTEGER NOT NULL REFERENCES sewing_operations(id),
+      step_order INTEGER NOT NULL DEFAULT 1
+    );
+
+    CREATE TABLE IF NOT EXISTS order_sequences (
+      seq_key TEXT PRIMARY KEY,
+      last_no INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS sewing_order_matrix (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+      size TEXT NOT NULL,
+      color TEXT NOT NULL,
+      qty INTEGER NOT NULL DEFAULT 0,
+      UNIQUE(production_order_id, size, color)
+    );
+
+    CREATE TABLE IF NOT EXISTS sewing_order_materials (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+      item_id INTEGER NOT NULL REFERENCES items(id),
+      group_name TEXT NOT NULL DEFAULT 'body',
+      required_qty_int INTEGER NOT NULL DEFAULT 0,
+      waste_pct_x100 INTEGER NOT NULL DEFAULT 0,
+      total_with_waste_int INTEGER NOT NULL DEFAULT 0,
+      source TEXT NOT NULL DEFAULT 'own',
+      issued_qty_int INTEGER NOT NULL DEFAULT 0
+    );
+  `)
+
+  ensureColumn('sewing_order_details', 'style_id', `INTEGER`)
+  ensureColumn('sewing_order_details', 'style_version_id', `INTEGER`)
+  ensureColumn('sewing_order_details', 'estimated_snapshot_json', `TEXT NOT NULL DEFAULT ''`)
+  ensureColumn('sewing_order_details', 'has_actual_data', `INTEGER NOT NULL DEFAULT 0`)
+  ensureColumn('sewing_order_details', 'cancel_reason', `TEXT NOT NULL DEFAULT ''`)
+  ensureColumn('sewing_order_details', 'notes', `TEXT NOT NULL DEFAULT ''`)
+
+  seedSetting.run('sewing_waste_method', 'additive', '', null, null)
+  seedSetting.run('sewing_labor_method', 'sam', '', null, null)
+  seedSetting.run('sewing_sam_rate_basic', '1.2', 'ج.م/د', '0.1', '50')
+  seedSetting.run('sewing_sam_rate_skilled', '1.8', 'ج.م/د', '0.1', '50')
+  seedSetting.run('sewing_sam_rate_master', '2.5', 'ج.م/د', '0.1', '50')
+  seedSetting.run('sewing_overhead_method', 'per_piece', '', null, null)
+  seedSetting.run('sewing_overhead_value', '8', 'ج.م/%', '0', '500')
+  seedSetting.run('sewing_vat_pct', '14', '%', '0', '30')
+  seedSetting.run('sewing_over_bom_threshold_pct', '5', '%', '0', '100')
+
+  // SEW-2 tables & settings (sewing_* only)
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS sewing_cutting_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+      cut_date TEXT NOT NULL,
+      item_id INTEGER NOT NULL REFERENCES items(id),
+      roll_id INTEGER REFERENCES fabric_rolls(id),
+      owner_type TEXT NOT NULL DEFAULT 'own',
+      meters_consumed_int INTEGER NOT NULL DEFAULT 0,
+      end_bits_waste_int INTEGER NOT NULL DEFAULT 0,
+      total_cut_qty INTEGER NOT NULL DEFAULT 0,
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS sewing_cutting_details (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      cutting_log_id INTEGER NOT NULL REFERENCES sewing_cutting_logs(id),
+      size TEXT NOT NULL,
+      color TEXT NOT NULL,
+      cut_qty INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS sewing_defect_reasons (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE,
+      name_ar TEXT NOT NULL,
+      is_active INTEGER NOT NULL DEFAULT 1
+    );
+
+    CREATE TABLE IF NOT EXISTS sewing_operation_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+      work_date TEXT NOT NULL,
+      stage TEXT NOT NULL,
+      employee_id INTEGER NOT NULL REFERENCES employees(id),
+      operation_id INTEGER REFERENCES sewing_operations(id),
+      bundle_code TEXT NOT NULL DEFAULT '',
+      qty_good INTEGER NOT NULL DEFAULT 0,
+      qty_defect INTEGER NOT NULL DEFAULT 0,
+      qty_rework INTEGER NOT NULL DEFAULT 0,
+      rework_target_stage TEXT,
+      defect_reason_id INTEGER REFERENCES sewing_defect_reasons(id),
+      minutes_worked INTEGER NOT NULL DEFAULT 0,
+      piece_rate_int INTEGER NOT NULL DEFAULT 0,
+      wage_int INTEGER NOT NULL DEFAULT 0,
+      payroll_locked INTEGER NOT NULL DEFAULT 0,
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_sew_op_logs_order_stage ON sewing_operation_logs(production_order_id, stage);
+    CREATE INDEX IF NOT EXISTS idx_sew_op_logs_emp_date ON sewing_operation_logs(employee_id, work_date);
+
+    CREATE TABLE IF NOT EXISTS sewing_packing_cartons (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+      carton_no TEXT NOT NULL,
+      size TEXT NOT NULL,
+      color TEXT NOT NULL,
+      qty INTEGER NOT NULL DEFAULT 0,
+      net_weight_kg_int INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS sewing_delivery_notes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      delivery_number TEXT NOT NULL UNIQUE,
+      production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+      delivered_date TEXT NOT NULL,
+      delivered_qty INTEGER NOT NULL DEFAULT 0,
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+  `)
+
+  const seedDefect = sqlite.prepare(
+    `INSERT OR IGNORE INTO sewing_defect_reasons (code, name_ar, is_active) VALUES (?, ?, 1)`
+  )
+  seedDefect.run('DEF-01', 'عيب خياطة / غرزة')
+  seedDefect.run('DEF-02', 'قطع أو ثقب بالقماش')
+  seedDefect.run('DEF-03', 'بقعة أو اتساخ')
+  seedDefect.run('DEF-04', 'اختلاف مقاس')
+  seedDefect.run('DEF-05', 'عيب تشطيب / كي')
+
+  seedSetting.run('sewing_over_cut_tolerance_pct', '5', '%', '0', '50')
+  seedSetting.run('sewing_defect_threshold_pct', '3', '%', '0', '50')
+  seedSetting.run('sewing_shift_hours', '8', 'ساعة', '1', '24')
+
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS silk_ink_types (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      item_id INTEGER REFERENCES items(id),
+      fallback_price_per_kg_int INTEGER NOT NULL DEFAULT 0,
+      additive_pct_x100 INTEGER NOT NULL DEFAULT 0,
+      default_defect_pct_x100 INTEGER NOT NULL DEFAULT 300,
+      is_special_ink INTEGER NOT NULL DEFAULT 0,
+      is_example INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS silk_ink_deposits (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      ink_type_id INTEGER NOT NULL REFERENCES silk_ink_types(id),
+      mesh_count INTEGER NOT NULL,
+      fabric_type TEXT NOT NULL,
+      grams_per_cm2_x10000 INTEGER NOT NULL,
+      source TEXT NOT NULL DEFAULT 'default',
+      calibrated_at TEXT NOT NULL,
+      notes TEXT NOT NULL DEFAULT '',
+      is_example INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS silk_press_rates (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE,
+      press_type TEXT NOT NULL,
+      name TEXT NOT NULL,
+      color_count INTEGER NOT NULL,
+      pieces_per_hour INTEGER NOT NULL,
+      setup_minutes_per_screen INTEGER NOT NULL DEFAULT 15,
+      machine_cost_per_hour_int INTEGER NOT NULL DEFAULT 0,
+      crew_size INTEGER NOT NULL DEFAULT 2,
+      is_example INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS silk_screens (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE,
+      mesh_count INTEGER NOT NULL,
+      frame_size TEXT NOT NULL,
+      linked_design TEXT NOT NULL DEFAULT '',
+      use_count INTEGER NOT NULL DEFAULT 0,
+      max_uses INTEGER NOT NULL DEFAULT 50,
+      status TEXT NOT NULL DEFAULT 'active',
+      location TEXT NOT NULL DEFAULT 'SILKSCREEN',
+      frame_cost_int INTEGER NOT NULL DEFAULT 0,
+      mesh_cost_int INTEGER NOT NULL DEFAULT 0,
+      emulsion_cost_int INTEGER NOT NULL DEFAULT 0,
+      film_cost_int INTEGER NOT NULL DEFAULT 0,
+      chemical_cost_int INTEGER NOT NULL DEFAULT 0,
+      prep_minutes INTEGER NOT NULL DEFAULT 30,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS silk_color_recipes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      notes TEXT NOT NULL DEFAULT '',
+      is_example INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS silk_color_recipe_items (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      recipe_id INTEGER NOT NULL REFERENCES silk_color_recipes(id),
+      ink_type_id INTEGER NOT NULL REFERENCES silk_ink_types(id),
+      ratio_pct_x100 INTEGER NOT NULL
+    );
+  `)
+
+  // Silk Screen Part A app_settings (all editable, marked is_example=1)
+  seedSetting.run('silk_defect_rate_pct', '3', '%', '0', '50')
+  seedSetting.run('silk_ink_loss_pct', '5', '%', '0', '50')
+  seedSetting.run('silk_fixed_ink_per_screen_g', '25', 'جم', '0', '500')
+  seedSetting.run('silk_reclaim_cost_per_screen_egp', '15', 'ج.م', '0', '500')
+  seedSetting.run('silk_finishing_minutes_per_piece', '0.5', 'دقيقة', '0', '30')
+  seedSetting.run('silk_rush_surcharge_pct', '15', '%', '0', '100')
+  seedSetting.run('silk_special_ink_surcharge_pct', '10', '%', '0', '100')
+  seedSetting.run('silk_customer_blank_tolerance_pct', '2', '%', '0', '50')
+  seedSetting.run('silk_cost_curve_breakpoints', '50,100,250,500,1000', 'قطعة', '1', '100000')
+  seedSetting.run('silk_screen_amortization_mode', 'per_job', 'وضع', '0', '0')
+  seedSetting.run('silk_screen_planned_reuses', '10', 'مرة', '1', '500')
+  seedSetting.run('silk_rounding_policy', 'job_total_first', 'سياسة', '0', '0')
+  seedSetting.run('silk_labor_rate_per_hour_egp', '45', 'ج.م/ساعة', '1', '1000')
+
+  // Seed example Silk Screen master data (only if empty)
+  const inkCount = (
+    sqlite.prepare(`SELECT COUNT(*) AS cnt FROM silk_ink_types`).get() as { cnt: number }
+  ).cnt
+  if (inkCount === 0) {
+    sqlite
+      .prepare(
+        `INSERT INTO silk_ink_types (code, name, item_id, fallback_price_per_kg_int, additive_pct_x100, default_defect_pct_x100, is_special_ink, is_example)
+         VALUES
+         ('INK-PLAST', 'بلاستيزول (Plastisol)', NULL, 3200000, 500, 300, 0, 1),
+         ('INK-WATER', 'مائي (Water-Based)', NULL, 2800000, 300, 300, 0, 1),
+         ('INK-PUFF', 'باف بارز (Puff)', NULL, 4800000, 500, 400, 1, 1),
+         ('INK-FOIL', 'لاصق فويل (Foil Adhesive)', NULL, 5200000, 0, 400, 1, 1)`
+      )
+      .run()
+
+    const seedDeposit = sqlite.prepare(
+      `INSERT INTO silk_ink_deposits (ink_type_id, mesh_count, fabric_type, grams_per_cm2_x10000, source, calibrated_at, notes, is_example)
+       VALUES (?, ?, ?, ?, 'example_seed', ?, 'معايرة مبدئية قابلة للتعديل', 1)`
+    )
+    for (const [inkId, mesh, fabric, gX10000] of [
+      [1, 43, 'cotton', 55],
+      [1, 55, 'cotton', 45],
+      [1, 77, 'cotton', 32],
+      [1, 90, 'cotton', 24],
+      [2, 55, 'cotton', 38],
+      [2, 77, 'cotton', 28],
+      [3, 43, 'cotton', 70],
+      [4, 43, 'cotton', 60]
+    ] as const) {
+      seedDeposit.run(inkId, mesh, fabric, gX10000, nowIso.slice(0, 10))
+    }
+  }
+
+  const pressCount = (
+    sqlite.prepare(`SELECT COUNT(*) AS cnt FROM silk_press_rates`).get() as { cnt: number }
+  ).cnt
+  if (pressCount === 0) {
+    const seedPress = sqlite.prepare(
+      `INSERT INTO silk_press_rates (code, press_type, name, color_count, pieces_per_hour, setup_minutes_per_screen, machine_cost_per_hour_int, crew_size, is_example)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)`
+    )
+    seedPress.run('PRS-MAN-1', 'manual_carousel', 'أوكتوبوس يدوي - 1 لون', 1, 180, 12, 350000, 2)
+    seedPress.run('PRS-MAN-2', 'manual_carousel', 'أوكتوبوس يدوي - 2 لون', 2, 140, 15, 350000, 2)
+    seedPress.run('PRS-MAN-4', 'manual_carousel', 'أوكتوبوس يدوي - 4 ألوان', 4, 100, 15, 450000, 2)
+    seedPress.run('PRS-MAN-6', 'manual_carousel', 'أوكتوبوس يدوي - 6 ألوان', 6, 75, 18, 500000, 3)
+    seedPress.run('PRS-AUT-4', 'automatic', 'أوتوماتيك - 4 ألوان', 4, 380, 20, 1800000, 2)
+    seedPress.run('PRS-AUT-6', 'automatic', 'أوتوماتيك - 6 ألوان', 6, 320, 20, 2000000, 2)
+  }
+
+  // Silk Screen Part B: extend silkscreen_order_details safely + new tables
+  const ssCols = new Set(
+    (
+      sqlite.prepare(`PRAGMA table_info(silkscreen_order_details)`).all() as Array<{
+        name: string
+      }>
+    ).map((c) => c.name)
+  )
+  const addSsCol = (col: string, def: string) => {
+    if (!ssCols.has(col)) {
+      sqlite.exec(`ALTER TABLE silkscreen_order_details ADD COLUMN ${col} ${def}`)
+    }
+  }
+  addSsCol('source_type', `TEXT NOT NULL DEFAULT 'external'`)
+  addSsCol('sewing_order_id', `INTEGER`)
+  addSsCol('product_name', `TEXT NOT NULL DEFAULT ''`)
+  addSsCol('positions_text', `TEXT NOT NULL DEFAULT ''`)
+  addSsCol('press_type', `TEXT NOT NULL DEFAULT 'manual_carousel'`)
+  addSsCol('fabric_type', `TEXT NOT NULL DEFAULT 'cotton'`)
+  addSsCol('priority', `TEXT NOT NULL DEFAULT 'normal'`)
+  addSsCol('design_image_path', `TEXT NOT NULL DEFAULT ''`)
+  addSsCol('design_version', `TEXT NOT NULL DEFAULT 'v1'`)
+  addSsCol('customer_approved', `INTEGER NOT NULL DEFAULT 0`)
+  addSsCol('approval_locked', `INTEGER NOT NULL DEFAULT 0`)
+  addSsCol('estimated_snapshot_json', `TEXT NOT NULL DEFAULT '{}'`)
+  addSsCol('has_actual_data', `INTEGER NOT NULL DEFAULT 0`)
+  addSsCol('cancel_reason', `TEXT NOT NULL DEFAULT ''`)
+
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS silk_order_matrix (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+      size TEXT NOT NULL,
+      garment_color TEXT NOT NULL,
+      qty INTEGER NOT NULL,
+      blanks_source TEXT NOT NULL DEFAULT 'customer',
+      blank_item_id INTEGER REFERENCES items(id),
+      issued_qty INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS silk_order_colors (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+      sort_order INTEGER NOT NULL,
+      color_name TEXT NOT NULL,
+      is_underbase INTEGER NOT NULL DEFAULT 0,
+      ink_type_id INTEGER REFERENCES silk_ink_types(id),
+      recipe_id INTEGER REFERENCES silk_color_recipes(id),
+      mesh_count INTEGER NOT NULL DEFAULT 55,
+      area_cm2 INTEGER NOT NULL DEFAULT 300,
+      coverage_pct INTEGER NOT NULL DEFAULT 50,
+      screen_id INTEGER REFERENCES silk_screens(id),
+      screen_mode TEXT NOT NULL DEFAULT 'new',
+      planned_ink_g INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS silk_order_notes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+      note_text TEXT NOT NULL,
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS silk_stage_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+      work_date TEXT NOT NULL,
+      shift_name TEXT NOT NULL DEFAULT 'صباحي',
+      employee_id INTEGER NOT NULL REFERENCES employees(id),
+      good_qty INTEGER NOT NULL DEFAULT 0,
+      defect_qty INTEGER NOT NULL DEFAULT 0,
+      setup_minutes INTEGER NOT NULL DEFAULT 0,
+      print_minutes INTEGER NOT NULL DEFAULT 0,
+      cure_minutes INTEGER NOT NULL DEFAULT 0,
+      finishing_minutes INTEGER NOT NULL DEFAULT 0,
+      order_color_id INTEGER REFERENCES silk_order_colors(id),
+      ink_out_g INTEGER NOT NULL DEFAULT 0,
+      ink_returned_g INTEGER NOT NULL DEFAULT 0,
+      spoiled_own_qty INTEGER NOT NULL DEFAULT 0,
+      spoiled_customer_qty INTEGER NOT NULL DEFAULT 0,
+      defect_reason TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS silk_ink_batches (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+      recipe_id INTEGER REFERENCES silk_color_recipes(id),
+      ink_type_id INTEGER REFERENCES silk_ink_types(id),
+      mix_date TEXT NOT NULL,
+      batch_weight_g INTEGER NOT NULL,
+      leftover_g INTEGER NOT NULL DEFAULT 0,
+      leftover_action TEXT NOT NULL DEFAULT 'none',
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS silk_calibration_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      ink_type_id INTEGER NOT NULL REFERENCES silk_ink_types(id),
+      mesh_count INTEGER NOT NULL,
+      fabric_type TEXT NOT NULL,
+      suggested_deposit_g_x10000 INTEGER NOT NULL,
+      suggested_defect_pct_x100 INTEGER NOT NULL,
+      suggested_pieces_per_hour INTEGER NOT NULL,
+      sample_size INTEGER NOT NULL,
+      approved_by INTEGER REFERENCES users(id),
+      approved_at TEXT NOT NULL
+    );
+  `)
+
+  seedSetting.run('silk_shift_hours', '8', 'ساعة', '1', '24')
+  seedSetting.run('silk_variance_green_pct', '5', '%', '0', '50')
+  seedSetting.run('silk_variance_orange_pct', '15', '%', '0', '100')
+  seedSetting.run('silk_over_issue_threshold_pct', '10', '%', '0', '100')
+
+  // Silk Screen Part C: print sheet columns, positions table & settings
+  addSsCol('curing_temp_c', `INTEGER NOT NULL DEFAULT 160`)
+  addSsCol('curing_time_sec', `INTEGER NOT NULL DEFAULT 90`)
+  addSsCol('squeegee_notes', `TEXT NOT NULL DEFAULT ''`)
+  addSsCol('customer_approved_at', `TEXT NOT NULL DEFAULT ''`)
+  addSsCol('artwork_file_path', `TEXT NOT NULL DEFAULT ''`)
+  addSsCol('print_count', `INTEGER NOT NULL DEFAULT 0`)
+
+  const matCols = new Set(
+    (sqlite.prepare(`PRAGMA table_info(silk_order_matrix)`).all() as Array<{ name: string }>).map(
+      (c) => c.name
+    )
+  )
+  if (!matCols.has('garment_hex')) {
+    sqlite.exec(`ALTER TABLE silk_order_matrix ADD COLUMN garment_hex TEXT NOT NULL DEFAULT '#111827'`)
+  }
+  if (!matCols.has('roll_box_ref')) {
+    sqlite.exec(`ALTER TABLE silk_order_matrix ADD COLUMN roll_box_ref TEXT NOT NULL DEFAULT ''`)
+  }
+
+  const colCols = new Set(
+    (sqlite.prepare(`PRAGMA table_info(silk_order_colors)`).all() as Array<{ name: string }>).map(
+      (c) => c.name
+    )
+  )
+  if (!colCols.has('position_id')) {
+    sqlite.exec(`ALTER TABLE silk_order_colors ADD COLUMN position_id INTEGER`)
+  }
+  if (!colCols.has('hex_code')) {
+    sqlite.exec(`ALTER TABLE silk_order_colors ADD COLUMN hex_code TEXT NOT NULL DEFAULT '#000000'`)
+  }
+  if (!colCols.has('pantone_code')) {
+    sqlite.exec(`ALTER TABLE silk_order_colors ADD COLUMN pantone_code TEXT NOT NULL DEFAULT ''`)
+  }
+  if (!colCols.has('flash_after')) {
+    sqlite.exec(`ALTER TABLE silk_order_colors ADD COLUMN flash_after INTEGER NOT NULL DEFAULT 0`)
+  }
+  if (!colCols.has('notes')) {
+    sqlite.exec(`ALTER TABLE silk_order_colors ADD COLUMN notes TEXT NOT NULL DEFAULT ''`)
+  }
+
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS silk_order_positions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+      position_type TEXT NOT NULL DEFAULT 'front',
+      width_cm INTEGER NOT NULL DEFAULT 25,
+      height_cm INTEGER NOT NULL DEFAULT 30,
+      offset_from_collar_cm INTEGER NOT NULL DEFAULT 8,
+      offset_from_center_cm INTEGER NOT NULL DEFAULT 0,
+      reference_point TEXT NOT NULL DEFAULT 'collar',
+      per_size_overrides_json TEXT NOT NULL DEFAULT '{}',
+      rotation_deg INTEGER NOT NULL DEFAULT 0,
+      notes TEXT NOT NULL DEFAULT ''
+    );
+  `)
+
+  seedSetting.run('silk_require_print_sheet_fields', 'true', 'منطقي', '0', '1')
+  seedSetting.run('silk_print_show_customer_name', 'true', 'منطقي', '0', '1')
+  seedSetting.run('silk_print_default_copies', '1', 'نسخة', '1', '20')
+  seedSetting.run('silk_default_curing_temp_c', '160', 'م°', '80', '250')
+  seedSetting.run('silk_default_curing_time_sec', '90', 'ثانية', '10', '600')
+  seedSetting.run('silk_default_squeegee_notes', 'ضغط متوسط - زاوية 75 درجة', 'نص', '0', '0')
+
+  // DTF Part A tables & seeds
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS dtf_printers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      printable_width_cm INTEGER NOT NULL DEFAULT 60,
+      speed_draft_m2_hr_x100 INTEGER NOT NULL DEFAULT 1800,
+      speed_normal_m2_hr_x100 INTEGER NOT NULL DEFAULT 1200,
+      speed_high_m2_hr_x100 INTEGER NOT NULL DEFAULT 800,
+      white_ink_mode INTEGER NOT NULL DEFAULT 1,
+      electricity_kw_x100 INTEGER NOT NULL DEFAULT 250,
+      electricity_tariff_int INTEGER NOT NULL DEFAULT 25000,
+      purchase_cost_int INTEGER NOT NULL DEFAULT 0,
+      life_hours INTEGER NOT NULL DEFAULT 10000,
+      head_cost_int INTEGER NOT NULL DEFAULT 0,
+      head_life_m2 INTEGER NOT NULL DEFAULT 2000,
+      monthly_maint_int INTEGER NOT NULL DEFAULT 0,
+      monthly_hours INTEGER NOT NULL DEFAULT 160,
+      waste_ink_ml_per_job INTEGER NOT NULL DEFAULT 5,
+      is_example INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS dtf_consumables (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE,
+      kind TEXT NOT NULL,
+      name TEXT NOT NULL,
+      item_id INTEGER REFERENCES items(id),
+      width_cm INTEGER NOT NULL DEFAULT 60,
+      roll_length_m INTEGER NOT NULL DEFAULT 100,
+      unit_volume_ml_or_g INTEGER NOT NULL DEFAULT 1000,
+      fallback_unit_cost_int INTEGER NOT NULL DEFAULT 0,
+      is_example INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS dtf_consumption_rates (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      quality_mode TEXT NOT NULL UNIQUE,
+      cmyk_ml_per_m2_x100 INTEGER NOT NULL,
+      white_ml_per_m2_x100 INTEGER NOT NULL,
+      powder_g_per_m2_x100 INTEGER NOT NULL,
+      default_white_coverage_pct INTEGER NOT NULL DEFAULT 80,
+      ink_loss_pct_x100 INTEGER NOT NULL DEFAULT 500,
+      powder_loss_pct_x100 INTEGER NOT NULL DEFAULT 800,
+      source TEXT NOT NULL DEFAULT 'default',
+      calibrated_at TEXT NOT NULL,
+      notes TEXT NOT NULL DEFAULT '',
+      is_example INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS dtf_press_profiles (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE,
+      garment_type TEXT NOT NULL,
+      oven_cost_per_hour_int INTEGER NOT NULL DEFAULT 0,
+      press_temp_c INTEGER NOT NULL DEFAULT 160,
+      press_seconds INTEGER NOT NULL DEFAULT 15,
+      press_cost_per_hour_int INTEGER NOT NULL DEFAULT 0,
+      pieces_per_hour INTEGER NOT NULL DEFAULT 60,
+      is_example INTEGER NOT NULL DEFAULT 0
+    );
+  `)
+
+  seedSetting.run('dtf_side_margin_cm', '1', 'سم', '0', '10')
+  seedSetting.run('dtf_top_bottom_margin_cm', '1.5', 'سم', '0', '10')
+  seedSetting.run('dtf_design_gap_cm', '0.5', 'سم', '0', '5')
+  seedSetting.run('dtf_max_sheet_length_m', '5', 'متر', '0.5', '100')
+  seedSetting.run('dtf_allow_multi_order_sheet', 'true', 'منطقي', '0', '1')
+  seedSetting.run('dtf_defect_rate_pct', '3', '%', '0', '50')
+  seedSetting.run('dtf_handling_min_per_sheet', '5', 'دقيقة', '0', '60')
+  seedSetting.run('dtf_handling_min_per_piece', '0.25', 'دقيقة', '0', '15')
+  seedSetting.run('dtf_labor_rate_per_hour_egp', '50', 'ج.م/ساعة', '1', '1000')
+  seedSetting.run('dtf_rush_surcharge_pct', '15', '%', '0', '100')
+  seedSetting.run('dtf_special_film_surcharge_pct', '20', '%', '0', '100')
+  seedSetting.run('dtf_customer_blank_tolerance_pct', '2', '%', '0', '50')
+  seedSetting.run('dtf_cost_curve_breakpoints_m', '1,5,10,25,50', 'متر', '1', '500')
+  seedSetting.run('dtf_powder_basis', 'printed_area', 'أساس', '0', '0')
+  seedSetting.run('dtf_rounding_policy', 'job_total_first', 'سياسة', '0', '0')
+
+  const dtfPrinterCnt = (
+    sqlite.prepare(`SELECT COUNT(*) AS cnt FROM dtf_printers`).get() as { cnt: number }
+  ).cnt
+  if (dtfPrinterCnt === 0) {
+    sqlite
+      .prepare(
+        `INSERT INTO dtf_printers
+         (code, name, printable_width_cm, speed_draft_m2_hr_x100, speed_normal_m2_hr_x100,
+          speed_high_m2_hr_x100, white_ink_mode, electricity_kw_x100, electricity_tariff_int,
+          purchase_cost_int, life_hours, head_cost_int, head_life_m2, monthly_maint_int,
+          monthly_hours, waste_ink_ml_per_job, is_example)
+         VALUES ('DTF-P1', 'طابعة DTF 60 سم (2 هيد)', 60, 1800, 1200, 800, 1, 250, 25000, 1800000000, 10000, 250000000, 2000, 15000000, 160, 5, 1)`
+      )
+      .run()
+  }
+
+  const dtfConsCnt = (
+    sqlite.prepare(`SELECT COUNT(*) AS cnt FROM dtf_consumables`).get() as { cnt: number }
+  ).cnt
+  if (dtfConsCnt === 0) {
+    const insC = sqlite.prepare(
+      `INSERT INTO dtf_consumables
+       (code, kind, name, item_id, width_cm, roll_length_m, unit_volume_ml_or_g, fallback_unit_cost_int, is_example)
+       VALUES (?, ?, ?, NULL, ?, ?, ?, ?, 1)`
+    )
+    insC.run('DTF-FLM-60', 'film', 'رول فيلم DTF 60 سم × 100 م', 60, 100, 100, 450000) // 45 EGP/m
+    insC.run('DTF-PWD-1K', 'powder', 'بودرة بوليمر بيضاء (1 كجم)', 0, 0, 1000, 3500000) // 350 EGP/kg -> 0.35 EGP/g
+    insC.run('DTF-INK-CMYK', 'cmyk_ink', 'طقم أحبار CMYK (1000 مل)', 0, 0, 1000, 6500000) // 0.65 EGP/ml
+    insC.run('DTF-INK-WHT', 'white_ink', 'حبر أبيض DTF (1000 مل)', 0, 0, 1000, 8000000) // 0.80 EGP/ml
+  }
+
+  const dtfRateCnt = (
+    sqlite.prepare(`SELECT COUNT(*) AS cnt FROM dtf_consumption_rates`).get() as { cnt: number }
+  ).cnt
+  if (dtfRateCnt === 0) {
+    const insR = sqlite.prepare(
+      `INSERT INTO dtf_consumption_rates
+       (quality_mode, cmyk_ml_per_m2_x100, white_ml_per_m2_x100, powder_g_per_m2_x100,
+        default_white_coverage_pct, ink_loss_pct_x100, powder_loss_pct_x100, source, calibrated_at, notes, is_example)
+       VALUES (?, ?, ?, ?, 80, 500, 800, 'example_seed', ?, 'معايرة مبدئية قابلة للتعديل', 1)`
+    )
+    const dStr = nowIso.slice(0, 10)
+    insR.run('draft', 650, 950, 1400, dStr) // 6.5 ml CMYK, 9.5 ml W, 14 g powder/m2
+    insR.run('normal', 900, 1300, 1800, dStr) // 9.0 ml CMYK, 13.0 ml W, 18 g powder/m2
+    insR.run('high', 1250, 1750, 2200, dStr) // 12.5 ml CMYK, 17.5 ml W, 22 g powder/m2
+  }
+
+  const dtfPressCnt = (
+    sqlite.prepare(`SELECT COUNT(*) AS cnt FROM dtf_press_profiles`).get() as { cnt: number }
+  ).cnt
+  if (dtfPressCnt === 0) {
+    sqlite
+      .prepare(
+        `INSERT INTO dtf_press_profiles
+         (code, garment_type, oven_cost_per_hour_int, press_temp_c, press_seconds, press_cost_per_hour_int, pieces_per_hour, is_example)
+         VALUES ('DTF-PRS-TSH', 'تيشيرت قطن', 350000, 160, 15, 250000, 60, 1)`
+      )
+      .run()
+  }
+
+  // DTF Part B: extend dtf_order_details safely + new tables
+  const dtfCols = new Set(
+    (sqlite.prepare(`PRAGMA table_info(dtf_order_details)`).all() as Array<{ name: string }>).map(
+      (c) => c.name
+    )
+  )
+  const addDtfCol = (col: string, def: string) => {
+    if (!dtfCols.has(col)) {
+      sqlite.exec(`ALTER TABLE dtf_order_details ADD COLUMN ${col} ${def}`)
+    }
+  }
+  addDtfCol('service_type', `TEXT NOT NULL DEFAULT 'film_only'`)
+  addDtfCol('source_type', `TEXT NOT NULL DEFAULT 'external'`)
+  addDtfCol('sewing_order_id', `INTEGER`)
+  addDtfCol('printer_id', `INTEGER`)
+  addDtfCol('quality_mode', `TEXT NOT NULL DEFAULT 'normal'`)
+  addDtfCol('white_ink_mode', `INTEGER NOT NULL DEFAULT 1`)
+  addDtfCol('priority', `TEXT NOT NULL DEFAULT 'normal'`)
+  addDtfCol('shift_name', `TEXT NOT NULL DEFAULT 'صباحي'`)
+  addDtfCol('supervisor_name', `TEXT NOT NULL DEFAULT ''`)
+  addDtfCol('estimated_snapshot_json', `TEXT NOT NULL DEFAULT '{}'`)
+  addDtfCol('has_actual_data', `INTEGER NOT NULL DEFAULT 0`)
+  addDtfCol('cancel_reason', `TEXT NOT NULL DEFAULT ''`)
+  addDtfCol('press_temp_c', `INTEGER NOT NULL DEFAULT 160`)
+  addDtfCol('press_seconds', `INTEGER NOT NULL DEFAULT 15`)
+  addDtfCol('press_pressure', `TEXT NOT NULL DEFAULT 'ضغط متوسط'`)
+  addDtfCol('print_count', `INTEGER NOT NULL DEFAULT 0`)
+
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS dtf_order_designs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+      design_name TEXT NOT NULL,
+      image_path TEXT NOT NULL DEFAULT '',
+      width_cm INTEGER NOT NULL,
+      height_cm INTEGER NOT NULL,
+      qty INTEGER NOT NULL,
+      allow_rotation INTEGER NOT NULL DEFAULT 1,
+      customer_approved INTEGER NOT NULL DEFAULT 0,
+      notes TEXT NOT NULL DEFAULT ''
+    );
+
+    CREATE TABLE IF NOT EXISTS dtf_order_garments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+      garment_type TEXT NOT NULL DEFAULT 'تيشيرت',
+      fabric_type TEXT NOT NULL DEFAULT 'cotton',
+      size TEXT NOT NULL,
+      garment_color TEXT NOT NULL,
+      garment_hex TEXT NOT NULL DEFAULT '#111827',
+      qty INTEGER NOT NULL,
+      blanks_source TEXT NOT NULL DEFAULT 'customer',
+      blank_item_id INTEGER REFERENCES items(id),
+      issued_qty INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS dtf_sheets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      sheet_number TEXT NOT NULL UNIQUE,
+      roll_item_id INTEGER REFERENCES items(id),
+      roll_id INTEGER REFERENCES fabric_rolls(id),
+      printer_id INTEGER REFERENCES dtf_printers(id),
+      quality_mode TEXT NOT NULL DEFAULT 'normal',
+      roll_width_cm INTEGER NOT NULL DEFAULT 60,
+      planned_length_m_int INTEGER NOT NULL DEFAULT 0,
+      used_length_m_int INTEGER NOT NULL DEFAULT 0,
+      spoiled_length_m_int INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'planned',
+      layout_svg TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS dtf_sheet_orders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      sheet_id INTEGER NOT NULL REFERENCES dtf_sheets(id),
+      production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+      design_area_m2_x10000 INTEGER NOT NULL DEFAULT 0,
+      share_fraction_x10000 INTEGER NOT NULL DEFAULT 10000
+    );
+
+    CREATE TABLE IF NOT EXISTS dtf_sheet_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      sheet_id INTEGER NOT NULL REFERENCES dtf_sheets(id),
+      work_date TEXT NOT NULL,
+      employee_id INTEGER NOT NULL REFERENCES employees(id),
+      start_time TEXT NOT NULL DEFAULT '',
+      end_time TEXT NOT NULL DEFAULT '',
+      meters_printed_int INTEGER NOT NULL DEFAULT 0,
+      meters_spoiled_int INTEGER NOT NULL DEFAULT 0,
+      spoil_reason TEXT NOT NULL DEFAULT '',
+      cmyk_ink_ml INTEGER NOT NULL DEFAULT 0,
+      white_ink_ml INTEGER NOT NULL DEFAULT 0,
+      powder_out_g INTEGER NOT NULL DEFAULT 0,
+      powder_returned_g INTEGER NOT NULL DEFAULT 0,
+      curing_minutes INTEGER NOT NULL DEFAULT 0,
+      pressed_good_qty INTEGER NOT NULL DEFAULT 0,
+      pressed_defect_qty INTEGER NOT NULL DEFAULT 0,
+      spoiled_own_garments INTEGER NOT NULL DEFAULT 0,
+      spoiled_cust_garments INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS dtf_maintenance_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      printer_id INTEGER NOT NULL REFERENCES dtf_printers(id),
+      maint_type TEXT NOT NULL,
+      maint_date TEXT NOT NULL,
+      cost_int INTEGER NOT NULL DEFAULT 0,
+      meters_since_last_int INTEGER NOT NULL DEFAULT 0,
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS dtf_calibration_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      quality_mode TEXT NOT NULL,
+      suggested_cmyk_ml_m2_x100 INTEGER NOT NULL,
+      suggested_white_ml_m2_x100 INTEGER NOT NULL,
+      suggested_powder_g_m2_x100 INTEGER NOT NULL,
+      suggested_speed_m2_hr_x100 INTEGER NOT NULL,
+      suggested_defect_pct_x100 INTEGER NOT NULL,
+      sample_size INTEGER NOT NULL,
+      approved_by INTEGER REFERENCES users(id),
+      approved_at TEXT NOT NULL
+    );
+  `)
+
+  seedSetting.run('dtf_require_print_sheet_fields', 'true', 'منطقي', '0', '1')
+  seedSetting.run('dtf_variance_green_pct', '5', '%', '0', '50')
+  seedSetting.run('dtf_variance_orange_pct', '15', '%', '0', '100')
+  seedSetting.run('dtf_over_issue_threshold_pct', '10', '%', '0', '100')
+  seedSetting.run('dtf_maint_interval_meters', '500', 'متر', '10', '10000')
+  seedSetting.run('dtf_default_press_temp_c', '160', 'م°', '80', '250')
+  seedSetting.run('dtf_default_press_seconds', '15', 'ثانية', '3', '120')
+  seedSetting.run('dtf_default_press_pressure', 'ضغط متوسط', 'نص', '0', '0')
+
+  // DTF Part C: pricing tiers, overrides, quotations & settings
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS dtf_pricing_tiers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      tier_kind TEXT NOT NULL,
+      name TEXT NOT NULL,
+      roll_width_cm INTEGER NOT NULL DEFAULT 60,
+      min_qty_or_cm2 INTEGER NOT NULL DEFAULT 1,
+      max_qty_or_cm2 INTEGER NOT NULL DEFAULT 999999,
+      unit_price_int INTEGER NOT NULL,
+      is_example INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS dtf_customer_pricing_overrides (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      customer_id INTEGER NOT NULL REFERENCES customers(id),
+      discount_pct_x100 INTEGER NOT NULL DEFAULT 0,
+      custom_price_per_meter_int INTEGER
+    );
+
+    CREATE TABLE IF NOT EXISTS dtf_quotations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      quote_number TEXT NOT NULL UNIQUE,
+      customer_id INTEGER NOT NULL REFERENCES customers(id),
+      quote_date TEXT NOT NULL,
+      valid_until TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'draft',
+      subtotal_int INTEGER NOT NULL DEFAULT 0,
+      vat_int INTEGER NOT NULL DEFAULT 0,
+      total_int INTEGER NOT NULL DEFAULT 0,
+      converted_order_id INTEGER,
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS dtf_quotation_lines (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      quotation_id INTEGER NOT NULL REFERENCES dtf_quotations(id),
+      description TEXT NOT NULL,
+      service_type TEXT NOT NULL DEFAULT 'film_only',
+      qty INTEGER NOT NULL,
+      unit_price_int INTEGER NOT NULL,
+      line_total_int INTEGER NOT NULL,
+      frozen_cost_snapshot_json TEXT NOT NULL,
+      input_payload_json TEXT NOT NULL DEFAULT '{}'
+    );
+  `)
+
+  seedSetting.run('dtf_min_order_charge_egp', '150', 'ج.م', '0', '5000')
+  seedSetting.run('dtf_setup_artwork_fee_egp', '50', 'ج.م', '0', '2000')
+  seedSetting.run('dtf_target_margin_pct', '35', '%', '0', '90')
+  seedSetting.run('dtf_min_margin_pct', '15', '%', '0', '90')
+
+  const tierCnt = (
+    sqlite.prepare(`SELECT COUNT(*) AS cnt FROM dtf_pricing_tiers`).get() as { cnt: number }
+  ).cnt
+  if (tierCnt === 0) {
+    const insT = sqlite.prepare(
+      `INSERT INTO dtf_pricing_tiers (tier_kind, name, roll_width_cm, min_qty_or_cm2, max_qty_or_cm2, unit_price_int, is_example)
+       VALUES (?, ?, ?, ?, ?, ?, 1)`
+    )
+    insT.run('by_meter', 'متر 60 سم (1-4 م)', 60, 1, 4, 2200000) // 220 EGP/m
+    insT.run('by_meter', 'متر 60 سم (5-19 م)', 60, 5, 19, 1850000) // 185 EGP/m
+    insT.run('by_meter', 'متر 60 سم (20+ م)', 60, 20, 999999, 1500000) // 150 EGP/m
+    insT.run('by_transfer_band', 'شعار صغير (حتى 150 سم²)', 60, 1, 150, 180000) // 18 EGP
+    insT.run('by_transfer_band', 'طبعة متوسطة (151-600 سم²)', 60, 151, 600, 350000) // 35 EGP
+    insT.run('by_transfer_band', 'طبعة كبيرة (601+ سم²)', 60, 601, 999999, 600000) // 60 EGP
+    insT.run('by_pressed_piece', 'كبس قطعة (1-49)', 60, 1, 49, 450000) // 45 EGP
+    insT.run('by_pressed_piece', 'كبس قطعة (50+)', 60, 50, 999999, 350000) // 35 EGP
+  }
+
+  // TASK LC Part A tables & seeds
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS lc_machines (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE,
+      machine_type TEXT NOT NULL,
+      name TEXT NOT NULL,
+      work_width_mm INTEGER NOT NULL DEFAULT 1300,
+      work_height_mm INTEGER NOT NULL DEFAULT 900,
+      laser_power_w INTEGER NOT NULL DEFAULT 100,
+      tube_life_hours INTEGER NOT NULL DEFAULT 4000,
+      tube_cost_int INTEGER NOT NULL DEFAULT 0,
+      lens_interval_hours INTEGER NOT NULL DEFAULT 500,
+      lens_cost_int INTEGER NOT NULL DEFAULT 0,
+      blade_cost_int INTEGER NOT NULL DEFAULT 0,
+      blade_life_meters INTEGER NOT NULL DEFAULT 1000,
+      electricity_kw_x100 INTEGER NOT NULL DEFAULT 200,
+      electricity_tariff_int INTEGER NOT NULL DEFAULT 25000,
+      purchase_cost_int INTEGER NOT NULL DEFAULT 0,
+      life_hours INTEGER NOT NULL DEFAULT 10000,
+      air_assist_per_hour_int INTEGER NOT NULL DEFAULT 0,
+      monthly_maint_int INTEGER NOT NULL DEFAULT 0,
+      monthly_hours INTEGER NOT NULL DEFAULT 160,
+      is_example INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS lc_materials (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      sku TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      category TEXT NOT NULL,
+      item_id INTEGER REFERENCES items(id),
+      format_type TEXT NOT NULL DEFAULT 'sheet',
+      thickness_mm_x10 INTEGER NOT NULL DEFAULT 30,
+      width_mm INTEGER NOT NULL DEFAULT 1200,
+      length_mm INTEGER NOT NULL DEFAULT 800,
+      color_finish TEXT NOT NULL DEFAULT '',
+      fallback_unit_cost_int INTEGER NOT NULL DEFAULT 0,
+      is_example INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS lc_compatibility_rules (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      material_category TEXT NOT NULL,
+      machine_type TEXT NOT NULL,
+      status TEXT NOT NULL,
+      safety_note TEXT NOT NULL DEFAULT '',
+      is_example INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS lc_process_params (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      machine_id INTEGER NOT NULL REFERENCES lc_machines(id),
+      material_id INTEGER NOT NULL REFERENCES lc_materials(id),
+      operation TEXT NOT NULL,
+      speed_mm_s INTEGER NOT NULL DEFAULT 20,
+      power_pct INTEGER NOT NULL DEFAULT 65,
+      passes INTEGER NOT NULL DEFAULT 1,
+      line_interval_mm_x100 INTEGER NOT NULL DEFAULT 10,
+      blade_force INTEGER NOT NULL DEFAULT 0,
+      kerf_mm_x100 INTEGER NOT NULL DEFAULT 20,
+      pierce_time_sec_x10 INTEGER NOT NULL DEFAULT 5,
+      source TEXT NOT NULL DEFAULT 'default',
+      calibrated_at TEXT NOT NULL,
+      notes TEXT NOT NULL DEFAULT '',
+      is_example INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS lc_remnants (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      material_id INTEGER NOT NULL REFERENCES lc_materials(id),
+      width_mm INTEGER NOT NULL,
+      length_mm INTEGER NOT NULL,
+      is_irregular INTEGER NOT NULL DEFAULT 0,
+      owner_type TEXT NOT NULL DEFAULT 'own',
+      owner_customer_id INTEGER REFERENCES customers(id),
+      location TEXT NOT NULL DEFAULT 'LC',
+      is_usable INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS lc_finishing_rates (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      step_code TEXT NOT NULL UNIQUE,
+      name_ar TEXT NOT NULL,
+      basis TEXT NOT NULL DEFAULT 'per_piece',
+      minutes_per_unit_x100 INTEGER NOT NULL DEFAULT 50,
+      consumable_cost_per_unit_int INTEGER NOT NULL DEFAULT 0,
+      is_example INTEGER NOT NULL DEFAULT 0
+    );
+  `)
+
+  seedSetting.run('lc_defect_rate_pct', '2', '%', '0', '50')
+  seedSetting.run('lc_setup_minutes', '15', 'دقيقة', '0', '180')
+  seedSetting.run('lc_labor_rate_per_hour_egp', '50', 'ج.م/ساعة', '1', '1000')
+  seedSetting.run('lc_plotter_travel_factor', '0.15', 'نسبة', '0', '2')
+  seedSetting.run('lc_remnant_credit_pct', '60', '%', '0', '100')
+  seedSetting.run('lc_min_remnant_cm2', '200', 'سم²', '10', '10000')
+  seedSetting.run('lc_try_offcuts_first', 'true', 'منطقي', '0', '1')
+  seedSetting.run('lc_allow_multi_order_sheet', 'true', 'منطقي', '0', '1')
+  seedSetting.run('lc_rush_surcharge_pct', '15', '%', '0', '100')
+  seedSetting.run('lc_thick_material_surcharge_pct', '10', '%', '0', '100')
+  seedSetting.run('lc_customer_blank_tolerance_pct', '2', '%', '0', '50')
+  seedSetting.run('lc_cost_curve_breakpoints', '1,10,50,100,500', 'قطعة', '1', '100000')
+  seedSetting.run('lc_rounding_policy', 'job_total_first', 'سياسة', '0', '0')
+
+  if ((sqlite.prepare(`SELECT COUNT(*) AS cnt FROM lc_machines`).get() as { cnt: number }).cnt === 0) {
+    const insM = sqlite.prepare(
+      `INSERT INTO lc_machines
+       (code, machine_type, name, work_width_mm, work_height_mm, laser_power_w, tube_life_hours,
+        tube_cost_int, lens_interval_hours, lens_cost_int, blade_cost_int, blade_life_meters,
+        electricity_kw_x100, electricity_tariff_int, purchase_cost_int, life_hours,
+        air_assist_per_hour_int, monthly_maint_int, monthly_hours, is_example)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`
+    )
+    insM.run('LC-LAS-100', 'co2_laser', 'ليزر CO2 130×90 سم (100W)', 1300, 900, 100, 4000, 90000000, 500, 15000000, 0, 1000, 220, 25000, 1200000000, 10000, 150000, 8000000, 160)
+    insM.run('LC-PLT-60', 'cutter_plotter', 'كتر بلوتر 60 سم', 600, 50000, 0, 1, 0, 1, 0, 1500000, 1000, 30, 25000, 250000000, 8000, 0, 2000000, 160)
+  }
+
+  if ((sqlite.prepare(`SELECT COUNT(*) AS cnt FROM lc_materials`).get() as { cnt: number }).cnt === 0) {
+    const insMat = sqlite.prepare(
+      `INSERT INTO lc_materials
+       (sku, name, category, item_id, format_type, thickness_mm_x10, width_mm, length_mm, color_finish, fallback_unit_cost_int, is_example)
+       VALUES (?, ?, ?, NULL, ?, ?, ?, ?, ?, ?, 1)`
+    )
+    insMat.run('LC-ACR-3', 'أكريليك 3 مم (لوح 120×80)', 'acrylic', 'sheet', 30, 1200, 800, 'شفاف', 4200000)
+    insMat.run('LC-MDF-3', 'خشب MDF 3 مم (لوح 120×80)', 'mdf', 'sheet', 30, 1200, 800, 'طبيعي', 1400000)
+    insMat.run('LC-HTV-60', 'فينيل حراري HTV (رول 60 سم)', 'htv', 'roll', 2, 600, 25000, 'أسود', 1200000) // 120 EGP/m
+    insMat.run('LC-PVC-60', 'فينيل لاصق PVC (رول 60 سم)', 'pvc', 'roll', 2, 600, 50000, 'أبيض', 850000)
+  }
+
+  if ((sqlite.prepare(`SELECT COUNT(*) AS cnt FROM lc_compatibility_rules`).get() as { cnt: number }).cnt === 0) {
+    const insC = sqlite.prepare(
+      `INSERT INTO lc_compatibility_rules (material_category, machine_type, status, safety_note, is_example)
+       VALUES (?, ?, ?, ?, 1)`
+    )
+    insC.run('pvc', 'co2_laser', 'forbidden', 'ممنوع تماماً: غاز الكلور السام وتلف عدسات وميكانيكا الليزر')
+    insC.run('vinyl_adhesive', 'co2_laser', 'forbidden', 'ممنوع: فينيل PVC يطلق أبخرة كلور سامة على الليزر')
+    insC.run('rubber_chlorine', 'co2_laser', 'forbidden', 'ممنوع: المطاط المحتوي على كلور (نيوبرين) يطلق غازات سامة')
+    insC.run('pvc', 'cutter_plotter', 'allowed', 'آمن للقص بالبلوتر')
+    insC.run('vinyl_adhesive', 'cutter_plotter', 'allowed', 'آمن للقص بالبلوتر')
+    insC.run('htv', 'cutter_plotter', 'allowed', 'آمن للقص بالبلوتر')
+    insC.run('acrylic', 'co2_laser', 'allowed', 'آمن ومناسب لقص ونقش الليزر')
+    insC.run('mdf', 'co2_laser', 'allowed', 'آمن لليزر مع تشغيل الشفاط')
+    insC.run('leather', 'co2_laser', 'allowed_with_warning', 'تحذير: تأكد أن الجلد طبيعي أو PU خالي من PVC')
+  }
+
+  if ((sqlite.prepare(`SELECT COUNT(*) AS cnt FROM lc_process_params`).get() as { cnt: number }).cnt === 0) {
+    const insP = sqlite.prepare(
+      `INSERT INTO lc_process_params
+       (machine_id, material_id, operation, speed_mm_s, power_pct, passes, line_interval_mm_x100, blade_force, kerf_mm_x100, pierce_time_sec_x10, source, calibrated_at, notes, is_example)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'example_seed', ?, '', 1)`
+    )
+    const d = nowIso.slice(0, 10)
+    insP.run(1, 1, 'cut', 18, 75, 1, 10, 0, 20, 5, d)
+    insP.run(1, 1, 'engrave', 250, 30, 1, 10, 0, 10, 0, d)
+    insP.run(1, 2, 'cut', 22, 70, 1, 10, 0, 20, 5, d)
+    insP.run(2, 3, 'plotter_cut', 150, 0, 1, 0, 80, 10, 0, d)
+    insP.run(2, 4, 'plotter_cut', 180, 0, 1, 0, 70, 10, 0, d)
+  }
+
+  if ((sqlite.prepare(`SELECT COUNT(*) AS cnt FROM lc_finishing_rates`).get() as { cnt: number }).cnt === 0) {
+    const insF = sqlite.prepare(
+      `INSERT INTO lc_finishing_rates (step_code, name_ar, basis, minutes_per_unit_x100, consumable_cost_per_unit_int, is_example)
+       VALUES (?, ?, ?, ?, ?, 1)`
+    )
+    insF.run('weeding', 'تفريغ وتنظيف (Weeding)', 'per_piece', 100, 0)
+    insF.run('transfer_tape', 'تركيب تيب نقل (Transfer Tape)', 'per_m2', 400, 150000)
+    insF.run('sanding', 'صنفرة وتلميع', 'per_piece', 150, 10000)
+    insF.run('packing', 'تغليف وتجهيز', 'per_piece', 50, 5000)
+  }
+
+  // LC Part B: Orders, sheets, shopfloor, maintenance & calibration
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS lc_order_details (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      production_order_id INTEGER NOT NULL UNIQUE REFERENCES production_orders(id),
+      source_type TEXT NOT NULL DEFAULT 'external',
+      sewing_order_id INTEGER,
+      job_name TEXT NOT NULL,
+      machine_id INTEGER REFERENCES lc_machines(id),
+      priority TEXT NOT NULL DEFAULT 'normal',
+      shift_name TEXT NOT NULL DEFAULT 'صباحي',
+      supervisor_name TEXT NOT NULL DEFAULT '',
+      design_approved INTEGER NOT NULL DEFAULT 0,
+      design_approved_locked INTEGER NOT NULL DEFAULT 0,
+      material_issued INTEGER NOT NULL DEFAULT 0,
+      cancel_reason TEXT NOT NULL DEFAULT '',
+      compatibility_override_by INTEGER REFERENCES users(id),
+      compatibility_override_reason TEXT NOT NULL DEFAULT '',
+      est_total_cost_int INTEGER NOT NULL DEFAULT 0,
+      est_snapshot_json TEXT NOT NULL DEFAULT '{}',
+      approved_at TEXT,
+      approved_by INTEGER REFERENCES users(id),
+      print_count INTEGER NOT NULL DEFAULT 0,
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS lc_order_lines (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+      design_name TEXT NOT NULL,
+      preview_image_path TEXT NOT NULL DEFAULT '',
+      original_file_path TEXT NOT NULL DEFAULT '',
+      operation TEXT NOT NULL DEFAULT 'cut',
+      material_id INTEGER NOT NULL REFERENCES lc_materials(id),
+      owner_type TEXT NOT NULL DEFAULT 'own',
+      remnant_id INTEGER REFERENCES lc_remnants(id),
+      width_mm INTEGER NOT NULL,
+      height_mm INTEGER NOT NULL,
+      qty INTEGER NOT NULL DEFAULT 1,
+      cut_length_mm INTEGER NOT NULL DEFAULT 0,
+      engrave_area_cm2 INTEGER NOT NULL DEFAULT 0,
+      pierce_count INTEGER NOT NULL DEFAULT 1,
+      allow_rotation INTEGER NOT NULL DEFAULT 1,
+      finishing_steps_json TEXT NOT NULL DEFAULT '[]',
+      garment_owner_type TEXT NOT NULL DEFAULT 'own',
+      est_cost_int INTEGER NOT NULL DEFAULT 0,
+      est_minutes_x100 INTEGER NOT NULL DEFAULT 0,
+      est_material_qty_x100 INTEGER NOT NULL DEFAULT 0,
+      compatibility_status TEXT NOT NULL DEFAULT 'allowed',
+      safety_note TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT ''
+    );
+
+    CREATE TABLE IF NOT EXISTS lc_sheets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      sheet_number TEXT NOT NULL UNIQUE,
+      machine_id INTEGER NOT NULL REFERENCES lc_machines(id),
+      material_id INTEGER NOT NULL REFERENCES lc_materials(id),
+      owner_type TEXT NOT NULL DEFAULT 'own',
+      remnant_id INTEGER REFERENCES lc_remnants(id),
+      status TEXT NOT NULL DEFAULT 'planned',
+      planned_qty_x100 INTEGER NOT NULL DEFAULT 0,
+      issued_qty_x100 INTEGER NOT NULL DEFAULT 0,
+      over_issue_reason TEXT NOT NULL DEFAULT '',
+      packing_efficiency_pct_x100 INTEGER NOT NULL DEFAULT 0,
+      layout_svg TEXT NOT NULL DEFAULT '',
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS lc_sheet_shares (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      sheet_id INTEGER NOT NULL REFERENCES lc_sheets(id),
+      production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+      order_line_id INTEGER REFERENCES lc_order_lines(id),
+      design_area_cm2_x100 INTEGER NOT NULL DEFAULT 0,
+      area_share_pct_x100 INTEGER NOT NULL DEFAULT 0,
+      allocated_cost_int INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS lc_shopfloor_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      sheet_id INTEGER NOT NULL REFERENCES lc_sheets(id),
+      production_order_id INTEGER REFERENCES production_orders(id),
+      machine_id INTEGER NOT NULL REFERENCES lc_machines(id),
+      operator_name TEXT NOT NULL DEFAULT '',
+      started_at TEXT NOT NULL DEFAULT '',
+      ended_at TEXT NOT NULL DEFAULT '',
+      actual_minutes_x100 INTEGER NOT NULL DEFAULT 0,
+      finishing_minutes_x100 INTEGER NOT NULL DEFAULT 0,
+      good_pieces INTEGER NOT NULL DEFAULT 0,
+      defect_pieces INTEGER NOT NULL DEFAULT 0,
+      spoiled_pieces INTEGER NOT NULL DEFAULT 0,
+      spoil_reason TEXT NOT NULL DEFAULT '',
+      used_qty_x100 INTEGER NOT NULL DEFAULT 0,
+      spoiled_qty_x100 INTEGER NOT NULL DEFAULT 0,
+      remnant_returned_area_cm2_x100 INTEGER NOT NULL DEFAULT 0,
+      remnant_width_mm INTEGER NOT NULL DEFAULT 0,
+      remnant_length_mm INTEGER NOT NULL DEFAULT 0,
+      actual_speed_mm_s INTEGER,
+      actual_power_pct INTEGER,
+      actual_cut_meters_x100 INTEGER NOT NULL DEFAULT 0,
+      actual_cost_int INTEGER NOT NULL DEFAULT 0,
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS lc_maintenance_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      machine_id INTEGER NOT NULL REFERENCES lc_machines(id),
+      event_type TEXT NOT NULL,
+      cost_int INTEGER NOT NULL DEFAULT 0,
+      hours_at_event_x100 INTEGER NOT NULL DEFAULT 0,
+      meters_at_event_x100 INTEGER NOT NULL DEFAULT 0,
+      notes TEXT NOT NULL DEFAULT '',
+      performed_at TEXT NOT NULL,
+      created_by INTEGER REFERENCES users(id)
+    );
+
+    CREATE TABLE IF NOT EXISTS lc_calibration_runs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      machine_id INTEGER NOT NULL REFERENCES lc_machines(id),
+      material_id INTEGER NOT NULL REFERENCES lc_materials(id),
+      operation TEXT NOT NULL,
+      sample_size INTEGER NOT NULL DEFAULT 0,
+      avg_est_minutes_x100 INTEGER NOT NULL DEFAULT 0,
+      avg_actual_minutes_x100 INTEGER NOT NULL DEFAULT 0,
+      suggested_speed_mm_s INTEGER NOT NULL DEFAULT 0,
+      actual_defect_rate_pct_x100 INTEGER NOT NULL DEFAULT 0,
+      actual_nesting_efficiency_pct_x100 INTEGER NOT NULL DEFAULT 0,
+      avg_finishing_minutes_x100 INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'suggested',
+      approved_by INTEGER REFERENCES users(id),
+      approved_at TEXT,
+      created_at TEXT NOT NULL
+    );
+  `)
+
+  seedSetting.run('lc_require_print_sheet_fields', 'true', 'منطقي', '0', '1')
+  seedSetting.run('lc_variance_green_pct', '5', '%', '0', '50')
+  seedSetting.run('lc_variance_orange_pct', '15', '%', '0', '100')
+  seedSetting.run('lc_over_issue_threshold_pct', '10', '%', '0', '100')
+  seedSetting.run('lc_tube_alert_hours', '3500', 'ساعة', '100', '20000')
+  seedSetting.run('lc_lens_alert_hours', '400', 'ساعة', '10', '5000')
+  seedSetting.run('lc_blade_alert_meters', '800', 'متر', '50', '10000')
+
+  // LC Part C: pricing tiers, customer overrides & quotations
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS lc_pricing_tiers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      pricing_basis TEXT NOT NULL,
+      name TEXT NOT NULL,
+      min_qty_or_units INTEGER NOT NULL DEFAULT 1,
+      max_qty_or_units INTEGER NOT NULL DEFAULT 999999,
+      unit_price_int INTEGER NOT NULL,
+      is_example INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS lc_customer_pricing_overrides (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      customer_id INTEGER NOT NULL REFERENCES customers(id),
+      pricing_basis TEXT NOT NULL,
+      unit_price_int INTEGER NOT NULL,
+      min_order_charge_int INTEGER NOT NULL DEFAULT 0,
+      notes TEXT NOT NULL DEFAULT ''
+    );
+
+    CREATE TABLE IF NOT EXISTS lc_quotations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      quote_number TEXT NOT NULL UNIQUE,
+      customer_id INTEGER NOT NULL REFERENCES customers(id),
+      status TEXT NOT NULL DEFAULT 'draft',
+      subtotal_int INTEGER NOT NULL DEFAULT 0,
+      vat_amount_int INTEGER NOT NULL DEFAULT 0,
+      total_int INTEGER NOT NULL DEFAULT 0,
+      valid_until TEXT NOT NULL,
+      converted_order_id INTEGER,
+      notes TEXT NOT NULL DEFAULT '',
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS lc_quotation_lines (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      quotation_id INTEGER NOT NULL REFERENCES lc_quotations(id),
+      design_name TEXT NOT NULL,
+      machine_id INTEGER NOT NULL REFERENCES lc_machines(id),
+      material_id INTEGER NOT NULL REFERENCES lc_materials(id),
+      operation TEXT NOT NULL DEFAULT 'cut',
+      pricing_basis TEXT NOT NULL DEFAULT 'per_minute',
+      width_mm INTEGER NOT NULL,
+      height_mm INTEGER NOT NULL,
+      qty INTEGER NOT NULL,
+      cut_length_mm INTEGER NOT NULL DEFAULT 0,
+      engrave_area_cm2 INTEGER NOT NULL DEFAULT 0,
+      unit_price_int INTEGER NOT NULL,
+      line_total_int INTEGER NOT NULL,
+      frozen_cost_snapshot_json TEXT NOT NULL,
+      frozen_estimated_cost_int INTEGER NOT NULL DEFAULT 0
+    );
+  `)
+
+  seedSetting.run('lc_setup_file_fee_egp', '50', 'ج.م', '0', '5000')
+  seedSetting.run('lc_min_order_charge_egp', '150', 'ج.م', '0', '10000')
+  seedSetting.run('lc_special_material_surcharge_pct', '15', '%', '0', '100')
+  seedSetting.run('lc_target_margin_pct', '35', '%', '0', '90')
+  seedSetting.run('lc_min_margin_pct', '15', '%', '0', '80')
+
+  if ((sqlite.prepare(`SELECT COUNT(*) AS cnt FROM lc_pricing_tiers`).get() as { cnt: number }).cnt === 0) {
+    const insTier = sqlite.prepare(
+      `INSERT INTO lc_pricing_tiers (pricing_basis, name, min_qty_or_units, max_qty_or_units, unit_price_int, is_example)
+       VALUES (?, ?, ?, ?, ?, 1)`
+    )
+    insTier.run('per_minute', 'دقيقة تشغيل ليزر (1-30)', 1, 30, 80000) // 8 EGP/min
+    insTier.run('per_minute', 'دقيقة تشغيل ليزر (31+)', 31, 999999, 60000) // 6 EGP/min
+    insTier.run('per_area_cm2', 'بالمساحة سم² (1-1000)', 1, 1000, 1500) // 0.15 EGP/cm2
+    insTier.run('per_area_cm2', 'بالمساحة سم² (1001+)', 1001, 999999, 1000) // 0.10 EGP/cm2
+    insTier.run('per_piece', 'بالقطعة (1-50)', 1, 50, 250000) // 25 EGP/pc
+    insTier.run('per_piece', 'بالقطعة (51+)', 51, 999999, 180000) // 18 EGP/pc
+    insTier.run('per_cut_meter', 'بالمتر المقطوع (1-50)', 1, 50, 120000) // 12 EGP/m
+    insTier.run('per_cut_meter', 'بالمتر المقطوع (51+)', 51, 999999, 90000) // 9 EGP/m
+  }
+
+  // CUS Part A: Unified party master, contacts, addresses, specs & price overrides
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS parties (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      party_role TEXT NOT NULL DEFAULT 'customer',
+      code TEXT NOT NULL UNIQUE,
+      party_type TEXT NOT NULL DEFAULT 'company',
+      name TEXT NOT NULL,
+      normalized_name TEXT NOT NULL DEFAULT '',
+      trade_name TEXT NOT NULL DEFAULT '',
+      phone TEXT NOT NULL DEFAULT '',
+      tax_reg_no TEXT NOT NULL DEFAULT '',
+      comm_reg_no TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'active',
+      source_notes TEXT NOT NULL DEFAULT '',
+      tags_json TEXT NOT NULL DEFAULT '[]',
+      default_salesperson TEXT NOT NULL DEFAULT '',
+      preferred_contact_method TEXT NOT NULL DEFAULT 'phone',
+      payment_terms_days INTEGER NOT NULL DEFAULT 0,
+      credit_limit_int INTEGER NOT NULL DEFAULT 0,
+      opening_balance_int INTEGER NOT NULL DEFAULT 0,
+      opening_balance_type TEXT NOT NULL DEFAULT 'debit',
+      opening_balance_date TEXT NOT NULL DEFAULT '',
+      balance_int INTEGER NOT NULL DEFAULT 0,
+      default_price_tier TEXT NOT NULL DEFAULT 'standard',
+      default_discount_pct_x100 INTEGER NOT NULL DEFAULT 0,
+      default_vat_treatment TEXT NOT NULL DEFAULT 'taxable',
+      preferred_payment_method TEXT NOT NULL DEFAULT 'cash',
+      legacy_customer_id INTEGER REFERENCES customers(id),
+      legacy_supplier_id INTEGER REFERENCES suppliers(id),
+      deleted_at TEXT,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS party_contacts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      party_id INTEGER NOT NULL REFERENCES parties(id),
+      name TEXT NOT NULL,
+      role TEXT NOT NULL DEFAULT '',
+      phone TEXT NOT NULL DEFAULT '',
+      whatsapp TEXT NOT NULL DEFAULT '',
+      email TEXT NOT NULL DEFAULT '',
+      is_primary INTEGER NOT NULL DEFAULT 0,
+      notes TEXT NOT NULL DEFAULT ''
+    );
+
+    CREATE TABLE IF NOT EXISTS party_addresses (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      party_id INTEGER NOT NULL REFERENCES parties(id),
+      address_type TEXT NOT NULL DEFAULT 'delivery',
+      governorate TEXT NOT NULL DEFAULT '',
+      city TEXT NOT NULL DEFAULT '',
+      address_line TEXT NOT NULL,
+      is_primary INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS party_specs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      party_id INTEGER NOT NULL REFERENCES parties(id),
+      department TEXT NOT NULL,
+      spec_key TEXT NOT NULL,
+      spec_value TEXT NOT NULL DEFAULT ''
+    );
+
+    CREATE TABLE IF NOT EXISTS party_price_overrides (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      party_id INTEGER NOT NULL REFERENCES parties(id),
+      department TEXT NOT NULL,
+      service_or_item_code TEXT NOT NULL,
+      override_mode TEXT NOT NULL DEFAULT 'fixed',
+      value_int INTEGER NOT NULL DEFAULT 0,
+      valid_from TEXT NOT NULL DEFAULT '',
+      valid_to TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT ''
+    );
+  `)
+
+  seedSetting.run('credit_check_mode', 'warn', 'نص', '0', '0')
+  seedSetting.run('cus_payment_terms_days_list', '0,7,15,30,45,60', 'أيام', '0', '0')
+  seedSetting.run('cus_default_vat_treatment', 'taxable', 'نص', '0', '0')
+  seedSetting.run('cus_tags_list', 'VIP,جملة,تجزئة,تصدير,CMT', 'نص', '0', '0')
+
+  // Idempotent migration of existing customers & suppliers into unified parties table
+  const normAr = (s: string) =>
+    s
+      .replace(/[\u064B-\u065F\u0670]/g, '')
+      .replace(/[أإآ]/g, 'ا')
+      .replace(/ى/g, 'ي')
+      .replace(/ة/g, 'ه')
+      .trim()
+      .toLowerCase()
+
+  const existingCusts = sqlite
+    .prepare(`SELECT id, code, name, phone, balance_int AS balanceInt, deleted_at AS deletedAt, created_at AS createdAt FROM customers`)
+    .all() as Array<{ id: number; code: string; name: string; phone: string; balanceInt: number; deletedAt: string | null; createdAt: string }>
+  for (const c of existingCusts) {
+    const exists = sqlite
+      .prepare(`SELECT id FROM parties WHERE legacy_customer_id = ?`)
+      .get(c.id)
+    if (!exists) {
+      const codeExists = sqlite.prepare(`SELECT id FROM parties WHERE code = ?`).get(c.code)
+      const safeCode = codeExists ? `CUS-${String(c.id).padStart(4, '0')}` : c.code
+      sqlite
+        .prepare(
+          `INSERT INTO parties
+             (party_role, code, party_type, name, normalized_name, phone, status, balance_int,
+              legacy_customer_id, deleted_at, created_at)
+           VALUES ('customer', ?, 'company', ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          safeCode,
+          c.name,
+          normAr(c.name),
+          c.phone,
+          c.deletedAt ? 'archived' : 'active',
+          c.balanceInt,
+          c.id,
+          c.deletedAt,
+          c.createdAt
+        )
+    }
+  }
+
+  const existingSups = sqlite
+    .prepare(`SELECT id, code, name, phone, balance_int AS balanceInt, deleted_at AS deletedAt, created_at AS createdAt FROM suppliers`)
+    .all() as Array<{ id: number; code: string; name: string; phone: string; balanceInt: number; deletedAt: string | null; createdAt: string }>
+  for (const s of existingSups) {
+    const exists = sqlite
+      .prepare(`SELECT id FROM parties WHERE legacy_supplier_id = ?`)
+      .get(s.id)
+    if (!exists) {
+      const codeExists = sqlite.prepare(`SELECT id FROM parties WHERE code = ?`).get(s.code)
+      const safeCode = codeExists ? `SUP-${String(s.id).padStart(4, '0')}` : s.code
+      sqlite
+        .prepare(
+          `INSERT INTO parties
+             (party_role, code, party_type, name, normalized_name, phone, status, balance_int,
+              legacy_supplier_id, deleted_at, created_at)
+           VALUES ('supplier', ?, 'company', ?, ?, ?, ?, ?, ?, ?, ?)`
+        )
+        .run(
+          safeCode,
+          s.name,
+          normAr(s.name),
+          s.phone,
+          s.deletedAt ? 'archived' : 'active',
+          s.balanceInt,
+          s.id,
+          s.deletedAt,
+          s.createdAt
+        )
+    }
+  }
+
+  // CUS Part B: Activity logs, documents & settings
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS party_activity_logs (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      party_id INTEGER NOT NULL REFERENCES parties(id),
+      activity_type TEXT NOT NULL,
+      summary TEXT NOT NULL,
+      follow_up_date TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'open',
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS party_documents (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      party_id INTEGER NOT NULL REFERENCES parties(id),
+      title TEXT NOT NULL,
+      file_path TEXT NOT NULL,
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL
+    );
+  `)
+
+  seedSetting.run('cus_dormant_days', '60', 'يوم', '1', '3650')
+  seedSetting.run('cus_custody_alert_days', '30', 'يوم', '1', '365')
+
+  // INV-2 Part A: Evolve items table safely + add INV-2 tables & settings
+  const itemCols = (
+    sqlite.prepare(`PRAGMA table_info(items)`).all() as Array<{ name: string }>
+  ).map((c) => c.name)
+  const addItemCol = (col: string, ddl: string) => {
+    if (!itemCols.includes(col)) sqlite.exec(`ALTER TABLE items ADD COLUMN ${col} ${ddl}`)
+  }
+  addItemCol('code', `TEXT DEFAULT ''`)
+  addItemCol('category_id', `INTEGER`)
+  addItemCol('item_type', `TEXT NOT NULL DEFAULT 'fabric'`)
+  addItemCol('tracking_mode', `TEXT NOT NULL DEFAULT 'none'`)
+  addItemCol('max_qty_int', `INTEGER NOT NULL DEFAULT 0`)
+  addItemCol('reorder_qty_int', `INTEGER NOT NULL DEFAULT 0`)
+  addItemCol('lead_time_days', `INTEGER NOT NULL DEFAULT 7`)
+  addItemCol('default_location_id', `INTEGER`)
+  addItemCol('default_supplier_id', `INTEGER`)
+  addItemCol('shelf_life_days', `INTEGER`)
+  addItemCol('photo_path', `TEXT NOT NULL DEFAULT ''`)
+  addItemCol('parent_item_id', `INTEGER`)
+  addItemCol('variant_attrs_json', `TEXT NOT NULL DEFAULT '{}'`)
+  addItemCol('barcode', `TEXT NOT NULL DEFAULT ''`)
+  addItemCol('is_active', `INTEGER NOT NULL DEFAULT 1`)
+  addItemCol('notes', `TEXT NOT NULL DEFAULT ''`)
+
+  // Backfill gapless ITM-NNNN codes for existing items without code
+  const uncoded = sqlite
+    .prepare(`SELECT id, tracked_by_roll AS trackedByRoll FROM items WHERE code IS NULL OR code = '' ORDER BY id ASC`)
+    .all() as Array<{ id: number; trackedByRoll: number }>
+  for (const row of uncoded) {
+    sqlite
+      .prepare(
+        `UPDATE items SET code = ?, tracking_mode = CASE WHEN ? = 1 THEN 'roll' ELSE tracking_mode END WHERE id = ?`
+      )
+      .run(`ITM-${String(row.id).padStart(4, '0')}`, row.trackedByRoll, row.id)
+  }
+
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS inv_categories (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      parent_id INTEGER,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS inv_item_units (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      item_id INTEGER NOT NULL REFERENCES items(id),
+      unit_name TEXT NOT NULL,
+      unit_role TEXT NOT NULL DEFAULT 'purchase',
+      factor_to_base_x1000 INTEGER NOT NULL DEFAULT 1000
+    );
+
+    CREATE TABLE IF NOT EXISTS inv_lots (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      lot_no TEXT NOT NULL UNIQUE,
+      item_id INTEGER NOT NULL REFERENCES items(id),
+      location_id INTEGER NOT NULL REFERENCES stock_locations(id),
+      owner_type TEXT NOT NULL DEFAULT 'own',
+      owner_customer_id INTEGER REFERENCES customers(id),
+      supplier_lot TEXT NOT NULL DEFAULT '',
+      received_date TEXT NOT NULL,
+      expiry_date TEXT,
+      qty_int INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS inv_receipts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      receipt_number TEXT NOT NULL UNIQUE,
+      po_id INTEGER,
+      supplier_id INTEGER REFERENCES suppliers(id),
+      owner_type TEXT NOT NULL DEFAULT 'own',
+      owner_customer_id INTEGER REFERENCES customers(id),
+      delivery_note_no TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'draft',
+      landed_cost_method TEXT NOT NULL DEFAULT 'value',
+      landed_cost_total_int INTEGER NOT NULL DEFAULT 0,
+      notes TEXT NOT NULL DEFAULT '',
+      posted_at TEXT,
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS inv_receipt_lines (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      receipt_id INTEGER NOT NULL REFERENCES inv_receipts(id),
+      item_id INTEGER NOT NULL REFERENCES items(id),
+      unit_name TEXT NOT NULL,
+      factor_to_base_x1000 INTEGER NOT NULL DEFAULT 1000,
+      received_qty_int INTEGER NOT NULL,
+      accepted_qty_int INTEGER NOT NULL DEFAULT 0,
+      rejected_qty_int INTEGER NOT NULL DEFAULT 0,
+      reject_reason TEXT NOT NULL DEFAULT '',
+      unit_price_int INTEGER NOT NULL DEFAULT 0,
+      weight_kg_int INTEGER NOT NULL DEFAULT 0,
+      allocated_landed_cost_int INTEGER NOT NULL DEFAULT 0,
+      lot_no TEXT NOT NULL DEFAULT '',
+      supplier_lot TEXT NOT NULL DEFAULT '',
+      expiry_date TEXT,
+      fabric_actual_width_cm INTEGER,
+      fabric_actual_length_m INTEGER,
+      fabric_defects_count INTEGER,
+      fabric_shrinkage_pct_x100 INTEGER,
+      shade_check_passed INTEGER
+    );
+
+    CREATE TABLE IF NOT EXISTS inv_supplier_returns (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      return_number TEXT NOT NULL UNIQUE,
+      receipt_id INTEGER NOT NULL REFERENCES inv_receipts(id),
+      supplier_id INTEGER REFERENCES suppliers(id),
+      item_id INTEGER NOT NULL REFERENCES items(id),
+      qty_base_int INTEGER NOT NULL,
+      reason TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS inv_reservations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+      item_id INTEGER NOT NULL REFERENCES items(id),
+      location_id INTEGER NOT NULL REFERENCES stock_locations(id),
+      owner_type TEXT NOT NULL DEFAULT 'own',
+      owner_customer_id INTEGER REFERENCES customers(id),
+      reserved_qty_int INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'active',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS inv_purchase_orders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      po_number TEXT NOT NULL UNIQUE,
+      supplier_id INTEGER REFERENCES suppliers(id),
+      item_id INTEGER NOT NULL REFERENCES items(id),
+      ordered_qty_base_int INTEGER NOT NULL,
+      received_qty_base_int INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'open',
+      created_at TEXT NOT NULL
+    );
+  `)
+
+  const qExists = sqlite.prepare(`SELECT id FROM stock_locations WHERE code = 'QUARANTINE'`).get()
+  if (!qExists) {
+    sqlite
+      .prepare(
+        `INSERT INTO stock_locations (code, name_ar, department, is_active, created_at)
+         VALUES ('QUARANTINE', 'مخزن الفحص والحجر', NULL, 1, ?)`
+      )
+      .run(new Date().toISOString())
+  }
+
+  seedSetting.run('inv_dye_lot_mode', 'warn', 'نص', '0', '0')
+  seedSetting.run('inv_quarantine_location_code', 'QUARANTINE', 'نص', '0', '0')
+  seedSetting.run('inv_reorder_formula', 'max_minus_available', 'نص', '0', '0')
+
+  // INV-2 Part B: Bins, count sessions, offcuts, FG locations & settings
+  addItemCol('default_bin_id', `INTEGER`)
+
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS inv_bins (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      location_id INTEGER NOT NULL REFERENCES stock_locations(id),
+      bin_code TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT '',
+      is_active INTEGER NOT NULL DEFAULT 1
+    );
+
+    CREATE TABLE IF NOT EXISTS inv_count_sessions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      session_number TEXT NOT NULL UNIQUE,
+      location_id INTEGER NOT NULL REFERENCES stock_locations(id),
+      owner_type TEXT NOT NULL DEFAULT 'own',
+      bin_id INTEGER REFERENCES inv_bins(id),
+      is_blind INTEGER NOT NULL DEFAULT 1,
+      status TEXT NOT NULL DEFAULT 'open',
+      approved_by INTEGER REFERENCES users(id),
+      approved_at TEXT,
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS inv_count_lines (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      session_id INTEGER NOT NULL REFERENCES inv_count_sessions(id),
+      item_id INTEGER NOT NULL REFERENCES items(id),
+      bin_id INTEGER REFERENCES inv_bins(id),
+      system_qty_int INTEGER NOT NULL DEFAULT 0,
+      counted_qty_int INTEGER,
+      variance_qty_int INTEGER NOT NULL DEFAULT 0,
+      variance_reason TEXT NOT NULL DEFAULT ''
+    );
+
+    CREATE TABLE IF NOT EXISTS inv_offcuts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      item_id INTEGER NOT NULL REFERENCES items(id),
+      location_id INTEGER NOT NULL REFERENCES stock_locations(id),
+      owner_type TEXT NOT NULL DEFAULT 'own',
+      owner_customer_id INTEGER REFERENCES customers(id),
+      width_mm INTEGER NOT NULL,
+      length_mm INTEGER NOT NULL,
+      is_usable INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL
+    );
+  `)
+
+  const fgLocations: Array<[string, string, string]> = [
+    ['FG_SEWING', 'إنتاج تام — الخياطة', 'sewing'],
+    ['FG_SILKSCREEN', 'إنتاج تام — السلك سكرين', 'silk_screen'],
+    ['FG_DTF', 'إنتاج تام — DTF', 'dtf'],
+    ['FG_LC', 'إنتاج تام — القص والنقش', 'lc']
+  ]
+  for (const [code, nameAr, dept] of fgLocations) {
+    const exists = sqlite.prepare(`SELECT id FROM stock_locations WHERE code = ?`).get(code)
+    if (!exists) {
+      sqlite
+        .prepare(
+          `INSERT INTO stock_locations (code, name_ar, department, is_active, created_at)
+           VALUES (?, ?, ?, 1, ?)`
+        )
+        .run(code, nameAr, dept, new Date().toISOString())
+    }
+  }
+
+  seedSetting.run('inv_cycle_count_days', '30', 'يوم', '1', '365')
+  seedSetting.run('inv_slow_moving_days', '45', 'يوم', '1', '365')
+  seedSetting.run('inv_dead_stock_days', '90', 'يوم', '1', '3650')
+  seedSetting.run('inv_thermal_label_width_mm', '50', 'مم', '20', '120')
+  seedSetting.run('inv_thermal_label_height_mm', '30', 'مم', '15', '120')
+
+  // ACC Part A: Accounts & Journal hardening + mapping + fiscal periods + treasury + cheques + AR/AP + tax + assets
+  const accCols = (sqlite.prepare(`PRAGMA table_info(accounts)`).all() as Array<{ name: string }>).map((c) => c.name)
+  const addAccCol = (col: string, ddl: string) => {
+    if (!accCols.includes(col)) sqlite.exec(`ALTER TABLE accounts ADD COLUMN ${col} ${ddl}`)
+  }
+  addAccCol('parent_id', `INTEGER`)
+  addAccCol('normal_side', `TEXT NOT NULL DEFAULT 'debit'`)
+  addAccCol('is_header', `INTEGER NOT NULL DEFAULT 0`)
+  addAccCol('is_active', `INTEGER NOT NULL DEFAULT 1`)
+  addAccCol('is_suggestion', `INTEGER NOT NULL DEFAULT 1`)
+
+  const jeCols = (sqlite.prepare(`PRAGMA table_info(journal_entries)`).all() as Array<{ name: string }>).map((c) => c.name)
+  const addJeCol = (col: string, ddl: string) => {
+    if (!jeCols.includes(col)) sqlite.exec(`ALTER TABLE journal_entries ADD COLUMN ${col} ${ddl}`)
+  }
+  addJeCol('journal_type', `TEXT NOT NULL DEFAULT 'system'`)
+  addJeCol('fiscal_year', `INTEGER NOT NULL DEFAULT 2026`)
+  addJeCol('period_id', `INTEGER`)
+  addJeCol('is_posted', `INTEGER NOT NULL DEFAULT 1`)
+  addJeCol('reversed_entry_id', `INTEGER`)
+  addJeCol('attachment_path', `TEXT NOT NULL DEFAULT ''`)
+
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS account_mapping (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      mapping_key TEXT NOT NULL UNIQUE,
+      account_code TEXT NOT NULL,
+      description TEXT NOT NULL DEFAULT ''
+    );
+
+    CREATE TABLE IF NOT EXISTS acc_fiscal_years (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      year_code INTEGER NOT NULL UNIQUE,
+      start_date TEXT NOT NULL,
+      end_date TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'open'
+    );
+
+    CREATE TABLE IF NOT EXISTS acc_fiscal_periods (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      fiscal_year_id INTEGER NOT NULL REFERENCES acc_fiscal_years(id),
+      period_number INTEGER NOT NULL,
+      name_ar TEXT NOT NULL,
+      start_date TEXT NOT NULL,
+      end_date TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'open',
+      reopen_reason TEXT NOT NULL DEFAULT ''
+    );
+
+    CREATE TABLE IF NOT EXISTS acc_recurring_templates (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      lines_json TEXT NOT NULL,
+      day_of_month INTEGER NOT NULL DEFAULT 1,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      last_generated_month TEXT NOT NULL DEFAULT ''
+    );
+
+    CREATE TABLE IF NOT EXISTS acc_cash_boxes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      box_type TEXT NOT NULL DEFAULT 'cash',
+      account_code TEXT NOT NULL,
+      balance_int INTEGER NOT NULL DEFAULT 0,
+      custodian_name TEXT NOT NULL DEFAULT '',
+      is_active INTEGER NOT NULL DEFAULT 1
+    );
+
+    CREATE TABLE IF NOT EXISTS acc_vouchers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      voucher_number TEXT NOT NULL UNIQUE,
+      voucher_type TEXT NOT NULL,
+      cash_box_id INTEGER NOT NULL REFERENCES acc_cash_boxes(id),
+      to_cash_box_id INTEGER REFERENCES acc_cash_boxes(id),
+      party_type TEXT NOT NULL DEFAULT 'none',
+      party_id INTEGER,
+      amount_int INTEGER NOT NULL,
+      wht_amount_int INTEGER NOT NULL DEFAULT 0,
+      wht_cert_no TEXT NOT NULL DEFAULT '',
+      payment_method TEXT NOT NULL DEFAULT 'cash',
+      voucher_date TEXT NOT NULL,
+      notes TEXT NOT NULL DEFAULT '',
+      journal_entry_id INTEGER,
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS acc_cheques (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      cheque_number TEXT NOT NULL,
+      direction TEXT NOT NULL,
+      bank_name TEXT NOT NULL,
+      due_date TEXT NOT NULL,
+      drawer_name TEXT NOT NULL DEFAULT '',
+      customer_id INTEGER REFERENCES customers(id),
+      supplier_id INTEGER REFERENCES suppliers(id),
+      amount_int INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'under_collection',
+      bounce_fee_int INTEGER NOT NULL DEFAULT 0,
+      bank_account_code TEXT NOT NULL DEFAULT '1110',
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS acc_supplier_bills (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      bill_number TEXT NOT NULL UNIQUE,
+      supplier_id INTEGER NOT NULL REFERENCES suppliers(id),
+      bill_type TEXT NOT NULL DEFAULT 'bill',
+      subtotal_int INTEGER NOT NULL,
+      vat_amount_int INTEGER NOT NULL DEFAULT 0,
+      vat_treatment TEXT NOT NULL DEFAULT 'taxable',
+      total_amount_int INTEGER NOT NULL,
+      paid_amount_int INTEGER NOT NULL DEFAULT 0,
+      bill_date TEXT NOT NULL,
+      due_date TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'open',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS acc_allocations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      voucher_id INTEGER NOT NULL REFERENCES acc_vouchers(id),
+      target_type TEXT NOT NULL,
+      target_id INTEGER NOT NULL,
+      amount_int INTEGER NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS acc_accruals (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      accrual_type TEXT NOT NULL DEFAULT 'prepaid',
+      total_amount_int INTEGER NOT NULL,
+      months_total INTEGER NOT NULL,
+      months_amortized INTEGER NOT NULL DEFAULT 0,
+      expense_account_code TEXT NOT NULL DEFAULT '5260',
+      balance_account_code TEXT NOT NULL DEFAULT '1400',
+      department TEXT NOT NULL DEFAULT '',
+      start_date TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS acc_wht_rates (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      category_code TEXT NOT NULL UNIQUE,
+      category_name_ar TEXT NOT NULL,
+      rate_pct_x100 INTEGER NOT NULL DEFAULT 100,
+      is_example INTEGER NOT NULL DEFAULT 1
+    );
+
+    CREATE TABLE IF NOT EXISTS acc_fixed_assets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      asset_code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      category TEXT NOT NULL,
+      cost_int INTEGER NOT NULL,
+      residual_value_int INTEGER NOT NULL DEFAULT 0,
+      useful_life_months INTEGER NOT NULL DEFAULT 60,
+      accum_depr_int INTEGER NOT NULL DEFAULT 0,
+      purchase_date TEXT NOT NULL,
+      department TEXT NOT NULL DEFAULT '',
+      location TEXT NOT NULL DEFAULT '',
+      serial_no TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'active',
+      asset_account_code TEXT NOT NULL DEFAULT '1500',
+      accum_account_code TEXT NOT NULL DEFAULT '1590',
+      depr_expense_account_code TEXT NOT NULL DEFAULT '5270'
+    );
+  `)
+
+  // Seed extended workshop COA (marked as suggestion for accountant review)
+  const extraCoa: Array<[string, string, string, string]> = [
+    ['1120', 'أوراق قبض (شيكات تحت التحصيل)', 'asset', 'debit'],
+    ['1130', 'عهدة نقدية (مصروفات نثرية)', 'asset', 'debit'],
+    ['1210', 'ضريبة خصم وتحصيل مدينة', 'asset', 'debit'],
+    ['1330', 'ضريبة قيمة مضافة مدخلات', 'asset', 'debit'],
+    ['1400', 'مصروفات مدفوعة مقدماً', 'asset', 'debit'],
+    ['1500', 'الأصول الثابتة والمعدات', 'asset', 'debit'],
+    ['1590', 'مجمع إهلاك الأصول الثابتة', 'asset', 'credit'],
+    ['2110', 'أوراق دفع (شيكات صادرة)', 'liability', 'credit'],
+    ['2310', 'ضريبة خصم وتحصيل دائنة (موردين)', 'liability', 'credit'],
+    ['2400', 'مصروفات مستحقة', 'liability', 'credit'],
+    ['4300', 'أرباح بيع أصول ثابتة', 'revenue', 'credit'],
+    ['5160', 'انحراف المصاريف الصناعية غير المباشرة', 'expense', 'debit'],
+    ['5270', 'مصروف إهلاك الأصول الثابتة', 'expense', 'debit'],
+    ['5280', 'مصروف الديون المعدومة', 'expense', 'debit'],
+    ['5290', 'خسائر استبعاد أصول ثابتة', 'expense', 'debit'],
+    ['5295', 'عجز وزيادة الصندوق', 'expense', 'debit']
+  ]
+  const insAcc = sqlite.prepare(
+    `INSERT OR IGNORE INTO accounts (code, name, account_type, normal_side, is_header, is_active, is_suggestion, balance_int)
+     VALUES (?, ?, ?, ?, 0, 1, 1, 0)`
+  )
+  for (const [code, name, t, side] of extraCoa) insAcc.run(code, name, t, side)
+
+  // Seed account_mapping (no hardcoded codes in ACC services)
+  const mappings: Array<[string, string, string]> = [
+    ['cash_main', '1100', 'الخزينة الرئيسية'],
+    ['bank_main', '1110', 'الحساب البنكي الرئيسي'],
+    ['notes_receivable', '1120', 'أوراق قبض - شيكات واردة'],
+    ['petty_cash', '1130', 'عهدة المصروفات النثرية'],
+    ['accounts_receivable', '1200', 'ذمم العملاء'],
+    ['wht_receivable', '1210', 'ضريبة خصم وتحصيل مستقطعة من العملاء'],
+    ['inventory', '1300', 'المخزون والخامات'],
+    ['vat_input', '1330', 'ضريبة القيمة المضافة - مدخلات'],
+    ['prepaid_expense', '1400', 'مصروفات مدفوعة مقدماً'],
+    ['fixed_assets', '1500', 'الأصول الثابتة'],
+    ['accum_depreciation', '1590', 'مجمع الإهلاك'],
+    ['accounts_payable', '2100', 'ذمم الموردين'],
+    ['notes_payable', '2110', 'أوراق دفع - شيكات صادرة'],
+    ['vat_output', '2300', 'ضريبة القيمة المضافة - مخرجات'],
+    ['wht_payable', '2310', 'ضريبة خصم وتحصيل مستحقة للمصلحة'],
+    ['accrued_expense', '2400', 'مصروفات مستحقة'],
+    ['opening_equity', '3100', 'رأس المال / الأرصدة الافتتاحية'],
+    ['sales_revenue', '4100', 'إيرادات المبيعات'],
+    ['internal_elimination', '4900', 'مقاصة الخدمات الداخلية'],
+    ['asset_gain', '4300', 'أرباح بيع أصول'],
+    ['depreciation_expense', '5270', 'مصروف الإهلاك'],
+    ['bad_debt_expense', '5280', 'ديون معدومة'],
+    ['asset_loss', '5290', 'خسائر بيع/استبعاد أصول'],
+    ['cash_over_short', '5295', 'فروق جرد الصندوق'],
+    ['bank_charges', '5260', 'مصاريف بنكية وارتداد شيكات']
+  ]
+  const insMap = sqlite.prepare(
+    `INSERT OR IGNORE INTO account_mapping (mapping_key, account_code, description) VALUES (?, ?, ?)`
+  )
+  for (const m of mappings) insMap.run(...m)
+
+  // Seed default fiscal year (current year) with 12 open periods
+  const curYr = new Date().getFullYear()
+  const fyExists = sqlite.prepare(`SELECT id FROM acc_fiscal_years WHERE year_code = ?`).get(curYr) as
+    | { id: number }
+    | undefined
+  if (!fyExists) {
+    const fyRes = sqlite
+      .prepare(`INSERT INTO acc_fiscal_years (year_code, start_date, end_date, status) VALUES (?, ?, ?, 'open')`)
+      .run(curYr, `${curYr}-01-01`, `${curYr}-12-31`)
+    const fyId = Number(fyRes.lastInsertRowid)
+    const insP = sqlite.prepare(
+      `INSERT INTO acc_fiscal_periods (fiscal_year_id, period_number, name_ar, start_date, end_date, status)
+       VALUES (?, ?, ?, ?, ?, 'open')`
+    )
+    for (let m = 1; m <= 12; m++) {
+      const mm = String(m).padStart(2, '0')
+      const lastDay = new Date(curYr, m, 0).getDate()
+      insP.run(fyId, m, `فترة ${curYr}-${mm}`, `${curYr}-${mm}-01`, `${curYr}-${mm}-${lastDay}`)
+    }
+  }
+
+  // Default cash box & bank account
+  if ((sqlite.prepare(`SELECT COUNT(*) AS cnt FROM acc_cash_boxes`).get() as { cnt: number }).cnt === 0) {
+    sqlite
+      .prepare(`INSERT INTO acc_cash_boxes (code, name, box_type, account_code, balance_int) VALUES (?, ?, ?, ?, 0)`)
+      .run('BOX-MAIN', 'الخزينة الرئيسية', 'cash', '1100')
+    sqlite
+      .prepare(`INSERT INTO acc_cash_boxes (code, name, box_type, account_code, balance_int) VALUES (?, ?, ?, ?, 0)`)
+      .run('BNK-MAIN', 'الحساب البنكي الرئيسي', 'bank', '1110')
+  }
+
+  // Default WHT rates (example)
+  if ((sqlite.prepare(`SELECT COUNT(*) AS cnt FROM acc_wht_rates`).get() as { cnt: number }).cnt === 0) {
+    const insW = sqlite.prepare(
+      `INSERT INTO acc_wht_rates (category_code, category_name_ar, rate_pct_x100, is_example) VALUES (?, ?, ?, 1)`
+    )
+    insW.run('supply', 'توريدات ومشتريات', 100) // 1%
+    insW.run('service', 'خدمات ومقاولات', 300) // 3%
+    insW.run('consulting', 'استشارات ومهن حرة', 500) // 5%
+  }
+
+  seedSetting.run('vat_rate_pct', '14', '%', '0', '50')
+  seedSetting.run('acc_cheque_bounce_fee_egp', '50', 'ج.م', '0', '5000')
+
+  // ACC Part B: Bank reconciliation, budgets, retained earnings & settings
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS acc_bank_reconciliations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      bank_account_code TEXT NOT NULL DEFAULT '1110',
+      statement_date TEXT NOT NULL,
+      statement_closing_int INTEGER NOT NULL DEFAULT 0,
+      ledger_balance_int INTEGER NOT NULL DEFAULT 0,
+      difference_int INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'draft',
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS acc_bank_statement_lines (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      reconciliation_id INTEGER NOT NULL REFERENCES acc_bank_reconciliations(id),
+      tx_date TEXT NOT NULL,
+      reference TEXT NOT NULL DEFAULT '',
+      description TEXT NOT NULL DEFAULT '',
+      amount_int INTEGER NOT NULL,
+      matched_journal_entry_id INTEGER,
+      is_cleared INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS acc_budgets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      fiscal_year INTEGER NOT NULL,
+      month INTEGER NOT NULL,
+      department TEXT NOT NULL DEFAULT '',
+      account_code TEXT NOT NULL,
+      budget_amount_int INTEGER NOT NULL DEFAULT 0
+    );
+  `)
+
+  insAcc.run('3200', 'الأرباح المحتجزة / نتائج سنوات سابقة', 'equity', 'credit')
+  insMap.run('retained_earnings', '3200', 'الأرباح المحتجزة')
+  insMap.run('overhead_variance', '5160', 'انحراف المصاريف الصناعية غير المباشرة')
+  insMap.run('cogs', '5100', 'تكلفة المبيعات والإنتاج')
+  insMap.run('wip', '1310', 'إنتاج تحت التشغيل (WIP)')
+  insMap.run('overhead_applied', '5260', 'مصاريف تشغيلية محملة')
+
+  seedSetting.run('acc_overhead_variance_target', 'cogs', 'نص', '0', '0')
+  seedSetting.run('acc_large_entry_threshold_egp', '50000', 'ج.م', '100', '10000000')
+  seedSetting.run('acc_enable_budgets', 'false', 'منطقي', '0', '1')
+
+  // Expenses upgrade: cost center, cash box, VAT treatment, attachment, status & journal link
+  const expCols = (sqlite.prepare(`PRAGMA table_info(expenses)`).all() as Array<{ name: string }>).map((c) => c.name)
+  const addExpCol = (col: string, ddl: string) => {
+    if (!expCols.includes(col)) sqlite.exec(`ALTER TABLE expenses ADD COLUMN ${col} ${ddl}`)
+  }
+  addExpCol('department', `TEXT NOT NULL DEFAULT ''`)
+  addExpCol('cash_box_id', `INTEGER`)
+  addExpCol('vat_treatment', `TEXT NOT NULL DEFAULT 'exempt'`)
+  addExpCol('vat_amount_int', `INTEGER NOT NULL DEFAULT 0`)
+  addExpCol('attachment_path', `TEXT NOT NULL DEFAULT ''`)
+  addExpCol('status', `TEXT NOT NULL DEFAULT 'approved'`)
+  addExpCol('journal_entry_id', `INTEGER`)
+
+  insMap.run('exp_rent', '5210', 'مصروف الإيجار')
+  insMap.run('exp_electricity', '5220', 'مصروف الكهرباء والمرافق')
+  insMap.run('exp_maintenance', '5230', 'مصروف الصيانة')
+  insMap.run('exp_transport', '5240', 'مصروف النقل والشحن')
+  insMap.run('exp_supplies', '5250', 'مصروف المستلزمات')
+  insMap.run('exp_other', '5260', 'مصروفات تشغيلية متنوعة')
+
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS exp_recurring_rules (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      title TEXT NOT NULL,
+      category TEXT NOT NULL,
+      amount_int INTEGER NOT NULL,
+      vat_treatment TEXT NOT NULL DEFAULT 'exempt',
+      department TEXT NOT NULL DEFAULT '',
+      payment_method TEXT NOT NULL DEFAULT 'cash',
+      is_active INTEGER NOT NULL DEFAULT 1,
+      last_generated_month TEXT NOT NULL DEFAULT ''
+    );
+  `)
+  seedSetting.run('exp_monthly_alert_egp', '25000', 'ج.م', '0', '10000000')
+
+  ensureColumn('employees', 'phone', `TEXT NOT NULL DEFAULT ''`)
+  ensureColumn('employees', 'national_id', `TEXT NOT NULL DEFAULT ''`)
+  ensureColumn('employees', 'hire_date', `TEXT NOT NULL DEFAULT ''`)
+  ensureColumn('employees', 'status', `TEXT NOT NULL DEFAULT 'active'`)
+  ensureColumn('employees', 'shift_id', `INTEGER`)
+  ensureColumn('employees', 'fixed_allowance_int', `INTEGER NOT NULL DEFAULT 0`)
+  ensureColumn('employees', 'annual_leave_balance', `INTEGER NOT NULL DEFAULT 21`)
+  ensureColumn('employees', 'notes', `TEXT NOT NULL DEFAULT ''`)
+
+  ensureColumn('payroll_runs', 'allowance_amount_int', `INTEGER NOT NULL DEFAULT 0`)
+  ensureColumn('payroll_runs', 'bonus_amount_int', `INTEGER NOT NULL DEFAULT 0`)
+  ensureColumn('payroll_runs', 'loan_deduction_int', `INTEGER NOT NULL DEFAULT 0`)
+  ensureColumn('payroll_runs', 'disbursed_amount_int', `INTEGER NOT NULL DEFAULT 0`)
+  ensureColumn('payroll_runs', 'disbursed_at', `TEXT`)
+  ensureColumn('payroll_runs', 'disbursement_box_id', `INTEGER`)
+  ensureColumn('payroll_runs', 'journal_entry_id', `INTEGER`)
+  ensureColumn('payroll_runs', 'status', `TEXT NOT NULL DEFAULT 'posted'`)
+
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS hr_shifts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      start_time TEXT NOT NULL DEFAULT '08:00',
+      end_time TEXT NOT NULL DEFAULT '16:00',
+      grace_minutes INTEGER NOT NULL DEFAULT 15,
+      late_deduction_per_min_int INTEGER NOT NULL DEFAULT 0,
+      is_default INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS hr_loans (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      employee_id INTEGER NOT NULL REFERENCES employees(id),
+      amount_int INTEGER NOT NULL,
+      installment_count INTEGER NOT NULL DEFAULT 1,
+      installment_amount_int INTEGER NOT NULL,
+      remaining_int INTEGER NOT NULL,
+      start_month TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'active',
+      cash_box_id INTEGER,
+      journal_entry_id INTEGER,
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_hr_loans_emp ON hr_loans(employee_id);
+
+    CREATE TABLE IF NOT EXISTS hr_loan_installments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      loan_id INTEGER NOT NULL REFERENCES hr_loans(id),
+      employee_id INTEGER NOT NULL REFERENCES employees(id),
+      month TEXT NOT NULL,
+      amount_int INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      payroll_run_id INTEGER
+    );
+    CREATE INDEX IF NOT EXISTS idx_hr_loan_inst_month ON hr_loan_installments(month, employee_id);
+
+    CREATE TABLE IF NOT EXISTS hr_leave_requests (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      employee_id INTEGER NOT NULL REFERENCES employees(id),
+      leave_type TEXT NOT NULL,
+      from_date TEXT NOT NULL,
+      to_date TEXT NOT NULL,
+      days_count INTEGER NOT NULL,
+      reason TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'pending',
+      approved_by INTEGER,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_hr_leave_emp ON hr_leave_requests(employee_id);
+
+    CREATE TABLE IF NOT EXISTS hr_bonuses_penalties (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      employee_id INTEGER NOT NULL REFERENCES employees(id),
+      month TEXT NOT NULL,
+      entry_type TEXT NOT NULL,
+      amount_int INTEGER NOT NULL,
+      reason TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_hr_bp_month ON hr_bonuses_penalties(month, employee_id);
+  `)
+
+  const shiftCount = (sqlite.prepare(`SELECT COUNT(*) AS cnt FROM hr_shifts`).get() as { cnt: number }).cnt
+  if (shiftCount === 0) {
+    sqlite
+      .prepare(
+        `INSERT INTO hr_shifts (name, start_time, end_time, grace_minutes, late_deduction_per_min_int, is_default)
+         VALUES ('الوردية الصباحية', '08:00', '16:00', 15, 0, 1)`
+      )
+      .run()
+  }
+
+  sqlite
+    .prepare(
+      `INSERT OR IGNORE INTO accounts (code, name, account_type, normal_side, is_header, is_active, is_suggestion, balance_int)
+       VALUES ('1135', 'سلف ومستحقات الموظفين', 'asset', 'debit', 0, 1, 1, 0)`
+    )
+    .run()
+  sqlite
+    .prepare(
+      `INSERT OR IGNORE INTO accounts (code, name, account_type, normal_side, is_header, is_active, is_suggestion, balance_int)
+       VALUES ('5300', 'مصروف الرواتب والأجور', 'expense', 'debit', 0, 1, 1, 0)`
+    )
+    .run()
+  sqlite
+    .prepare(
+      `INSERT OR IGNORE INTO accounts (code, name, account_type, normal_side, is_header, is_active, is_suggestion, balance_int)
+       VALUES ('2200', 'رواتب وأجور مستحقة', 'liability', 'credit', 0, 1, 1, 0)`
+    )
+    .run()
+  insMap.run('employee_advances', '1135', 'سلف ومستحقات الموظفين')
+  insMap.run('wages_expense', '5300', 'مصروف الرواتب والأجور')
+  insMap.run('wages_payable', '2200', 'رواتب وأجور مستحقة')
+
+  seedSetting.run('company_name', 'مصنع علام للمنسوجات', 'نص', null, null)
+  seedSetting.run('company_address', '', 'نص', null, null)
+  seedSetting.run('company_phone', '', 'نص', null, null)
+  seedSetting.run('company_tax_id', '', 'نص', null, null)
+  seedSetting.run('company_commercial_reg', '', 'نص', null, null)
+  seedSetting.run('print_footer_note', 'شكراً لتعاملكم معنا', 'نص', null, null)
+  seedSetting.run('company_logo_data_url', '', 'نص', null, null)
+  seedSetting.run('auth_min_password_length', '6', 'حرف', '4', '32')
+  seedSetting.run('auth_max_failed_attempts', '5', 'محاولة', '3', '20')
+  seedSetting.run('auth_lockout_minutes', '5', 'دقيقة', '1', '1440')
+  seedSetting.run('backup_retention_count', '30', 'نسخة', '5', '365')
+
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS role_permissions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      role_name TEXT NOT NULL,
+      module_key TEXT NOT NULL,
+      can_view INTEGER NOT NULL DEFAULT 1,
+      can_create INTEGER NOT NULL DEFAULT 0,
+      can_edit INTEGER NOT NULL DEFAULT 0,
+      can_delete INTEGER NOT NULL DEFAULT 0,
+      can_approve INTEGER NOT NULL DEFAULT 0,
+      can_export INTEGER NOT NULL DEFAULT 1,
+      UNIQUE(role_name, module_key)
+    );
+
+    CREATE TABLE IF NOT EXISTS silk_order_payments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+      cash_box_id INTEGER NOT NULL,
+      amount_int INTEGER NOT NULL,
+      payment_method TEXT NOT NULL DEFAULT 'cash',
+      payment_date TEXT NOT NULL,
+      notes TEXT NOT NULL DEFAULT '',
+      journal_entry_id INTEGER,
+      created_by INTEGER,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_silk_pay_order ON silk_order_payments(production_order_id);
+  `)
+
+  const rpCount = (sqlite.prepare(`SELECT COUNT(*) AS cnt FROM role_permissions`).get() as { cnt: number }).cnt
+  if (rpCount === 0) {
+    const insRp = sqlite.prepare(
+      `INSERT OR IGNORE INTO role_permissions
+         (role_name, module_key, can_view, can_create, can_edit, can_delete, can_approve, can_export)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    const modules = ['accounting', 'expenses', 'hr', 'inventory', 'production', 'customers', 'reports', 'system']
+    const roles: Array<[string, number, number, number, number, number, number]> = [
+      ['admin', 1, 1, 1, 1, 1, 1],
+      ['manager', 1, 1, 1, 0, 1, 1],
+      ['accountant', 1, 1, 1, 0, 1, 1],
+      ['storekeeper', 1, 1, 1, 0, 0, 1],
+      ['operator', 1, 1, 0, 0, 0, 0]
+    ]
+    for (const [rName, v, c, e, d, a, ex] of roles) {
+      for (const mod of modules) {
+        const isSys = mod === 'system' && rName !== 'admin'
+        insRp.run(rName, mod, isSys ? 0 : v, isSys ? 0 : c, isSys ? 0 : e, isSys ? 0 : d, isSys ? 0 : a, isSys ? 0 : ex)
+      }
+    }
+  }
 }

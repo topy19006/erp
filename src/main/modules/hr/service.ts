@@ -1,9 +1,19 @@
 import Decimal from 'decimal.js'
 import type Database from 'better-sqlite3'
 import { canViewCostAndProfit, type Department, type UserRole } from '@shared/constants'
-import type { EmployeeDto, PayrollRunDto, PayType } from '@shared/contracts'
+import type {
+  AttendanceStatus,
+  EmployeeDto,
+  HrAdjustmentDto,
+  HrDailyAttendanceDto,
+  HrMonthlyAttendanceSummaryDto,
+  PayrollRunDto,
+  PayType
+} from '@shared/contracts'
 import { MONEY_SCALE, fromMoneyInt, fromQtyInt, toMoneyInt } from '@shared/money'
+import { getMappedAccountCode, postHardenedJournalEntry } from '@main/modules/accounting/accCore'
 import { writeAuditLog } from '@main/services/audit'
+import { computeLateMinutes } from './hrV2'
 
 export interface PayrollCalcInput {
   payType: PayType
@@ -64,7 +74,11 @@ export function listEmployees(sqlite: Database.Database, role: UserRole): Employ
   const rows = sqlite
     .prepare(
       `SELECT id, code, full_name AS fullName, department, pay_type AS payType,
-              base_salary_or_rate_int AS baseSalaryOrRateInt, created_at AS createdAt
+              base_salary_or_rate_int AS baseSalaryOrRateInt,
+              phone, national_id AS nationalId, hire_date AS hireDate,
+              status, shift_id AS shiftId, fixed_allowance_int AS fixedAllowanceInt,
+              annual_leave_balance AS annualLeaveBalance, notes,
+              created_at AS createdAt
        FROM employees
        WHERE deleted_at IS NULL
        ORDER BY id DESC`
@@ -76,12 +90,21 @@ export function listEmployees(sqlite: Database.Database, role: UserRole): Employ
     department: Department
     payType: PayType
     baseSalaryOrRateInt: number
+    phone: string
+    nationalId: string
+    hireDate: string
+    status: 'active' | 'on_leave' | 'terminated'
+    shiftId: number | null
+    fixedAllowanceInt: number
+    annualLeaveBalance: number
+    notes: string
     createdAt: string
   }>
 
   return rows.map((r) => ({
     ...r,
-    baseSalaryOrRateInt: showSalary ? r.baseSalaryOrRateInt : null
+    baseSalaryOrRateInt: showSalary ? r.baseSalaryOrRateInt : null,
+    fixedAllowanceInt: showSalary ? r.fixedAllowanceInt : null
   }))
 }
 
@@ -96,18 +119,53 @@ export function saveEmployee(
     department: Department
     payType: PayType
     baseSalaryOrRate: number
+    phone?: string
+    nationalId?: string
+    hireDate?: string
+    status?: 'active' | 'on_leave' | 'terminated'
+    shiftId?: number | null
+    fixedAllowance?: number
+    annualLeaveBalance?: number
+    notes?: string
   }
 ): EmployeeDto {
   const showSalary = canViewCostAndProfit(role)
   const rateInt = toMoneyInt(input.baseSalaryOrRate)
+  const allowanceInt = toMoneyInt(input.fixedAllowance ?? 0)
+  const phone = input.phone ?? ''
+  const nationalId = input.nationalId ?? ''
+  const hireDate = input.hireDate ?? ''
+  const status = input.status ?? 'active'
+  const shiftId = input.shiftId ?? null
+  const annualLeaveBalance = input.annualLeaveBalance ?? 21
+  const notes = input.notes ?? ''
   const nowIso = new Date().toISOString()
 
   if (input.id) {
     sqlite
       .prepare(
-        `UPDATE employees SET code = ?, full_name = ?, department = ?, pay_type = ?, base_salary_or_rate_int = ? WHERE id = ?`
+        `UPDATE employees
+         SET code = ?, full_name = ?, department = ?, pay_type = ?, base_salary_or_rate_int = ?,
+             phone = ?, national_id = ?, hire_date = ?, status = ?, shift_id = ?,
+             fixed_allowance_int = ?, annual_leave_balance = ?, notes = ?
+         WHERE id = ?`
       )
-      .run(input.code, input.fullName, input.department, input.payType, rateInt, input.id)
+      .run(
+        input.code,
+        input.fullName,
+        input.department,
+        input.payType,
+        rateInt,
+        phone,
+        nationalId,
+        hireDate,
+        status,
+        shiftId,
+        allowanceInt,
+        annualLeaveBalance,
+        notes,
+        input.id
+      )
     writeAuditLog(sqlite, {
       userId: actorUserId,
       action: 'UPDATE_EMPLOYEE',
@@ -120,10 +178,28 @@ export function saveEmployee(
 
   const info = sqlite
     .prepare(
-      `INSERT INTO employees (code, full_name, department, pay_type, base_salary_or_rate_int, created_at)
-       VALUES (?, ?, ?, ?, ?, ?)`
+      `INSERT INTO employees (
+         code, full_name, department, pay_type, base_salary_or_rate_int,
+         phone, national_id, hire_date, status, shift_id,
+         fixed_allowance_int, annual_leave_balance, notes, created_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
-    .run(input.code, input.fullName, input.department, input.payType, rateInt, nowIso)
+    .run(
+      input.code,
+      input.fullName,
+      input.department,
+      input.payType,
+      rateInt,
+      phone,
+      nationalId,
+      hireDate,
+      status,
+      shiftId,
+      allowanceInt,
+      annualLeaveBalance,
+      notes,
+      nowIso
+    )
   const id = Number(info.lastInsertRowid)
   writeAuditLog(sqlite, {
     userId: actorUserId,
@@ -140,6 +216,14 @@ export function saveEmployee(
     department: input.department,
     payType: input.payType,
     baseSalaryOrRateInt: showSalary ? rateInt : null,
+    phone,
+    nationalId,
+    hireDate,
+    status,
+    shiftId,
+    fixedAllowanceInt: showSalary ? allowanceInt : null,
+    annualLeaveBalance,
+    notes,
     createdAt: nowIso
   }
 }
@@ -166,15 +250,26 @@ export function listPayrollRuns(
   month?: string
 ): PayrollRunDto[] {
   const showSalary = canViewCostAndProfit(role)
-  const filter = month ? 'WHERE pr.month = ?' : ''
+  const filter = month ? `WHERE pr.month = ? AND pr.status != 'reversed'` : `WHERE pr.status != 'reversed'`
   const params = month ? [month] : []
 
   const rows = sqlite
     .prepare(
       `SELECT pr.id, pr.month, pr.employee_id AS employeeId, e.full_name AS employeeName,
+              e.department,
               pr.base_amount_int AS baseAmountInt, pr.piecework_amount_int AS pieceworkAmountInt,
-              pr.overtime_amount_int AS overtimeAmountInt, pr.deductions_int AS deductionsInt,
-              pr.net_pay_int AS netPayInt, pr.created_at AS createdAt
+              pr.overtime_amount_int AS overtimeAmountInt,
+              pr.allowance_amount_int AS allowanceAmountInt,
+              pr.bonus_amount_int AS bonusAmountInt,
+              pr.loan_deduction_int AS loanDeductionInt,
+              pr.deductions_int AS deductionsInt,
+              pr.net_pay_int AS netPayInt,
+              pr.disbursed_amount_int AS disbursedAmountInt,
+              pr.disbursed_at AS disbursedAt,
+              pr.disbursement_box_id AS disbursementBoxId,
+              pr.journal_entry_id AS journalEntryId,
+              pr.status,
+              pr.created_at AS createdAt
        FROM payroll_runs pr
        INNER JOIN employees e ON e.id = pr.employee_id
        ${filter}
@@ -185,11 +280,20 @@ export function listPayrollRuns(
     month: string
     employeeId: number
     employeeName: string
+    department: string
     baseAmountInt: number
     pieceworkAmountInt: number
     overtimeAmountInt: number
+    allowanceAmountInt: number
+    bonusAmountInt: number
+    loanDeductionInt: number
     deductionsInt: number
     netPayInt: number
+    disbursedAmountInt: number
+    disbursedAt: string | null
+    disbursementBoxId: number | null
+    journalEntryId: number | null
+    status: 'posted' | 'disbursed' | 'reversed'
     createdAt: string
   }>
 
@@ -198,11 +302,20 @@ export function listPayrollRuns(
     month: r.month,
     employeeId: r.employeeId,
     employeeName: r.employeeName,
+    department: r.department,
     baseAmountInt: showSalary ? r.baseAmountInt : null,
     pieceworkAmountInt: showSalary ? r.pieceworkAmountInt : null,
     overtimeAmountInt: showSalary ? r.overtimeAmountInt : null,
+    allowanceAmountInt: showSalary ? r.allowanceAmountInt : null,
+    bonusAmountInt: showSalary ? r.bonusAmountInt : null,
+    loanDeductionInt: showSalary ? r.loanDeductionInt : null,
     deductionsInt: showSalary ? r.deductionsInt : null,
     netPayInt: showSalary ? r.netPayInt : null,
+    disbursedAmountInt: showSalary ? r.disbursedAmountInt : null,
+    disbursedAt: r.disbursedAt,
+    disbursementBoxId: r.disbursementBoxId,
+    journalEntryId: r.journalEntryId,
+    status: r.status,
     createdAt: r.createdAt
   }))
 }
@@ -230,24 +343,46 @@ export function generatePayrollRun(
   const nowIso = new Date().toISOString()
 
   sqlite.transaction(() => {
+    const existing = sqlite
+      .prepare(`SELECT COUNT(*) AS count FROM payroll_runs WHERE month = ? AND status != 'reversed'`)
+      .get(input.month) as { count: number }
+    if (existing.count > 0) {
+      throw new Error('تم اعتماد مسيّر رواتب لهذه الفترة بالفعل؛ لا يمكن ترحيله مرتين')
+    }
+
     const emps = sqlite
       .prepare(
-        `SELECT id, full_name AS fullName, pay_type AS payType, base_salary_or_rate_int AS baseSalaryOrRateInt
-         FROM employees WHERE deleted_at IS NULL`
+        `SELECT e.id, e.full_name AS fullName, e.department, e.pay_type AS payType,
+                e.base_salary_or_rate_int AS baseSalaryOrRateInt,
+                e.fixed_allowance_int AS fixedAllowanceInt,
+                COALESCE(s.late_deduction_per_min_int, def.late_deduction_per_min_int, 0) AS lateDedPerMinInt
+         FROM employees e
+         LEFT JOIN hr_shifts s ON s.id = e.shift_id
+         LEFT JOIN hr_shifts def ON def.is_default = 1
+         WHERE e.deleted_at IS NULL AND e.status != 'terminated'`
       )
       .all() as Array<{
       id: number
       fullName: string
+      department: string
       payType: PayType
       baseSalaryOrRateInt: number
+      fixedAllowanceInt: number
+      lateDedPerMinInt: number
     }>
 
     const insertRun = sqlite.prepare(
       `INSERT INTO payroll_runs (
         month, employee_id, base_amount_int, piecework_amount_int,
-        overtime_amount_int, deductions_int, net_pay_int, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+        overtime_amount_int, allowance_amount_int, bonus_amount_int,
+        loan_deduction_int, deductions_int, net_pay_int, status, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'posted', ?)`
     )
+
+    let totalNetPayInt = 0
+    let totalLoanDedInt = 0
+    const deptWagesMap = new Map<string, number>()
+    const insertedRunIds: number[] = []
 
     for (const emp of emps) {
       const prod = sqlite
@@ -262,27 +397,200 @@ export function generatePayrollRun(
         hoursWorkedInt: number
       }
 
+      const sewProd = sqlite
+        .prepare(
+          `SELECT COALESCE(SUM(wage_int), 0) AS sewWageInt,
+                  COALESCE(SUM(minutes_worked), 0) AS sewMinutes
+           FROM sewing_operation_logs
+           WHERE employee_id = ? AND substr(work_date, 1, 7) = ?`
+        )
+        .get(emp.id, input.month) as {
+        sewWageInt: number
+        sewMinutes: number
+      }
+
+      const combinedPieceworkEarnedInt =
+        prod.pieceworkEarnedInt + (emp.payType === 'piecework' ? sewProd.sewWageInt : 0)
+      const combinedHoursWorkedInt =
+        prod.hoursWorkedInt + Math.round((sewProd.sewMinutes * 1000) / 60)
+
+      const adj = sqlite
+        .prepare(
+          `SELECT absent_days AS absentDays, advance_amount_int AS advanceAmountInt
+           FROM hr_attendance_advances
+           WHERE employee_id = ? AND month = ?`
+        )
+        .get(emp.id, input.month) as { absentDays: number; advanceAmountInt: number } | undefined
+
+      const dailyAgg = sqlite
+        .prepare(
+          `SELECT COALESCE(SUM(CASE WHEN status = 'absent' THEN 1 ELSE 0 END), 0) AS dailyAbsentDays,
+                  COALESCE(SUM(overtime_hours), 0) AS dailyOvertimeHours,
+                  COALESCE(SUM(deduction_amount_int), 0) AS dailyDeductionsInt,
+                  COALESCE(SUM(late_minutes), 0) AS dailyLateMinutes
+           FROM hr_daily_attendance
+           WHERE employee_id = ? AND substr(work_date, 1, 7) = ?`
+        )
+        .get(emp.id, input.month) as {
+        dailyAbsentDays: number
+        dailyOvertimeHours: number
+        dailyDeductionsInt: number
+        dailyLateMinutes: number
+      }
+
+      const unpaidLeaveRow = sqlite
+        .prepare(
+          `SELECT COALESCE(SUM(days_count), 0) AS unpaidDays
+           FROM hr_leave_requests
+           WHERE employee_id = ? AND leave_type = 'unpaid' AND status = 'approved'
+             AND substr(from_date, 1, 7) = ?`
+        )
+        .get(emp.id, input.month) as { unpaidDays: number }
+
+      const bpRows = sqlite
+        .prepare(
+          `SELECT entry_type AS entryType, COALESCE(SUM(amount_int), 0) AS totalInt
+           FROM hr_bonuses_penalties
+           WHERE employee_id = ? AND month = ?
+           GROUP BY entry_type`
+        )
+        .all(emp.id, input.month) as Array<{ entryType: string; totalInt: number }>
+      const bonusInt = bpRows.find((r) => r.entryType === 'bonus')?.totalInt ?? 0
+      const penaltyInt = bpRows.find((r) => r.entryType === 'penalty')?.totalInt ?? 0
+
+      const effectiveAbsentDays =
+        ((adj?.absentDays ?? 0) > 0 ? adj!.absentDays : dailyAgg.dailyAbsentDays) +
+        (unpaidLeaveRow.unpaidDays ?? 0)
+      const absentDeductionEgp =
+        emp.payType === 'monthly' && effectiveAbsentDays > 0
+          ? fromMoneyInt(emp.baseSalaryOrRateInt)
+              .div(30)
+              .times(effectiveAbsentDays)
+              .toDecimalPlaces(2, Decimal.ROUND_HALF_UP)
+              .toNumber()
+          : 0
+      const advanceEgp = adj?.advanceAmountInt ? fromMoneyInt(adj.advanceAmountInt).toNumber() : 0
+      const dailyDeductionEgp = fromMoneyInt(dailyAgg.dailyDeductionsInt).toNumber()
+      const lateDedEgp = fromMoneyInt(dailyAgg.dailyLateMinutes * emp.lateDedPerMinInt).toNumber()
+      const penaltyEgp = fromMoneyInt(penaltyInt).toNumber()
+
+      const totalDeductionsEgp =
+        (input.deductionsByEmployee[String(emp.id)] ?? 0) +
+        absentDeductionEgp +
+        advanceEgp +
+        dailyDeductionEgp +
+        lateDedEgp +
+        penaltyEgp
+      const totalOvertimeHours =
+        (input.overtimeHoursByEmployee[String(emp.id)] ?? 0) + dailyAgg.dailyOvertimeHours
+
       const calc = calculatePayrollLine({
         payType: emp.payType,
         baseSalaryOrRateInt: emp.baseSalaryOrRateInt,
-        pieceworkEarnedInt: prod.pieceworkEarnedInt,
-        hoursWorkedInt: prod.hoursWorkedInt,
-        overtimeHours: input.overtimeHoursByEmployee[String(emp.id)] ?? 0,
+        pieceworkEarnedInt: combinedPieceworkEarnedInt,
+        hoursWorkedInt: combinedHoursWorkedInt,
+        overtimeHours: totalOvertimeHours,
         hourlyRateEgp,
         overtimeMultiplier,
-        deductionsEgp: input.deductionsByEmployee[String(emp.id)] ?? 0
+        deductionsEgp: totalDeductionsEgp
       })
 
-      insertRun.run(
+      const allowanceInt = emp.fixedAllowanceInt ?? 0
+      const grossPlusExtrasInt =
+        calc.baseAmountInt + calc.pieceworkAmountInt + calc.overtimeAmountInt + allowanceInt + bonusInt
+      const preLoanNetInt = Math.max(0, grossPlusExtrasInt - calc.deductionsInt)
+
+      const pendingInsts = sqlite
+        .prepare(
+          `SELECT id, loan_id AS loanId, amount_int AS amountInt
+           FROM hr_loan_installments
+           WHERE employee_id = ? AND month = ? AND status = 'pending'
+           ORDER BY id ASC`
+        )
+        .all(emp.id, input.month) as Array<{ id: number; loanId: number; amountInt: number }>
+
+      let loanDeductionInt = 0
+      const matchedInsts: Array<{ id: number; loanId: number; amountInt: number }> = []
+      for (const inst of pendingInsts) {
+        if (loanDeductionInt + inst.amountInt <= preLoanNetInt) {
+          loanDeductionInt += inst.amountInt
+          matchedInsts.push(inst)
+        }
+      }
+      const netPayInt = preLoanNetInt - loanDeductionInt
+
+      const runRes = insertRun.run(
         input.month,
         emp.id,
         calc.baseAmountInt,
         calc.pieceworkAmountInt,
         calc.overtimeAmountInt,
+        allowanceInt,
+        bonusInt,
+        loanDeductionInt,
         calc.deductionsInt,
-        calc.netPayInt,
+        netPayInt,
         nowIso
       )
+      const runId = Number(runRes.lastInsertRowid)
+      insertedRunIds.push(runId)
+
+      for (const inst of matchedInsts) {
+        sqlite
+          .prepare(`UPDATE hr_loan_installments SET status = 'deducted', payroll_run_id = ? WHERE id = ?`)
+          .run(runId, inst.id)
+        sqlite
+          .prepare(
+            `UPDATE hr_loans
+             SET remaining_int = MAX(0, remaining_int - ?),
+                 status = CASE WHEN remaining_int - ? <= 0 THEN 'settled' ELSE status END
+             WHERE id = ?`
+          )
+          .run(inst.amountInt, inst.amountInt, inst.loanId)
+      }
+
+      const deptGrossInt = netPayInt + loanDeductionInt
+      if (deptGrossInt > 0) {
+        deptWagesMap.set(emp.department, (deptWagesMap.get(emp.department) ?? 0) + deptGrossInt)
+      }
+      totalNetPayInt += netPayInt
+      totalLoanDedInt += loanDeductionInt
+    }
+
+    sqlite
+      .prepare(`UPDATE sewing_operation_logs SET payroll_locked = 1 WHERE substr(work_date, 1, 7) = ?`)
+      .run(input.month)
+
+    const totalDebitInt = totalNetPayInt + totalLoanDedInt
+    if (totalDebitInt > 0) {
+      const wagesExpAcc = getMappedAccountCode(sqlite, 'wages_expense')
+      const wagesPayAcc = getMappedAccountCode(sqlite, 'wages_payable')
+      const advAcc = getMappedAccountCode(sqlite, 'employee_advances')
+
+      const jeLines: Array<{ accountCode: string; debitInt: number; creditInt: number; department?: string | null }> = []
+      for (const [dept, amt] of deptWagesMap.entries()) {
+        jeLines.push({ accountCode: wagesExpAcc, debitInt: amt, creditInt: 0, department: dept })
+      }
+      if (totalLoanDedInt > 0) {
+        jeLines.push({ accountCode: advAcc, debitInt: 0, creditInt: totalLoanDedInt })
+      }
+      if (totalNetPayInt > 0) {
+        jeLines.push({ accountCode: wagesPayAcc, debitInt: 0, creditInt: totalNetPayInt })
+      }
+
+      const je = postHardenedJournalEntry(sqlite, actorUserId, role, {
+        journalType: 'system',
+        entryDate: `${input.month}-28`,
+        description: `استحقاق رواتب وأجور شهر ${input.month}`,
+        referenceType: 'payroll',
+        referenceId: input.month,
+        lines: jeLines
+      })
+
+      const updJe = sqlite.prepare(`UPDATE payroll_runs SET journal_entry_id = ? WHERE id = ?`)
+      for (const runId of insertedRunIds) {
+        updJe.run(je.entryId, runId)
+      }
     }
 
     writeAuditLog(sqlite, {
@@ -290,9 +598,409 @@ export function generatePayrollRun(
       action: 'GENERATE_PAYROLL',
       tableName: 'payroll_runs',
       recordId: input.month,
-      newValue: { month: input.month, count: emps.length }
+      newValue: { month: input.month, count: emps.length, totalNetPayInt, totalLoanDedInt }
     })
   })()
 
   return listPayrollRuns(sqlite, role, input.month)
+}
+
+export function listHrAdjustments(
+  sqlite: Database.Database,
+  role: UserRole,
+  month: string
+): HrAdjustmentDto[] {
+  const showSalary = canViewCostAndProfit(role)
+  const rows = sqlite
+    .prepare(
+      `SELECT e.id AS employeeId, e.full_name AS employeeName,
+              COALESCE(a.absent_days, 0) AS absentDays,
+              COALESCE(a.advance_amount_int, 0) AS advanceAmountInt,
+              COALESCE(a.notes, '') AS notes
+       FROM employees e
+       LEFT JOIN hr_attendance_advances a ON a.employee_id = e.id AND a.month = ?
+       WHERE e.deleted_at IS NULL
+       ORDER BY e.full_name ASC`
+    )
+    .all(month) as Array<{
+    employeeId: number
+    employeeName: string
+    absentDays: number
+    advanceAmountInt: number
+    notes: string
+  }>
+
+  return rows.map((r) => ({
+    employeeId: r.employeeId,
+    employeeName: r.employeeName,
+    month,
+    absentDays: r.absentDays,
+    advanceAmountInt: showSalary ? r.advanceAmountInt : null,
+    notes: r.notes
+  }))
+}
+
+export function saveHrAdjustment(
+  sqlite: Database.Database,
+  actorUserId: number,
+  role: UserRole,
+  input: {
+    employeeId: number
+    month: string
+    absentDays: number
+    advanceAmount: number
+    notes: string
+  }
+): HrAdjustmentDto {
+  const advanceInt = toMoneyInt(input.advanceAmount)
+  const nowIso = new Date().toISOString()
+
+  sqlite
+    .prepare(
+      `INSERT INTO hr_attendance_advances (employee_id, month, absent_days, advance_amount_int, notes, created_at)
+       VALUES (?, ?, ?, ?, ?, ?)
+       ON CONFLICT(employee_id, month) DO UPDATE SET
+         absent_days = excluded.absent_days,
+         advance_amount_int = excluded.advance_amount_int,
+         notes = excluded.notes`
+    )
+    .run(input.employeeId, input.month, input.absentDays, advanceInt, input.notes, nowIso)
+
+  writeAuditLog(sqlite, {
+    userId: actorUserId,
+    action: 'SAVE_HR_ADJUSTMENT',
+    tableName: 'hr_attendance_advances',
+    recordId: `${input.employeeId}:${input.month}`,
+    newValue: input
+  })
+
+  return listHrAdjustments(sqlite, role, input.month).find((x) => x.employeeId === input.employeeId)!
+}
+
+export function listDailyAttendance(
+  sqlite: Database.Database,
+  role: UserRole,
+  workDate: string
+): HrDailyAttendanceDto[] {
+  const showSalary = canViewCostAndProfit(role)
+  const rows = sqlite
+    .prepare(
+      `SELECT e.id AS employeeId, e.code AS employeeCode, e.full_name AS employeeName,
+              e.department,
+              COALESCE(d.status, 'present') AS status,
+              COALESCE(d.check_in, '') AS checkIn,
+              COALESCE(d.check_out, '') AS checkOut,
+              COALESCE(d.late_minutes, 0) AS lateMinutes,
+              COALESCE(d.overtime_hours, 0) AS overtimeHours,
+              COALESCE(d.deduction_amount_int, 0) AS deductionAmountInt,
+              COALESCE(d.notes, '') AS notes
+       FROM employees e
+       LEFT JOIN hr_daily_attendance d ON d.employee_id = e.id AND d.work_date = ?
+       WHERE e.deleted_at IS NULL
+       ORDER BY e.full_name ASC`
+    )
+    .all(workDate) as Array<{
+    employeeId: number
+    employeeCode: string
+    employeeName: string
+    department: Department
+    status: AttendanceStatus
+    checkIn: string
+    checkOut: string
+    lateMinutes: number
+    overtimeHours: number
+    deductionAmountInt: number
+    notes: string
+  }>
+
+  return rows.map((r) => ({
+    ...r,
+    workDate,
+    deductionAmountInt: showSalary ? r.deductionAmountInt : null
+  }))
+}
+
+export function saveDailyAttendanceBatch(
+  sqlite: Database.Database,
+  actorUserId: number,
+  role: UserRole,
+  input: {
+    workDate: string
+    entries: Array<{
+      employeeId: number
+      status: AttendanceStatus
+      checkIn: string
+      checkOut: string
+      lateMinutes: number
+      overtimeHours: number
+      deductionAmount: number
+      notes: string
+    }>
+  }
+): HrDailyAttendanceDto[] {
+  const nowIso = new Date().toISOString()
+  const upsert = sqlite.prepare(
+    `INSERT INTO hr_daily_attendance (
+      employee_id, work_date, status, check_in, check_out,
+      late_minutes, overtime_hours, deduction_amount_int, notes, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+    ON CONFLICT(employee_id, work_date) DO UPDATE SET
+      status = excluded.status,
+      check_in = excluded.check_in,
+      check_out = excluded.check_out,
+      late_minutes = excluded.late_minutes,
+      overtime_hours = excluded.overtime_hours,
+      deduction_amount_int = excluded.deduction_amount_int,
+      notes = excluded.notes`
+  )
+
+  const shiftStmt = sqlite.prepare(
+    `SELECT COALESCE(s.start_time, def.start_time, '08:00') AS startTime,
+            COALESCE(s.grace_minutes, def.grace_minutes, 15) AS graceMinutes
+     FROM employees e
+     LEFT JOIN hr_shifts s ON s.id = e.shift_id
+     LEFT JOIN hr_shifts def ON def.is_default = 1
+     WHERE e.id = ?
+     LIMIT 1`
+  )
+
+  sqlite.transaction(() => {
+    for (const entry of input.entries) {
+      let lateMins = entry.lateMinutes
+      if (entry.checkIn && lateMins === 0 && (entry.status === 'present' || entry.status === 'late')) {
+        const sh = shiftStmt.get(entry.employeeId) as
+          | { startTime: string; graceMinutes: number }
+          | undefined
+        if (sh) {
+          lateMins = computeLateMinutes(entry.checkIn, sh.startTime, sh.graceMinutes)
+        }
+      }
+      upsert.run(
+        entry.employeeId,
+        input.workDate,
+        entry.status,
+        entry.checkIn,
+        entry.checkOut,
+        lateMins,
+        entry.overtimeHours,
+        toMoneyInt(entry.deductionAmount),
+        entry.notes,
+        nowIso
+      )
+    }
+
+    writeAuditLog(sqlite, {
+      userId: actorUserId,
+      action: 'SAVE_DAILY_ATTENDANCE',
+      tableName: 'hr_daily_attendance',
+      recordId: input.workDate,
+      newValue: { workDate: input.workDate, count: input.entries.length }
+    })
+  })()
+
+  return listDailyAttendance(sqlite, role, input.workDate)
+}
+
+export function getMonthlyAttendanceSummary(
+  sqlite: Database.Database,
+  role: UserRole,
+  month: string
+): HrMonthlyAttendanceSummaryDto[] {
+  const showSalary = canViewCostAndProfit(role)
+  const rows = sqlite
+    .prepare(
+      `SELECT e.id AS employeeId, e.code AS employeeCode, e.full_name AS employeeName, e.department,
+              COALESCE(SUM(CASE WHEN d.status = 'present' THEN 1 ELSE 0 END), 0) AS presentDays,
+              COALESCE(SUM(CASE WHEN d.status = 'late' THEN 1 ELSE 0 END), 0) AS lateDays,
+              COALESCE(SUM(CASE WHEN d.status = 'absent' THEN 1 ELSE 0 END), 0) AS absentDays,
+              COALESCE(SUM(CASE WHEN d.status = 'leave' THEN 1 ELSE 0 END), 0) AS leaveDays,
+              COALESCE(SUM(d.late_minutes), 0) AS totalLateMinutes,
+              COALESCE(SUM(d.overtime_hours), 0) AS totalOvertimeHours,
+              COALESCE(SUM(d.deduction_amount_int), 0) AS dailyDeductionsInt,
+              COALESCE(a.absent_days, 0) AS manualAbsentDays,
+              COALESCE(a.advance_amount_int, 0) AS advanceAmountInt
+       FROM employees e
+       LEFT JOIN hr_daily_attendance d
+         ON d.employee_id = e.id AND substr(d.work_date, 1, 7) = ?
+       LEFT JOIN hr_attendance_advances a
+         ON a.employee_id = e.id AND a.month = ?
+       WHERE e.deleted_at IS NULL
+       GROUP BY e.id
+       ORDER BY e.full_name ASC`
+    )
+    .all(month, month) as Array<{
+    employeeId: number
+    employeeCode: string
+    employeeName: string
+    department: Department
+    presentDays: number
+    lateDays: number
+    absentDays: number
+    leaveDays: number
+    totalLateMinutes: number
+    totalOvertimeHours: number
+    dailyDeductionsInt: number
+    manualAbsentDays: number
+    advanceAmountInt: number
+  }>
+
+  return rows.map((r) => ({
+    employeeId: r.employeeId,
+    employeeCode: r.employeeCode,
+    employeeName: r.employeeName,
+    department: r.department,
+    presentDays: r.presentDays,
+    lateDays: r.lateDays,
+    absentDays: r.absentDays > 0 ? r.absentDays : r.manualAbsentDays,
+    leaveDays: r.leaveDays,
+    totalLateMinutes: r.totalLateMinutes,
+    totalOvertimeHours: r.totalOvertimeHours,
+    totalDeductionsInt: showSalary ? r.dailyDeductionsInt : null,
+    advanceAmountInt: showSalary ? r.advanceAmountInt : null
+  }))
+}
+
+export interface AttendanceMatrixExportData {
+  month: string
+  daysInMonth: number
+  summary: HrMonthlyAttendanceSummaryDto[]
+  dailyLogs: Array<{
+    workDate: string
+    employeeId: number
+    employeeCode: string
+    employeeName: string
+    department: Department
+    status: AttendanceStatus
+    checkIn: string
+    checkOut: string
+    lateMinutes: number
+    overtimeHours: number
+    deductionAmountInt: number | null
+    notes: string
+  }>
+}
+
+export function getMonthlyAttendanceMatrixData(
+  sqlite: Database.Database,
+  role: UserRole,
+  month: string
+): AttendanceMatrixExportData {
+  const showSalary = canViewCostAndProfit(role)
+  const [yStr, mStr] = month.split('-')
+  const daysInMonth = new Date(Number(yStr), Number(mStr), 0).getDate()
+  const summary = getMonthlyAttendanceSummary(sqlite, role, month)
+
+  const dailyLogs = sqlite
+    .prepare(
+      `SELECT d.work_date AS workDate, d.employee_id AS employeeId,
+              e.code AS employeeCode, e.full_name AS employeeName, e.department,
+              d.status, d.check_in AS checkIn, d.check_out AS checkOut,
+              d.late_minutes AS lateMinutes, d.overtime_hours AS overtimeHours,
+              d.deduction_amount_int AS deductionAmountInt, d.notes
+       FROM hr_daily_attendance d
+       JOIN employees e ON e.id = d.employee_id
+       WHERE substr(d.work_date, 1, 7) = ? AND e.deleted_at IS NULL
+       ORDER BY d.work_date ASC, e.full_name ASC`
+    )
+    .all(month) as Array<{
+    workDate: string
+    employeeId: number
+    employeeCode: string
+    employeeName: string
+    department: Department
+    status: AttendanceStatus
+    checkIn: string
+    checkOut: string
+    lateMinutes: number
+    overtimeHours: number
+    deductionAmountInt: number
+    notes: string
+  }>
+
+  return {
+    month,
+    daysInMonth,
+    summary,
+    dailyLogs: dailyLogs.map((l) => ({
+      ...l,
+      deductionAmountInt: showSalary ? l.deductionAmountInt : null
+    }))
+  }
+}
+
+export interface PaySlipData {
+  month: string
+  employeeCode: string
+  employeeName: string
+  department: Department
+  payType: PayType
+  baseAmountInt: number | null
+  pieceworkAmountInt: number | null
+  overtimeAmountInt: number | null
+  deductionsInt: number | null
+  netPayInt: number | null
+  advanceAmountInt: number | null
+  presentDays: number
+  lateDays: number
+  absentDays: number
+  totalLateMinutes: number
+  totalOvertimeHours: number
+}
+
+export function getPaySlipData(
+  sqlite: Database.Database,
+  role: UserRole,
+  month: string,
+  employeeId: number
+): PaySlipData {
+  const showSalary = canViewCostAndProfit(role)
+  const run = sqlite
+    .prepare(
+      `SELECT pr.*, e.code AS employeeCode, e.full_name AS employeeName,
+              e.department, e.pay_type AS payType
+       FROM payroll_runs pr
+       JOIN employees e ON e.id = pr.employee_id
+       WHERE pr.month = ? AND pr.employee_id = ?
+       LIMIT 1`
+    )
+    .get(month, employeeId) as
+    | {
+        base_amount_int: number
+        piecework_amount_int: number
+        overtime_amount_int: number
+        deductions_int: number
+        net_pay_int: number
+        employeeCode: string
+        employeeName: string
+        department: Department
+        payType: PayType
+      }
+    | undefined
+
+  if (!run) {
+    throw new Error('لم يتم العثور على مسير راتب لهذا الموظف في الشهر المحدد')
+  }
+
+  const summary = getMonthlyAttendanceSummary(sqlite, role, month).find(
+    (s) => s.employeeId === employeeId
+  )
+
+  return {
+    month,
+    employeeCode: run.employeeCode,
+    employeeName: run.employeeName,
+    department: run.department,
+    payType: run.payType,
+    baseAmountInt: showSalary ? run.base_amount_int : null,
+    pieceworkAmountInt: showSalary ? run.piecework_amount_int : null,
+    overtimeAmountInt: showSalary ? run.overtime_amount_int : null,
+    deductionsInt: showSalary ? run.deductions_int : null,
+    netPayInt: showSalary ? run.net_pay_int : null,
+    advanceAmountInt: summary?.advanceAmountInt ?? null,
+    presentDays: summary?.presentDays ?? 0,
+    lateDays: summary?.lateDays ?? 0,
+    absentDays: summary?.absentDays ?? 0,
+    totalLateMinutes: summary?.totalLateMinutes ?? 0,
+    totalOvertimeHours: summary?.totalOvertimeHours ?? 0
+  }
 }

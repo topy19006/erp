@@ -1,62 +1,67 @@
 # Design Tokens — ALLAM Textile ERP
 
-Extracted from `C:\Users\Muhammad Allam\Downloads\stitch_garment_factory_erp_desktop_ui\stitch_garment_factory_erp_desktop_ui\garment_erp_desktop\DESIGN.md` and HTML exports (`_1`, `_2`, `_3`, `dtf`).
+> **Source of Truth**: UI-1 Design System Foundation (Linear / Stripe-inspired desktop ERP).
+> Supports **Light + Dark + System** themes via CSS custom properties, **Comfortable + Compact** density modes, a strict **4px spacing grid**, and full **RTL** correctness.
 
-## 1. Colors
-- **Surface & Background**:
-  - `surface` / `background` / `surface-bright`: `#f7f9fb`
-  - `surface-container-lowest`: `#ffffff`
-  - `surface-container-low`: `#f2f4f6`
-  - `surface-container`: `#eceef0`
-  - `surface-container-high`: `#e6e8ea`
-  - `surface-container-highest` / `surface-variant`: `#e0e3e5`
-  - `surface-dim`: `#d8dadc`
-  - `inverse-surface`: `#2d3133` (used in HTML shell title bar & status bar; prose spec also mentions `#0F172A`)
-  - `inverse-on-surface`: `#eff1f3`
-- **Brand / Primary**:
-  - `primary`: `#00288e`, `on-primary`: `#ffffff`
-  - `primary-container`: `#1e40af`, `on-primary-container`: `#a8b8ff`
-  - `primary-fixed`: `#dde1ff`, `primary-fixed-dim`: `#b8c4ff`, `on-primary-fixed`: `#001453`
-- **Secondary**:
-  - `secondary`: `#565e74`, `on-secondary`: `#ffffff`
-  - `secondary-container` / `secondary-fixed`: `#dae2fd`, `on-secondary-fixed`: `#131b2e`
-- **Tertiary / Alerts**:
-  - `tertiary`: `#5b2400`, `tertiary-container`: `#7f3500`, `tertiary-fixed`: `#ffdbca`, `on-tertiary-fixed`: `#341100`
-  - Semantic prose accents: Emerald `#10B981`, Amber `#F59E0B`, Orange `#F97316`, Rose `#EF4444`
-- **Error & Outline**:
-  - `error`: `#ba1a1a`, `on-error`: `#ffffff`, `error-container`: `#ffdad6`, `on-error-container`: `#93000a`
-  - `outline`: `#757684`, `outline-variant`: `#c4c5d5`
+## 1. Color Tokens (CSS Variables, WCAG AA)
 
-## 2. Typography
-- **Font Family**: `Cairo` (bundled locally via `@fontsource/cairo`, Western digits `0-9`, `tabular-nums`)
-- **Scale**:
-  - `title-bar`: 12px / 16px (600)
-  - `headline-lg`: 22px / 30px (700)
-  - `headline-md`: 18px / 26px (600)
-  - `headline-sm`: 15px / 22px (600)
-  - `body-lg`: 14px / 22px (500)
-  - `body-md`: 13px / 20px (400)
-  - `body-sm`: 11.5px / 17px (400)
-  - `table-data`: 12.5px / 18px (500)
-  - `label-md`: 12px / 16px (600)
-  - `label-sm`: 10.5px / 14px (600)
-  - `status-bar`: 11px / 14px (500)
+### Light Theme (`:root` / `[data-theme="light"]`)
+| Token | CSS Variable | Value | Usage |
+|---|---|---|---|
+| `background` | `--bg` | `#f8fafc` | App canvas background |
+| `surface` | `--surface` | `#ffffff` | Cards, tables, panels |
+| `surface-subtle` | `--surface-subtle` | `#f1f5f9` | Table headers, zebra/hover backgrounds, inputs |
+| `surface-raised` | `--surface-raised` | `#ffffff` | Elevated popovers, modals |
+| `border` | `--border` | `#e2e8f0` | Hairline 1px borders & dividers |
+| `border-strong` | `--border-strong` | `#cbd5e1` | Interactive input & button borders |
+| `text` | `--text` | `#0f172a` | Primary text & headings |
+| `text-muted` | `--text-muted` | `#475569` | Secondary labels & subtitles |
+| `text-subtle` | `--text-subtle` | `#64748b` | Captions, placeholders, metadata |
+| `primary` | `--primary` | `#1d4ed8` | Primary brand accent |
+| `primary-hover` | `--primary-hover` | `#1e40af` | Primary hover state |
+| `primary-active` | `--primary-active` | `#1e3a8a` | Primary active/pressed state |
+| `primary-container` | `--primary-container` | `#eff6ff` | Soft primary tint / active nav bg |
+| `on-primary` | `--on-primary` | `#ffffff` | Text on primary fill |
+| `on-primary-container` | `--on-primary-container` | `#1e3a8a` | Text on primary-container |
+| `success` / `container` / `on` | `--success` / `--success-container` / `--on-success-container` | `#047857` / `#ecfdf5` / `#065f46` | Positive profit, completed, normal stock |
+| `warning` / `container` / `on` | `--warning` / `--warning-container` / `--on-warning-container` | `#b45309` / `#fffbeb` / `#92400e` | In-progress, low margin, grace period |
+| `danger` / `container` / `on` | `--danger` / `--danger-container` / `--on-danger-container` | `#b91c1c` / `#fef2f2` / `#991b1b` | Loss, low stock, destructive actions |
+| `info` / `container` / `on` | `--info` / `--info-container` / `--on-info-container` | `#0369a1` / `#f0f9ff` / `#075985` | Informational badges & notices |
 
-## 3. Border Radius
-- `DEFAULT`: `0.25rem` (4px)
-- `lg`: `0.5rem` (8px)
-- `xl`: `0.75rem` (12px)
-- `full`: `9999px`
+### Dark Theme (`[data-theme="dark"]`)
+| Token | CSS Variable | Value |
+|---|---|---|
+| `background` | `--bg` | `#0b1120` |
+| `surface` | `--surface` | `#111827` |
+| `surface-subtle` / `surface-raised` | `--surface-subtle` / `--surface-raised` | `#1e293b` |
+| `border` / `border-strong` | `--border` / `--border-strong` | `#1e293b` / `#334155` |
+| `text` / `text-muted` / `text-subtle` | `--text` / `--text-muted` / `--text-subtle` | `#f8fafc` / `#cbd5e1` / `#94a3b8` |
+| `primary` / `hover` / `active` | `--primary` / `--primary-hover` / `--primary-active` | `#3b82f6` / `#60a5fa` / `#2563eb` |
+| `primary-container` / `on-primary-container` | `--primary-container` / `--on-primary-container` | `rgba(59,130,246,0.18)` / `#bfdbfe` |
+| `success` / `warning` / `danger` / `info` | `--success` / `--warning` / `--danger` / `--info` | `#10b981` / `#f59e0b` / `#f87171` / `#38bdf8` |
 
-## 4. Spacing
-- `space-xs`: `0.25rem` (4px)
-- `space-sm`: `0.375rem` (6px)
-- `space-md`: `0.75rem` (12px)
-- `space-lg`: `1.125rem` (18px)
-- `space-xl`: `1.5rem` (24px)
-- `gutter-compact`: `0.5rem`, `gutter`: `0.75rem`, `margin`: `1rem`
+## 2. Scale (4px Grid, Radius, Shadows, Type, Z-Index, Motion)
+- **Spacing**: `space-xs` (`4px`), `space-sm` (`8px`), `space-md` (`12px`), `space-lg` (`16px`), `space-xl` (`24px`).
+- **Border Radius**: `sm` (`4px`), `md` (`6px`), `lg` (`8px`), `xl` (`12px`), `2xl` (`16px`), `full` (`9999px`).
+- **Shadows**: `xs`, `sm`, `md`, `lg` via `--shadow-*` (softer dark-mode shadows).
+- **Type Scale (`Cairo`, `tabular-nums`)**:
+  - `12px / 16px` (`xs`, `label-md`, `label-sm`, `title-bar`, `status-bar`)
+  - `13px / 18-20px` (`sm`, `body-md`, `table-data`)
+  - `14px / 20-22px` (`base`, `title-md`, `body-lg`)
+  - `16px / 24px` (`md`, `headline-sm`)
+  - `20px / 28px` (`lg`, `headline-md`)
+  - `24px / 32px` (`xl`, `headline-lg`)
+  - `30px / 38px` (`2xl`)
+- **Z-Index Layers**: `base` (`0`), `sticky` (`10`), `sidebar` (`40`), `header` (`50`), `modal` (`60`), `toast` (`70`).
+- **Motion**: `duration-fast` (`120ms`), `duration-normal` (`200ms`), with `@media (prefers-reduced-motion: reduce)` disabling animations/transitions.
 
-## 5. Shadows / Elevation
-- Level 1 (Cards & Header/Sidebar): `shadow-sm` / `0 1px 8px rgba(0, 0, 0, 0.04)` / `0 1px 3px rgba(15, 23, 42, 0.05)`
-- Level 2 (Dropdowns/Flyouts): `0 4px 12px rgba(15, 23, 42, 0.10)`
-- Level 3 (Modals): `0 12px 28px rgba(15, 23, 42, 0.18)`
+## 3. Theme, Density & Startup (No Flash)
+- Persisted in `localStorage` (`allam-erp-ui-prefs`) via `useUiPrefsStore`.
+- Inline `<script>` in `src/renderer/index.html` applies `data-theme` (`light | dark`, resolving `system`) and `data-density` (`comfortable | compact`) before first paint.
+- Density variables:
+  - `comfortable`: `--control-h: 36px`, `--cell-py: 10px`, `--cell-px: 12px`, `--card-p: 16px`
+  - `compact`: `--control-h: 32px`, `--cell-py: 6px`, `--cell-px: 10px`, `--card-p: 12px`
+
+## 4. Icons & Formatting
+- **Icons**: `src/renderer/src/components/ui/Icon.tsx` wraps `lucide-react` (`size=16`, `strokeWidth=1.75`) with `mirrorInRtl` for directional arrows/chevrons.
+- **Formatting**: `src/renderer/src/lib/format.ts` exports `formatMoney`, `formatQty`, `formatPercent`, `formatDate`, `formatDateTime` (Western digits, thousands separators, 2-decimal money). Integer math (`x10000` / `x1000`) stays in `src/shared/money.ts`.

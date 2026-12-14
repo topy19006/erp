@@ -1,0 +1,322 @@
+import { useCallback, useState } from 'react'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
+import { fromMoneyInt } from '@shared/money'
+import { Button } from '@renderer/components/ui/Button'
+import { Input, Select } from '@renderer/components/ui/FormControls'
+import { Badge } from '@renderer/components/ui/Feedback'
+import { Section } from '@renderer/components/ui/Layout'
+import { useToastStore } from '@renderer/components/ui/Toast'
+import { SilkPrintPreviewModal } from './SilkPrintPreviewModal'
+import { SilkSettlementModal } from './SilkSettlementModal'
+import { ProfitBreakEvenCard } from '@renderer/components/shared/ProfitBreakEvenCard'
+
+export function SilkScreenOrdersTab() {
+  const { t } = useTranslation()
+  const qc = useQueryClient()
+  const pushToast = useToastStore((s) => s.push)
+
+  const ordersQ = useQuery({
+    queryKey: ['silk-orders-v2'],
+    queryFn: () => window.api.listSilkOrdersV2()
+  })
+  const customersQ = useQuery({
+    queryKey: ['parties', 'customer'],
+    queryFn: () => window.api.listParties('customer')
+  })
+  const inksQ = useQuery({ queryKey: ['silk-inks'], queryFn: () => window.api.listSilkInkTypes() })
+
+  const [selectedId, setSelectedId] = useState<number>(0)
+  const detailQ = useQuery({
+    queryKey: ['silk-order-detail', selectedId],
+    queryFn: () => window.api.getSilkOrderDetailV2(selectedId),
+    enabled: selectedId > 0
+  })
+
+  // Quick create form
+  const today = new Date().toISOString().slice(0, 10)
+  const [sourceType, setSourceType] = useState<'external' | 'internal_sewing'>('external')
+  const [customerId, setCustomerId] = useState<number>(1)
+  const [productName, setProductName] = useState('')
+  const [designName, setDesignName] = useState('')
+  const [priority, setPriority] = useState<'normal' | 'urgent' | 'critical'>('normal')
+  const [qty, setQty] = useState('')
+  const [blanksSource, setBlanksSource] = useState<'own' | 'customer'>('customer')
+  const [sellingPrice, setSellingPrice] = useState('')
+  const [matCost, setMatCost] = useState<number | null>(null)
+  const [profitPct, setProfitPct] = useState<number | null>(null)
+  const handleApplySelling = useCallback(
+    (res: { unitPriceEgp: number }) => {
+      if (res.unitPriceEgp > 0) setSellingPrice(String(res.unitPriceEgp))
+    },
+    []
+  )
+  const [designImagePath, setDesignImagePath] = useState('')
+  const [noteText, setNoteText] = useState('')
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const [settleOrderId, setSettleOrderId] = useState<number | null>(null)
+
+  const handleCreate = async (e: React.FormEvent) => {
+    e.preventDefault()
+    try {
+      const created = await window.api.createSilkOrderV2({
+        sourceType,
+        customerId: customerId || (customersQ.data?.[0]?.id ?? 1),
+        productName,
+        designName,
+        positionsText: 'صدر',
+        pressType: 'manual_carousel',
+        fabricType: 'cotton',
+        priority,
+        startDate: today,
+        dueDate: today,
+        designImagePath,
+        designVersion: 'v1',
+        customerApproved: true,
+        isRush: priority !== 'normal',
+        sellingPricePerPiece: Number(sellingPrice) || 0,
+        approveImmediately: true,
+        matrix: [{ size: 'M', garmentColor: 'أسود', qty: Number(qty) || 100, blanksSource }],
+        positions: [
+          {
+            positionType: 'front',
+            widthCm: 28,
+            heightCm: 32,
+            offsetFromCollarCm: 8,
+            offsetFromCenterCm: 0,
+            referencePoint: 'collar'
+          }
+        ],
+        colors: [
+          {
+            colorName: 'لون أساسي',
+            isUnderbase: false,
+            inkTypeId: inksQ.data?.[0]?.id ?? 1,
+            meshCount: 55,
+            areaCm2: 350,
+            coveragePct: 50,
+            screenMode: 'new'
+          }
+        ]
+      })
+      pushToast('success', `${t('silkscreen.createdOk')}: ${created.orderNumber}`)
+      setSelectedId(created.id)
+      await qc.invalidateQueries({ queryKey: ['silk-orders-v2'] })
+    } catch (err) {
+      pushToast('error', err instanceof Error ? err.message : t('common.error'))
+    }
+  }
+
+  const handleTransition = async (
+    nextStatus: 'approved' | 'in_progress' | 'completed' | 'delivered' | 'cancelled'
+  ) => {
+    if (!selectedId) return
+    try {
+      let reason = ''
+      if (nextStatus === 'cancelled') {
+        reason = window.prompt('سبب الإلغاء:') ?? ''
+        if (!reason.trim()) return
+      }
+      await window.api.transitionSilkOrderStatus({ orderId: selectedId, nextStatus, reason })
+      pushToast('success', t('common.saved'))
+      await qc.invalidateQueries({ queryKey: ['silk-orders-v2'] })
+      await qc.invalidateQueries({ queryKey: ['silk-order-detail', selectedId] })
+    } catch (err) {
+      pushToast('error', err instanceof Error ? err.message : t('common.error'))
+    }
+  }
+
+  const handleAddNote = async () => {
+    if (!selectedId || !noteText.trim()) return
+    try {
+      await window.api.addSilkOrderNote(selectedId, noteText)
+      setNoteText('')
+      await qc.invalidateQueries({ queryKey: ['silk-order-detail', selectedId] })
+    } catch (err) {
+      pushToast('error', err instanceof Error ? err.message : t('common.error'))
+    }
+  }
+
+  const detail = detailQ.data
+
+  return (
+    <div className="space-y-4">
+      <Section title={t('silkscreen.createBtn')}>
+        <form onSubmit={handleCreate} className="grid grid-cols-2 md:grid-cols-4 gap-3 items-end">
+          <Select
+            label={t('silkscreen.sourceLabel')}
+            value={sourceType}
+            onChange={(e) => setSourceType(e.target.value as 'external' | 'internal_sewing')}
+          >
+            <option value="external">{t('silkscreen.sourceExternal')}</option>
+            <option value="internal_sewing">{t('silkscreen.sourceInternal')}</option>
+          </Select>
+          <Select
+            label={t('sewing.customer')}
+            value={customerId}
+            onChange={(e) => setCustomerId(Number(e.target.value))}
+          >
+            {(customersQ.data ?? []).map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </Select>
+          <Input label={t('common.name')} value={productName} onChange={(e) => setProductName(e.target.value)} required />
+          <Input label={t('silkscreen.designName')} value={designName} onChange={(e) => setDesignName(e.target.value)} required />
+          <Select label="الأولوية" value={priority} onChange={(e) => setPriority(e.target.value as 'normal' | 'urgent' | 'critical')}>
+            <option value="normal">{t('silkscreen.priorityNormal')}</option>
+            <option value="urgent">{t('silkscreen.priorityUrgent')}</option>
+            <option value="critical">{t('silkscreen.priorityCritical')}</option>
+          </Select>
+          <Input label={t('sewing.qty')} type="number" value={qty} onChange={(e) => setQty(e.target.value)} required />
+          <Select label={t('silkscreen.blanksSourceLabel')} value={blanksSource} onChange={(e) => setBlanksSource(e.target.value as 'own' | 'customer')}>
+            <option value="customer">{t('silkscreen.blanksCustomer')}</option>
+            <option value="own">{t('silkscreen.blanksOwn')}</option>
+          </Select>
+          <div className="flex gap-2 items-end">
+            <Input label={t('silkscreen.sellingPrice')} type="number" value={sellingPrice} onChange={(e) => setSellingPrice(e.target.value)} />
+            <Button
+              type="button"
+              variant="secondary"
+              size="sm"
+              onClick={async () => {
+                const picked = await window.api.pickSilkDesignImage()
+                if (picked) setDesignImagePath(picked)
+              }}
+            >
+              {t('silkscreen.pickDesignImageBtn')}
+            </Button>
+            <Button type="submit" size="sm">{t('silkscreen.createBtn')}</Button>
+          </div>
+          <div className="col-span-full mt-2">
+            <ProfitBreakEvenCard
+              qty={Math.max(1, Number(qty) || 1)}
+              unitLabel="قطعة"
+              materialCostTotalEgp={matCost}
+              onMaterialCostChange={setMatCost}
+              fixedSetupCostEgp={0}
+              otherVariableCostTotalEgp={0}
+              profitPct={profitPct}
+              onProfitPctChange={setProfitPct}
+              onApplySellingPrice={handleApplySelling}
+            />
+          </div>
+        </form>
+      </Section>
+
+      <Section title={t('silkscreen.tabOrders')}>
+        <div className="overflow-x-auto text-xs">
+          <table className="w-full text-right border-collapse">
+            <thead>
+              <tr className="border-b border-border text-text-muted">
+                <th className="py-2 px-3">{t('sewing.orderNumber')}</th>
+                <th className="py-2 px-3">{t('sewing.customer')}</th>
+                <th className="py-2 px-3">{t('silkscreen.designName')}</th>
+                <th className="py-2 px-3">{t('sewing.qty')}</th>
+                <th className="py-2 px-3">التقديري</th>
+                <th className="py-2 px-3">الفعلي</th>
+                <th className="py-2 px-3">{t('common.status')}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(ordersQ.data ?? []).map((o) => (
+                <tr
+                  key={o.id}
+                  onClick={() => setSelectedId(o.id)}
+                  className={`border-b border-border/40 cursor-pointer hover:bg-surface-muted/60 ${selectedId === o.id ? 'bg-primary/5' : ''}`}
+                >
+                  <td className="py-2 px-3 font-mono font-bold">{o.orderNumber}</td>
+                  <td className="py-2 px-3">{o.customerName}</td>
+                  <td className="py-2 px-3">{o.designName}</td>
+                  <td className="py-2 px-3 tabular-nums">{o.qty}</td>
+                  <td className="py-2 px-3 tabular-nums">
+                    {o.estimatedCostInt !== null ? fromMoneyInt(o.estimatedCostInt).toFixed(2) : '—'}
+                  </td>
+                  <td className="py-2 px-3 tabular-nums">
+                    {o.actualCostInt !== null ? fromMoneyInt(o.actualCostInt).toFixed(2) : '—'}
+                  </td>
+                  <td className="py-2 px-3">
+                    <Badge tone="info">{o.status}</Badge>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Section>
+
+      {detail && (
+        <Section
+          title={`${detail.orderNumber} — ${detail.designName}`}
+          actions={
+            <div className="flex flex-wrap gap-2">
+              <Button size="sm" variant="secondary" onClick={() => setPreviewOpen(true)}>
+                {t('silkscreen.previewTechSheetBtn')}
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => setSettleOrderId(detail.id)}>
+                تحصيل مالي / تسوية
+              </Button>
+              {detail.approvalLocked && (
+                <Badge tone="warning">{t('silkscreen.approvalLockedBadge')}</Badge>
+              )}
+              {detail.status === 'draft' && (
+                <Button size="sm" onClick={() => handleTransition('approved')}>
+                  {t('silkscreen.approveOrderBtn')}
+                </Button>
+              )}
+              {detail.status === 'approved' && (
+                <Button size="sm" onClick={() => handleTransition('in_progress')}>
+                  {t('silkscreen.startPrintBtn')}
+                </Button>
+              )}
+              {detail.status === 'in_progress' && (
+                <Button size="sm" onClick={() => handleTransition('completed')}>
+                  {t('silkscreen.completeOrderBtn')}
+                </Button>
+              )}
+              {detail.status === 'completed' && (
+                <Button size="sm" onClick={() => handleTransition('delivered')}>
+                  {t('silkscreen.deliverOrderBtn')}
+                </Button>
+              )}
+              {['draft', 'approved', 'in_progress'].includes(detail.status) && (
+                <Button size="sm" variant="ghost" onClick={() => handleTransition('cancelled')}>
+                  {t('silkscreen.cancelOrderBtn')}
+                </Button>
+              )}
+            </div>
+          }
+        >
+          <div className="flex gap-2 items-end mb-3">
+            <Input
+              label={t('silkscreen.addOrderNoteBtn')}
+              value={noteText}
+              onChange={(e) => setNoteText(e.target.value)}
+            />
+            <Button size="sm" variant="secondary" type="button" onClick={handleAddNote}>
+              {t('common.save')}
+            </Button>
+          </div>
+          {detail.notes.length > 0 && (
+            <ul className="text-xs space-y-1 text-text-muted">
+              {detail.notes.map((n) => (
+                <li key={n.id}>• {n.noteText} ({n.createdAt.slice(0, 10)})</li>
+              ))}
+            </ul>
+          )}
+        </Section>
+      )}
+
+      <SilkPrintPreviewModal
+        open={previewOpen}
+        onOpenChange={setPreviewOpen}
+        orderId={selectedId > 0 ? selectedId : null}
+      />
+      <SilkSettlementModal
+        orderId={settleOrderId}
+        onClose={() => setSettleOrderId(null)}
+      />
+    </div>
+  )
+}

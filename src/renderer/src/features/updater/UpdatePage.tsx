@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { UpdateResult, UserRole } from '@shared/contracts'
+import { Button } from '@renderer/components/ui/Button'
 
 export function UpdatePage({ role }: { role: UserRole }) {
   const { t } = useTranslation()
@@ -18,26 +19,21 @@ export function UpdatePage({ role }: { role: UserRole }) {
   }
 
   return (
-    <div className="max-w-2xl mx-auto bg-surface-container-lowest rounded-xl shadow-sm p-space-xl flex flex-col gap-space-md">
+    <div className="max-w-2xl mx-auto bg-surface rounded-2xl border border-border shadow-md p-space-xl flex flex-col gap-space-md">
       <div>
-        <h1 className="font-headline-lg text-on-surface font-bold">{t('updater.title')}</h1>
-        <p className="font-body-md text-on-surface-variant">{t('updater.subtitle')}</p>
+        <h1 className="text-xl font-bold text-text">{t('updater.title')}</h1>
+        <p className="text-sm text-text-muted">{t('updater.subtitle')}</p>
       </div>
 
       {role !== 'admin' ? (
-        <div className="p-space-md rounded-lg bg-tertiary-fixed text-on-tertiary-fixed font-label-md">
+        <div className="p-space-md rounded-lg bg-warning-container text-on-warning-container border border-warning/30 text-xs font-semibold">
           {t('updater.adminOnly')}
         </div>
       ) : (
         <div>
-          <button
-            type="button"
-            disabled={running}
-            onClick={() => void handleRunUpdate()}
-            className="px-space-lg py-2 rounded-lg bg-primary-container text-on-primary font-headline-sm hover:bg-primary disabled:opacity-50"
-          >
+          <Button type="button" loading={running} onClick={() => void handleRunUpdate()}>
             {running ? t('app.loading') : t('updater.runBtn')}
-          </button>
+          </Button>
         </div>
       )}
 
@@ -45,8 +41,8 @@ export function UpdatePage({ role }: { role: UserRole }) {
         <div
           className={
             result.success
-              ? 'p-space-md rounded-lg bg-secondary-fixed text-on-secondary-fixed font-label-md'
-              : 'p-space-md rounded-lg bg-error-container text-on-error-container font-label-md'
+              ? 'p-space-md rounded-lg bg-success-container text-on-success-container border border-success/30 text-xs font-semibold'
+              : 'p-space-md rounded-lg bg-danger-container text-on-danger-container border border-danger/30 text-xs font-semibold'
           }
         >
           {result.success

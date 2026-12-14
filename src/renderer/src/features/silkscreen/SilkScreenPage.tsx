@@ -1,198 +1,570 @@
-import { useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback, useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import type { CostLineDto } from '@shared/contracts'
-import { formatMoney } from '@shared/money'
+import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react'
+import type { SilkCalculatorPreviewDto } from '@shared/contracts'
+import { fromMoneyInt } from '@shared/money'
 import { Button } from '@renderer/components/ui/Button'
 import { Input, Select } from '@renderer/components/ui/FormControls'
-import { useToastStore } from '@renderer/components/ui/Toast'
+import { Badge } from '@renderer/components/ui/Feedback'
+import { Section } from '@renderer/components/ui/Layout'
+import { PageHeader } from '@renderer/components/ui/PageHeader'
+import { Tabs } from '@renderer/components/ui/Tabs'
+import { ProfitBreakEvenCard } from '@renderer/components/shared/ProfitBreakEvenCard'
+import { CostCurveChart } from './CostCurveChart'
+import {
+  SilkScreenInksTab,
+  SilkScreenPressesTab,
+  SilkScreenRecipesTab,
+  SilkScreenScreensTab
+} from './SilkScreenMasterTabs'
+import { SilkScreenOrdersTab } from './SilkScreenOrdersTab'
+import { SilkScreenCalibrationTab, SilkScreenShopFloorTab } from './SilkScreenShopFloorTab'
+
+type SilkTab =
+  | 'calculator'
+  | 'orders'
+  | 'shopfloor'
+  | 'calibration'
+  | 'inks'
+  | 'presses'
+  | 'screens'
+  | 'recipes'
+
+interface ColorRowState {
+  name: string
+  isUnderbase: boolean
+  inkTypeId: number
+  recipeId: number
+  areaCm2: string
+  coveragePct: string
+  meshCount: string
+  screenMode: 'new' | 'reuse'
+}
 
 export function SilkScreenPage() {
   const { t } = useTranslation()
-  const qc = useQueryClient()
-  const pushToast = useToastStore((s) => s.push)
+  const [tab, setTab] = useState<SilkTab>('calculator')
 
-  const [orderNumber, setOrderNumber] = useState(`SLK-${Date.now().toString().slice(-4)}`)
-  const [customerId, setCustomerId] = useState<number>(0)
-  const [designName, setDesignName] = useState('تيشيرت بولو - صدر وظهر')
-  const [startDate, setStartDate] = useState(new Date().toISOString().slice(0, 10))
-  const [dueDate, setDueDate] = useState(new Date().toISOString().slice(0, 10))
-
-  const [qty, setQty] = useState('500')
-  const [colorCount, setColorCount] = useState('4')
-  const [frameSizeFactor, setFrameSizeFactor] = useState('1')
-  const [inkPricePerKg, setInkPricePerKg] = useState('320')
-  const [inkGrams, setInkGrams] = useState('2.2')
-  const [screenSetup, setScreenSetup] = useState('150')
-  const [chemCost, setChemCost] = useState('0.7')
-  const [wastePct, setWastePct] = useState('3.5')
-  const [laborPerPiece, setLaborPerPiece] = useState('3.5')
-  const [overheadPerPiece, setOverheadPerPiece] = useState('1.5')
-  const [sellingPrice, setSellingPrice] = useState('18')
-
-  const [preview, setPreview] = useState<{
-    estimatedCostInt: number | null
-    sellingPriceInt: number
-    profitInt: number | null
-    profitMarginPctInt: number | null
-    lines: CostLineDto[]
-  } | null>(null)
-
-  const customersQuery = useQuery({
-    queryKey: ['parties', 'customer'],
-    queryFn: () => window.api.listParties('customer')
+  const inksQ = useQuery({ queryKey: ['silk-inks'], queryFn: () => window.api.listSilkInkTypes() })
+  const recipesQ = useQuery({
+    queryKey: ['silk-recipes'],
+    queryFn: () => window.api.listSilkColorRecipes()
   })
+  const itemsQ = useQuery({ queryKey: ['items'], queryFn: () => window.api.listItems() })
 
-  function buildPayload() {
-    return {
-      qty: Number(qty),
-      colorCount: Number(colorCount),
-      frameSizeFactor: Number(frameSizeFactor),
-      inkPricePerKg: Number(inkPricePerKg),
-      inkGramsPerPiecePerColor: Number(inkGrams),
-      screenSetupPrice: Number(screenSetup),
-      chemCostPerPiece: Number(chemCost),
-      wastePct: Number(wastePct),
-      laborPerPiece: Number(laborPerPiece),
-      overheadPerPiece: Number(overheadPerPiece),
-      sellingPricePerPiece: Number(sellingPrice)
-    }
-  }
+  const [goodQty, setGoodQty] = useState('')
+  const [fabricType, setFabricType] = useState('cotton')
+  const [pressType, setPressType] = useState<'manual_carousel' | 'automatic'>('manual_carousel')
+  const [blanksSource, setBlanksSource] = useState<'own' | 'customer'>('customer')
+  const [blankItemId, setBlankItemId] = useState<number>(0)
+  const [isRush, setIsRush] = useState(false)
+  const [sellingPrice, setSellingPrice] = useState('')
+  const [profitPct, setProfitPct] = useState<number | null>(null)
+  const [manualMaterialCost, setManualMaterialCost] = useState<number | null>(null)
+  const handleApplySelling = useCallback(
+    (res: { unitPriceEgp: number }) => setSellingPrice(String(res.unitPriceEgp)),
+    []
+  )
 
-  async function handlePreview() {
-    try {
-      setPreview(await window.api.previewSilkScreenCost(buildPayload()))
-    } catch (err) {
-      pushToast('error', err instanceof Error ? err.message : 'Error')
-    }
-  }
+  // Sensitivity overrides
+  const [defectOverride, setDefectOverride] = useState('')
+  const [inkPriceOverride, setInkPriceOverride] = useState('')
+  const [speedOverride, setSpeedOverride] = useState('')
 
-  async function handleCreate(e: React.FormEvent) {
-    e.preventDefault()
-    const targetCustomer = customerId || customersQuery.data?.[0]?.id
-    if (!targetCustomer) return
-    try {
-      await window.api.createSilkScreenOrder({
-        orderNumber,
-        customerId: targetCustomer,
-        designName,
-        startDate,
-        dueDate,
-        costing: buildPayload()
-      })
-      pushToast('success', t('silkscreen.createdOk'))
-      setOrderNumber(`SLK-${Date.now().toString().slice(-4)}`)
-      await qc.invalidateQueries({ queryKey: ['production-orders'] })
-    } catch (err) {
-      pushToast('error', err instanceof Error ? err.message : 'Error')
+  const [colors, setColors] = useState<ColorRowState[]>([
+    {
+      name: '',
+      isUnderbase: true,
+      inkTypeId: 1,
+      recipeId: 0,
+      areaCm2: '',
+      coveragePct: '',
+      meshCount: '43',
+      screenMode: 'new'
+    },
+    {
+      name: 'أحمر أساسي',
+      isUnderbase: false,
+      inkTypeId: 1,
+      recipeId: 0,
+      areaCm2: '350',
+      coveragePct: '45',
+      meshCount: '55',
+      screenMode: 'new'
     }
+  ])
+
+  const [preview, setPreview] = useState<SilkCalculatorPreviewDto | null>(null)
+  const [calcError, setCalcError] = useState<string | null>(null)
+  const [expandedCat, setExpandedCat] = useState<string | null>(null)
+
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      const qNum = Number(goodQty)
+      if (!qNum || qNum <= 0 || colors.length === 0) return
+      void window.api
+        .previewSilkScreenV2({
+          goodQty: qNum,
+          fabricType,
+          pressType,
+          blanksSource,
+          blankItemId: blankItemId > 0 ? blankItemId : null,
+          isRush,
+          defectRatePctOverride: defectOverride !== '' ? Number(defectOverride) : null,
+          inkPricePerKgOverride: inkPriceOverride !== '' ? Number(inkPriceOverride) : null,
+          piecesPerHourOverride: speedOverride !== '' ? Number(speedOverride) : null,
+          sellingPricePerPiece: Number(sellingPrice) || 0,
+          colors: colors.map((c) => ({
+            name: c.name || 'لون',
+            isUnderbase: c.isUnderbase,
+            inkTypeId: c.recipeId > 0 ? null : c.inkTypeId,
+            recipeId: c.recipeId > 0 ? c.recipeId : null,
+            areaCm2: Math.max(1, Number(c.areaCm2) || 100),
+            coveragePct: Math.min(100, Math.max(0, Number(c.coveragePct) || 0)),
+            meshCount: Math.max(10, Number(c.meshCount) || 55),
+            screenMode: c.screenMode,
+            screenId: null
+          }))
+        })
+        .then((res) => {
+          setPreview(res)
+          setCalcError(null)
+        })
+        .catch((err) => {
+          setCalcError(err instanceof Error ? err.message : t('common.error'))
+        })
+    }, 150)
+    return () => clearTimeout(timer)
+  }, [
+    goodQty,
+    fabricType,
+    pressType,
+    blanksSource,
+    blankItemId,
+    isRush,
+    defectOverride,
+    inkPriceOverride,
+    speedOverride,
+    sellingPrice,
+    colors,
+    t
+  ])
+
+  const addColor = () => {
+    setColors((prev) => [
+      ...prev,
+      {
+        name: `لون ${prev.length + 1}`,
+        isUnderbase: false,
+        inkTypeId: inksQ.data?.[0]?.id ?? 1,
+        recipeId: 0,
+        areaCm2: '300',
+        coveragePct: '40',
+        meshCount: '55',
+        screenMode: 'new'
+      }
+    ])
   }
 
   return (
-    <div className="flex flex-col gap-space-lg">
-      <div className="bg-surface-container-lowest rounded-xl shadow-sm p-space-md">
-        <h1 className="font-headline-md text-on-surface font-bold">{t('silkscreen.title')}</h1>
-        <p className="font-body-sm text-outline">{t('silkscreen.subtitle')}</p>
-      </div>
+    <div className="space-y-4">
+      <PageHeader title={t('silkscreen.title')} subtitle={t('silkscreen.subtitle')} />
 
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-space-lg items-start">
-        <form
-          onSubmit={handleCreate}
-          className="xl:col-span-7 bg-surface-container-lowest rounded-xl shadow-sm p-space-lg flex flex-col gap-space-md"
-        >
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-space-md">
-            <Input label={t('sewing.orderNumber')} value={orderNumber} onChange={(e) => setOrderNumber(e.target.value)} required />
-            <Select
-              label={t('sewing.customer')}
-              value={customerId || customersQuery.data?.[0]?.id || ''}
-              onChange={(e) => setCustomerId(Number(e.target.value))}
+      <Tabs
+        value={tab}
+        onValueChange={(v) => setTab(v as SilkTab)}
+        items={[
+          { value: 'calculator', label: t('silkscreen.tabCalculator') },
+          { value: 'orders', label: t('silkscreen.tabOrders') },
+          { value: 'shopfloor', label: t('silkscreen.tabShopFloor') },
+          { value: 'calibration', label: t('silkscreen.tabCalibration') },
+          { value: 'inks', label: t('silkscreen.tabInks'), badge: inksQ.data?.length },
+          { value: 'presses', label: t('silkscreen.tabPresses') },
+          { value: 'screens', label: t('silkscreen.tabScreens') },
+          { value: 'recipes', label: t('silkscreen.tabRecipes'), badge: recipesQ.data?.length }
+        ]}
+      />
+
+      {tab === 'calculator' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          {/* Left: Calculator Form + Colors + Sensitivity */}
+          <div className="lg:col-span-6 space-y-4">
+            <Section title={t('silkscreen.tabCalculator')}>
+              <div className="grid grid-cols-2 gap-3">
+                <Input
+                  label={t('silkscreen.goodQtyLabel')}
+                  type="number"
+                  value={goodQty}
+                  onChange={(e) => setGoodQty(e.target.value)}
+                />
+                <Input
+                  label={t('silkscreen.sellingPrice')}
+                  type="number"
+                  step="0.5"
+                  value={sellingPrice}
+                  onChange={(e) => setSellingPrice(e.target.value)}
+                />
+                <Select
+                  label={t('silkscreen.fabricTypeLabel')}
+                  value={fabricType}
+                  onChange={(e) => setFabricType(e.target.value)}
+                >
+                  <option value="cotton">{t('silkscreen.fabricCotton')}</option>
+                  <option value="poly">{t('silkscreen.fabricPoly')}</option>
+                  <option value="blend">{t('silkscreen.fabricBlend')}</option>
+                  <option value="fleece">{t('silkscreen.fabricFleece')}</option>
+                </Select>
+                <Select
+                  label={t('silkscreen.pressTypeLabel')}
+                  value={pressType}
+                  onChange={(e) => setPressType(e.target.value as 'manual_carousel' | 'automatic')}
+                >
+                  <option value="manual_carousel">{t('silkscreen.pressManual')}</option>
+                  <option value="automatic">{t('silkscreen.pressAutomatic')}</option>
+                </Select>
+                <Select
+                  label={t('silkscreen.blanksSourceLabel')}
+                  value={blanksSource}
+                  onChange={(e) => setBlanksSource(e.target.value as 'own' | 'customer')}
+                >
+                  <option value="customer">{t('silkscreen.blanksCustomer')}</option>
+                  <option value="own">{t('silkscreen.blanksOwn')}</option>
+                </Select>
+                {blanksSource === 'own' && (
+                  <Select
+                    label={t('silkscreen.blankItemLabel')}
+                    value={blankItemId}
+                    onChange={(e) => setBlankItemId(Number(e.target.value))}
+                  >
+                    <option value={0}>—</option>
+                    {(itemsQ.data ?? []).map((it) => (
+                      <option key={it.id} value={it.id}>
+                        {it.sku} — {it.name}
+                      </option>
+                    ))}
+                  </Select>
+                )}
+              </div>
+              <div className="mt-3">
+                <ProfitBreakEvenCard
+                  qty={Math.max(1, Number(goodQty) || 1)}
+                  unitLabel="قطعة"
+                  materialCostTotalEgp={
+                    manualMaterialCost ??
+                    (preview?.variableCostInt !== null &&
+                    preview?.variableCostInt !== undefined &&
+                    preview.variableCostInt > 0
+                      ? fromMoneyInt(preview.variableCostInt).toNumber()
+                      : null)
+                  }
+                  onMaterialCostChange={setManualMaterialCost}
+                  fixedSetupCostEgp={
+                    preview?.fixedCostInt !== null && preview?.fixedCostInt !== undefined
+                      ? fromMoneyInt(preview.fixedCostInt).toNumber()
+                      : 0
+                  }
+                  otherVariableCostTotalEgp={0}
+                  profitPct={profitPct}
+                  onProfitPctChange={setProfitPct}
+                  onApplySellingPrice={handleApplySelling}
+                />
+              </div>
+              <label className="mt-3 flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isRush}
+                  onChange={(e) => setIsRush(e.target.checked)}
+                />
+                <span>{t('silkscreen.rushFlagLabel')}</span>
+              </label>
+            </Section>
+
+            <Section
+              title={t('silkscreen.colorsTitle')}
+              actions={
+                <Button size="sm" variant="secondary" type="button" onClick={addColor}>
+                  <Plus className="w-3.5 h-3.5 ml-1" />
+                  {t('silkscreen.addColorBtn')}
+                </Button>
+              }
             >
-              {(customersQuery.data ?? []).map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </Select>
-            <Input label={t('silkscreen.designName')} value={designName} onChange={(e) => setDesignName(e.target.value)} required />
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-space-md">
-            <Input label={t('sewing.startDate')} type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required />
-            <Input label={t('sewing.dueDate')} type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} required />
-            <Input label={t('sewing.qty')} type="number" value={qty} onChange={(e) => setQty(e.target.value)} required />
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-space-md p-space-md rounded-lg bg-surface-container-low">
-            <Input label={t('silkscreen.colorCount')} type="number" min="1" max="16" value={colorCount} onChange={(e) => setColorCount(e.target.value)} />
-            <Select label={t('silkscreen.frameSize')} value={frameSizeFactor} onChange={(e) => setFrameSizeFactor(e.target.value)}>
-              <option value="1">{t('silkscreen.frameA4')}</option>
-              <option value="1.45">{t('silkscreen.frameA3')}</option>
-              <option value="1.85">{t('silkscreen.framePan')}</option>
-            </Select>
-            <Input label={t('silkscreen.wastePct')} type="number" step="0.1" value={wastePct} onChange={(e) => setWastePct(e.target.value)} />
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-space-md">
-            <Input label={t('silkscreen.inkPrice')} type="number" step="0.1" value={inkPricePerKg} onChange={(e) => setInkPricePerKg(e.target.value)} />
-            <Input label={t('silkscreen.inkGrams')} type="number" step="0.1" value={inkGrams} onChange={(e) => setInkGrams(e.target.value)} />
-            <Input label={t('silkscreen.screenSetup')} type="number" step="1" value={screenSetup} onChange={(e) => setScreenSetup(e.target.value)} />
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-space-md">
-            <Input label={t('silkscreen.chemCost')} type="number" step="0.05" value={chemCost} onChange={(e) => setChemCost(e.target.value)} />
-            <Input label={t('silkscreen.laborPerPiece')} type="number" step="0.1" value={laborPerPiece} onChange={(e) => setLaborPerPiece(e.target.value)} />
-            <Input label={t('silkscreen.overheadPerPiece')} type="number" step="0.1" value={overheadPerPiece} onChange={(e) => setOverheadPerPiece(e.target.value)} />
-            <Input label={t('silkscreen.sellingPrice')} type="number" step="0.1" value={sellingPrice} onChange={(e) => setSellingPrice(e.target.value)} />
-          </div>
-
-          <div className="flex items-center gap-space-sm">
-            <Button variant="secondary" type="button" onClick={() => void handlePreview()}>
-              {t('sewing.previewBtn')}
-            </Button>
-            <Button type="submit">{t('silkscreen.createBtn')}</Button>
-          </div>
-        </form>
-
-        <div className="xl:col-span-5 bg-surface-container-lowest rounded-xl shadow-sm p-space-lg flex flex-col gap-space-md">
-          <h2 className="font-headline-sm text-on-surface font-bold">{t('sewing.summaryTitle')}</h2>
-          {!preview ? (
-            <p className="font-body-sm text-outline">{t('sewing.previewBtn')}</p>
-          ) : (
-            <div className="flex flex-col gap-space-sm tabular-nums">
-              {preview.lines.map((l) => (
-                <div key={l.category} className="flex items-center justify-between p-space-xs bg-surface-container-low rounded">
-                  <span>{l.description}</span>
-                  <strong>
-                    {l.estimatedInt === null ? t('dashboard.hiddenByRole') : `${formatMoney(l.estimatedInt)} ${t('app.currency')}`}
-                  </strong>
-                </div>
-              ))}
-              <div className="border-t border-outline-variant pt-space-sm flex justify-between">
-                <span>{t('production.estimatedCost')}</span>
-                <strong>
-                  {preview.estimatedCostInt === null ? t('dashboard.hiddenByRole') : `${formatMoney(preview.estimatedCostInt)} ${t('app.currency')}`}
-                </strong>
+              <div className="space-y-3">
+                {colors.map((c, idx) => (
+                  <div key={idx} className="p-3 rounded-lg border border-border/60 space-y-2 text-xs">
+                    <div className="flex items-center justify-between gap-2">
+                      <Input
+                        label={t('silkscreen.colorNameLabel')}
+                        value={c.name}
+                        onChange={(e) =>
+                          setColors((p) =>
+                            p.map((x, i) => (i === idx ? { ...x, name: e.target.value } : x))
+                          )
+                        }
+                      />
+                      <label className="flex items-center gap-1 pt-5 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={c.isUnderbase}
+                          onChange={(e) =>
+                            setColors((p) =>
+                              p.map((x, i) =>
+                                i === idx ? { ...x, isUnderbase: e.target.checked } : x
+                              )
+                            )
+                          }
+                        />
+                        <span>{t('silkscreen.underbaseLabel')}</span>
+                      </label>
+                      {colors.length > 1 && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          type="button"
+                          onClick={() => setColors((p) => p.filter((_, i) => i !== idx))}
+                        >
+                          <Trash2 className="w-3.5 h-3.5 text-danger" />
+                        </Button>
+                      )}
+                    </div>
+                    <div className="grid grid-cols-2 md:grid-cols-5 gap-2">
+                      <Select
+                        label={t('silkscreen.inkOrRecipeLabel')}
+                        value={c.recipeId > 0 ? `r:${c.recipeId}` : `i:${c.inkTypeId}`}
+                        onChange={(e) => {
+                          const v = e.target.value
+                          if (v.startsWith('r:')) {
+                            setColors((p) =>
+                              p.map((x, i) =>
+                                i === idx ? { ...x, recipeId: Number(v.slice(2)) } : x
+                              )
+                            )
+                          } else {
+                            setColors((p) =>
+                              p.map((x, i) =>
+                                i === idx
+                                  ? { ...x, recipeId: 0, inkTypeId: Number(v.slice(2)) }
+                                  : x
+                              )
+                            )
+                          }
+                        }}
+                      >
+                        {(inksQ.data ?? []).map((ink) => (
+                          <option key={`i-${ink.id}`} value={`i:${ink.id}`}>
+                            {ink.name}
+                          </option>
+                        ))}
+                        {(recipesQ.data ?? []).map((rec) => (
+                          <option key={`r-${rec.id}`} value={`r:${rec.id}`}>
+                            {rec.name}
+                          </option>
+                        ))}
+                      </Select>
+                      <Input
+                        label={t('silkscreen.areaCm2Label')}
+                        type="number"
+                        value={c.areaCm2}
+                        onChange={(e) =>
+                          setColors((p) =>
+                            p.map((x, i) => (i === idx ? { ...x, areaCm2: e.target.value } : x))
+                          )
+                        }
+                      />
+                      <Input
+                        label={t('silkscreen.coveragePctLabel')}
+                        type="number"
+                        value={c.coveragePct}
+                        onChange={(e) =>
+                          setColors((p) =>
+                            p.map((x, i) => (i === idx ? { ...x, coveragePct: e.target.value } : x))
+                          )
+                        }
+                      />
+                      <Input
+                        label={t('silkscreen.meshCountLabel')}
+                        type="number"
+                        value={c.meshCount}
+                        onChange={(e) =>
+                          setColors((p) =>
+                            p.map((x, i) => (i === idx ? { ...x, meshCount: e.target.value } : x))
+                          )
+                        }
+                      />
+                      <Select
+                        label={t('silkscreen.screenModeLabel')}
+                        value={c.screenMode}
+                        onChange={(e) =>
+                          setColors((p) =>
+                            p.map((x, i) =>
+                              i === idx
+                                ? { ...x, screenMode: e.target.value as 'new' | 'reuse' }
+                                : x
+                            )
+                          )
+                        }
+                      >
+                        <option value="new">{t('silkscreen.screenNew')}</option>
+                        <option value="reuse">{t('silkscreen.screenReuse')}</option>
+                      </Select>
+                    </div>
+                  </div>
+                ))}
               </div>
-              <div className="flex justify-between">
-                <span>{t('production.sellingPrice')}</span>
-                <strong>{formatMoney(preview.sellingPriceInt)} {t('app.currency')}</strong>
+            </Section>
+
+            <Section title={t('silkscreen.sensitivityTitle')}>
+              <div className="grid grid-cols-3 gap-3">
+                <Input
+                  label={t('silkscreen.defectOverrideLabel')}
+                  type="number"
+                  step="0.5"
+                  placeholder="3"
+                  value={defectOverride}
+                  onChange={(e) => setDefectOverride(e.target.value)}
+                />
+                <Input
+                  label={t('silkscreen.inkPriceOverrideLabel')}
+                  type="number"
+                  placeholder="320"
+                  value={inkPriceOverride}
+                  onChange={(e) => setInkPriceOverride(e.target.value)}
+                />
+                <Input
+                  label={t('silkscreen.speedOverrideLabel')}
+                  type="number"
+                  placeholder="140"
+                  value={speedOverride}
+                  onChange={(e) => setSpeedOverride(e.target.value)}
+                />
               </div>
-              <div className="flex justify-between text-primary">
-                <span>{t('production.profit')}</span>
-                <strong>
-                  {preview.profitInt === null ? t('dashboard.hiddenByRole') : `${formatMoney(preview.profitInt)} ${t('app.currency')}`}
-                </strong>
+            </Section>
+          </div>
+
+          {/* Right: Live Breakdown + Expandable How Calculated + ECharts Cost Curve */}
+          <div className="lg:col-span-6 space-y-4">
+            {calcError && (
+              <div className="p-3 rounded-lg bg-danger/10 text-danger text-xs font-semibold">
+                {calcError}
               </div>
-              <div className="flex justify-between text-secondary">
-                <span>{t('production.margin')}</span>
-                <strong>
-                  {preview.profitMarginPctInt === null ? t('dashboard.hiddenByRole') : `${formatMoney(preview.profitMarginPctInt)}%`}
-                </strong>
-              </div>
-            </div>
-          )}
+            )}
+
+            {preview && (
+              <>
+                <Section title={t('sewing.summaryTitle')}>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs mb-4">
+                    <div className="p-2.5 rounded-lg bg-surface-muted">
+                      <div className="text-text-muted">{t('silkscreen.grossQtyLabel')}</div>
+                      <div className="font-bold text-sm tabular-nums">
+                        {preview.grossQty} ({preview.spoiledQty} هالك)
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-surface-muted">
+                      <div className="text-text-muted">{t('silkscreen.costPerGoodPieceLabel')}</div>
+                      <div className="font-bold text-sm text-primary tabular-nums">
+                        {preview.costPerGoodPieceInt !== null
+                          ? fromMoneyInt(preview.costPerGoodPieceInt).toFixed(2)
+                          : '—'}
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-surface-muted">
+                      <div className="text-text-muted">{t('silkscreen.breakEvenLabel')}</div>
+                      <div className="font-bold text-sm tabular-nums">
+                        {preview.breakEvenPiecesAtPrice ?? '—'}
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-surface-muted">
+                      <div className="text-text-muted">{t('silkscreen.fixedCostLabel')}</div>
+                      <div className="font-bold text-sm tabular-nums">
+                        {preview.fixedCostInt !== null
+                          ? fromMoneyInt(preview.fixedCostInt).toFixed(2)
+                          : '—'}
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-surface-muted">
+                      <div className="text-text-muted">{t('silkscreen.variableCostLabel')}</div>
+                      <div className="font-bold text-sm tabular-nums">
+                        {preview.variableCostInt !== null
+                          ? fromMoneyInt(preview.variableCostInt).toFixed(2)
+                          : '—'}
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-surface-muted">
+                      <div className="text-text-muted">الإجمالي / الربح</div>
+                      <div className="font-bold text-sm tabular-nums">
+                        {preview.estimatedCostInt !== null
+                          ? `${fromMoneyInt(preview.estimatedCostInt).toFixed(2)} / ${fromMoneyInt(preview.profitInt ?? 0).toFixed(2)}`
+                          : '—'}
+                      </div>
+                    </div>
+                  </div>
+
+                  {preview.customerBlankClaimQty > 0 && (
+                    <div className="mb-3">
+                      <Badge tone="warning">
+                        مطالبة هالك عميل زائد: {preview.customerBlankClaimQty} قطعة
+                      </Badge>
+                    </div>
+                  )}
+
+                  <div className="divide-y divide-border/50 text-xs">
+                    {preview.detailedLines.map((line) => {
+                      const isOpen = expandedCat === line.category
+                      return (
+                        <div key={line.category} className="py-2">
+                          <button
+                            type="button"
+                            className="w-full flex items-center justify-between text-right hover:bg-surface-muted/50 px-1 py-0.5 rounded"
+                            onClick={() => setExpandedCat(isOpen ? null : line.category)}
+                          >
+                            <div className="flex items-center gap-2">
+                              {isOpen ? (
+                                <ChevronUp className="w-3.5 h-3.5 text-text-muted" />
+                              ) : (
+                                <ChevronDown className="w-3.5 h-3.5 text-text-muted" />
+                              )}
+                              <span className="font-semibold">{line.description}</span>
+                              <Badge tone={line.isFixed ? 'info' : 'neutral'}>
+                                {line.isFixed ? 'ثابت' : 'متغير'}
+                              </Badge>
+                            </div>
+                            <span className="font-bold tabular-nums">
+                              {line.estimatedInt !== null
+                                ? fromMoneyInt(line.estimatedInt).toFixed(2)
+                                : '—'}
+                            </span>
+                          </button>
+                          {isOpen && (
+                            <div className="mt-1 mr-6 text-text-muted bg-surface-muted/70 p-2 rounded">
+                              <strong>{t('silkscreen.howCalculatedLabel')}:</strong>{' '}
+                              {line.formulaExplanation}
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                </Section>
+
+                <Section title={t('silkscreen.costCurveTitle')}>
+                  <CostCurveChart
+                    points={preview.costCurve}
+                    title={t('silkscreen.costCurveTitle')}
+                  />
+                </Section>
+              </>
+            )}
+          </div>
         </div>
-      </div>
+      )}
+
+      {tab === 'orders' && <SilkScreenOrdersTab />}
+      {tab === 'shopfloor' && <SilkScreenShopFloorTab />}
+      {tab === 'calibration' && <SilkScreenCalibrationTab />}
+      {tab === 'inks' && <SilkScreenInksTab />}
+      {tab === 'presses' && <SilkScreenPressesTab />}
+      {tab === 'screens' && <SilkScreenScreensTab />}
+      {tab === 'recipes' && <SilkScreenRecipesTab />}
     </div>
   )
 }

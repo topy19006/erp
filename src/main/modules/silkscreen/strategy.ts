@@ -5,6 +5,7 @@ import type { UserRole } from '@shared/constants'
 import { MONEY_SCALE, toMoneyInt, toQtyInt } from '@shared/money'
 import {
   computeProfitAndMargin,
+  computeProfitabilityMetrics,
   createProductionOrderWithStrategy,
   type CostingResult,
   type CostingStrategy
@@ -25,10 +26,16 @@ export class SilkScreenCostingStrategy
   calculate(input: SilkScreenCostingInput): CostingResult {
     const qty = new Decimal(input.qty)
     const colors = new Decimal(input.colorCount)
+    const screens = new Decimal(input.screensCount ?? input.colorCount)
     const frameFactor = new Decimal(input.frameSizeFactor)
     const wasteFactor = new Decimal(1).plus(new Decimal(input.wastePct).div(100))
 
-    const screensTotal = colors.times(input.screenSetupPrice).times(frameFactor)
+    // Fixed setup costs (not multiplied by qty): screen setup + films per color + emulsion per screen
+    const screensTotal = colors
+      .times(input.screenSetupPrice)
+      .times(frameFactor)
+      .plus(colors.times(input.filmCostPerColor ?? 0))
+      .plus(screens.times(input.emulsionCostPerScreen ?? 0))
     const inkKg = qty
       .times(colors)
       .times(input.inkGramsPerPiecePerColor)
@@ -36,16 +43,19 @@ export class SilkScreenCostingStrategy
       .times(frameFactor)
       .times(wasteFactor)
     const inkTotal = inkKg.times(input.inkPricePerKg)
-    const chemTotal = qty.times(input.chemCostPerPiece).times(wasteFactor)
+    const chemTotal = qty
+      .times(input.chemCostPerPiece)
+      .times(wasteFactor)
+      .plus(input.cleaningSolventsTotal ?? 0)
     const laborTotal = qty.times(new Decimal(input.laborPerPiece).plus(input.overheadPerPiece))
 
     const toInt = (d: Decimal) =>
       d.times(MONEY_SCALE).toDecimalPlaces(0, Decimal.ROUND_HALF_UP).toNumber()
 
     const lines: CostingResult['lines'] = [
-      { category: 'screens', description: 'تجهيز الشبلونات والأفلام', estimatedInt: toInt(screensTotal) },
+      { category: 'screens', description: 'تجهيز الشبلونات والأفلام والحساس', estimatedInt: toInt(screensTotal) },
       { category: 'ink', description: 'استهلاك الأحبار شامل الهالك', estimatedInt: toInt(inkTotal) },
-      { category: 'chemicals', description: 'كيماويات ومثبتات حرارية', estimatedInt: toInt(chemTotal) },
+      { category: 'chemicals', description: 'كيماويات ومثبتات ومذيبات تنظيف', estimatedInt: toInt(chemTotal) },
       { category: 'labor', description: 'عمالة السحب والفرن الحراري', estimatedInt: toInt(laborTotal) }
     ]
 
@@ -55,12 +65,21 @@ export class SilkScreenCostingStrategy
       sellingPriceInt,
       estimatedCostInt
     )
+    const profitability = computeProfitabilityMetrics({
+      qty: input.qty,
+      estimatedCostInt,
+      sellingPriceInt,
+      profitInt,
+      profitMarginPctInt,
+      lowMarginThresholdPct: 20
+    })
 
     return {
       estimatedCostInt,
       sellingPriceInt,
       profitInt,
       profitMarginPctInt,
+      profitability,
       lines
     }
   }

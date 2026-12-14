@@ -15,8 +15,8 @@
     "smoke": "tsx scripts/smoke-e2e.ts",
     "sign-license": "tsx scripts/sign-license.ts",
     "db:generate": "drizzle-kit generate",
-    "rebuild:electron": "electron-builder install-app-deps",
-    "pack:win": "npm run rebuild:electron && npm run build && electron-builder --win --x64"
+    "rebuild:electron": "electron-rebuild -f -w better-sqlite3",
+    "pack:win": "npm run rebuild:electron && npm run build && electron-builder --win --x64 --config.npmRebuild=false"
   },
   "dependencies": {
     "@fontsource/cairo": "^5.1.0",
@@ -26,6 +26,7 @@
     "@radix-ui/react-tabs": "^1.1.1",
     "@tanstack/react-query": "^5.60.5",
     "@tanstack/react-table": "^8.20.5",
+    "@tanstack/react-virtual": "^3.14.28",
     "better-sqlite3": "^12.11.1",
     "date-fns": "^4.1.0",
     "decimal.js": "^10.4.3",
@@ -35,6 +36,7 @@
     "exceljs": "^4.4.0",
     "i18next": "^23.16.8",
     "jsbarcode": "^3.12.3",
+    "lucide-react": "^1.83.0",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "react-hook-form": "^7.53.2",

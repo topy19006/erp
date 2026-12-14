@@ -1,12 +1,26 @@
 import { z } from 'zod'
 import {
+  BOM_GROUPS,
   DEPARTMENTS,
+  EXPENSE_CATEGORIES,
   ORDER_STATUSES,
+  OWNER_TYPES,
   REPORT_TYPES,
   ROLES,
+  SEWING_STAGES,
+  SKILL_LEVELS,
+  STOCK_LOCATION_CODES,
+  type BomGroup,
   type Department,
+  type ExpenseCategory,
+  type InventoryMovementType,
   type OrderStatus,
+  type OwnerType,
   type ReportType,
+  type RollStatus,
+  type SewingStage,
+  type SkillLevel,
+  type StockLocationCode,
   type UserRole
 } from './constants'
 
@@ -87,6 +101,8 @@ export const SaveItemSchema = z.object({
   sku: z.string().min(2).max(40),
   name: z.string().min(2).max(120),
   unit: z.string().min(1).max(30),
+  category: z.string().min(1).max(50).default('general'),
+  trackedByRoll: z.boolean().default(false),
   minQty: z.number().min(0),
   avgCost: z.number().min(0).optional()
 })
@@ -98,11 +114,206 @@ export const StockMovementInputSchema = z.object({
   unitCost: z.number().min(0).default(0)
 })
 
-export const PRODUCTION_STATUSES = ['new', 'in_progress', 'completed', 'delivered', 'cancelled'] as const
+export const InventoryOperationSchema = z.object({
+  operation: z.enum([
+    'purchase_receipt',
+    'customer_receipt',
+    'transfer',
+    'issue_to_order',
+    'return_from_order',
+    'customer_return',
+    'waste',
+    'adjustment'
+  ]),
+  itemId: z.number().int().positive(),
+  locationCode: z.enum(STOCK_LOCATION_CODES).default('MAIN'),
+  toLocationCode: z.enum(STOCK_LOCATION_CODES).optional(),
+  ownerType: z.enum(OWNER_TYPES).default('own'),
+  ownerCustomerId: z.number().int().positive().nullable().optional(),
+  qty: z.number().min(0),
+  unitCost: z.number().min(0).default(0),
+  productionOrderId: z.number().int().positive().nullable().optional(),
+  deliveryNoteNo: z.string().max(80).default(''),
+  reason: z.string().max(250).default(''),
+  rollId: z.number().int().positive().nullable().optional(),
+  rollNo: z.string().max(60).optional(),
+  weightKg: z.number().min(0).nullable().optional(),
+  colorLot: z.string().max(80).default(''),
+  paymentMethod: z.enum(['cash', 'bank', 'credit']).default('credit'),
+  date: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
+})
+export type InventoryOperationInput = z.infer<typeof InventoryOperationSchema>
+
+export const ExportInventoryReportSchema = z.object({
+  reportKind: z.enum([
+    'stock_by_location',
+    'stock_by_owner',
+    'valuation',
+    'custody_reconciliation'
+  ]),
+  format: z.enum(['excel', 'pdf']),
+  customerId: z.number().int().positive().optional(),
+  locationCode: z.enum(STOCK_LOCATION_CODES).optional()
+})
+
+export const PRODUCTION_STATUSES = [
+  'draft',
+  'confirmed',
+  'new',
+  'in_progress',
+  'completed',
+  'delivered',
+  'cancelled'
+] as const
 export type ProductionStatus = (typeof PRODUCTION_STATUSES)[number]
 
-export const SEWING_MODES = ['own', 'cmt'] as const
+export const SEWING_MODES = ['own', 'cmt', 'mixed'] as const
 export type SewingMode = (typeof SEWING_MODES)[number]
+
+export const SaveStyleSchema = z.object({
+  id: z.number().int().positive().optional(),
+  code: z.string().min(2).max(40),
+  name: z.string().min(2).max(120),
+  sizes: z.array(z.string().min(1)).min(1),
+  colors: z.array(z.string().min(1)).min(1),
+  versionNo: z.string().min(1).max(20).default('v1'),
+  notes: z.string().max(400).default(''),
+  attachments: z.array(z.string()).default([]),
+  bomLines: z
+    .array(
+      z.object({
+        groupName: z.enum(BOM_GROUPS),
+        itemId: z.number().int().positive(),
+        qtyPerPiece: z.number().positive(),
+        sizeVariations: z.record(z.string(), z.number().positive()).default({}),
+        wastePct: z.number().min(0).max(99).default(0),
+        sourceDefault: z.enum(OWNER_TYPES).default('own')
+      })
+    )
+    .default([]),
+  routingOperationIds: z.array(z.number().int().positive()).default([])
+})
+
+export const SaveOperationSchema = z.object({
+  id: z.number().int().positive().optional(),
+  code: z.string().min(2).max(40),
+  name: z.string().min(2).max(120),
+  samMinutes: z.number().positive(),
+  skillLevel: z.enum(SKILL_LEVELS).default('skilled'),
+  pieceRate: z.number().min(0).default(0)
+})
+
+export const MatrixCellSchema = z.object({
+  size: z.string().min(1),
+  color: z.string().min(1),
+  qty: z.number().int().min(0)
+})
+
+export const CreateMatrixSewingOrderSchema = z.object({
+  customerId: z.number().int().positive(),
+  styleId: z.number().int().positive(),
+  styleVersionId: z.number().int().positive(),
+  mode: z.enum(SEWING_MODES),
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  notes: z.string().max(500).default(''),
+  matrix: z.array(MatrixCellSchema).min(1),
+  sourceOverrides: z.record(z.string(), z.enum(OWNER_TYPES)).default({}),
+  serviceFeePerPiece: z.number().min(0).default(0),
+  chargeOwnTrims: z.boolean().default(true),
+  sellingPricePerPiece: z.number().min(0).default(0),
+  initialStatus: z.enum(['draft', 'confirmed']).default('draft')
+})
+
+export const IssueSewingMaterialSchema = z.object({
+  productionOrderId: z.number().int().positive(),
+  itemId: z.number().int().positive(),
+  source: z.enum(OWNER_TYPES),
+  qty: z.number().positive(),
+  rollId: z.number().int().positive().nullable().optional(),
+  reason: z.string().max(250).default('')
+})
+
+export const TransitionSewingOrderSchema = z.object({
+  orderId: z.number().int().positive(),
+  nextStatus: z.enum(PRODUCTION_STATUSES),
+  reason: z.string().max(300).default('')
+})
+
+export const RecordCuttingLogSchema = z.object({
+  productionOrderId: z.number().int().positive(),
+  cutDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  itemId: z.number().int().positive(),
+  rollId: z.number().int().positive().nullable().optional(),
+  ownerType: z.enum(OWNER_TYPES),
+  metersConsumed: z.number().positive(),
+  endBitsWaste: z.number().min(0).default(0),
+  details: z.array(MatrixCellSchema).min(1),
+  reason: z.string().max(300).default(''),
+  notes: z.string().max(300).default('')
+})
+
+export const RecordStageEntrySchema = z.object({
+  productionOrderId: z.number().int().positive(),
+  workDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  stage: z.enum(SEWING_STAGES),
+  employeeId: z.number().int().positive(),
+  operationId: z.number().int().positive().nullable().optional(),
+  bundleCode: z.string().max(60).default(''),
+  qtyGood: z.number().int().min(0),
+  qtyDefect: z.number().int().min(0).default(0),
+  qtyRework: z.number().int().min(0).default(0),
+  reworkTargetStage: z.enum(SEWING_STAGES).nullable().optional(),
+  defectReasonId: z.number().int().positive().nullable().optional(),
+  minutesWorked: z.number().int().min(0).max(1440).default(0),
+  notes: z.string().max(300).default('')
+})
+
+export const SaveDefectReasonSchema = z.object({
+  id: z.number().int().positive().optional(),
+  code: z.string().min(2).max(30),
+  nameAr: z.string().min(2).max(120)
+})
+
+export const SavePackingCartonSchema = z.object({
+  productionOrderId: z.number().int().positive(),
+  cartonNo: z.string().min(1).max(40),
+  size: z.string().min(1),
+  color: z.string().min(1),
+  qty: z.number().int().positive(),
+  netWeightKg: z.number().min(0).default(0)
+})
+
+export const RecordSewingDeliverySchema = z.object({
+  productionOrderId: z.number().int().positive(),
+  deliveredDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  deliveredQty: z.number().int().positive(),
+  closeCustodyAction: z.enum(['none', 'return', 'waste']).default('none'),
+  wasteReason: z.string().max(250).default(''),
+  notes: z.string().max(300).default('')
+})
+
+export const SewingPdfPrintSchema = z.object({
+  kind: z.enum([
+    'worker_card',
+    'cutting_sheet',
+    'packing_list',
+    'delivery_note',
+    'custody_reconciliation'
+  ]),
+  orderId: z.number().int().positive()
+})
+
+export const SewingReportExportSchema = z.object({
+  reportKind: z.enum([
+    'order_profit',
+    'fabric_yield',
+    'piecework_earnings',
+    'wip_by_stage',
+    'customer_reconciliation'
+  ]),
+  format: z.enum(['excel', 'pdf'])
+})
 
 export const SewingCostingInputSchema = z.object({
   mode: z.enum(SEWING_MODES),
@@ -110,9 +321,11 @@ export const SewingCostingInputSchema = z.object({
   fabricMetersPerPiece: z.number().min(0).default(0),
   fabricCostPerMeter: z.number().min(0).default(0),
   wastePct: z.number().min(0).max(100),
+  printingCostPerPiece: z.number().min(0).optional(),
   accessoriesPerPiece: z.number().min(0).default(0),
   sewingLaborPerPiece: z.number().min(0),
   overheadPerPiece: z.number().min(0).default(0),
+  otherCostsTotal: z.number().min(0).optional(),
   sellingPricePerPiece: z.number().min(0)
 })
 export type SewingCostingInput = z.infer<typeof SewingCostingInputSchema>
@@ -131,17 +344,43 @@ export const TransitionOrderStatusSchema = z.object({
   nextStatus: z.enum(PRODUCTION_STATUSES)
 })
 
+export const UpdateActualCostSchema = z.object({
+  orderId: z.number().int().positive(),
+  actualCost: z.number().min(0)
+})
+
+export const CreateExpenseSchema = z.object({
+  title: z.string().min(2).max(160),
+  category: z.enum(EXPENSE_CATEGORIES),
+  amount: z.number().positive(),
+  paymentMethod: z.enum(['cash', 'bank']).default('cash'),
+  expenseDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  notes: z.string().max(500).default('')
+})
+
+export const SaveHrAdjustmentSchema = z.object({
+  employeeId: z.number().int().positive(),
+  month: z.string().regex(/^\d{4}-\d{2}$/),
+  absentDays: z.number().int().min(0).max(31).default(0),
+  advanceAmount: z.number().min(0).default(0),
+  notes: z.string().max(300).default('')
+})
+
 export const SilkScreenCostingInputSchema = z.object({
   qty: z.number().int().positive(),
   colorCount: z.number().int().min(1).max(16),
+  screensCount: z.number().int().min(1).max(32).optional(),
   frameSizeFactor: z.number().positive().default(1),
   inkPricePerKg: z.number().min(0),
   inkGramsPerPiecePerColor: z.number().min(0),
   screenSetupPrice: z.number().min(0),
+  filmCostPerColor: z.number().min(0).optional(),
+  emulsionCostPerScreen: z.number().min(0).optional(),
   chemCostPerPiece: z.number().min(0),
   wastePct: z.number().min(0).max(100),
   laborPerPiece: z.number().min(0),
   overheadPerPiece: z.number().min(0).default(0),
+  cleaningSolventsTotal: z.number().min(0).optional(),
   sellingPricePerPiece: z.number().min(0)
 })
 export type SilkScreenCostingInput = z.infer<typeof SilkScreenCostingInputSchema>
@@ -181,7 +420,9 @@ export const CreateInvoiceSchema = z.object({
   invoiceNumber: z.string().min(2).max(50),
   customerId: z.number().int().positive(),
   productionOrderId: z.number().int().positive().optional(),
+  /** قيمة البيع قبل ضريبة القيمة المضافة. */
   totalAmount: z.number().positive(),
+  vatRate: z.number().min(0).max(100).default(0),
   dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 })
 
@@ -190,6 +431,35 @@ export const RecordInvoicePaymentSchema = z.object({
   amount: z.number().positive(),
   method: z.enum(['cash', 'bank']).default('cash')
 })
+
+export const ManualJournalLineSchema = z
+  .object({
+    accountCode: z.string().min(2).max(24),
+    debit: z.number().min(0).default(0),
+    credit: z.number().min(0).default(0)
+  })
+  .refine((line) => (line.debit > 0) !== (line.credit > 0), {
+    message: 'يجب أن يحتوي سطر القيد على مدين أو دائن فقط'
+  })
+
+export const CreateManualJournalSchema = z
+  .object({
+    entryNumber: z.string().min(4).max(50),
+    description: z.string().min(3).max(300),
+    entryDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+    lines: z.array(ManualJournalLineSchema).min(2).max(20)
+  })
+  .superRefine((input, ctx) => {
+    const debit = input.lines.reduce((sum, line) => sum + line.debit, 0)
+    const credit = input.lines.reduce((sum, line) => sum + line.credit, 0)
+    if (debit <= 0 || Math.abs(debit - credit) > 0.00001) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ['lines'],
+        message: 'إجمالي المدين يجب أن يساوي إجمالي الدائن'
+      })
+    }
+  })
 
 export const PAY_TYPES = ['monthly', 'piecework', 'hourly'] as const
 export type PayType = (typeof PAY_TYPES)[number]
@@ -200,7 +470,15 @@ export const SaveEmployeeSchema = z.object({
   fullName: z.string().min(2).max(120),
   department: z.enum(DEPARTMENTS),
   payType: z.enum(PAY_TYPES),
-  baseSalaryOrRate: z.number().min(0)
+  baseSalaryOrRate: z.number().min(0),
+  phone: z.string().optional(),
+  nationalId: z.string().optional(),
+  hireDate: z.string().optional(),
+  status: z.enum(['active', 'on_leave', 'terminated']).optional(),
+  shiftId: z.number().int().positive().nullable().optional(),
+  fixedAllowance: z.number().min(0).optional(),
+  annualLeaveBalance: z.number().int().min(0).optional(),
+  notes: z.string().optional()
 })
 
 export const GeneratePayrollSchema = z.object({
@@ -209,6 +487,33 @@ export const GeneratePayrollSchema = z.object({
   deductionsByEmployee: z.record(z.string(), z.number().min(0)).default({})
 })
 
+export interface ExpenseDto {
+  id: number
+  title: string
+  category: ExpenseCategory
+  amountInt: number
+  paymentMethod: 'cash' | 'bank'
+  expenseDate: string
+  notes: string
+  createdAt: string
+}
+
+export interface HrAdjustmentDto {
+  id?: number
+  employeeId: number
+  employeeName: string
+  month: string
+  absentDays: number
+  advanceAmountInt: number | null
+  notes: string
+}
+
+export interface ProductionOrderDetailsDto {
+  order: ProductionOrderDto
+  costLines: CostLineDto[]
+  summaryLabel: string
+}
+
 export interface EmployeeDto {
   id: number
   code: string
@@ -216,6 +521,14 @@ export interface EmployeeDto {
   department: Department
   payType: PayType
   baseSalaryOrRateInt: number | null
+  phone?: string
+  nationalId?: string
+  hireDate?: string
+  status?: 'active' | 'on_leave' | 'terminated'
+  shiftId?: number | null
+  fixedAllowanceInt?: number | null
+  annualLeaveBalance?: number
+  notes?: string
   createdAt: string
 }
 
@@ -224,11 +537,20 @@ export interface PayrollRunDto {
   month: string
   employeeId: number
   employeeName: string
+  department?: string
   baseAmountInt: number | null
   pieceworkAmountInt: number | null
   overtimeAmountInt: number | null
+  allowanceAmountInt?: number | null
+  bonusAmountInt?: number | null
+  loanDeductionInt?: number | null
   deductionsInt: number | null
   netPayInt: number | null
+  disbursedAmountInt?: number | null
+  disbursedAt?: string | null
+  disbursementBoxId?: number | null
+  journalEntryId?: number | null
+  status?: 'posted' | 'disbursed' | 'reversed'
   createdAt: string
 }
 
@@ -236,7 +558,7 @@ export interface AccountDto {
   id: number
   code: string
   name: string
-  accountType: 'asset' | 'liability' | 'revenue' | 'expense'
+  accountType: 'asset' | 'liability' | 'equity' | 'revenue' | 'expense'
   balanceInt: number
 }
 
@@ -247,11 +569,45 @@ export interface InvoiceDto {
   customerName: string
   orderId: number | null
   status: 'draft' | 'issued' | 'reversed'
+  subtotalAmountInt: number
+  vatAmountInt: number
+  vatRatePctInt: number
   totalAmountInt: number
   paidAmountInt: number
   remainingInt: number
   issuedAt: string
   dueDate: string
+}
+
+export interface JournalLineDto {
+  id: number
+  journalEntryId: number
+  accountId: number
+  accountCode: string
+  accountName: string
+  debitInt: number
+  creditInt: number
+}
+
+export interface AccountLedgerDto {
+  account: AccountDto
+  openingBalanceInt: number
+  movements: Array<JournalLineDto & { entryNumber: string; description: string; createdAt: string; balanceAfterInt: number }>
+}
+
+export interface TrialBalanceRowDto extends AccountDto {
+  debitBalanceInt: number
+  creditBalanceInt: number
+}
+
+export interface AccountingSummaryDto {
+  cashAndBankInt: number
+  receivablesInt: number
+  liabilitiesInt: number
+  revenueInt: number
+  expensesInt: number
+  netProfitInt: number
+  trialDifferenceInt: number
 }
 
 export interface JournalEntryDto {
@@ -272,6 +628,28 @@ export interface CostLineDto {
   description: string
   estimatedInt: number | null
   actualInt: number | null
+}
+
+export interface ProfitabilityMetricsDto {
+  unitCostInt: number
+  profitPerPieceInt: number
+  breakEvenPriceInt: number
+  recommendedPrice20Int: number
+  recommendedPrice30Int: number
+  recommendedPrice40Int: number
+  recommendedPrice50Int: number
+  isLoss: boolean
+  isLowMargin: boolean
+  lowMarginThresholdPct: number
+}
+
+export interface CostingPreviewDto {
+  estimatedCostInt: number | null
+  sellingPriceInt: number
+  profitInt: number | null
+  profitMarginPctInt: number | null
+  profitability: ProfitabilityMetricsDto | null
+  lines: CostLineDto[]
 }
 
 export interface ProductionOrderDto {
@@ -309,6 +687,8 @@ export interface ItemDto {
   sku: string
   name: string
   unit: string
+  category: string
+  trackedByRoll: boolean
   currentQtyInt: number
   minQtyInt: number
   avgCostInt: number | null
@@ -321,10 +701,108 @@ export interface StockMovementDto {
   itemId: number
   itemName: string
   sku: string
-  movementType: 'in' | 'out' | 'adjustment'
+  movementType: InventoryMovementType
+  locationCode?: StockLocationCode | string
+  locationName?: string
+  toLocationCode?: StockLocationCode | string | null
+  toLocationName?: string | null
+  ownerType?: OwnerType
+  ownerCustomerId?: number | null
+  ownerCustomerName?: string | null
+  rollNo?: string | null
+  deliveryNoteNo?: string
+  reason?: string
   qtyInt: number
   unitCostInt: number | null
   createdAt: string
+}
+
+export interface StockLocationDto {
+  id: number
+  code: StockLocationCode | string
+  nameAr: string
+  department: string | null
+  isActive: boolean
+}
+
+export interface StockBalanceRowDto {
+  id: number
+  itemId: number
+  sku: string
+  itemName: string
+  category: string
+  unit: string
+  trackedByRoll: boolean
+  minQtyInt: number
+  locationId: number
+  locationCode: StockLocationCode | string
+  locationName: string
+  ownerType: OwnerType
+  ownerCustomerId: number | null
+  ownerCustomerName: string | null
+  qtyInt: number
+  avgCostInt: number | null
+  valueInt: number | null
+  isLowStock: boolean
+}
+
+export interface FabricRollDto {
+  id: number
+  rollNo: string
+  itemId: number
+  itemName: string
+  sku: string
+  locationId: number
+  locationCode: string
+  locationName: string
+  ownerType: OwnerType
+  ownerCustomerId: number | null
+  ownerCustomerName: string | null
+  initialQtyInt: number
+  qtyInt: number
+  weightKgInt: number | null
+  colorLot: string
+  status: RollStatus
+  receivedAt: string
+}
+
+export interface ItemDetailDto {
+  item: ItemDto
+  balances: StockBalanceRowDto[]
+  rolls: FabricRollDto[]
+  movements: StockMovementDto[]
+}
+
+export interface CustomerCustodyRowDto {
+  customerId: number
+  customerName: string
+  itemId: number
+  sku: string
+  itemName: string
+  unit: string
+  locationCode: string
+  locationName: string
+  rollNo: string | null
+  qtyInt: number
+  receivedAt: string
+  daysHeld: number
+}
+
+export interface CustodyReconciliationRowDto {
+  customerId: number
+  customerName: string
+  itemId: number
+  sku: string
+  itemName: string
+  unit: string
+  receivedInt: number
+  usedInt: number
+  returnedInt: number
+  wasteInt: number
+  remainingInt: number
+  diffInt: number
+  tolerancePct: number
+  flagged: boolean
 }
 
 export interface UserDto {
@@ -405,7 +883,7 @@ export interface DashboardData {
 export interface ReportColumn {
   key: string
   labelKey: string
-  type: 'text' | 'money' | 'qty' | 'number' | 'date'
+  type: 'text' | 'money' | 'qty' | 'number' | 'date' | 'percent'
 }
 
 export type ReportCellValue = string | number | null
@@ -461,6 +939,1258 @@ export interface AppSessionInfo {
   lastBackupAt: string | null
 }
 
+export type AttendanceStatus = 'present' | 'late' | 'absent' | 'leave'
+
+export const BatchSaveDailyAttendanceSchema = z.object({
+  workDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  entries: z.array(
+    z.object({
+      employeeId: z.number().int().positive(),
+      status: z.enum(['present', 'late', 'absent', 'leave']),
+      checkIn: z.string().max(10).default(''),
+      checkOut: z.string().max(10).default(''),
+      lateMinutes: z.number().int().min(0).max(1440).default(0),
+      overtimeHours: z.number().min(0).max(24).default(0),
+      deductionAmount: z.number().min(0).default(0),
+      notes: z.string().max(250).default('')
+    })
+  )
+})
+
+export const ExportHrMonthSchema = z.object({
+  month: z.string().regex(/^\d{4}-\d{2}$/),
+  format: z.enum(['excel', 'pdf'])
+})
+
+export const PrintPaySlipSchema = z.object({
+  month: z.string().regex(/^\d{4}-\d{2}$/),
+  employeeId: z.number().int().positive()
+})
+
+export interface HrDailyAttendanceDto {
+  employeeId: number
+  employeeCode: string
+  employeeName: string
+  department: Department
+  workDate: string
+  status: AttendanceStatus
+  checkIn: string
+  checkOut: string
+  lateMinutes: number
+  overtimeHours: number
+  deductionAmountInt: number | null
+  notes: string
+}
+
+export interface HrMonthlyAttendanceSummaryDto {
+  employeeId: number
+  employeeCode: string
+  employeeName: string
+  department: Department
+  presentDays: number
+  lateDays: number
+  absentDays: number
+  leaveDays: number
+  totalLateMinutes: number
+  totalOvertimeHours: number
+  totalDeductionsInt: number | null
+  advanceAmountInt: number | null
+}
+
+export interface StyleBomLineDto {
+  id: number
+  styleVersionId: number
+  groupName: BomGroup
+  itemId: number
+  itemSku: string
+  itemName: string
+  unit: string
+  avgCostInt: number | null
+  qtyPerPieceInt: number
+  sizeVariations: Record<string, number>
+  wastePct: number
+  sourceDefault: OwnerType
+}
+
+export interface SewingOperationDto {
+  id: number
+  code: string
+  name: string
+  samMinutes: number
+  skillLevel: SkillLevel
+  pieceRateInt: number | null
+}
+
+export interface StyleVersionDto {
+  id: number
+  styleId: number
+  versionNo: string
+  notes: string
+  attachments: string[]
+  isActive: boolean
+  bomLines: StyleBomLineDto[]
+  routing: Array<SewingOperationDto & { stepOrder: number }>
+}
+
+export interface StyleDto {
+  id: number
+  code: string
+  name: string
+  sizes: string[]
+  colors: string[]
+  versions: StyleVersionDto[]
+}
+
+export interface SewingMaterialRequirementDto {
+  itemId: number
+  sku: string
+  itemName: string
+  unit: string
+  groupName: BomGroup
+  source: OwnerType
+  requiredQtyInt: number
+  wastePct: number
+  totalWithWasteInt: number
+  issuedQtyInt: number
+  availableInSewingInt: number
+  shortageInt: number
+  shortageStatus: 'ok' | 'suggest_transfer_or_purchase' | 'waiting_customer_fabric'
+  avgCostInt: number | null
+}
+
+export interface SewingMatrixCostPreviewDto {
+  totalQty: number
+  materialCostInt: number | null
+  laborCostInt: number | null
+  overheadCostInt: number | null
+  estimatedCostInt: number | null
+  vatAmountInt: number | null
+  sellingPriceInt: number
+  profitInt: number | null
+  profitMarginPctInt: number | null
+  requirements: SewingMaterialRequirementDto[]
+}
+
+export interface SewingOrderDetailDto {
+  order: ProductionOrderDto
+  mode: SewingMode
+  styleName: string
+  versionNo: string
+  matrix: Array<{ size: string; color: string; qty: number }>
+  materials: SewingMaterialRequirementDto[]
+  hasActualData: boolean
+  actualCostDisplay: number | null
+  estimatedSnapshotJson: string
+}
+
+export interface SewingDefectReasonDto {
+  id: number
+  code: string
+  nameAr: string
+  isActive: boolean
+}
+
+export interface SewingStageBalanceDto {
+  stage: SewingStage
+  inQty: number
+  goodQty: number
+  defectQty: number
+  reworkOutQty: number
+  remainingQty: number
+}
+
+export interface SewingStageEntryResultDto {
+  id: number
+  wageInt: number | null
+  shiftWarning: string | null
+  progressPct: number
+}
+
+export interface SewingPackingCartonDto {
+  id: number
+  cartonNo: string
+  size: string
+  color: string
+  qty: number
+  netWeightKgInt: number
+}
+
+export interface SewingWorkerOrderCardDto {
+  orderNumber: string
+  customerName: string
+  styleName: string
+  versionNo: string
+  mode: SewingMode
+  startDate: string
+  dueDate: string
+  totalQty: number
+  matrix: Array<{ size: string; color: string; qty: number }>
+  routing: Array<{ stepOrder: number; code: string; name: string; samMinutes: number }>
+  notes: string
+}
+
+export interface SewingShopFloorSnapshotDto {
+  orderId: number
+  orderNumber: string
+  mode: SewingMode
+  orderedQty: number
+  totalCutQty: number
+  cutVariance: number
+  totalMetersConsumedInt: number
+  actualMetersPerPieceInt: number
+  progressPct: number
+  defectCount: number
+  defectRatePct: number
+  defectThresholdAlert: boolean
+  stages: SewingStageBalanceDto[]
+  cartons: SewingPackingCartonDto[]
+  totalPackedQty: number
+  totalDeliveredQty: number
+}
+
+export const SaveSilkInkTypeSchema = z.object({
+  id: z.number().int().positive().optional(),
+  code: z.string().min(2).max(30),
+  name: z.string().min(2).max(100),
+  itemId: z.number().int().positive().nullable().optional(),
+  fallbackPricePerKg: z.number().min(0),
+  additivePct: z.number().min(0).max(100).default(0),
+  defaultDefectPct: z.number().min(0).max(50).default(3),
+  isSpecialInk: z.boolean().default(false)
+})
+
+export const SaveSilkInkDepositSchema = z.object({
+  id: z.number().int().positive().optional(),
+  inkTypeId: z.number().int().positive(),
+  meshCount: z.number().int().positive(),
+  fabricType: z.string().min(1).max(40),
+  gramsPerCm2: z.number().positive(),
+  source: z.string().min(1).max(60).default('calibration'),
+  calibratedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  notes: z.string().max(250).default('')
+})
+
+export const SaveSilkPressRateSchema = z.object({
+  id: z.number().int().positive().optional(),
+  code: z.string().min(2).max(30),
+  pressType: z.enum(['manual_carousel', 'automatic']),
+  name: z.string().min(2).max(100),
+  colorCount: z.number().int().positive().max(16),
+  piecesPerHour: z.number().int().positive(),
+  setupMinutesPerScreen: z.number().int().min(0).default(15),
+  machineCostPerHour: z.number().min(0).default(0),
+  crewSize: z.number().int().positive().default(2)
+})
+
+export const SaveSilkScreenSchema = z.object({
+  id: z.number().int().positive().optional(),
+  meshCount: z.number().int().positive(),
+  frameSize: z.string().min(1).max(40),
+  linkedDesign: z.string().max(120).default(''),
+  maxUses: z.number().int().positive().default(50),
+  status: z.enum(['active', 'reclaim', 'retired']).default('active'),
+  location: z.string().max(60).default('SILKSCREEN'),
+  frameCost: z.number().min(0).default(0),
+  meshCost: z.number().min(0).default(0),
+  emulsionCost: z.number().min(0).default(0),
+  filmCost: z.number().min(0).default(0),
+  chemicalCost: z.number().min(0).default(0),
+  prepMinutes: z.number().int().min(0).default(30)
+})
+
+export const SaveSilkColorRecipeSchema = z.object({
+  id: z.number().int().positive().optional(),
+  code: z.string().min(2).max(30),
+  name: z.string().min(2).max(100),
+  notes: z.string().max(250).default(''),
+  components: z
+    .array(
+      z.object({
+        inkTypeId: z.number().int().positive(),
+        ratioPct: z.number().positive().max(100)
+      })
+    )
+    .min(1)
+})
+
+export const SilkCalculatorPreviewSchema = z.object({
+  goodQty: z.number().int().positive(),
+  fabricType: z.string().min(1).max(40),
+  pressType: z.enum(['manual_carousel', 'automatic']),
+  blanksSource: z.enum(['own', 'customer']),
+  blankItemId: z.number().int().positive().nullable().optional(),
+  isRush: z.boolean().default(false),
+  defectRatePctOverride: z.number().min(0).max(99).nullable().optional(),
+  inkPricePerKgOverride: z.number().min(0).nullable().optional(),
+  piecesPerHourOverride: z.number().positive().nullable().optional(),
+  sellingPricePerPiece: z.number().min(0),
+  colors: z
+    .array(
+      z.object({
+        name: z.string().min(1),
+        isUnderbase: z.boolean().default(false),
+        inkTypeId: z.number().int().positive().nullable().optional(),
+        recipeId: z.number().int().positive().nullable().optional(),
+        areaCm2: z.number().positive(),
+        coveragePct: z.number().min(0).max(100),
+        meshCount: z.number().int().positive(),
+        screenMode: z.enum(['new', 'reuse']),
+        screenId: z.number().int().positive().nullable().optional()
+      })
+    )
+    .min(1)
+})
+
+export interface SilkInkTypeDto {
+  id: number
+  code: string
+  name: string
+  itemId: number | null
+  itemName: string | null
+  effectivePricePerKgInt: number
+  additivePct: number
+  defaultDefectPct: number
+  isSpecialInk: boolean
+  isExample: boolean
+}
+
+export interface SilkInkDepositDto {
+  id: number
+  inkTypeId: number
+  inkName: string
+  meshCount: number
+  fabricType: string
+  gramsPerCm2: number
+  source: string
+  calibratedAt: string
+  notes: string
+  isExample: boolean
+}
+
+export interface SilkPressRateDto {
+  id: number
+  code: string
+  pressType: 'manual_carousel' | 'automatic'
+  name: string
+  colorCount: number
+  piecesPerHour: number
+  setupMinutesPerScreen: number
+  machineCostPerHourInt: number
+  crewSize: number
+  isExample: boolean
+}
+
+export interface SilkScreenDto {
+  id: number
+  code: string
+  meshCount: number
+  frameSize: string
+  linkedDesign: string
+  useCount: number
+  maxUses: number
+  status: 'active' | 'reclaim' | 'retired'
+  location: string
+  frameCostInt: number
+  meshCostInt: number
+  emulsionCostInt: number
+  filmCostInt: number
+  chemicalCostInt: number
+  prepMinutes: number
+}
+
+export interface SilkColorRecipeDto {
+  id: number
+  code: string
+  name: string
+  notes: string
+  derivedCostPerKgInt: number
+  components: Array<{ inkTypeId: number; inkName: string; ratioPct: number }>
+}
+
+export interface SilkCalculatorPreviewDto {
+  goodQty: number
+  grossQty: number
+  spoiledQty: number
+  fixedCostInt: number | null
+  variableCostInt: number | null
+  estimatedCostInt: number | null
+  costPerGoodPieceInt: number | null
+  setupCostPerPieceInt: number | null
+  customerBlankClaimQty: number
+  breakEvenPiecesAtPrice: number | null
+  sellingPriceInt: number
+  profitInt: number | null
+  profitMarginPctInt: number | null
+  detailedLines: Array<{
+    category: string
+    description: string
+    isFixed: boolean
+    estimatedInt: number | null
+    formulaExplanation: string
+  }>
+  costCurve: Array<{
+    qty: number
+    grossQty: number
+    totalCostInt: number | null
+    costPerGoodPieceInt: number | null
+    fixedPerPieceInt: number | null
+    variablePerPieceInt: number | null
+  }>
+}
+
+export const CreateSilkOrderV2Schema = z.object({
+  sourceType: z.enum(['internal_sewing', 'external']),
+  sewingOrderId: z.number().int().positive().nullable().optional(),
+  customerId: z.number().int().positive(),
+  productName: z.string().min(1).max(120),
+  designName: z.string().min(1).max(120),
+  positionsText: z.string().max(200).default('صدر'),
+  pressType: z.enum(['manual_carousel', 'automatic']),
+  fabricType: z.string().min(1).max(40),
+  priority: z.enum(['normal', 'urgent', 'critical']).default('normal'),
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  designImagePath: z.string().max(300).default(''),
+  artworkFilePath: z.string().max(300).optional(),
+  designVersion: z.string().max(20).default('v1'),
+  customerApproved: z.boolean().default(false),
+  curingTempC: z.number().int().min(50).max(300).optional(),
+  curingTimeSec: z.number().int().min(5).max(600).optional(),
+  squeegeeNotes: z.string().max(200).optional(),
+  isRush: z.boolean().default(false),
+  sellingPricePerPiece: z.number().min(0),
+  approveImmediately: z.boolean().default(false),
+  matrix: z
+    .array(
+      z.object({
+        size: z.string().min(1),
+        garmentColor: z.string().min(1),
+        garmentHex: z.string().max(20).optional(),
+        rollBoxRef: z.string().max(80).optional(),
+        qty: z.number().int().positive(),
+        blanksSource: z.enum(['own', 'customer']),
+        blankItemId: z.number().int().positive().nullable().optional()
+      })
+    )
+    .min(1),
+  positions: z
+    .array(
+      z.object({
+        positionType: z.enum(['front', 'back', 'sleeve', 'pocket', 'hem']),
+        widthCm: z.number().positive(),
+        heightCm: z.number().positive(),
+        offsetFromCollarCm: z.number().min(0),
+        offsetFromCenterCm: z.number(),
+        referencePoint: z.string().max(40).default('collar'),
+        perSizeOverridesJson: z.string().max(1000).optional(),
+        rotationDeg: z.number().int().min(-180).max(180).optional(),
+        notes: z.string().max(200).optional()
+      })
+    )
+    .optional(),
+  colors: z
+    .array(
+      z.object({
+        colorName: z.string().min(1),
+        hexCode: z.string().max(20).optional(),
+        pantoneCode: z.string().max(40).optional(),
+        isUnderbase: z.boolean().default(false),
+        inkTypeId: z.number().int().positive().nullable().optional(),
+        recipeId: z.number().int().positive().nullable().optional(),
+        meshCount: z.number().int().positive(),
+        areaCm2: z.number().positive(),
+        coveragePct: z.number().min(0).max(100),
+        screenId: z.number().int().positive().nullable().optional(),
+        screenMode: z.enum(['new', 'reuse']),
+        flashAfter: z.boolean().optional(),
+        notes: z.string().max(200).optional()
+      })
+    )
+    .min(1)
+})
+
+export const TransitionSilkOrderSchema = z.object({
+  orderId: z.number().int().positive(),
+  nextStatus: z.enum(['draft', 'approved', 'in_progress', 'completed', 'delivered', 'cancelled']),
+  reason: z.string().max(300).default('')
+})
+
+export const IssueSilkMaterialSchema = z.object({
+  orderId: z.number().int().positive(),
+  matrixId: z.number().int().positive().nullable().optional(),
+  itemId: z.number().int().positive(),
+  ownerType: z.enum(['own', 'customer']),
+  qty: z.number().positive(),
+  reason: z.string().max(300).default('')
+})
+
+export const RecordSilkStageLogSchema = z.object({
+  productionOrderId: z.number().int().positive(),
+  workDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  shiftName: z.string().max(30).default('صباحي'),
+  employeeId: z.number().int().positive(),
+  goodQty: z.number().int().min(0),
+  defectQty: z.number().int().min(0).default(0),
+  setupMinutes: z.number().int().min(0).default(0),
+  printMinutes: z.number().int().min(0).default(0),
+  cureMinutes: z.number().int().min(0).default(0),
+  finishingMinutes: z.number().int().min(0).default(0),
+  orderColorId: z.number().int().positive().nullable().optional(),
+  inkOutG: z.number().int().min(0).default(0),
+  inkReturnedG: z.number().int().min(0).default(0),
+  spoiledOwnQty: z.number().int().min(0).default(0),
+  spoiledCustomerQty: z.number().int().min(0).default(0),
+  defectReason: z.string().max(250).default('')
+})
+
+export const RecordSilkInkBatchSchema = z.object({
+  productionOrderId: z.number().int().positive(),
+  recipeId: z.number().int().positive().nullable().optional(),
+  inkTypeId: z.number().int().positive().nullable().optional(),
+  mixDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  batchWeightG: z.number().int().positive(),
+  notes: z.string().max(250).default('')
+})
+
+export const CloseSilkInkBatchSchema = z.object({
+  batchId: z.number().int().positive(),
+  leftoverG: z.number().int().min(0),
+  leftoverAction: z.enum(['return_to_stock', 'scrapped'])
+})
+
+export const ApplySilkCalibrationSchema = z.object({
+  inkTypeId: z.number().int().positive(),
+  meshCount: z.number().int().positive(),
+  fabricType: z.string().min(1),
+  suggestedDepositGPerCm2: z.number().positive(),
+  suggestedDefectPct: z.number().min(0).max(100),
+  suggestedPiecesPerHour: z.number().int().positive(),
+  sampleSize: z.number().int().positive()
+})
+
+export interface SilkOrderSummaryDto {
+  id: number
+  orderNumber: string
+  customerId: number
+  customerName: string
+  status: string
+  startDate: string
+  dueDate: string
+  qty: number
+  estimatedCostInt: number | null
+  actualCostInt: number | null
+  sellingPriceInt: number | null
+  profitInt: number | null
+  profitMarginPctInt: number | null
+  designName: string
+  sourceType: 'internal_sewing' | 'external'
+  priority: 'normal' | 'urgent' | 'critical'
+  hasActualData: boolean
+}
+
+export interface SilkOrderDetailV2Dto extends SilkOrderSummaryDto {
+  sewingOrderId: number | null
+  productName: string
+  positionsText: string
+  pressType: 'manual_carousel' | 'automatic'
+  fabricType: string
+  designImagePath: string
+  designVersion: string
+  customerApproved: boolean
+  approvalLocked: boolean
+  estimatedSnapshotJson: string
+  cancelReason: string
+  matrix: Array<{
+    id: number
+    size: string
+    garmentColor: string
+    qty: number
+    blanksSource: 'own' | 'customer'
+    blankItemId: number | null
+    issuedQty: number
+  }>
+  colors: Array<{
+    id: number
+    sortOrder: number
+    colorName: string
+    isUnderbase: boolean
+    inkTypeId: number | null
+    recipeId: number | null
+    meshCount: number
+    areaCm2: number
+    coveragePct: number
+    screenId: number | null
+    screenMode: string
+    plannedInkG: number
+  }>
+  notes: Array<{ id: number; noteText: string; createdAt: string }>
+}
+
+export interface SilkShopFloorSnapshotDto {
+  orderId: number
+  orderNumber: string
+  blanksIn: number
+  goodQty: number
+  defectQty: number
+  remainingQty: number
+  totalMinutes: number
+  netInkG: number
+  colorConsumption: Array<{
+    id: number
+    colorName: string
+    plannedInkG: number
+    actualInkG: number
+  }>
+  batches: Array<{
+    id: number
+    recipeId: number | null
+    inkTypeId: number | null
+    mixDate: string
+    batchWeightG: number
+    leftoverG: number
+    leftoverAction: string
+    notes: string
+  }>
+}
+
+export interface SilkVarianceRowDto {
+  metric: 'ink_g' | 'minutes' | 'blanks' | 'waste_pcs'
+  label: string
+  estimated: number
+  actual: number
+  variancePct: number
+  status: 'green' | 'orange' | 'red'
+}
+
+export interface SilkCalibrationSuggestionDto {
+  inkTypeId: number
+  inkName: string
+  meshCount: number
+  fabricType: string
+  sampleSize: number
+  currentDepositGPerCm2: number
+  suggestedDepositGPerCm2: number
+  suggestedDefectPct: number
+  suggestedPiecesPerHour: number
+}
+
+export interface SilkTechnicianPrintSheetDto {
+  orderId: number
+  orderNumber: string
+  orderDate: string
+  dueDate: string
+  priority: 'normal' | 'urgent' | 'critical'
+  sourceType: 'internal_sewing' | 'external'
+  customerName: string
+  showCustomerName: boolean
+  pressType: string
+  productName: string
+  fabricType: string
+  designName: string
+  designVersion: string
+  designImagePath: string
+  artworkFilePath: string
+  designThumbnailDataUrl: string | null
+  customerApproved: boolean
+  customerApprovedAt: string
+  goodQty: number
+  grossQty: number
+  curingTempC: number
+  curingTimeSec: number
+  squeegeeNotes: string
+  copies: number
+  printCount: number
+  code128Svg: string
+  missingWarnings: string[]
+  matrix: Array<{
+    size: string
+    garmentColor: string
+    garmentHex: string
+    qty: number
+    blanksSource: 'own' | 'customer'
+    rollBoxRef: string
+  }>
+  positions: Array<{
+    id: number
+    positionType: string
+    widthCm: number
+    heightCm: number
+    offsetFromCollarCm: number
+    offsetFromCenterCm: number
+    referencePoint: string
+    perSizeOverrides: Record<string, { widthCm?: number; heightCm?: number; offsetFromCollarCm?: number }>
+    rotationDeg: number
+    notes: string
+    diagramSvg: string
+  }>
+  colors: Array<{
+    id: number
+    positionId: number | null
+    sequence: number
+    colorName: string
+    hexCode: string
+    pantoneCode: string
+    isUnderbase: boolean
+    inkTypeName: string
+    recipeName: string
+    meshCount: number
+    screenCode: string
+    screenMode: string
+    coveragePct: number
+    flashAfter: boolean
+    notes: string
+  }>
+  technicianNotes: string[]
+}
+
+export const SaveDtfPrinterSchema = z.object({
+  id: z.number().int().positive().optional(),
+  code: z.string().min(2).max(30),
+  name: z.string().min(2).max(100),
+  printableWidthCm: z.number().int().positive(),
+  speedDraftM2Hr: z.number().positive(),
+  speedNormalM2Hr: z.number().positive(),
+  speedHighM2Hr: z.number().positive(),
+  whiteInkMode: z.boolean().default(true),
+  electricityKw: z.number().min(0),
+  electricityTariff: z.number().min(0),
+  purchaseCost: z.number().min(0),
+  lifeHours: z.number().int().positive(),
+  headCost: z.number().min(0),
+  headLifeM2: z.number().int().positive(),
+  monthlyMaint: z.number().min(0),
+  monthlyHours: z.number().int().positive(),
+  wasteInkMlPerJob: z.number().int().min(0)
+})
+
+export const SaveDtfConsumptionRateSchema = z.object({
+  qualityMode: z.enum(['draft', 'normal', 'high']),
+  cmykMlPerM2: z.number().positive(),
+  whiteMlPerM2: z.number().min(0),
+  powderGPerM2: z.number().positive(),
+  defaultWhiteCoveragePct: z.number().min(0).max(100),
+  inkLossPct: z.number().min(0).max(100),
+  powderLossPct: z.number().min(0).max(100),
+  source: z.string().min(1).max(60).default('calibration'),
+  calibratedAt: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  notes: z.string().max(250).default('')
+})
+
+export const DtfPreviewV2Schema = z.object({
+  printerId: z.number().int().positive().nullable().optional(),
+  qualityMode: z.enum(['draft', 'normal', 'high']),
+  whiteCoveragePct: z.number().min(0).max(100).nullable().optional(),
+  includePressing: z.boolean().default(false),
+  blanksSource: z.enum(['own', 'customer']).default('customer'),
+  blankItemId: z.number().int().positive().nullable().optional(),
+  isRush: z.boolean().default(false),
+  isSpecialFilm: z.boolean().default(false),
+  sellingPriceTotal: z.number().min(0),
+  designs: z
+    .array(
+      z.object({
+        designKey: z.string().min(1),
+        orderRef: z.string().min(1),
+        name: z.string().min(1),
+        widthCm: z.number().positive(),
+        heightCm: z.number().positive(),
+        qty: z.number().int().positive(),
+        allowRotation: z.boolean().default(true)
+      })
+    )
+    .min(1)
+})
+
+export interface DtfPreviewV2Dto {
+  totalTransfers: number
+  netFilmLengthM: number
+  grossFilmLengthM: number
+  printedAreaM2: number
+  overallEfficiencyPct: number
+  svgMarkup: string
+  sheetsCount: number
+  fixedCostInt: number | null
+  variableCostInt: number | null
+  estimatedCostInt: number | null
+  costPerMeterInt: number | null
+  costPerTransferInt: number | null
+  costPerPressedPieceInt: number | null
+  costPerCm2Int: number | null
+  efficiencyWhatIfAt85PctTransferInt: number | null
+  customerBlankClaimQty: number
+  sellingPriceInt: number
+  profitInt: number | null
+  profitMarginPctInt: number | null
+  orderAllocations: Array<{
+    orderRef: string
+    shareFraction: number
+    allocatedCostInt: number | null
+  }>
+  detailedLines: Array<{
+    category: string
+    description: string
+    isFixed: boolean
+    estimatedInt: number | null
+    formulaExplanation: string
+  }>
+  costCurve: Array<{
+    meters: number
+    totalCostInt: number | null
+    costPerMeterInt: number | null
+  }>
+}
+
+export const CreateDtfOrderV2Schema = z.object({
+  serviceType: z.enum(['film_only', 'pressing']),
+  sourceType: z.enum(['internal_sewing', 'external']),
+  sewingOrderId: z.number().int().positive().nullable().optional(),
+  customerId: z.number().int().positive(),
+  jobName: z.string().min(1).max(120),
+  printerId: z.number().int().positive().nullable().optional(),
+  qualityMode: z.enum(['draft', 'normal', 'high']),
+  whiteInkMode: z.boolean().default(true),
+  priority: z.enum(['normal', 'urgent', 'critical']).default('normal'),
+  shiftName: z.string().max(30).default('صباحي'),
+  supervisorName: z.string().max(80).default(''),
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  isRush: z.boolean().default(false),
+  isSpecialFilm: z.boolean().default(false),
+  sellingPriceTotal: z.number().min(0),
+  approveImmediately: z.boolean().default(false),
+  pressTempC: z.number().int().optional(),
+  pressSeconds: z.number().int().optional(),
+  pressPressure: z.string().optional(),
+  designs: z
+    .array(
+      z.object({
+        designName: z.string().min(1),
+        imagePath: z.string().default(''),
+        widthCm: z.number().positive(),
+        heightCm: z.number().positive(),
+        qty: z.number().int().positive(),
+        allowRotation: z.boolean().default(true),
+        customerApproved: z.boolean().default(false),
+        notes: z.string().default('')
+      })
+    )
+    .min(1),
+  garments: z
+    .array(
+      z.object({
+        garmentType: z.string().min(1),
+        fabricType: z.string().min(1),
+        size: z.string().min(1),
+        garmentColor: z.string().min(1),
+        garmentHex: z.string().optional(),
+        qty: z.number().int().positive(),
+        blanksSource: z.enum(['own', 'customer']),
+        blankItemId: z.number().int().positive().nullable().optional()
+      })
+    )
+    .optional()
+})
+
+export const TransitionDtfOrderSchema = z.object({
+  orderId: z.number().int().positive(),
+  nextStatus: z.enum(['draft', 'approved', 'in_progress', 'completed', 'delivered', 'cancelled']),
+  reason: z.string().max(300).default('')
+})
+
+export const CreateDtfSheetSchema = z.object({
+  orderIds: z.array(z.number().int().positive()).min(1),
+  rollItemId: z.number().int().positive().nullable().optional(),
+  rollId: z.number().int().positive().nullable().optional(),
+  printerId: z.number().int().positive().nullable().optional(),
+  qualityMode: z.enum(['draft', 'normal', 'high']).default('normal')
+})
+
+export const RecordDtfSheetLogSchema = z.object({
+  sheetId: z.number().int().positive(),
+  workDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  employeeId: z.number().int().positive(),
+  startTime: z.string().max(10).default(''),
+  endTime: z.string().max(10).default(''),
+  metersPrinted: z.number().min(0),
+  metersSpoiled: z.number().min(0).default(0),
+  spoilReason: z.string().max(250).default(''),
+  cmykInkMl: z.number().int().min(0).default(0),
+  whiteInkMl: z.number().int().min(0).default(0),
+  powderOutG: z.number().int().min(0).default(0),
+  powderReturnedG: z.number().int().min(0).default(0),
+  curingMinutes: z.number().int().min(0).default(0),
+  pressedGoodQty: z.number().int().min(0).default(0),
+  pressedDefectQty: z.number().int().min(0).default(0),
+  spoiledOwnGarments: z.number().int().min(0).default(0),
+  spoiledCustGarments: z.number().int().min(0).default(0)
+})
+
+export const RecordDtfMaintenanceSchema = z.object({
+  printerId: z.number().int().positive(),
+  maintType: z.enum(['head_clean', 'head_replace', 'white_ink_maint']),
+  maintDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  cost: z.number().min(0).default(0),
+  metersSinceLast: z.number().min(0).default(0),
+  notes: z.string().max(250).default('')
+})
+
+export const ApplyDtfCalibrationSchema = z.object({
+  qualityMode: z.enum(['draft', 'normal', 'high']),
+  sampleSize: z.number().int().positive(),
+  suggestedCmykMlPerM2: z.number().positive(),
+  suggestedWhiteMlPerM2: z.number().min(0),
+  suggestedPowderGPerM2: z.number().positive(),
+  suggestedSpeedM2Hr: z.number().positive(),
+  suggestedDefectPct: z.number().min(0).max(100)
+})
+
+export interface DtfTechnicianSheetDto {
+  orderId: number
+  orderNumber: string
+  orderDate: string
+  dueDate: string
+  priority: 'normal' | 'urgent' | 'critical'
+  serviceType: 'film_only' | 'pressing'
+  sourceType: 'internal_sewing' | 'external'
+  customerName: string
+  jobName: string
+  printerName: string
+  qualityMode: string
+  whiteInkMode: boolean
+  shiftName: string
+  supervisorName: string
+  sheetNumber: string
+  rollWidthCm: number
+  plannedLengthM: number
+  pressTempC: number
+  pressSeconds: number
+  pressPressure: string
+  printCount: number
+  code128Svg: string
+  layoutSvg: string
+  missingWarnings: string[]
+  designs: Array<{
+    designName: string
+    imagePath: string
+    thumbnailDataUrl: string | null
+    widthCm: number
+    heightCm: number
+    qty: number
+    orderRef: string
+    customerApproved: boolean
+    notes: string
+  }>
+  garments: Array<{
+    garmentType: string
+    fabricType: string
+    size: string
+    garmentColor: string
+    garmentHex: string
+    qty: number
+    blanksSource: 'own' | 'customer'
+  }>
+}
+
+export const SaveDtfPricingTierSchema = z.object({
+  id: z.number().int().positive().optional(),
+  tierKind: z.enum(['by_meter', 'by_transfer_band', 'by_pressed_piece']),
+  name: z.string().min(2).max(100),
+  rollWidthCm: z.number().int().positive(),
+  minQtyOrCm2: z.number().int().min(0),
+  maxQtyOrCm2: z.number().int().positive(),
+  unitPrice: z.number().min(0)
+})
+
+export const DtfCommercialPriceSchema = z.object({
+  customerId: z.number().int().positive().nullable().optional(),
+  pricingMode: z.enum(['by_meter', 'by_transfer_band', 'by_pressed_piece']),
+  qualityMode: z.enum(['draft', 'normal', 'high']),
+  rollWidthCm: z.number().int().positive().default(60),
+  isRush: z.boolean().default(false),
+  isSpecialFilm: z.boolean().default(false),
+  includeSetupFee: z.boolean().default(true),
+  manualTotalPrice: z.number().min(0).nullable().optional(),
+  designs: z
+    .array(
+      z.object({
+        designName: z.string().min(1),
+        widthCm: z.number().positive(),
+        heightCm: z.number().positive(),
+        qty: z.number().int().positive()
+      })
+    )
+    .min(1)
+})
+
+export const CreateDtfQuotationSchema = z.object({
+  customerId: z.number().int().positive(),
+  quoteDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  validUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  notes: z.string().max(300).default(''),
+  lines: z
+    .array(
+      z.object({
+        description: z.string().min(1),
+        pricingRequest: DtfCommercialPriceSchema
+      })
+    )
+    .min(1)
+})
+
+export const DtfReportKindSchema = z.enum([
+  'order_profit',
+  'profit_per_meter_customer',
+  'packing_efficiency',
+  'ink_powder_consumption',
+  'spoiled_by_reason',
+  'printer_cost_trend',
+  'film_roll_usage',
+  'customer_garment_reconciliation',
+  'internal_vs_external_revenue'
+])
+
+export const LcPreviewSchema = z.object({
+  machineId: z.number().int().positive(),
+  materialId: z.number().int().positive(),
+  processType: z.enum([
+    'laser_cut',
+    'laser_engrave',
+    'laser_cut_engrave',
+    'plotter_cut',
+    'plotter_cut_weed_tape',
+    'htv_press'
+  ]),
+  materialSource: z.enum(['own', 'customer', 'offcut']).default('own'),
+  isRush: z.boolean().default(false),
+  sellingPriceTotal: z.number().min(0),
+  manualMinutesOverride: z.number().min(0).nullable().optional(),
+  managerOverrideReason: z.string().max(300).optional(),
+  finishingStepCodes: z.array(z.string()).default([]),
+  designs: z
+    .array(
+      z.object({
+        orderRef: z.string().min(1),
+        name: z.string().min(1),
+        widthMm: z.number().positive(),
+        heightMm: z.number().positive(),
+        qty: z.number().int().positive(),
+        cutLengthMm: z.number().min(0),
+        engraveAreaCm2: z.number().min(0),
+        pierceCount: z.number().int().min(0),
+        allowRotation: z.boolean().default(true)
+      })
+    )
+    .min(1)
+})
+
+export const SaveLcCompatibilitySchema = z.object({
+  id: z.number().int().positive().optional(),
+  materialCategory: z.string().min(1),
+  machineType: z.enum(['co2_laser', 'cutter_plotter']),
+  status: z.enum(['allowed', 'allowed_with_warning', 'forbidden']),
+  safetyNote: z.string().max(300).default('')
+})
+
+export const AddLcRemnantSchema = z.object({
+  materialId: z.number().int().positive(),
+  widthMm: z.number().int().positive(),
+  lengthMm: z.number().int().positive(),
+  isIrregular: z.boolean().default(false),
+  ownerType: z.enum(['own', 'customer']).default('own'),
+  ownerCustomerId: z.number().int().positive().nullable().optional()
+})
+
+export interface LcPreviewDto {
+  totalQty: number
+  grossQty: number
+  totalCutMeters: number
+  totalEngraveCm2: number
+  totalMachineMinutes: number
+  timeSource: 'params' | 'manual_software'
+  packingEfficiencyPct: number
+  svgMarkup: string
+  fixedCostInt: number | null
+  variableCostInt: number | null
+  estimatedCostInt: number | null
+  costPerPieceInt: number | null
+  costPerMeterCutInt: number | null
+  costPerCm2EngravedInt: number | null
+  costPerMachineHourInt: number | null
+  remnantCreditInt: number | null
+  compatibilityStatus: 'allowed' | 'allowed_with_warning' | 'forbidden'
+  compatibilityNote: string
+  sellingPriceInt: number
+  profitInt: number | null
+  profitMarginPctInt: number | null
+  detailedLines: Array<{
+    category: string
+    description: string
+    isFixed: boolean
+    estimatedInt: number | null
+    formulaExplanation: string
+  }>
+  costCurve: Array<{
+    qty: number
+    totalCostInt: number | null
+    costPerPieceInt: number | null
+  }>
+}
+
+export const CreateLcOrderSchema = z.object({
+  sourceType: z.enum(['internal', 'external']).default('external'),
+  sewingOrderId: z.number().int().positive().nullable().optional(),
+  customerId: z.number().int().positive(),
+  jobName: z.string().min(1).max(200),
+  machineId: z.number().int().positive(),
+  priority: z.enum(['normal', 'urgent', 'critical']).default('normal'),
+  dueDate: z.string().min(8),
+  shiftName: z.string().max(60).optional(),
+  supervisorName: z.string().max(120).optional(),
+  designApproved: z.boolean().optional(),
+  notes: z.string().max(1000).optional(),
+  lines: z
+    .array(
+      z.object({
+        designName: z.string().min(1).max(160),
+        previewImagePath: z.string().max(500).default(''),
+        originalFilePath: z.string().max(500).optional(),
+        operation: z.enum(['cut', 'engrave', 'plotter_cut']).default('cut'),
+        materialId: z.number().int().positive(),
+        ownerType: z.enum(['own', 'customer', 'remnant']).default('own'),
+        remnantId: z.number().int().positive().nullable().optional(),
+        widthMm: z.number().int().positive(),
+        heightMm: z.number().int().positive(),
+        qty: z.number().int().positive(),
+        cutLengthMm: z.number().int().nonnegative().default(0),
+        engraveAreaCm2: z.number().int().nonnegative().default(0),
+        pierceCount: z.number().int().nonnegative().default(1),
+        allowRotation: z.boolean().default(true),
+        finishingSteps: z.array(z.string()).optional(),
+        garmentOwnerType: z.enum(['own', 'customer']).optional(),
+        notes: z.string().max(500).optional()
+      })
+    )
+    .min(1)
+})
+
+export const TransitionLcOrderSchema = z.object({
+  orderId: z.number().int().positive(),
+  nextStatus: z.enum(['draft', 'approved', 'in_progress', 'completed', 'delivered', 'cancelled']),
+  overrideReason: z.string().max(500).optional(),
+  cancelReason: z.string().max(500).optional()
+})
+
+export const CreateLcSheetSchema = z.object({
+  orderIds: z.array(z.number().int().positive()).min(1),
+  machineId: z.number().int().positive(),
+  materialId: z.number().int().positive(),
+  ownerType: z.enum(['own', 'customer', 'remnant']).default('own'),
+  remnantId: z.number().int().positive().nullable().optional(),
+  issuedQty: z.number().nonnegative().optional(),
+  overIssueReason: z.string().max(500).optional()
+})
+
+export const RecordLcShopfloorSchema = z.object({
+  sheetId: z.number().int().positive(),
+  productionOrderId: z.number().int().positive().nullable().optional(),
+  operatorName: z.string().min(1).max(120),
+  startedAt: z.string().optional(),
+  endedAt: z.string().optional(),
+  actualMinutes: z.number().nonnegative(),
+  finishingMinutes: z.number().nonnegative().optional(),
+  goodPieces: z.number().int().nonnegative(),
+  defectPieces: z.number().int().nonnegative(),
+  spoiledPieces: z.number().int().nonnegative(),
+  spoilReason: z.string().max(300).optional(),
+  usedQty: z.number().nonnegative(),
+  spoiledQty: z.number().nonnegative(),
+  remnantWidthMm: z.number().int().nonnegative().optional(),
+  remnantLengthMm: z.number().int().nonnegative().optional(),
+  actualSpeedMmS: z.number().int().positive().nullable().optional(),
+  actualPowerPct: z.number().int().min(1).max(100).nullable().optional(),
+  actualCutMeters: z.number().nonnegative().optional()
+})
+
+export const RecordLcMaintenanceSchema = z.object({
+  machineId: z.number().int().positive(),
+  eventType: z.enum(['tube_replacement', 'lens_cleaning', 'blade_change', 'general']),
+  costEgp: z.number().nonnegative(),
+  notes: z.string().max(500).optional()
+})
+
+export const LcCommercialPriceSchema = z.object({
+  customerId: z.number().int().positive().nullable().optional(),
+  machineId: z.number().int().positive(),
+  materialId: z.number().int().positive(),
+  processType: z.enum([
+    'laser_cut',
+    'laser_engrave',
+    'laser_cut_engrave',
+    'plotter_cut',
+    'plotter_cut_weed_tape',
+    'htv_press'
+  ]),
+  pricingBasis: z.enum(['per_minute', 'per_area_cm2', 'per_piece', 'per_cut_meter']),
+  widthMm: z.number().int().positive(),
+  heightMm: z.number().int().positive(),
+  qty: z.number().int().positive(),
+  cutLengthMm: z.number().int().nonnegative().default(0),
+  engraveAreaCm2: z.number().int().nonnegative().default(0),
+  pierceCount: z.number().int().nonnegative().default(1),
+  isRush: z.boolean().default(false),
+  isSpecialMaterial: z.boolean().default(false),
+  includeSetupFee: z.boolean().default(true),
+  manualUnitPriceEgp: z.number().nonnegative().nullable().optional(),
+  manualTotalPriceEgp: z.number().nonnegative().nullable().optional()
+})
+
+export const CreateLcQuotationSchema = z.object({
+  customerId: z.number().int().positive(),
+  validUntil: z.string().min(8),
+  notes: z.string().max(1000).optional(),
+  lines: z
+    .array(
+      z.object({
+        designName: z.string().min(1),
+        machineId: z.number().int().positive(),
+        materialId: z.number().int().positive(),
+        operation: z.enum(['cut', 'engrave', 'plotter_cut']).default('cut'),
+        pricingBasis: z.enum(['per_minute', 'per_area_cm2', 'per_piece', 'per_cut_meter']),
+        widthMm: z.number().int().positive(),
+        heightMm: z.number().int().positive(),
+        qty: z.number().int().positive(),
+        cutLengthMm: z.number().int().nonnegative().default(0),
+        engraveAreaCm2: z.number().int().nonnegative().default(0),
+        pierceCount: z.number().int().nonnegative().default(1),
+        isRush: z.boolean().optional(),
+        isSpecialMaterial: z.boolean().optional(),
+        manualTotalPriceEgp: z.number().nonnegative().nullable().optional()
+      })
+    )
+    .min(1)
+})
+
+export const LcReportKindSchema = z.enum([
+  'job_profitability',
+  'profit_per_machine_hour_customer',
+  'nesting_efficiency',
+  'remnant_stock_value',
+  'material_consumption_sku',
+  'spoilage_by_reason',
+  'machine_utilization_life',
+  'customer_custody_reconciliation',
+  'internal_vs_external_revenue'
+])
+
+export interface SmartAlertDto {
+  id: string
+  type: 'overdue_order' | 'low_stock' | 'unpaid_invoice'
+  severity: 'danger' | 'warning' | 'info'
+  title: string
+  subtitle: string
+  route: string
+}
+
 export interface IpcApi {
   getSession: () => Promise<AppSessionInfo | null>
   login: (username: string, password: string) => Promise<AppSessionInfo>
@@ -484,32 +2214,157 @@ export interface IpcApi {
   softDeleteItem: (id: number) => Promise<void>
   listStockMovements: (itemId?: number) => Promise<StockMovementDto[]>
   recordStockMovement: (input: z.infer<typeof StockMovementInputSchema>) => Promise<StockMovementDto>
-  previewSewingCost: (input: SewingCostingInput) => Promise<{
-    estimatedCostInt: number | null
-    sellingPriceInt: number
-    profitInt: number | null
-    profitMarginPctInt: number | null
-    lines: CostLineDto[]
-  }>
+  listStockLocations: () => Promise<StockLocationDto[]>
+  listStockBalances: (filters?: {
+    locationCode?: string
+    ownerType?: OwnerType
+    ownerCustomerId?: number
+  }) => Promise<StockBalanceRowDto[]>
+  getItemDetail: (itemId: number) => Promise<ItemDetailDto>
+  executeInventoryOperation: (input: InventoryOperationInput) => Promise<StockMovementDto>
+  listCustomerCustody: (customerId?: number) => Promise<CustomerCustodyRowDto[]>
+  getCustodyReconciliation: (customerId?: number) => Promise<CustodyReconciliationRowDto[]>
+  exportInventoryReport: (req: z.infer<typeof ExportInventoryReportSchema>) => Promise<ExportResult>
+  previewSewingCost: (input: SewingCostingInput) => Promise<CostingPreviewDto>
   createSewingOrder: (input: z.infer<typeof CreateSewingOrderSchema>) => Promise<ProductionOrderDto>
+  listStyles: () => Promise<StyleDto[]>
+  saveStyle: (input: z.infer<typeof SaveStyleSchema>) => Promise<StyleDto>
+  pickStyleAttachments: () => Promise<string[]>
+  listSewingOperations: () => Promise<SewingOperationDto[]>
+  saveSewingOperation: (input: z.infer<typeof SaveOperationSchema>) => Promise<SewingOperationDto>
+  previewMatrixSewingOrder: (
+    input: z.infer<typeof CreateMatrixSewingOrderSchema>
+  ) => Promise<SewingMatrixCostPreviewDto>
+  createMatrixSewingOrder: (
+    input: z.infer<typeof CreateMatrixSewingOrderSchema>
+  ) => Promise<ProductionOrderDto>
+  getSewingOrderFullDetail: (orderId: number) => Promise<SewingOrderDetailDto>
+  issueSewingMaterial: (input: z.infer<typeof IssueSewingMaterialSchema>) => Promise<void>
+  transitionSewingOrderStatus: (
+    input: z.infer<typeof TransitionSewingOrderSchema>
+  ) => Promise<ProductionOrderDto>
+  deleteSewingOrder: (orderId: number) => Promise<void>
+  listDefectReasons: () => Promise<SewingDefectReasonDto[]>
+  saveDefectReason: (input: z.infer<typeof SaveDefectReasonSchema>) => Promise<SewingDefectReasonDto>
+  getSewingShopFloorSnapshot: (orderId: number) => Promise<SewingShopFloorSnapshotDto>
+  recordCuttingLog: (input: z.infer<typeof RecordCuttingLogSchema>) => Promise<{ id: number; totalCutQty: number }>
+  recordStageEntry: (input: z.infer<typeof RecordStageEntrySchema>) => Promise<SewingStageEntryResultDto>
+  addPackingCarton: (input: z.infer<typeof SavePackingCartonSchema>) => Promise<SewingPackingCartonDto>
+  recordSewingDelivery: (input: z.infer<typeof RecordSewingDeliverySchema>) => Promise<{ deliveryNumber: string }>
+  printSewingPdf: (req: z.infer<typeof SewingPdfPrintSchema>) => Promise<ExportResult>
+  exportSewingReport: (req: z.infer<typeof SewingReportExportSchema>) => Promise<ExportResult>
   listProductionOrders: (department?: Department) => Promise<ProductionOrderDto[]>
+  getProductionOrderDetails: (orderId: number) => Promise<ProductionOrderDetailsDto>
+  updateProductionOrderActualCost: (input: z.infer<typeof UpdateActualCostSchema>) => Promise<ProductionOrderDto>
+  printProductionJobCard: (orderId: number) => Promise<ExportResult>
   transitionProductionOrderStatus: (orderId: number, nextStatus: ProductionStatus) => Promise<ProductionOrderDto>
-  previewSilkScreenCost: (input: SilkScreenCostingInput) => Promise<{
-    estimatedCostInt: number | null
-    sellingPriceInt: number
-    profitInt: number | null
-    profitMarginPctInt: number | null
-    lines: CostLineDto[]
-  }>
+  listExpenses: (month?: string) => Promise<ExpenseDto[]>
+  createExpense: (input: z.infer<typeof CreateExpenseSchema>) => Promise<ExpenseDto>
+  softDeleteExpense: (id: number) => Promise<void>
+  listHrAdjustments: (month: string) => Promise<HrAdjustmentDto[]>
+  saveHrAdjustment: (input: z.infer<typeof SaveHrAdjustmentSchema>) => Promise<HrAdjustmentDto>
+  previewSilkScreenCost: (input: SilkScreenCostingInput) => Promise<CostingPreviewDto>
   createSilkScreenOrder: (input: z.infer<typeof CreateSilkScreenOrderSchema>) => Promise<ProductionOrderDto>
-  previewDtfCost: (input: DtfCostingInput) => Promise<{
-    estimatedCostInt: number | null
-    sellingPriceInt: number
-    profitInt: number | null
-    profitMarginPctInt: number | null
-    lines: CostLineDto[]
-  }>
+  listSilkInkTypes: () => Promise<SilkInkTypeDto[]>
+  saveSilkInkType: (input: z.infer<typeof SaveSilkInkTypeSchema>) => Promise<SilkInkTypeDto>
+  listSilkInkDeposits: () => Promise<SilkInkDepositDto[]>
+  saveSilkInkDeposit: (input: z.infer<typeof SaveSilkInkDepositSchema>) => Promise<SilkInkDepositDto>
+  listSilkPressRates: () => Promise<SilkPressRateDto[]>
+  saveSilkPressRate: (input: z.infer<typeof SaveSilkPressRateSchema>) => Promise<SilkPressRateDto>
+  listSilkScreens: () => Promise<SilkScreenDto[]>
+  saveSilkScreen: (input: z.infer<typeof SaveSilkScreenSchema>) => Promise<SilkScreenDto>
+  listSilkColorRecipes: () => Promise<SilkColorRecipeDto[]>
+  saveSilkColorRecipe: (input: z.infer<typeof SaveSilkColorRecipeSchema>) => Promise<SilkColorRecipeDto>
+  previewSilkScreenV2: (input: z.infer<typeof SilkCalculatorPreviewSchema>) => Promise<SilkCalculatorPreviewDto>
+  listSilkOrdersV2: () => Promise<SilkOrderSummaryDto[]>
+  getSilkOrderDetailV2: (orderId: number) => Promise<SilkOrderDetailV2Dto>
+  createSilkOrderV2: (input: z.infer<typeof CreateSilkOrderV2Schema>) => Promise<SilkOrderDetailV2Dto>
+  transitionSilkOrderStatus: (
+    input: z.infer<typeof TransitionSilkOrderSchema>
+  ) => Promise<SilkOrderDetailV2Dto>
+  deleteSilkOrder: (orderId: number) => Promise<void>
+  addSilkOrderNote: (
+    orderId: number,
+    noteText: string
+  ) => Promise<{ id: number; noteText: string; createdAt: string }>
+  issueSilkMaterial: (input: z.infer<typeof IssueSilkMaterialSchema>) => Promise<void>
+  getSilkOrderVariance: (orderId: number) => Promise<SilkVarianceRowDto[]>
+  getSilkShopFloorSnapshot: (orderId: number) => Promise<SilkShopFloorSnapshotDto>
+  recordSilkStageLog: (
+    input: z.infer<typeof RecordSilkStageLogSchema>
+  ) => Promise<{ id: number; shiftWarning: string | null }>
+  recordSilkInkBatch: (input: z.infer<typeof RecordSilkInkBatchSchema>) => Promise<{ id: number }>
+  closeSilkInkBatch: (input: z.infer<typeof CloseSilkInkBatchSchema>) => Promise<void>
+  getSilkCalibrationSuggestions: () => Promise<SilkCalibrationSuggestionDto[]>
+  applySilkCalibration: (input: z.infer<typeof ApplySilkCalibrationSchema>) => Promise<void>
+  previewSilkTechSheet: (
+    orderId: number
+  ) => Promise<{ data: SilkTechnicianPrintSheetDto; html: string }>
+  printSilkTechSheetPdf: (orderId: number, copies?: number) => Promise<ExportResult>
+  pickSilkDesignImage: () => Promise<string | null>
+  previewDtfCost: (input: DtfCostingInput) => Promise<CostingPreviewDto>
   createDtfOrder: (input: z.infer<typeof CreateDtfOrderSchema>) => Promise<ProductionOrderDto>
+  listDtfPrinters: () => Promise<import('@main/modules/dtf/master').DtfPrinterDto[]>
+  saveDtfPrinter: (input: z.infer<typeof SaveDtfPrinterSchema>) => Promise<import('@main/modules/dtf/master').DtfPrinterDto>
+  listDtfConsumables: () => Promise<import('@main/modules/dtf/master').DtfConsumableDto[]>
+  listDtfConsumptionRates: () => Promise<import('@main/modules/dtf/master').DtfConsumptionRateDto[]>
+  saveDtfConsumptionRate: (input: z.infer<typeof SaveDtfConsumptionRateSchema>) => Promise<import('@main/modules/dtf/master').DtfConsumptionRateDto>
+  listDtfPressProfiles: () => Promise<import('@main/modules/dtf/master').DtfPressProfileDto[]>
+  previewDtfV2: (input: z.infer<typeof DtfPreviewV2Schema>) => Promise<DtfPreviewV2Dto>
+  listDtfOrdersV2: () => Promise<ReturnType<typeof import('@main/modules/dtf/orders').listDtfOrdersV2>>
+  createDtfOrderV2: (input: z.infer<typeof CreateDtfOrderV2Schema>) => Promise<ReturnType<typeof import('@main/modules/dtf/orders').getDtfOrderDetailV2>>
+  transitionDtfOrderStatus: (input: z.infer<typeof TransitionDtfOrderSchema>) => Promise<ReturnType<typeof import('@main/modules/dtf/orders').getDtfOrderDetailV2>>
+  listDtfSheets: () => Promise<ReturnType<typeof import('@main/modules/dtf/shopfloor').listDtfSheets>>
+  createDtfSheet: (input: z.infer<typeof CreateDtfSheetSchema>) => Promise<{ id: number; sheetNumber: string; plannedLengthM: number }>
+  recordDtfSheetLog: (input: z.infer<typeof RecordDtfSheetLogSchema>) => Promise<{ id: number }>
+  listDtfMaintenance: () => Promise<ReturnType<typeof import('@main/modules/dtf/shopfloor').listDtfMaintenance>>
+  recordDtfMaintenance: (input: z.infer<typeof RecordDtfMaintenanceSchema>) => Promise<{ id: number }>
+  getDtfCalibrationSuggestions: () => Promise<ReturnType<typeof import('@main/modules/dtf/shopfloor').getDtfCalibrationSuggestions>>
+  applyDtfCalibration: (input: z.infer<typeof ApplyDtfCalibrationSchema>) => Promise<void>
+  previewDtfTechSheet: (orderId: number) => Promise<{ data: DtfTechnicianSheetDto; html: string }>
+  printDtfTechSheetPdf: (orderId: number, copies?: number) => Promise<ExportResult>
+  listDtfPricingTiers: () => Promise<ReturnType<typeof import('@main/modules/dtf/pricing').listDtfPricingTiers>>
+  saveDtfPricingTier: (input: z.infer<typeof SaveDtfPricingTierSchema>) => Promise<ReturnType<typeof import('@main/modules/dtf/pricing').saveDtfPricingTier>>
+  previewDtfCommercialPrice: (input: z.infer<typeof DtfCommercialPriceSchema>) => Promise<ReturnType<typeof import('@main/modules/dtf/pricing').calculateDtfCommercialPrice>>
+  listDtfQuotations: () => Promise<ReturnType<typeof import('@main/modules/dtf/pricing').listDtfQuotations>>
+  createDtfQuotation: (input: z.infer<typeof CreateDtfQuotationSchema>) => Promise<ReturnType<typeof import('@main/modules/dtf/pricing').getDtfQuotationDetail>>
+  convertDtfQuotation: (quotationId: number) => Promise<ReturnType<typeof import('@main/modules/dtf/orders').getDtfOrderDetailV2>>
+  printDtfQuotationPdf: (quotationId: number) => Promise<ExportResult>
+  getDtfReportData: (kind: z.infer<typeof DtfReportKindSchema>) => Promise<import('@main/modules/dtf/reports').DtfReportPayload>
+  exportDtfReport: (kind: z.infer<typeof DtfReportKindSchema>, format: 'excel' | 'pdf') => Promise<ExportResult>
+  listLcMachines: () => Promise<import('@main/modules/lc/master').LcMachineDto[]>
+  listLcMaterials: () => Promise<import('@main/modules/lc/master').LcMaterialDto[]>
+  listLcCompatibility: () => Promise<import('@main/modules/lc/master').LcCompatibilityDto[]>
+  saveLcCompatibility: (input: z.infer<typeof SaveLcCompatibilitySchema>) => Promise<import('@main/modules/lc/master').LcCompatibilityDto>
+  listLcProcessParams: () => Promise<import('@main/modules/lc/master').LcProcessParamDto[]>
+  listLcRemnants: () => Promise<import('@main/modules/lc/master').LcRemnantDto[]>
+  addLcRemnant: (input: z.infer<typeof AddLcRemnantSchema>) => Promise<import('@main/modules/lc/master').LcRemnantDto>
+  listLcFinishingRates: () => Promise<import('@main/modules/lc/master').LcFinishingRateDto[]>
+  previewLcCost: (input: z.infer<typeof LcPreviewSchema>) => Promise<LcPreviewDto>
+  listLcOrders: () => Promise<import('@main/modules/lc/orders').LcOrderSummaryDto[]>
+  getLcOrderDetail: (orderId: number) => Promise<ReturnType<typeof import('@main/modules/lc/orders').getLcOrderDetail>>
+  createLcOrder: (input: z.infer<typeof CreateLcOrderSchema>) => Promise<{ orderId: number; orderNumber: string }>
+  transitionLcOrder: (input: z.infer<typeof TransitionLcOrderSchema>) => Promise<void>
+  deleteLcOrder: (orderId: number) => Promise<void>
+  setLcDesignApproval: (orderId: number, approved: boolean) => Promise<void>
+  issueLcMaterial: (orderId: number, issuedQty?: number, overIssueReason?: string) => Promise<void>
+  listLcSheets: () => Promise<Array<Record<string, unknown>>>
+  createLcSheet: (input: z.infer<typeof CreateLcSheetSchema>) => Promise<{ sheetId: number; sheetNumber: string; plannedQty: number; efficiencyPct: number }>
+  recordLcShopfloor: (input: z.infer<typeof RecordLcShopfloorSchema>) => Promise<ReturnType<typeof import('@main/modules/lc/shopfloor').recordLcShopfloorLog>>
+  getLcMaintenanceStatus: () => Promise<ReturnType<typeof import('@main/modules/lc/shopfloor').getLcMaintenanceStatus>>
+  recordLcMaintenance: (input: z.infer<typeof RecordLcMaintenanceSchema>) => Promise<{ id: number }>
+  suggestLcCalibration: (machineId: number, materialId: number, operation: 'cut' | 'engrave' | 'plotter_cut') => Promise<ReturnType<typeof import('@main/modules/lc/shopfloor').suggestLcCalibration>>
+  approveLcCalibration: (calibrationId: number) => Promise<void>
+  previewLcTechSheet: (orderId: number) => Promise<{ data: import('@main/modules/lc/printSheet').LcTechnicianSheetDto; html: string }>
+  printLcTechSheet: (orderId: number, copies?: number) => Promise<{ canceled: boolean; filePath?: string }>
+  listLcPricingTiers: () => Promise<import('@main/modules/lc/pricing').LcPricingTierDto[]>
+  calculateLcCommercialPrice: (input: z.infer<typeof LcCommercialPriceSchema>) => Promise<ReturnType<typeof import('@main/modules/lc/pricing').calculateLcCommercialPrice>>
+  createLcQuotation: (input: z.infer<typeof CreateLcQuotationSchema>) => Promise<ReturnType<typeof import('@main/modules/lc/pricing').createLcQuotation>>
+  listLcQuotations: () => Promise<ReturnType<typeof import('@main/modules/lc/pricing').listLcQuotations>>
+  convertLcQuotationToOrder: (quotationId: number) => Promise<{ orderId: number; orderNumber: string }>
+  exportLcQuotationPdf: (quotationId: number) => Promise<{ canceled: boolean; filePath?: string }>
+  getLcReport: (kind: z.infer<typeof LcReportKindSchema>) => Promise<import('@main/modules/lc/reports').LcReportPayload>
+  exportLcReport: (kind: z.infer<typeof LcReportKindSchema>, format: 'xlsx' | 'pdf') => Promise<{ canceled: boolean; filePath?: string }>
   listAccounts: () => Promise<AccountDto[]>
   listInvoices: () => Promise<InvoiceDto[]>
   createAndIssueInvoice: (input: z.infer<typeof CreateInvoiceSchema>) => Promise<InvoiceDto>
@@ -517,20 +2372,158 @@ export interface IpcApi {
   reverseInvoice: (invoiceId: number) => Promise<InvoiceDto>
   printInvoicePdf: (invoiceId: number) => Promise<ExportResult>
   listJournalEntries: () => Promise<JournalEntryDto[]>
+  listJournalEntryLines: (journalEntryId: number) => Promise<JournalLineDto[]>
+  createManualJournal: (input: z.infer<typeof CreateManualJournalSchema>) => Promise<JournalEntryDto>
+  getAccountLedger: (accountId: number) => Promise<AccountLedgerDto>
+  getTrialBalance: () => Promise<TrialBalanceRowDto[]>
+  getAccountingSummary: () => Promise<AccountingSummaryDto>
   listEmployees: () => Promise<EmployeeDto[]>
   saveEmployee: (input: z.infer<typeof SaveEmployeeSchema>) => Promise<EmployeeDto>
   softDeleteEmployee: (id: number) => Promise<void>
   listPayrollRuns: (month?: string) => Promise<PayrollRunDto[]>
   generatePayrollRun: (input: z.infer<typeof GeneratePayrollSchema>) => Promise<PayrollRunDto[]>
+  listDailyAttendance: (workDate: string) => Promise<HrDailyAttendanceDto[]>
+  saveDailyAttendanceBatch: (
+    input: z.infer<typeof BatchSaveDailyAttendanceSchema>
+  ) => Promise<HrDailyAttendanceDto[]>
+  getMonthlyAttendanceSummary: (month: string) => Promise<HrMonthlyAttendanceSummaryDto[]>
+  exportHrAttendance: (req: z.infer<typeof ExportHrMonthSchema>) => Promise<ExportResult>
+  exportHrPayroll: (req: z.infer<typeof ExportHrMonthSchema>) => Promise<ExportResult>
+  printPaySlip: (req: z.infer<typeof PrintPaySlipSchema>) => Promise<ExportResult>
   getDashboard: (months?: number) => Promise<DashboardData>
+  getSmartAlerts: () => Promise<SmartAlertDto[]>
   getReport: (req: ReportRequest) => Promise<ReportResult>
   exportReport: (req: ExportReportRequest) => Promise<ExportResult>
   getLicenseStatus: () => Promise<LicenseStatus>
   activateLicense: (licenseJson: string) => Promise<LicenseStatus>
   selectLicenseFile: () => Promise<LicenseStatus | null>
   runOfflineUpdate: (packagePath?: string) => Promise<UpdateResult>
+  listPartyMaster: () => Promise<Array<Record<string, unknown>>>
+  savePartyMaster: (input: import('@main/modules/customers/master').SavePartyMasterInput) => Promise<{ id: number }>
+  findDuplicateParties: (input: { name: string; phone?: string; taxRegNo?: string; excludeId?: number }) => Promise<import('@main/modules/customers/master').DuplicateMatchDto[]>
+  checkPartyCreditLimit: (partyId: number, additionalAmountInt: number, overrideReason?: string) => Promise<ReturnType<typeof import('@main/modules/customers/master').checkPartyCreditLimit>>
+  archiveParty: (partyId: number) => Promise<void>
+  mergeParties: (input: { sourcePartyId: number; targetPartyId: number; confirmDifferentRoleOrStatus?: boolean }) => Promise<void>
+  listPartySpecs: (partyId: number) => Promise<ReturnType<typeof import('@main/modules/customers/master').listPartySpecs>>
+  savePartySpec: (input: { partyId: number; department: 'sewing' | 'silkscreen' | 'dtf_lc' | 'general'; specKey: string; specValue: string }) => Promise<void>
+  savePartyPriceOverride: (input: { partyId: number; department: string; serviceOrItemCode: string; overrideMode: 'fixed' | 'discount_pct'; value: number; validFrom?: string; validTo?: string; notes?: string }) => Promise<{ id: number }>
+  lookupPartyPriceOverride: (input: { partyId?: number; customerId?: number; department: string; serviceOrItemCode: string; asOfDate?: string }) => Promise<ReturnType<typeof import('@main/modules/customers/master').lookupPartyPriceOverride>>
+  previewAndImportParties: (rows: import('@main/modules/customers/master').PartyImportRow[], commit: boolean) => Promise<ReturnType<typeof import('@main/modules/customers/master').previewAndImportParties>>
+  exportPartiesToExcel: () => Promise<{ canceled: boolean; filePath?: string }>
+  searchCustomerDirectory: (filters?: import('@main/modules/customers/customer360').CustomerSearchFilters) => Promise<ReturnType<typeof import('@main/modules/customers/customer360').searchCustomerDirectory>>
+  getCustomer360: (partyId: number, opts?: { fromDate?: string; toDate?: string }) => Promise<ReturnType<typeof import('@main/modules/customers/customer360').getCustomer360>>
+  addPartyActivityLog: (input: { partyId: number; activityType: 'call' | 'visit' | 'complaint' | 'note'; summary: string; followUpDate?: string; status?: 'open' | 'done' }) => Promise<{ id: number }>
+  addPartyDocument: (input: { partyId: number; title: string; filePath: string }) => Promise<{ id: number }>
+  getCustomerReminders: () => Promise<ReturnType<typeof import('@main/modules/customers/customer360').getCustomerReminders>>
+  getCustomerReport: (kind: import('@main/modules/customers/reports').CustomerReportKind) => Promise<import('@main/modules/customers/reports').CustomerReportPayload>
+  exportCustomerReport: (kind: import('@main/modules/customers/reports').CustomerReportKind, format: 'xlsx' | 'pdf') => Promise<{ canceled: boolean; filePath?: string }>
+  exportCustomerStatementPdf: (partyId: number, opts?: { fromDate?: string; toDate?: string }) => Promise<{ canceled: boolean; filePath?: string }>
+  listInvCategories: () => Promise<ReturnType<typeof import('@main/modules/inventory/inv2').listInvCategories>>
+  saveInvCategory: (input: { id?: number; name: string; parentId?: number | null }) => Promise<{ id: number }>
+  listItemMaster: () => Promise<ReturnType<typeof import('@main/modules/inventory/inv2').listItemMaster>>
+  saveItemMaster: (input: import('@main/modules/inventory/inv2').SaveItemMasterInput) => Promise<{ id: number }>
+  archiveItem: (itemId: number) => Promise<void>
+  generateItemVariants: (input: { parentItemId: number; colors: string[]; sizes: string[] }) => Promise<{ createdIds: number[] }>
+  createAndInspectReceipt: (input: import('@main/modules/inventory/inv2').CreateReceiptInput) => Promise<{ receiptId: number; receiptNumber: string; allocatedLandedCostsInt: number[] }>
+  postReceipt: (receiptId: number) => Promise<{ receiptId: number; totalOwnStockValueInt: number; supplierReturns: number[] }>
+  getItemAvailability: (itemId: number, locationId?: number, ownerType?: 'own' | 'customer') => Promise<{ onHand: number; reserved: number; available: number }>
+  getReorderSuggestions: () => Promise<ReturnType<typeof import('@main/modules/inventory/inv2').getReorderSuggestions>>
+  createManualPurchaseOrder: (input: { supplierId?: number | null; itemId: number; orderedQtyBase: number }) => Promise<{ id: number; poNumber: string }>
+  exportReorderSuggestionsExcel: () => Promise<{ canceled: boolean; filePath?: string }>
+  listInvBins: (locationId?: number) => Promise<unknown[]>
+  saveInvBin: (input: { locationCode: string; binCode: string; description?: string }) => Promise<{ id: number }>
+  createCountSession: (input: { locationCode: string; ownerType?: 'own' | 'customer'; binId?: number | null; isBlind: boolean }) => Promise<{ sessionId: number; sessionNumber: string }>
+  getCountSession: (sessionId: number) => Promise<ReturnType<typeof import('@main/modules/inventory/inv2PartB').getCountSession>>
+  recordCountEntry: (sessionId: number, itemId: number, countedQty: number, varianceReason?: string) => Promise<void>
+  approveCountSession: (sessionId: number) => Promise<void>
+  resolveScanBarcode: (code: string) => Promise<ReturnType<typeof import('@main/modules/inventory/inv2PartB').resolveScanBarcode>>
+  getStockCard: (input: { itemId: number; ownerType?: 'own' | 'customer' | 'all'; fromDate?: string; toDate?: string }) => Promise<ReturnType<typeof import('@main/modules/inventory/inv2Reports').getStockCard>>
+  getInv2Report: (kind: import('@main/modules/inventory/inv2Reports').Inv2ReportKind) => Promise<ReturnType<typeof import('@main/modules/inventory/inv2Reports').getInv2ReportData>>
+  exportInv2Report: (kind: import('@main/modules/inventory/inv2Reports').Inv2ReportKind, format: 'xlsx' | 'pdf') => Promise<{ canceled: boolean; filePath?: string }>
+  exportBarcodeLabelsPdf: (labels: Array<{ code: string; title: string; subtitle?: string }>, layout: 'a4_grid' | 'thermal') => Promise<{ canceled: boolean; filePath?: string }>
+  getInvDashboardWidgets: () => Promise<ReturnType<typeof import('@main/modules/inventory/inv2Reports').getInvDashboardWidgets>>
+  listAccountTree: () => Promise<ReturnType<typeof import('@main/modules/accounting/accCore').listAccountTree>>
+  listAccountMapping: () => Promise<unknown[]>
+  listFiscalPeriods: () => Promise<unknown[]>
+  setFiscalPeriodStatus: (periodId: number, nextStatus: 'open' | 'closed' | 'locked', reason?: string) => Promise<void>
+  reverseJournalEntryHardened: (entryId: number, entryDate: string, reason: string) => Promise<{ entryId: number; entryNumber: string }>
+  listCashBoxes: () => Promise<ReturnType<typeof import('@main/modules/accounting/accTreasury').listCashBoxes>>
+  createVoucher: (input: Parameters<typeof import('@main/modules/accounting/accTreasury').createVoucher>[3]) => Promise<{ voucherId: number; voucherNumber: string }>
+  createCheque: (input: Parameters<typeof import('@main/modules/accounting/accTreasury').createCheque>[3]) => Promise<{ chequeId: number; status: string }>
+  transitionChequeStatus: (input: Parameters<typeof import('@main/modules/accounting/accTreasury').transitionChequeStatus>[3]) => Promise<void>
+  getPeriodTaxSummary: (fromDate: string, toDate: string) => Promise<ReturnType<typeof import('@main/modules/accounting/accAssetsTax').getPeriodTaxSummary>>
+  registerFixedAsset: (input: Parameters<typeof import('@main/modules/accounting/accAssetsTax').registerFixedAsset>[3]) => Promise<{ id: number; assetCode: string }>
+  runMonthlyDepreciation: (entryDate: string) => Promise<{ totalDeprInt: number }>
+  getMonthEndCloseChecklist: (periodId: number) => Promise<ReturnType<typeof import('@main/modules/accounting/accClosing').getMonthEndCloseChecklist>>
+  lockPeriodWithChecklist: (periodId: number) => Promise<void>
+  runYearEndClose: (yearCode: number) => Promise<ReturnType<typeof import('@main/modules/accounting/accClosing').runYearEndClose>>
+  getFullTrialBalance: (fromDate: string, toDate: string) => Promise<ReturnType<typeof import('@main/modules/accounting/accStatements').getFullTrialBalance>>
+  getIncomeStatement: (fromDate: string, toDate: string, opts?: { department?: string; includeElimination?: boolean }) => Promise<ReturnType<typeof import('@main/modules/accounting/accStatements').getIncomeStatement>>
+  getBalanceSheet: (asOfDate: string) => Promise<ReturnType<typeof import('@main/modules/accounting/accStatements').getBalanceSheet>>
+  runAccountingIntegrityCheck: () => Promise<ReturnType<typeof import('@main/modules/accounting/accStatements').runAccountingIntegrityCheck>>
+  getAccountingControlsReport: () => Promise<ReturnType<typeof import('@main/modules/accounting/accStatements').getAccountingControlsReport>>
+  exportFinancialStatementsPdf: (fromDate: string, toDate: string) => Promise<{ canceled: boolean; filePath?: string }>
+  listExpensesV2: (filters?: { month?: string; department?: string; category?: string }) => Promise<ReturnType<typeof import('@main/modules/expenses/service').listExpensesV2>>
+  createExpenseV2: (input: import('@main/modules/expenses/service').CreateExpenseV2Input) => Promise<ReturnType<typeof import('@main/modules/expenses/service').createExpenseV2>>
+  reverseExpenseV2: (expenseId: number, reason: string) => Promise<void>
+  getExpenseAnalytics: (fromDate: string, toDate: string) => Promise<ReturnType<typeof import('@main/modules/expenses/service').getExpenseAnalytics>>
+  getUnifiedExecutiveReport: (input: { fromDate: string; toDate: string; department?: string; includeElimination?: boolean }) => Promise<ReturnType<typeof import('@main/modules/reports/unified').getUnifiedExecutiveReport>>
+  exportUnifiedReport: (input: { fromDate: string; toDate: string; department?: string; includeElimination?: boolean }, format: 'xlsx' | 'pdf') => Promise<{ canceled: boolean; filePath?: string }>
+  listRecurringExpenses: () => Promise<ReturnType<typeof import('@main/modules/expenses/advanced').listRecurringExpenses>>
+  saveRecurringExpense: (input: Parameters<typeof import('@main/modules/expenses/advanced').saveRecurringExpense>[1]) => Promise<{ id: number }>
+  generateMonthlyRecurringExpenses: (month: string) => Promise<ReturnType<typeof import('@main/modules/expenses/advanced').generateMonthlyRecurringExpenses>>
+  getExpenseMoMComparison: (month: string) => Promise<ReturnType<typeof import('@main/modules/expenses/advanced').getExpenseMoMComparison>>
+  listExpenseAccruals: () => Promise<ReturnType<typeof import('@main/modules/expenses/advanced').listExpenseAccruals>>
+  amortizeAccrualMonth: (accrualId: number, entryDate: string) => Promise<ReturnType<typeof import('@main/modules/accounting/accAssetsTax').amortizeAccrualMonth>>
+  exportExpensesFile: (filters: { month?: string; department?: string; category?: string }, format: 'xlsx' | 'pdf') => Promise<{ canceled: boolean; filePath?: string }>
+  getDepartmentOrdersDrilldown: (input: { department: string; fromDate: string; toDate: string }) => Promise<ReturnType<typeof import('@main/modules/reports/unified').getDepartmentOrdersDrilldown>>
+  exportExecutiveExcelPack: (input: { fromDate: string; toDate: string; department?: string; includeElimination?: boolean }) => Promise<{ canceled: boolean; filePath?: string }>
+  listHrShifts: () => Promise<ReturnType<typeof import('@main/modules/hr/hrV2').listShifts>>
+  saveHrShift: (input: Parameters<typeof import('@main/modules/hr/hrV2').saveShift>[2]) => Promise<ReturnType<typeof import('@main/modules/hr/hrV2').saveShift>>
+  listHrLoans: (employeeId?: number) => Promise<ReturnType<typeof import('@main/modules/hr/hrV2').listLoans>>
+  createHrLoan: (input: Parameters<typeof import('@main/modules/hr/hrV2').createLoan>[3]) => Promise<ReturnType<typeof import('@main/modules/hr/hrV2').createLoan>>
+  cancelHrLoan: (loanId: number, reason: string) => Promise<void>
+  listHrLeaveRequests: (employeeId?: number) => Promise<ReturnType<typeof import('@main/modules/hr/hrV2').listLeaveRequests>>
+  createHrLeaveRequest: (input: Parameters<typeof import('@main/modules/hr/hrV2').createLeaveRequest>[2]) => Promise<ReturnType<typeof import('@main/modules/hr/hrV2').createLeaveRequest>>
+  decideHrLeaveRequest: (requestId: number, decision: 'approved' | 'rejected') => Promise<ReturnType<typeof import('@main/modules/hr/hrV2').decideLeaveRequest>>
+  listHrBonusesPenalties: (month?: string) => Promise<ReturnType<typeof import('@main/modules/hr/hrV2').listBonusesPenalties>>
+  createHrBonusPenalty: (input: Parameters<typeof import('@main/modules/hr/hrV2').createBonusPenalty>[2]) => Promise<ReturnType<typeof import('@main/modules/hr/hrV2').createBonusPenalty>>
+  deleteHrBonusPenalty: (id: number) => Promise<void>
+  markAllActivePresent: (workDate: string) => Promise<{ insertedCount: number }>
+  disbursePayrollRun: (input: Parameters<typeof import('@main/modules/hr/hrV2').disbursePayrollRun>[3]) => Promise<{ disbursedCount: number; totalDisbursedInt: number }>
+  reversePayrollRun: (month: string, reason: string) => Promise<void>
+  getHrAnalytics: (month: string) => Promise<ReturnType<typeof import('@main/modules/hr/hrV2').getHrAnalytics>>
+  updateUser: (input: { id: number; fullName: string; role: UserRole }) => Promise<UserDto>
+  resetUserPassword: (userId: number, newPassword: string) => Promise<void>
+  unlockUserAccount: (userId: number) => Promise<void>
+  listRoles: () => Promise<ReturnType<typeof import('@main/modules/auth/service').listRoles>>
+  markAllSettingsReviewed: () => Promise<{ updatedCount: number }>
+  queryAuditLogs: (filters?: import('@main/modules/system/service').AuditLogFilter) => Promise<import('@main/modules/system/service').AuditLogRowDto[]>
+  exportAuditLogsExcel: (filters?: import('@main/modules/system/service').AuditLogFilter) => Promise<{ canceled: boolean; filePath?: string }>
+  getSystemHealth: () => Promise<import('@main/modules/system/service').SystemHealthDto>
+  exportBackupTo: () => Promise<{ canceled: boolean; filePath?: string; sizeBytes?: number }>
+  listRolePermissions: (roleName?: UserRole) => Promise<import('@main/modules/auth/service').RolePermissionDto[]>
+  saveRolePermission: (input: Parameters<typeof import('@main/modules/auth/service').saveRolePermission>[2]) => Promise<import('@main/modules/auth/service').RolePermissionDto>
+  runDatabaseMaintenance: () => Promise<{ quickCheckOk: boolean; beforeSizeBytes: number; afterSizeBytes: number }>
+  getLoginHistory: (limit?: number) => Promise<import('@main/modules/system/service').AuditLogRowDto[]>
+  getCompanyBranding: () => Promise<import('@main/modules/system/service').CompanyBrandingDto>
+  getSewingPipelineFlow: () => Promise<import('@main/modules/sewing/shopfloor').SewingPipelineOrderDto[]>
+  recordBatchFiveStages: (input: {
+    productionOrderId: number
+    workDate: string
+    entries: import('@main/modules/sewing/shopfloor').BatchFiveStageEntryInput[]
+  }) => Promise<{ insertedCount: number; totalWageInt: number }>
+  getSilkOrderSettlementSummary: (productionOrderId: number) => Promise<import('@main/modules/silkscreen/postings').SilkSettlementSummaryDto>
+  recordSilkOrderPayment: (input: Parameters<typeof import('@main/modules/silkscreen/postings').recordSilkOrderPayment>[3]) => Promise<import('@main/modules/silkscreen/postings').SilkSettlementSummaryDto>
 }
 
 export const ORDER_STATUS_LIST = ORDER_STATUSES
-export type { UserRole }
+export type {
+  InventoryMovementType,
+  OwnerType,
+  RollStatus,
+  SewingStage,
+  StockLocationCode,
+  UserRole
+}
 

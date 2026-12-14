@@ -30,6 +30,17 @@ export function formatMoney(scaled: number, decimals = 2): string {
 }
 
 /**
+ * Format scaled money integer with Western digits, thousands separators, and fixed decimals for UI display.
+ */
+export function formatMoneyDisplay(scaled: number, decimals = 2): string {
+  const num = Number(formatMoney(scaled, decimals))
+  return new Intl.NumberFormat('en-US', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals
+  }).format(num)
+}
+
+/**
  * Convert a human-readable quantity (e.g. 12.345 kg/m) to scaled integer (x1000).
  */
 export function toQtyInt(value: Decimal.Value): number {
@@ -51,6 +62,17 @@ export function fromQtyInt(scaled: number): Decimal {
  */
 export function formatQty(scaled: number, decimals = 2): string {
   return fromQtyInt(scaled).toFixed(decimals, Decimal.ROUND_HALF_UP)
+}
+
+/**
+ * Format scaled quantity integer with Western digits and thousands separators for UI display.
+ */
+export function formatQtyDisplay(scaled: number, decimals = 2): string {
+  const num = Number(formatQty(scaled, decimals))
+  return new Intl.NumberFormat('en-US', {
+    minimumFractionDigits: decimals,
+    maximumFractionDigits: decimals
+  }).format(num)
 }
 
 /**

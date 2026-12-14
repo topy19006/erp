@@ -1,64 +1,222 @@
-import { useEffect, useRef } from 'react'
+import { useEffect, useMemo, useRef } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import * as echarts from 'echarts'
-import { formatMoney, formatQty } from '@shared/money'
+import {
+  AlertTriangle,
+  BarChart3,
+  BookOpen,
+  Boxes,
+  Factory,
+  RefreshCw,
+  Scissors,
+  TrendingUp,
+  Wallet
+} from 'lucide-react'
+import type { ColumnDef } from '@tanstack/react-table'
+import type { LatestOrderRow } from '@shared/contracts'
+import { formatMoney as formatMoneyRaw } from '@shared/money'
+import { formatDate, formatMoney, formatQty } from '@renderer/lib/format'
+import { Button } from '@renderer/components/ui/Button'
+import { DataTable } from '@renderer/components/ui/DataTable'
+import {
+  EmptyState,
+  ErrorState,
+  KpiCard,
+  type KpiTrend,
+  PageSkeleton,
+  StatusBadge
+} from '@renderer/components/ui/Feedback'
+import { Icon } from '@renderer/components/ui/Icon'
+import { PageHeader } from '@renderer/components/ui/PageHeader'
+import { useUiPrefsStore } from '@renderer/stores/uiPrefsStore'
+
+function orderStatusTone(status: string) {
+  if (status === 'delivered' || status === 'completed') return 'success' as const
+  if (status === 'in_progress') return 'warning' as const
+  if (status === 'cancelled') return 'danger' as const
+  return 'info' as const
+}
+
+/** Read a CSS custom-property value from :root */
+function cssVar(name: string) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+}
 
 export function DashboardPage() {
   const { t } = useTranslation()
+  const navigate = useNavigate()
+  const resolvedTheme = useUiPrefsStore((s) => s.resolvedTheme)
   const barChartRef = useRef<HTMLDivElement | null>(null)
   const donutChartRef = useRef<HTMLDivElement | null>(null)
 
-  const { data, isLoading, refetch } = useQuery({
+  const { data, isLoading, isError, error, refetch, isFetching } = useQuery({
     queryKey: ['dashboard'],
     queryFn: () => window.api.getDashboard(6)
   })
 
+  const columns = useMemo<ColumnDef<LatestOrderRow, unknown>[]>(
+    () => [
+      {
+        accessorKey: 'orderNumber',
+        header: () => t('dashboard.colOrderNumber'),
+        cell: ({ getValue }) => (
+          <span className="font-bold text-primary">{getValue() as string}</span>
+        )
+      },
+      {
+        accessorKey: 'customerName',
+        header: () => t('dashboard.colCustomer'),
+        cell: ({ getValue }) => (
+          <span className="font-semibold text-text">{getValue() as string}</span>
+        )
+      },
+      {
+        accessorKey: 'department',
+        header: () => t('dashboard.colDepartment'),
+        cell: ({ getValue }) => t(`departments.${getValue() as string}`)
+      },
+      {
+        accessorKey: 'status',
+        header: () => t('dashboard.colStatus'),
+        cell: ({ getValue }) => {
+          const s = getValue() as string
+          return <StatusBadge tone={orderStatusTone(s)}>{t(`orderStatus.${s}`)}</StatusBadge>
+        }
+      },
+      {
+        accessorKey: 'totalAmountInt',
+        header: () => t('dashboard.colTotal'),
+        meta: { align: 'numeric' },
+        cell: ({ getValue }) => (
+          <span className="tabular-nums font-bold">
+            {formatMoney(getValue() as number)} {t('app.currency')}
+          </span>
+        )
+      },
+      {
+        accessorKey: 'profitInt',
+        header: () => t('dashboard.colProfit'),
+        meta: { align: 'numeric' },
+        cell: ({ getValue }) => {
+          const v = getValue() as number | null
+          if (v === null)
+            return <span className="text-text-subtle text-xs">{t('dashboard.hiddenByRole')}</span>
+          return (
+            <span className={`tabular-nums font-bold ${v < 0 ? 'text-danger' : 'text-success'}`}>
+              {formatMoney(v)} {t('app.currency')}
+            </span>
+          )
+        }
+      },
+      {
+        accessorKey: 'createdAt',
+        header: () => t('dashboard.colDate'),
+        cell: ({ getValue }) => (
+          <span className="text-text-muted tabular-nums">{formatDate(getValue() as string)}</span>
+        )
+      }
+    ],
+    [t]
+  )
+
+  const salesTrend = useMemo<KpiTrend | undefined>(() => {
+    const pts = data?.monthlySales ?? []
+    if (pts.length < 2) return undefined
+    const curr = pts[pts.length - 1]
+    const prev = pts[pts.length - 2]
+    if (!curr || !prev || prev.salesInt <= 0) return undefined
+    const pct = Math.round(((curr.salesInt - prev.salesInt) / prev.salesInt) * 100)
+    return {
+      value: `${pct > 0 ? '+' : ''}${pct}%`,
+      direction: pct > 0 ? 'up' : pct < 0 ? 'down' : 'neutral',
+      label: t('dashboard.trendVsLastMonth')
+    }
+  }, [data?.monthlySales, t])
+
+  // ── Bar chart: monthly sales ────────────────────────────────────────────────
   useEffect(() => {
     if (!data || !barChartRef.current) return
+
+    const textColor = cssVar('--text-muted')
+    const splitColor = cssVar('--border')
+    const primaryColor = cssVar('--primary')
+
     const chart = echarts.init(barChartRef.current)
     chart.setOption({
-      tooltip: { trigger: 'axis' },
-      grid: { left: 48, right: 20, top: 24, bottom: 28 },
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: cssVar('--surface'),
+        borderColor: cssVar('--border'),
+        textStyle: { color: cssVar('--text'), fontFamily: 'Cairo' }
+      },
+      grid: { left: 56, right: 20, top: 24, bottom: 28 },
       xAxis: {
         type: 'category',
         data: data.monthlySales.map((m) => m.month),
-        axisLabel: { fontFamily: 'Cairo', color: '#444653' }
+        axisLabel: { fontFamily: 'Cairo', color: textColor, fontSize: 12 },
+        axisLine: { lineStyle: { color: splitColor } },
+        axisTick: { lineStyle: { color: splitColor } }
       },
       yAxis: {
         type: 'value',
-        axisLabel: { fontFamily: 'Cairo', color: '#757684' },
-        splitLine: { lineStyle: { type: 'dashed', color: '#e2e8f0' } }
+        axisLabel: { fontFamily: 'Cairo', color: textColor, fontSize: 12 },
+        splitLine: { lineStyle: { type: 'dashed', color: splitColor } }
       },
       series: [
         {
           type: 'bar',
-          data: data.monthlySales.map((m) => Number(formatMoney(m.salesInt))),
-          itemStyle: { color: '#1e40af', borderRadius: [4, 4, 0, 0] },
-          barMaxWidth: 38
+          data: data.monthlySales.map((m) => Number(formatMoneyRaw(m.salesInt))),
+          itemStyle: {
+            borderRadius: [10, 10, 0, 0],
+            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+              { offset: 0, color: primaryColor },
+              { offset: 1, color: cssVar('--info') }
+            ])
+          },
+          barMaxWidth: 36
         }
       ]
     })
+
     const onResize = () => chart.resize()
     window.addEventListener('resize', onResize)
     return () => {
       window.removeEventListener('resize', onResize)
       chart.dispose()
     }
-  }, [data])
+  }, [data, resolvedTheme])
 
+  // ── Donut chart: orders by department ──────────────────────────────────────
   useEffect(() => {
     if (!data || !donutChartRef.current) return
+
+    const palette = ['--primary', '--success', '--warning', '--text-muted'].map((v) => cssVar(v))
+
     const chart = echarts.init(donutChartRef.current)
     chart.setOption({
-      tooltip: { trigger: 'item' },
-      legend: { bottom: 0, textStyle: { fontFamily: 'Cairo', color: '#191c1e' } },
-      color: ['#1e40af', '#565e74', '#7f3500', '#3755c3'],
+      tooltip: {
+        trigger: 'item',
+        backgroundColor: cssVar('--surface'),
+        borderColor: cssVar('--border'),
+        textStyle: { color: cssVar('--text'), fontFamily: 'Cairo' }
+      },
+      legend: {
+        bottom: 0,
+        textStyle: { fontFamily: 'Cairo', color: cssVar('--text'), fontSize: 12 }
+      },
+      color: palette,
       series: [
         {
           type: 'pie',
-          radius: ['48%', '74%'],
+          radius: ['52%', '76%'],
           center: ['50%', '44%'],
+          itemStyle: {
+            borderRadius: 6,
+            borderColor: cssVar('--surface'),
+            borderWidth: 2
+          },
           label: { show: false },
           data: data.ordersByDepartment.map((d) => ({
             name: t(`departments.${d.department}`),
@@ -67,110 +225,173 @@ export function DashboardPage() {
         }
       ]
     })
+
     const onResize = () => chart.resize()
     window.addEventListener('resize', onResize)
     return () => {
       window.removeEventListener('resize', onResize)
       chart.dispose()
     }
-  }, [data, t])
+  }, [data, t, resolvedTheme])
 
-  if (isLoading || !data) {
-    return <div className="p-space-xl text-center text-on-surface-variant">{t('app.loading')}</div>
+  if (isLoading) {
+    return <PageSkeleton rows={6} />
+  }
+
+  if (isError || !data) {
+    return (
+      <ErrorState
+        description={error instanceof Error ? error.message : undefined}
+        onRetry={() => void refetch()}
+      />
+    )
+  }
+
+  const lowStockTrend: KpiTrend = {
+    value:
+      data.kpis.lowStockCount > 0
+        ? t('dashboard.needsReorderTrend')
+        : t('dashboard.allOkTrend'),
+    direction: data.kpis.lowStockCount > 0 ? 'down' : 'up'
   }
 
   return (
-    <div className="flex flex-col gap-space-lg">
-      {/* Sub-header strip */}
-      <div className="bg-surface-container-lowest rounded-xl shadow-sm p-space-md flex flex-wrap items-center justify-between gap-space-md">
-        <div>
-          <h1 className="font-headline-md text-on-surface font-bold">{t('dashboard.welcome')}</h1>
-          <p className="font-body-sm text-outline">{t('dashboard.subWelcome')}</p>
-        </div>
-        <div className="flex items-center gap-space-sm">
-          <span className="font-label-sm bg-surface-container-low px-space-sm py-1 rounded text-on-surface-variant tabular-nums">
-            {t('dashboard.querySpeed', { ms: data.queryDurationMs })}
-          </span>
-          <button
-            type="button"
-            onClick={() => void refetch()}
-            className="px-space-md py-1.5 rounded-lg bg-primary-container text-on-primary font-label-md hover:bg-primary transition-colors"
-          >
-            {t('app.refresh')}
-          </button>
-        </div>
-      </div>
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title={t('dashboard.welcome')}
+        subtitle={t('dashboard.subWelcome')}
+        actions={
+          <>
+            <span className="text-xs font-semibold bg-surface border border-border px-3 py-1.5 rounded-lg text-text-muted tabular-nums">
+              {t('dashboard.querySpeed', { ms: data.queryDurationMs })}
+            </span>
+            <Button
+              variant="secondary"
+              size="sm"
+              type="button"
+              onClick={() => void refetch()}
+              disabled={isFetching}
+            >
+              <Icon icon={RefreshCw} size={14} className={isFetching ? 'animate-spin' : ''} />
+              <span>{t('app.refresh')}</span>
+            </Button>
+          </>
+        }
+      />
 
-      {/* 4 KPI Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-space-md">
-        <div className="bg-surface-container-lowest rounded-xl p-space-md shadow-sm border border-outline-variant/30">
-          <span className="font-label-sm text-outline">{t('dashboard.openOrdersSub')}</span>
-          <h3 className="font-headline-sm text-on-surface-variant mt-0.5">
-            {t('dashboard.openOrders')}
-          </h3>
-          <div className="mt-space-sm flex items-baseline gap-space-xs tabular-nums">
-            <span className="font-headline-lg font-bold text-on-surface">
-              {data.kpis.openOrdersCount}
-            </span>
-            <span className="font-label-md text-on-surface-variant">
-              {t('dashboard.ordersUnit')}
-            </span>
+      {/* Banking Hero Balance & Quick Actions Card */}
+      <div className="banking-hero rounded-2xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative overflow-hidden">
+        <div className="flex flex-col gap-2 min-w-0">
+          <div className="flex items-center gap-2 text-xs text-white/75 font-semibold">
+            <span>{t('dashboard.monthlySales')}</span>
+            <span className="text-white/40">•</span>
+            <span>{t('dashboard.monthlySalesSub')}</span>
           </div>
-        </div>
-
-        <div className="bg-surface-container-lowest rounded-xl p-space-md shadow-sm border border-outline-variant/30">
-          <span className="font-label-sm text-outline">{t('dashboard.monthlySalesSub')}</span>
-          <h3 className="font-headline-sm text-on-surface-variant mt-0.5">
-            {t('dashboard.monthlySales')}
-          </h3>
-          <div className="mt-space-sm flex items-baseline gap-space-xs tabular-nums">
-            <span className="font-headline-lg font-bold text-primary">
+          <div className="flex items-baseline gap-2 tabular-nums">
+            <span className="text-2xl sm:text-3xl font-bold tracking-tight">
               {formatMoney(data.kpis.monthlySalesInt)}
             </span>
-            <span className="font-label-md text-on-surface-variant">{t('app.currency')}</span>
+            <span className="text-sm font-semibold text-white/80">{t('app.currency')}</span>
           </div>
+          {salesTrend && (
+            <div className="inline-flex items-center gap-1.5 self-start px-2.5 py-1 rounded-full bg-white/15 backdrop-blur-md text-xs font-semibold">
+              <Icon icon={TrendingUp} size={13} />
+              <span>{salesTrend.value}</span>
+              {salesTrend.label && <span className="text-white/75 font-normal">{salesTrend.label}</span>}
+            </div>
+          )}
         </div>
 
-        <div className="bg-surface-container-lowest rounded-xl p-space-md shadow-sm border border-outline-variant/30">
-          <span className="font-label-sm text-error">{t('dashboard.lowStockSub')}</span>
-          <h3 className="font-headline-sm text-on-surface-variant mt-0.5">
-            {t('dashboard.lowStock')}
-          </h3>
-          <div className="mt-space-sm flex items-baseline gap-space-xs tabular-nums">
-            <span className="font-headline-lg font-bold text-error">
-              {data.kpis.lowStockCount}
-            </span>
-            <span className="font-label-md text-error">{t('dashboard.criticalItemsUnit')}</span>
-          </div>
-        </div>
-
-        <div className="bg-surface-container-lowest rounded-xl p-space-md shadow-sm border border-outline-variant/30">
-          <span className="font-label-sm text-outline">{t('dashboard.receivablesSub')}</span>
-          <h3 className="font-headline-sm text-on-surface-variant mt-0.5">
-            {t('dashboard.receivables')}
-          </h3>
-          <div className="mt-space-sm flex items-baseline gap-space-xs tabular-nums">
-            <span className="font-headline-lg font-bold text-tertiary-container">
-              {formatMoney(data.kpis.customerReceivablesInt)}
-            </span>
-            <span className="font-label-md text-on-surface-variant">{t('app.currency')}</span>
-          </div>
+        {/* FinTech Quick Action Pills */}
+        <div className="flex flex-wrap items-center gap-3">
+          {[
+            { path: '/sewing', label: t('nav.sewing'), icon: Scissors },
+            { path: '/orders', label: t('nav.orders'), icon: Factory },
+            { path: '/inventory', label: t('nav.inventory'), icon: Boxes },
+            { path: '/accounting', label: t('nav.accounting'), icon: BookOpen },
+            { path: '/reports', label: t('nav.reports'), icon: BarChart3 }
+          ].map((act) => (
+            <button
+              key={act.path}
+              type="button"
+              onClick={() => navigate(act.path)}
+              className="group flex flex-col items-center gap-1.5 min-w-[68px] transition-transform duration-fast ease-spring active:scale-95"
+            >
+              <span className="w-11 h-11 rounded-2xl bg-white/15 group-hover:bg-white/25 backdrop-blur-md border border-white/20 flex items-center justify-center transition-colors">
+                <Icon icon={act.icon} size={18} />
+              </span>
+              <span className="text-xs font-semibold text-white/90 group-hover:text-white truncate max-w-[80px]">
+                {act.label}
+              </span>
+            </button>
+          ))}
         </div>
       </div>
 
-      {/* Low Stock Alerts Strip */}
+      {/* KPI row with trends */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
+        <KpiCard
+          subtitle={t('dashboard.openOrdersSub')}
+          title={t('dashboard.openOrders')}
+          value={data.kpis.openOrdersCount.toLocaleString('en-US')}
+          unit={t('dashboard.ordersUnit')}
+          icon={<Icon icon={Factory} size={18} />}
+          trend={{
+            value: String(data.ordersByDepartment.length),
+            direction: 'neutral',
+            label: t('dashboard.colDepartment')
+          }}
+        />
+        <KpiCard
+          subtitle={t('dashboard.monthlySalesSub')}
+          title={t('dashboard.monthlySales')}
+          value={formatMoney(data.kpis.monthlySalesInt)}
+          unit={t('app.currency')}
+          accentClass="text-primary"
+          icon={<Icon icon={TrendingUp} size={18} />}
+          trend={salesTrend}
+        />
+        <KpiCard
+          subtitle={t('dashboard.lowStockSub')}
+          title={t('dashboard.lowStock')}
+          value={data.kpis.lowStockCount.toLocaleString('en-US')}
+          unit={t('dashboard.criticalItemsUnit')}
+          accentClass={data.kpis.lowStockCount > 0 ? 'text-danger' : 'text-success'}
+          icon={<Icon icon={AlertTriangle} size={18} />}
+          trend={lowStockTrend}
+        />
+        <KpiCard
+          subtitle={t('dashboard.receivablesSub')}
+          title={t('dashboard.receivables')}
+          value={formatMoney(data.kpis.customerReceivablesInt)}
+          unit={t('app.currency')}
+          accentClass="text-warning"
+          icon={<Icon icon={Wallet} size={18} />}
+          trend={{
+            value: String(data.latestOrders.length),
+            direction: 'neutral',
+            label: t('dashboard.latestOrdersTitle')
+          }}
+        />
+      </div>
+
+      {/* Low-stock alerts strip */}
       {data.lowStockAlerts.length > 0 && (
-        <div className="rounded-xl bg-error-container/40 p-space-md flex flex-col gap-space-xs border border-error/20">
-          <div className="font-headline-sm text-error font-bold">
-            {t('dashboard.lowStockAlertTitle')} ({data.lowStockAlerts.length})
+        <div className="rounded-2xl bg-danger-container p-4 flex flex-col gap-3 border border-danger/30 shadow-sm">
+          <div className="flex items-center gap-2 text-sm font-bold text-on-danger-container">
+            <Icon icon={AlertTriangle} size={15} />
+            <span>
+              {t('dashboard.lowStockAlertTitle')} ({data.lowStockAlerts.length})
+            </span>
           </div>
-          <div className="flex flex-wrap gap-space-sm font-body-sm text-on-surface-variant tabular-nums">
+          <div className="flex flex-wrap gap-2 text-sm text-on-danger-container tabular-nums">
             {data.lowStockAlerts.map((item) => (
               <span
                 key={item.id}
-                className="bg-surface-container-lowest px-space-sm py-1 rounded border border-error/20"
+                className="bg-surface px-3 py-1 rounded-lg border border-danger/25 text-text"
               >
-                {item.name}: <strong>{formatQty(item.currentQtyInt)}</strong> /{' '}
+                {item.name}:{' '}
+                <strong className="text-danger">{formatQty(item.currentQtyInt)}</strong> /{' '}
                 {formatQty(item.minQtyInt)} {item.unit}
               </span>
             ))}
@@ -178,80 +399,39 @@ export function DashboardPage() {
         </div>
       )}
 
-      {/* Charts Grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-space-md">
-        <div className="lg:col-span-7 bg-surface-container-lowest rounded-xl shadow-sm p-space-md">
-          <h4 className="font-headline-sm text-on-surface">{t('dashboard.monthlyChartTitle')}</h4>
-          <p className="font-body-sm text-outline mb-space-sm">{t('dashboard.monthlyChartSub')}</p>
+      {/* Charts grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="lg:col-span-7 bg-surface rounded-2xl border border-border p-4 shadow-sm">
+          <h4 className="text-sm font-semibold text-text">{t('dashboard.monthlyChartTitle')}</h4>
+          <p className="text-xs text-text-subtle mb-3">{t('dashboard.monthlyChartSub')}</p>
           <div ref={barChartRef} className="w-full h-64" />
         </div>
 
-        <div className="lg:col-span-5 bg-surface-container-lowest rounded-xl shadow-sm p-space-md">
-          <h4 className="font-headline-sm text-on-surface">{t('dashboard.deptDonutTitle')}</h4>
-          <p className="font-body-sm text-outline mb-space-sm">{t('dashboard.deptDonutSub')}</p>
+        <div className="lg:col-span-5 bg-surface rounded-2xl border border-border p-4 shadow-sm">
+          <h4 className="text-sm font-semibold text-text">{t('dashboard.deptDonutTitle')}</h4>
+          <p className="text-xs text-text-subtle mb-3">{t('dashboard.deptDonutSub')}</p>
           <div ref={donutChartRef} className="w-full h-64" />
         </div>
       </div>
 
-      {/* Latest Orders Table */}
-      <div className="bg-surface-container-lowest rounded-xl shadow-sm overflow-hidden">
-        <div className="p-space-md border-b border-outline-variant/40">
-          <h3 className="font-headline-sm text-on-surface">{t('dashboard.latestOrdersTitle')}</h3>
-          <p className="font-body-sm text-outline">{t('dashboard.latestOrdersSub')}</p>
+      {/* Latest orders — DataTable v2 */}
+      <div className="bg-surface rounded-2xl border border-border shadow-sm overflow-hidden">
+        <div className="px-4 pt-4 pb-3 border-b border-border">
+          <h3 className="text-sm font-semibold text-text">{t('dashboard.latestOrdersTitle')}</h3>
+          <p className="text-xs text-text-subtle">{t('dashboard.latestOrdersSub')}</p>
         </div>
-        <div className="overflow-x-auto">
-          <table className="w-full text-right border-collapse">
-            <thead>
-              <tr className="bg-surface-container-low text-on-surface-variant font-label-md">
-                <th className="py-space-sm px-space-md">{t('dashboard.colOrderNumber')}</th>
-                <th className="py-space-sm px-space-md">{t('dashboard.colCustomer')}</th>
-                <th className="py-space-sm px-space-md">{t('dashboard.colDepartment')}</th>
-                <th className="py-space-sm px-space-md">{t('dashboard.colStatus')}</th>
-                <th className="py-space-sm px-space-md">{t('dashboard.colTotal')}</th>
-                <th className="py-space-sm px-space-md">{t('dashboard.colProfit')}</th>
-                <th className="py-space-sm px-space-md">{t('dashboard.colDate')}</th>
-              </tr>
-            </thead>
-            <tbody className="font-table-data text-on-surface tabular-nums">
-              {data.latestOrders.map((o, idx) => (
-                <tr
-                  key={o.id}
-                  className={
-                    idx % 2 === 0
-                      ? 'bg-surface-container-lowest hover:bg-primary-fixed/20'
-                      : 'bg-surface-container-low hover:bg-primary-fixed/20'
-                  }
-                >
-                  <td className="py-space-sm px-space-md font-bold text-primary">
-                    {o.orderNumber}
-                  </td>
-                  <td className="py-space-sm px-space-md font-semibold">{o.customerName}</td>
-                  <td className="py-space-sm px-space-md">{t(`departments.${o.department}`)}</td>
-                  <td className="py-space-sm px-space-md">
-                    <span className="px-2 py-0.5 rounded-full text-label-sm bg-secondary-fixed text-on-secondary-fixed">
-                      {t(`orderStatus.${o.status}`)}
-                    </span>
-                  </td>
-                  <td className="py-space-sm px-space-md font-bold">
-                    {formatMoney(o.totalAmountInt)} {t('app.currency')}
-                  </td>
-                  <td className="py-space-sm px-space-md">
-                    {o.profitInt === null ? (
-                      <span className="text-outline text-label-sm">
-                        {t('dashboard.hiddenByRole')}
-                      </span>
-                    ) : (
-                      <span className="font-bold text-primary">
-                        {formatMoney(o.profitInt)} {t('app.currency')}
-                      </span>
-                    )}
-                  </td>
-                  <td className="py-space-sm px-space-md text-on-surface-variant">{o.createdAt}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
+        {data.latestOrders.length === 0 ? (
+          <div className="p-8">
+            <EmptyState title={t('common.noData')} />
+          </div>
+        ) : (
+          <DataTable<LatestOrderRow>
+            data={data.latestOrders}
+            columns={columns}
+            hideSearch
+            loading={isFetching}
+          />
+        )}
       </div>
     </div>
   )

@@ -1,17 +1,51 @@
-import { useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import type { ColumnDef } from '@tanstack/react-table'
+import { z } from 'zod'
+import { Building2, CheckCheck, Database, FileText, Settings as SettingsIcon, ShieldAlert } from 'lucide-react'
 import type { AppSettingDto, BackupLogDto } from '@shared/contracts'
+import { formatDateTime } from '@renderer/lib/format'
 import { Button } from '@renderer/components/ui/Button'
-import { StatusBadge } from '@renderer/components/ui/Feedback'
+import { Input, Select } from '@renderer/components/ui/FormControls'
+import { EmptyState, ErrorState, PageSkeleton, StatusBadge } from '@renderer/components/ui/Feedback'
 import { ConfirmDialog } from '@renderer/components/ui/Modal'
+import { PageHeader } from '@renderer/components/ui/PageHeader'
+import { Section } from '@renderer/components/ui/Layout'
+import { Tabs } from '@renderer/components/ui/Tabs'
 import { useToastStore } from '@renderer/components/ui/Toast'
+import { SystemAuditTab } from './SystemAuditTab'
+import { SystemHealthBackupTab } from './SystemHealthBackupTab'
+
+type SysTab = 'company' | 'settings' | 'backup_health' | 'audit'
+
+const COMPANY_KEYS = [
+  { key: 'company_name', label: 'اسم المصنع / المنشأة' },
+  { key: 'company_address', label: 'العنوان' },
+  { key: 'company_phone', label: 'رقم الهاتف' },
+  { key: 'company_tax_id', label: 'الرقم الضريبي' },
+  { key: 'company_commercial_reg', label: 'السجل التجاري' },
+  { key: 'print_footer_note', label: 'تذييل المطبوعات والفواتير' }
+] as const
+
+function classifySetting(key: string): string {
+  if (key.startsWith('company_') || key === 'print_footer_note') return 'company'
+  if (key.startsWith('auth_') || key === 'backup_retention_count') return 'security'
+  if (key.includes('vat') || key.includes('wht') || key.includes('tax') || key.includes('acc_')) return 'accounting'
+  if (key.includes('hourly') || key.includes('overtime') || key.includes('hr_')) return 'hr'
+  if (key.includes('exp_')) return 'expenses'
+  return 'production'
+}
 
 export function SettingsPage() {
   const { t } = useTranslation()
   const qc = useQueryClient()
   const pushToast = useToastStore((s) => s.push)
+  const [tab, setTab] = useState<SysTab>('company')
+  const [search, setSearch] = useState('')
+  const [catFilter, setCatFilter] = useState('all')
   const [drafts, setDrafts] = useState<Record<string, string>>({})
+  const [draftErrors, setDraftErrors] = useState<Record<string, string>>({})
   const [restoreId, setRestoreId] = useState<number | null>(null)
 
   const settingsQuery = useQuery({
@@ -24,18 +58,45 @@ export function SettingsPage() {
     queryFn: () => window.api.listBackups()
   })
 
-  const backupFolderSetting = settingsQuery.data?.find((s) => s.key === 'backup_folder')?.value ?? ''
+  const backupFolderSetting =
+    settingsQuery.data?.find((s) => s.key === 'backup_folder')?.value ?? ''
 
-  async function handleSaveSetting(s: AppSettingDto) {
-    const val = drafts[s.key] ?? s.value
-    try {
-      await window.api.updateSetting(s.key, val)
-      pushToast('success', t('settings.savedOk'))
-      await qc.invalidateQueries({ queryKey: ['settings'] })
-    } catch (err) {
-      pushToast('error', err instanceof Error ? err.message : 'Error')
-    }
-  }
+  const handleSaveSetting = useCallback(
+    async (s: AppSettingDto) => {
+      const rawVal = drafts[s.key] ?? s.value
+      const hasBounds = s.min !== null || s.max !== null
+      if (hasBounds) {
+        let numSchema = z.number()
+        if (s.min !== null) numSchema = numSchema.min(Number(s.min))
+        if (s.max !== null) numSchema = numSchema.max(Number(s.max))
+        const parsed = numSchema.safeParse(Number(rawVal))
+        if (!parsed.success || rawVal.trim() === '') {
+          setDraftErrors((e) => ({
+            ...e,
+            [s.key]: parsed.error?.issues[0]?.message ?? 'Invalid value'
+          }))
+          return
+        }
+      } else if (s.key !== 'backup_folder' && rawVal.trim() === '') {
+        setDraftErrors((e) => ({ ...e, [s.key]: 'Required' }))
+        return
+      }
+      setDraftErrors((e) => {
+        const next = { ...e }
+        delete next[s.key]
+        return next
+      })
+
+      try {
+        await window.api.updateSetting(s.key, rawVal)
+        pushToast('success', t('settings.savedOk'))
+        await qc.invalidateQueries({ queryKey: ['settings'] })
+      } catch (err) {
+        pushToast('error', err instanceof Error ? err.message : 'Error')
+      }
+    },
+    [drafts, pushToast, qc, t]
+  )
 
   async function handlePickFolder() {
     const folder = await window.api.pickBackupFolder()
@@ -64,114 +125,315 @@ export function SettingsPage() {
     }
   }
 
-  return (
-    <div className="flex flex-col gap-space-lg">
-      <div className="bg-surface-container-lowest rounded-xl shadow-sm p-space-md">
-        <h1 className="font-headline-md text-on-surface font-bold">{t('settings.title')}</h1>
-        <p className="font-body-sm text-outline">{t('settings.subtitle')}</p>
-      </div>
+  const backupColumns = useMemo<ColumnDef<BackupLogDto, unknown>[]>(
+    () => [
+      {
+        accessorKey: 'createdAt',
+        header: () => t('settings.date'),
+        cell: (c) => (
+          <span className="text-text-muted tabular-nums">
+            {formatDateTime(c.getValue() as string)}
+          </span>
+        )
+      },
+      { accessorKey: 'triggerType', header: () => t('settings.trigger') },
+      {
+        accessorKey: 'sizeBytes',
+        header: () => t('settings.size'),
+        meta: { align: 'numeric' },
+        cell: (c) => `${Math.round((c.getValue() as number) / 1024)} KB`
+      },
+      {
+        accessorKey: 'integrityOk',
+        header: () => t('settings.integrity'),
+        cell: (c) => {
+          const ok = Boolean(c.getValue())
+          return (
+            <StatusBadge tone={ok ? 'success' : 'danger'}>
+              {ok ? t('settings.integrityOk') : t('settings.integrityFail')}
+            </StatusBadge>
+          )
+        }
+      },
+      {
+        id: 'actions',
+        header: () => '',
+        enableHiding: false,
+        cell: ({ row }) => (
+          <Button
+            variant="secondary"
+            size="sm"
+            type="button"
+            onClick={() => setRestoreId(row.original.id)}
+          >
+            {t('settings.restoreBtn')}
+          </Button>
+        )
+      }
+    ],
+    [t]
+  )
 
-      {/* App Settings Table */}
-      <div className="bg-surface-container-lowest rounded-xl shadow-sm overflow-x-auto">
-        <table className="w-full text-right border-collapse">
-          <thead>
-            <tr className="bg-surface-container-low text-on-surface-variant font-label-md">
-              <th className="py-space-sm px-space-md">{t('settings.key')}</th>
-              <th className="py-space-sm px-space-md">{t('settings.value')}</th>
-              <th className="py-space-sm px-space-md">{t('settings.unit')}</th>
-              <th className="py-space-sm px-space-md">{t('settings.range')}</th>
-              <th className="py-space-sm px-space-md" />
-            </tr>
-          </thead>
-          <tbody className="font-table-data tabular-nums">
-            {(settingsQuery.data ?? []).map((s, idx) => (
-              <tr
-                key={s.key}
-                className={idx % 2 === 0 ? 'bg-surface-container-lowest' : 'bg-surface-container-low'}
-              >
-                <td className="py-space-sm px-space-md font-bold">
-                  <div className="flex items-center gap-space-xs">
-                    <span>{s.key}</span>
-                    {s.isExample && <StatusBadge tone="warning">{t('settings.exampleTag')}</StatusBadge>}
+  const filteredSettings = useMemo(() => {
+    const q = search.trim().toLowerCase()
+    return (settingsQuery.data ?? []).filter((s) => {
+      const cat = classifySetting(s.key)
+      if (cat === 'company') return false
+      if (catFilter !== 'all' && cat !== catFilter) return false
+      if (q && !s.key.toLowerCase().includes(q) && !s.value.toLowerCase().includes(q)) return false
+      return true
+    })
+  }, [settingsQuery.data, search, catFilter])
+
+  const exampleCount = (settingsQuery.data ?? []).filter((s) => s.isExample).length
+
+  async function handleMarkReviewed() {
+    try {
+      const res = await window.api.markAllSettingsReviewed()
+      pushToast('success', `تم اعتماد ${res.updatedCount} إعداد كإعدادات فعلية`)
+      await qc.invalidateQueries({ queryKey: ['settings'] })
+    } catch (err) {
+      pushToast('error', err instanceof Error ? err.message : String(err))
+    }
+  }
+
+  return (
+    <div className="flex flex-col gap-6">
+      <PageHeader title={t('settings.title')} subtitle={t('settings.subtitle')} />
+
+      <Tabs
+        value={tab}
+        onValueChange={(v) => setTab(v as SysTab)}
+        items={[
+          { value: 'company', label: 'هوية المنشأة', icon: <Building2 size={14} /> },
+          {
+            value: 'settings',
+            label: 'إعدادات التشغيل والضرائب',
+            icon: <SettingsIcon size={14} />,
+            badge: exampleCount > 0 ? exampleCount : undefined
+          },
+          { value: 'backup_health', label: 'النسخ الاحتياطي وصحة النظام', icon: <Database size={14} /> },
+          { value: 'audit', label: 'سجل التدقيق والرقابة', icon: <ShieldAlert size={14} /> }
+        ]}
+      />
+
+      {tab === 'company' && (
+        <Section
+          title="بيانات هوية المصنع / المنشأة"
+          description="تظهر هذه البيانات في ترويسة وتذييل الفواتير والتقارير المطبوعة"
+        >
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {COMPANY_KEYS.map(({ key, label }) => {
+              const s = (settingsQuery.data ?? []).find((x) => x.key === key)
+              const val = drafts[key] ?? s?.value ?? ''
+              return (
+                <div key={key} className="flex items-end gap-2">
+                  <div className="flex-1">
+                    <Input
+                      label={label}
+                      value={val}
+                      onChange={(e) => setDrafts((d) => ({ ...d, [key]: e.target.value }))}
+                    />
                   </div>
-                </td>
-                <td className="py-space-sm px-space-md">
-                  <input
-                    type="text"
-                    value={drafts[s.key] ?? s.value}
-                    onChange={(e) => setDrafts((d) => ({ ...d, [s.key]: e.target.value }))}
-                    className="h-[34px] w-48 px-space-sm rounded bg-surface-container-lowest border border-outline-variant"
-                  />
-                </td>
-                <td className="py-space-sm px-space-md">{s.unit || '—'}</td>
-                <td className="py-space-sm px-space-md text-outline">
-                  {s.min !== null || s.max !== null ? `${s.min ?? '—'} .. ${s.max ?? '—'}` : '—'}
-                </td>
-                <td className="py-space-sm px-space-md">
-                  <Button type="button" onClick={() => void handleSaveSetting(s)}>
+                  <Button
+                    size="sm"
+                    type="button"
+                    disabled={!s}
+                    onClick={() => s && void handleSaveSetting(s)}
+                  >
                     {t('common.save')}
                   </Button>
-                </td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-      </div>
-
-      {/* Backup & Restore Section */}
-      <div className="bg-surface-container-lowest rounded-xl shadow-sm p-space-md flex flex-col gap-space-md">
-        <div className="flex flex-wrap items-center justify-between gap-space-md">
-          <div>
-            <h2 className="font-headline-sm text-on-surface font-bold">
-              {t('settings.backupSectionTitle')}
-            </h2>
-            <p className="font-body-sm text-outline">
-              {t('settings.backupFolderLabel')}: <strong>{backupFolderSetting || 'AppData/backups'}</strong>
-            </p>
+                </div>
+              )
+            })}
           </div>
-          <div className="flex items-center gap-space-sm">
-            <Button variant="secondary" type="button" onClick={() => void handlePickFolder()}>
-              {t('settings.pickFolderBtn')}
-            </Button>
-            <Button type="button" onClick={() => void handleBackupNow()}>
-              {t('settings.backupNowBtn')}
-            </Button>
-          </div>
-        </div>
 
-        <div className="overflow-x-auto">
-          <table className="w-full text-right border-collapse">
-            <thead>
-              <tr className="bg-surface-container-low text-on-surface-variant font-label-md">
-                <th className="py-space-sm px-space-md">{t('settings.date')}</th>
-                <th className="py-space-sm px-space-md">{t('settings.trigger')}</th>
-                <th className="py-space-sm px-space-md">{t('settings.size')}</th>
-                <th className="py-space-sm px-space-md">{t('settings.integrity')}</th>
-                <th className="py-space-sm px-space-md" />
-              </tr>
-            </thead>
-            <tbody className="font-table-data tabular-nums">
-              {(backupsQuery.data ?? []).map((b: BackupLogDto) => (
-                <tr key={b.id} className="border-t border-outline-variant/40">
-                  <td className="py-space-sm px-space-md">{b.createdAt}</td>
-                  <td className="py-space-sm px-space-md">{b.triggerType}</td>
-                  <td className="py-space-sm px-space-md">{Math.round(b.sizeBytes / 1024)} KB</td>
-                  <td className="py-space-sm px-space-md">
-                    <StatusBadge tone={b.integrityOk ? 'success' : 'danger'}>
-                      {b.integrityOk ? t('settings.integrityOk') : t('settings.integrityFail')}
-                    </StatusBadge>
-                  </td>
-                  <td className="py-space-sm px-space-md">
-                    <Button variant="secondary" type="button" onClick={() => setRestoreId(b.id)}>
-                      {t('settings.restoreBtn')}
-                    </Button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
+          <div className="mt-5 pt-4 border-t border-border grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
+            <div className="space-y-2">
+              <label className="block text-xs font-semibold text-text-muted">شعار المصنع (يظهر في الترويسة)</label>
+              <input
+                type="file"
+                accept="image/*"
+                onChange={(e) => {
+                  const file = e.target.files?.[0]
+                  if (!file) return
+                  const reader = new FileReader()
+                  reader.onload = () => {
+                    const dataUrl = String(reader.result ?? '')
+                    void window.api
+                      .updateSetting('company_logo_data_url', dataUrl)
+                      .then(() => {
+                        pushToast('success', 'تم حفظ شعار المصنع')
+                        void qc.invalidateQueries({ queryKey: ['settings'] })
+                      })
+                      .catch((err) => pushToast('error', err instanceof Error ? err.message : String(err)))
+                  }
+                  reader.readAsDataURL(file)
+                }}
+                className="text-xs"
+              />
+            </div>
+
+            <div className="p-4 rounded-xl border border-border bg-white text-right space-y-2 shadow-sm">
+              <div className="text-[11px] text-text-muted">معاينة حية لترويسة وتذييل المطبوعات:</div>
+              <div className="flex items-center justify-between border-b pb-2">
+                <div>
+                  <div className="font-bold text-sm">
+                    {drafts['company_name'] ??
+                      (settingsQuery.data ?? []).find((x) => x.key === 'company_name')?.value ??
+                      'اسم المصنع'}
+                  </div>
+                  <div className="text-xs text-text-muted">
+                    {drafts['company_address'] ??
+                      (settingsQuery.data ?? []).find((x) => x.key === 'company_address')?.value ??
+                      ''}{' '}
+                    |{' '}
+                    {drafts['company_phone'] ??
+                      (settingsQuery.data ?? []).find((x) => x.key === 'company_phone')?.value ??
+                      ''}
+                  </div>
+                </div>
+                {((settingsQuery.data ?? []).find((x) => x.key === 'company_logo_data_url')?.value ?? '') && (
+                  <img
+                    src={(settingsQuery.data ?? []).find((x) => x.key === 'company_logo_data_url')!.value}
+                    alt="شعار المصنع"
+                    className="h-10 w-auto object-contain"
+                  />
+                )}
+              </div>
+              <div className="text-[11px] text-center text-text-muted pt-1">
+                {drafts['print_footer_note'] ??
+                  (settingsQuery.data ?? []).find((x) => x.key === 'print_footer_note')?.value ??
+                  ''}
+              </div>
+            </div>
+          </div>
+        </Section>
+      )}
+
+      {tab === 'settings' && (
+        <Section
+          title={t('settings.key')}
+          actions={
+            exampleCount > 0 ? (
+              <Button size="sm" variant="secondary" type="button" onClick={() => void handleMarkReviewed()}>
+                <CheckCheck size={14} />
+                <span>اعتماد الإعدادات التجريبية ({exampleCount})</span>
+              </Button>
+            ) : undefined
+          }
+        >
+          <div className="flex flex-wrap gap-3 mb-4">
+            <div className="w-64">
+              <Input
+                label="بحث في الإعدادات"
+                value={search}
+                onChange={(e) => setSearch(e.target.value)}
+                placeholder="اسم الإعداد..."
+              />
+            </div>
+            <div className="w-52">
+              <Select label="التصنيف" value={catFilter} onChange={(e) => setCatFilter(e.target.value)}>
+                <option value="all">الكل</option>
+                <option value="security">الأمان والنسخ الاحتياطي</option>
+                <option value="accounting">المحاسبة والضرائب</option>
+                <option value="production">الإنتاج والتشغيل</option>
+                <option value="hr">الموارد البشرية</option>
+                <option value="expenses">المصروفات</option>
+              </Select>
+            </div>
+          </div>
+          {settingsQuery.isLoading ? (
+            <PageSkeleton rows={5} />
+          ) : settingsQuery.isError ? (
+            <ErrorState onRetry={() => void settingsQuery.refetch()} />
+          ) : filteredSettings.length === 0 ? (
+            <EmptyState title={t('common.noData')} />
+          ) : (
+            <div className="overflow-x-auto rounded-lg border border-border">
+              <table className="w-full text-right border-collapse">
+                <thead>
+                  <tr className="bg-surface-subtle text-text-muted text-xs font-semibold border-b border-border">
+                    <th className="py-[var(--cell-py)] px-[var(--cell-px)]">{t('settings.key')}</th>
+                    <th className="py-[var(--cell-py)] px-[var(--cell-px)]">{t('settings.value')}</th>
+                    <th className="py-[var(--cell-py)] px-[var(--cell-px)]">{t('settings.unit')}</th>
+                    <th className="py-[var(--cell-py)] px-[var(--cell-px)]">{t('settings.range')}</th>
+                    <th className="py-[var(--cell-py)] px-[var(--cell-px)]" />
+                  </tr>
+                </thead>
+                <tbody className="tabular-nums divide-y divide-border">
+                  {filteredSettings.map((s) => {
+                    const err = draftErrors[s.key]
+                    return (
+                      <tr key={s.key} className="hover:bg-primary-fixed/25 transition-colors">
+                        <td className="py-[var(--cell-py)] px-[var(--cell-px)] font-mono text-xs font-semibold text-text">
+                          <div className="flex items-center gap-2">
+                            <FileText size={13} className="text-text-subtle" />
+                            <span>{s.key}</span>
+                            {s.isExample && (
+                              <StatusBadge tone="warning">{t('settings.exampleTag')}</StatusBadge>
+                            )}
+                          </div>
+                        </td>
+                        <td className="py-[var(--cell-py)] px-[var(--cell-px)]">
+                          <div className="flex flex-col gap-1">
+                            <input
+                              type="text"
+                              value={drafts[s.key] ?? s.value}
+                              onChange={(e) =>
+                                setDrafts((d) => ({ ...d, [s.key]: e.target.value }))
+                              }
+                              aria-invalid={err ? true : undefined}
+                              className={`h-[var(--control-h)] w-48 px-3 rounded-lg bg-surface border text-sm text-text outline-none focus:ring-2 ${
+                                err
+                                  ? 'border-danger focus:border-danger focus:ring-danger/20'
+                                  : 'border-border-strong focus:border-primary focus:ring-primary/20'
+                              }`}
+                            />
+                            {err && <span className="text-xs text-danger">{err}</span>}
+                          </div>
+                        </td>
+                        <td className="py-[var(--cell-py)] px-[var(--cell-px)] text-text-muted text-sm">
+                          {s.unit || '—'}
+                        </td>
+                        <td className="py-[var(--cell-py)] px-[var(--cell-px)] text-text-subtle text-sm">
+                          {s.min !== null || s.max !== null
+                            ? `${s.min ?? '—'} .. ${s.max ?? '—'}`
+                            : '—'}
+                        </td>
+                        <td className="py-[var(--cell-py)] px-[var(--cell-px)]">
+                          <Button
+                            size="sm"
+                            type="button"
+                            onClick={() => void handleSaveSetting(s)}
+                          >
+                            {t('common.save')}
+                          </Button>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </Section>
+      )}
+
+      {tab === 'backup_health' && (
+        <SystemHealthBackupTab
+          backupFolderSetting={backupFolderSetting}
+          backupsData={backupsQuery.data ?? []}
+          backupsLoading={backupsQuery.isLoading}
+          backupsError={backupsQuery.isError}
+          onRefetchBackups={() => void backupsQuery.refetch()}
+          backupColumns={backupColumns}
+          onPickFolder={() => void handlePickFolder()}
+          onBackupNow={() => void handleBackupNow()}
+        />
+      )}
+
+      {tab === 'audit' && <SystemAuditTab />}
 
       <ConfirmDialog
         open={restoreId !== null}

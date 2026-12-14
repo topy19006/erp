@@ -1,4 +1,4 @@
-import { app, BrowserWindow, ipcMain, session } from 'electron'
+import { app, BrowserWindow, dialog, ipcMain, session } from 'electron'
 import log from 'electron-log'
 import { join } from 'path'
 import { mkdirSync } from 'fs'
@@ -25,6 +25,7 @@ log.transports.file.maxSize = 5 * 1024 * 1024
 const gotLock = app.requestSingleInstanceLock()
 if (!gotLock) {
   app.quit()
+  app.exit(0)
 }
 
 let mainWindow: BrowserWindow | null = null
@@ -56,6 +57,17 @@ function createMainWindow(): BrowserWindow {
     win.show()
   })
 
+  // Renderer failures should be visible in the local application log instead of leaving a blank window.
+  win.webContents.on('did-fail-load', (_event, errorCode, errorDescription, validatedUrl) => {
+    log.error(`Renderer load failed (${errorCode}) for ${validatedUrl}: ${errorDescription}`)
+  })
+  win.webContents.on('render-process-gone', (_event, details) => {
+    log.error(`Renderer process exited: ${details.reason} (exit ${details.exitCode})`)
+  })
+  win.webContents.on('console-message', (_event, level, message, line, sourceId) => {
+    if (level >= 2) log.warn(`Renderer console [${sourceId}:${line}]: ${message}`)
+  })
+
   if (is.dev && process.env['ELECTRON_RENDERER_URL']) {
     void win.loadURL(process.env['ELECTRON_RENDERER_URL'])
   } else {
@@ -83,60 +95,70 @@ process.on('unhandledRejection', (reason) => {
 })
 
 app.whenReady().then(async () => {
-  session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
-    callback({
-      responseHeaders: {
-        ...details.responseHeaders,
-        'Content-Security-Policy': [
-          "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'none'; object-src 'none';"
-        ]
+  try {
+    const contentSecurityPolicy = is.dev
+      ? "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'self' http://localhost:* ws://localhost:*; object-src 'none';"
+      : "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'none'; object-src 'none';"
+    session.defaultSession.webRequest.onHeadersReceived((details, callback) => {
+      callback({
+        responseHeaders: {
+          ...details.responseHeaders,
+          'Content-Security-Policy': [contentSecurityPolicy]
+        }
+      })
+    })
+
+    const userDataDir = app.getPath('userData')
+    const dataDir = join(userDataDir, 'data')
+    const defaultBackupDir = join(userDataDir, 'backups')
+    mkdirSync(dataDir, { recursive: true })
+    mkdirSync(defaultBackupDir, { recursive: true })
+
+    const dbPath = join(dataDir, 'allam.db')
+    const licensePath = join(userDataDir, 'license.lic')
+
+    const { sqlite } = openDatabase(dbPath)
+    activeSqlite = sqlite
+    ensureSchemaAndIndexes(sqlite)
+    seedDatabaseIfEmpty(sqlite)
+
+    activeBackupDir = getBackupDirectory(sqlite, defaultBackupDir)
+    await runStartupMigrations(sqlite, activeBackupDir)
+
+    if (shouldRunDailyBackup(sqlite)) {
+      await createDatabaseBackup(sqlite, activeBackupDir, 'daily')
+    }
+
+    ipcMain.on('window:minimize', () => mainWindow?.minimize())
+    ipcMain.on('window:maximize', () => {
+      if (!mainWindow) return
+      if (mainWindow.isMaximized()) mainWindow.unmaximize()
+      else mainWindow.maximize()
+    })
+    ipcMain.on('window:close', () => mainWindow?.close())
+
+    registerIpcHandlers({
+      sqlite,
+      dbPath,
+      backupDir: defaultBackupDir,
+      licensePath,
+      getMainWindow: () => mainWindow,
+      getSession: () => currentSession,
+      setSession: (s) => {
+        currentSession = s
       }
     })
-  })
 
-  const userDataDir = app.getPath('userData')
-  const dataDir = join(userDataDir, 'data')
-  const defaultBackupDir = join(userDataDir, 'backups')
-  mkdirSync(dataDir, { recursive: true })
-  mkdirSync(defaultBackupDir, { recursive: true })
-
-  const dbPath = join(dataDir, 'allam.db')
-  const licensePath = join(userDataDir, 'license.lic')
-
-  const { sqlite } = openDatabase(dbPath)
-  activeSqlite = sqlite
-  ensureSchemaAndIndexes(sqlite)
-  seedDatabaseIfEmpty(sqlite)
-
-  activeBackupDir = getBackupDirectory(sqlite, defaultBackupDir)
-  await runStartupMigrations(sqlite, activeBackupDir)
-
-  if (shouldRunDailyBackup(sqlite)) {
-    await createDatabaseBackup(sqlite, activeBackupDir, 'daily')
+    mainWindow = createMainWindow()
+    log.info(`${APP_NAME} v${APP_VERSION} started. DB: ${dbPath}`)
+  } catch (err) {
+    log.error('Startup failed:', err)
+    dialog.showErrorBox(
+      'خطأ في تشغيل النظام',
+      `تعذر تشغيل ${APP_NAME}:\n${err instanceof Error ? err.message : String(err)}`
+    )
+    app.exit(1)
   }
-
-  ipcMain.on('window:minimize', () => mainWindow?.minimize())
-  ipcMain.on('window:maximize', () => {
-    if (!mainWindow) return
-    if (mainWindow.isMaximized()) mainWindow.unmaximize()
-    else mainWindow.maximize()
-  })
-  ipcMain.on('window:close', () => mainWindow?.close())
-
-  registerIpcHandlers({
-    sqlite,
-    dbPath,
-    backupDir: defaultBackupDir,
-    licensePath,
-    getMainWindow: () => mainWindow,
-    getSession: () => currentSession,
-    setSession: (s) => {
-      currentSession = s
-    }
-  })
-
-  mainWindow = createMainWindow()
-  log.info(`${APP_NAME} v${APP_VERSION} started. DB: ${dbPath}`)
 })
 
 app.on('before-quit', async (event) => {

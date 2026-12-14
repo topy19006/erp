@@ -1,0 +1,46 @@
+
+> allam-textile-erp@1.0.0 dev
+> electron-vite dev
+
+vite v5.4.21 building SSR bundle for development...
+(node:20560) [MODULE_TYPELESS_PACKAGE_JSON] Warning: Module type of file:///C:/Users/Muhammad%20Allam/Desktop/allam-textile-erp/postcss.config.js is not specified and it doesn't parse as CommonJS.
+Reparsing as ES module because module syntax was detected. This incurs a performance overhead.
+To eliminate this warning, add "type": "module" to \\?\C:\Users\Muhammad Allam\Desktop\allam-textile-erp\package.json.
+(Use `node --trace-warnings ...` to show where the warning was created)
+transforming...
+✓ 1311 modules transformed.
+rendering chunks...
+out/main/index.js  2,331.92 kB
+✓ built in 5.92s
+
+build the electron main process successfully
+
+-----
+
+vite v5.4.21 building SSR bundle for development...
+transforming...
+✓ 1 modules transformed.
+rendering chunks...
+out/preload/index.js  6.01 kB
+✓ built in 17ms
+
+build the electron preload files successfully
+
+-----
+
+dev server running for the electron renderer process at:
+
+  ➜  Local:   http://localhost:5173/
+  ➜  Network: use --host to expose
+
+start electron app...
+
+
+21:44:28.729 > ALLAM Textile ERP v1.0.0 started. DB: C:\Users\Muhammad Allam\AppData\Roaming\allam-textile-erp\data\allam.db
+[1472:1127/214429.518:INFO:CONSOLE(495)] "[vite] connecting...", source: http://localhost:5173/@vite/client (495)
+[1472:1127/214429.691:INFO:CONSOLE(618)] "[vite] connected.", source: http://localhost:5173/@vite/client (618)
+[1472:1127/214429.943:INFO:CONSOLE(21551)] "%cDownload the React DevTools for a better development experience: https://reactjs.org/link/react-devtools font-weight:bold", source: http://localhost:5173/@fs/C:/Users/Muhammad%20Allam/Desktop/allam-textile-erp/node_modules/.vite/deps/chunk-WERSD76P.js?v=4d87867f (21551)
+21:44:52.254 > Renderer console [http://localhost:5173/@fs/C:/Users/Muhammad%20Allam/Desktop/allam-textile-erp/node_modules/.vite/deps/react-router-dom.js?v=4d87867f:4417]: ⚠️ React Router Future Flag Warning: React Router will begin wrapping state updates in `React.startTransition` in v7. You can use the `v7_startTransition` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_starttransition.
+[1472:1127/214452.255:INFO:CONSOLE(4417)] "⚠️ React Router Future Flag Warning: React Router will begin wrapping state updates in `React.startTransition` in v7. You can use the `v7_startTransition` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_starttransition.", source: http://localhost:5173/@fs/C:/Users/Muhammad%20Allam/Desktop/allam-textile-erp/node_modules/.vite/deps/react-router-dom.js?v=4d87867f (4417)
+21:44:52.255 > Renderer console [http://localhost:5173/@fs/C:/Users/Muhammad%20Allam/Desktop/allam-textile-erp/node_modules/.vite/deps/react-router-dom.js?v=4d87867f:4417]: ⚠️ React Router Future Flag Warning: Relative route resolution within Splat routes is changing in v7. You can use the `v7_relativeSplatPath` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_relativesplatpath.
+[1472:1127/214452.256:INFO:CONSOLE(4417)] "⚠️ React Router Future Flag Warning: Relative route resolution within Splat routes is changing in v7. You can use the `v7_relativeSplatPath` future flag to opt-in early. For more information, see https://reactrouter.com/v6/upgrading/future#v7_relativesplatpath.", source: http://localhost:5173/@fs/C:/Users/Muhammad%20Allam/Desktop/allam-textile-erp/node_modules/.vite/deps/react-router-dom.js?v=4d87867f (4417)

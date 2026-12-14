@@ -5,6 +5,7 @@ import type { UserRole } from '@shared/constants'
 import { MONEY_SCALE, toMoneyInt, toQtyInt } from '@shared/money'
 import {
   computeProfitAndMargin,
+  computeProfitabilityMetrics,
   createProductionOrderWithStrategy,
   type CostingResult,
   type CostingStrategy
@@ -45,12 +46,21 @@ export class DtfCostingStrategy implements CostingStrategy<DtfCostingInput, Cost
       sellingPriceInt,
       estimatedCostInt
     )
+    const profitability = computeProfitabilityMetrics({
+      qty: input.qty,
+      estimatedCostInt,
+      sellingPriceInt,
+      profitInt,
+      profitMarginPctInt,
+      lowMarginThresholdPct: 20
+    })
 
     return {
       estimatedCostInt,
       sellingPriceInt,
       profitInt,
       profitMarginPctInt,
+      profitability,
       lines
     }
   }

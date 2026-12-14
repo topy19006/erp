@@ -2,13 +2,16 @@ import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import type { ColumnDef } from '@tanstack/react-table'
+import { KeyRound, Pencil, Unlock, UserPlus } from 'lucide-react'
 import { ROLES, type UserRole } from '@shared/constants'
 import type { UserDto } from '@shared/contracts'
 import { Button } from '@renderer/components/ui/Button'
 import { Input, Select } from '@renderer/components/ui/FormControls'
 import { DataTable } from '@renderer/components/ui/DataTable'
+import { Section } from '@renderer/components/ui/Layout'
 import { ConfirmDialog, Modal } from '@renderer/components/ui/Modal'
 import { StatusBadge } from '@renderer/components/ui/Feedback'
+import { PageHeader } from '@renderer/components/ui/PageHeader'
 import { useToastStore } from '@renderer/components/ui/Toast'
 
 export function UsersPage() {
@@ -17,15 +20,35 @@ export function UsersPage() {
   const pushToast = useToastStore((s) => s.push)
   const [createOpen, setCreateOpen] = useState(false)
   const [deleteTarget, setDeleteTarget] = useState<number | null>(null)
+  const [editTarget, setEditTarget] = useState<UserDto | null>(null)
+  const [editFullName, setEditFullName] = useState('')
+  const [editRole, setEditRole] = useState<UserRole>('operator')
+  const [resetTarget, setResetTarget] = useState<UserDto | null>(null)
+  const [resetPwd, setResetPwd] = useState('')
 
   const [username, setUsername] = useState('')
   const [fullName, setFullName] = useState('')
   const [role, setRole] = useState<UserRole>('operator')
   const [password, setPassword] = useState('')
 
-  const { data = [] } = useQuery({
+  const { data = [], isLoading, isError, refetch } = useQuery({
     queryKey: ['users'],
     queryFn: () => window.api.listUsers()
+  })
+
+  const rolesQ = useQuery({
+    queryKey: ['roles-list'],
+    queryFn: () => window.api.listRoles()
+  })
+
+  const [permRole, setPermRole] = useState<UserRole>('accountant')
+  const permsQ = useQuery({
+    queryKey: ['role-permissions', permRole],
+    queryFn: () => window.api.listRolePermissions(permRole)
+  })
+  const loginHistQ = useQuery({
+    queryKey: ['login-history'],
+    queryFn: () => window.api.getLoginHistory(30)
   })
 
   async function handleCreate(e: React.FormEvent) {
@@ -53,9 +76,54 @@ export function UsersPage() {
     }
   }
 
+  async function handleUpdateUser(e: React.FormEvent) {
+    e.preventDefault()
+    if (!editTarget) return
+    try {
+      await window.api.updateUser({ id: editTarget.id, fullName: editFullName, role: editRole })
+      pushToast('success', 'تم تحديث بيانات المستخدم')
+      setEditTarget(null)
+      await qc.invalidateQueries({ queryKey: ['users'] })
+    } catch (err) {
+      pushToast('error', err instanceof Error ? err.message : 'Error')
+    }
+  }
+
+  async function handleResetPassword(e: React.FormEvent) {
+    e.preventDefault()
+    if (!resetTarget) return
+    try {
+      await window.api.resetUserPassword(resetTarget.id, resetPwd)
+      pushToast('success', 'تمت إعادة تعيين كلمة المرور')
+      setResetTarget(null)
+      setResetPwd('')
+      await qc.invalidateQueries({ queryKey: ['users'] })
+    } catch (err) {
+      pushToast('error', err instanceof Error ? err.message : 'Error')
+    }
+  }
+
+  async function handleUnlock(id: number) {
+    try {
+      await window.api.unlockUserAccount(id)
+      pushToast('success', 'تم فك قفل الحساب')
+      await qc.invalidateQueries({ queryKey: ['users'] })
+    } catch (err) {
+      pushToast('error', err instanceof Error ? err.message : 'Error')
+    }
+  }
+
   const columns = useMemo<ColumnDef<UserDto, unknown>[]>(
     () => [
-      { accessorKey: 'username', header: () => t('users.username') },
+      {
+        accessorKey: 'username',
+        header: () => t('users.username'),
+        cell: (ctx) => (
+          <span className="font-mono text-xs font-semibold text-primary">
+            {ctx.getValue() as string}
+          </span>
+        )
+      },
       { accessorKey: 'fullName', header: () => t('users.fullName') },
       {
         accessorKey: 'role',
@@ -77,14 +145,54 @@ export function UsersPage() {
       {
         id: 'actions',
         header: () => t('users.actions'),
+        enableHiding: false,
         cell: ({ row }) => (
-          <Button
-            variant="danger"
-            type="button"
-            onClick={() => setDeleteTarget(row.original.id)}
-          >
-            {t('common.delete')}
-          </Button>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <Button
+              variant="secondary"
+              size="sm"
+              type="button"
+              onClick={() => {
+                setEditTarget(row.original)
+                setEditFullName(row.original.fullName)
+                setEditRole(row.original.role)
+              }}
+              title="تعديل"
+            >
+              <Pencil size={13} />
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              type="button"
+              onClick={() => {
+                setResetTarget(row.original)
+                setResetPwd('')
+              }}
+              title="إعادة تعيين كلمة المرور"
+            >
+              <KeyRound size={13} />
+            </Button>
+            {row.original.isLocked && (
+              <Button
+                variant="secondary"
+                size="sm"
+                type="button"
+                onClick={() => void handleUnlock(row.original.id)}
+                title="فك القفل"
+              >
+                <Unlock size={13} />
+              </Button>
+            )}
+            <Button
+              variant="danger"
+              size="sm"
+              type="button"
+              onClick={() => setDeleteTarget(row.original.id)}
+            >
+              {t('common.delete')}
+            </Button>
+          </div>
         )
       }
     ],
@@ -92,21 +200,28 @@ export function UsersPage() {
   )
 
   return (
-    <div className="flex flex-col gap-space-lg">
-      <div className="bg-surface-container-lowest rounded-xl shadow-sm p-space-md flex items-center justify-between">
-        <div>
-          <h1 className="font-headline-md text-on-surface font-bold">{t('users.title')}</h1>
-          <p className="font-body-sm text-outline">{t('users.subtitle')}</p>
-        </div>
-        <Button type="button" onClick={() => setCreateOpen(true)}>
-          {t('users.addUser')}
-        </Button>
-      </div>
+    <div className="flex flex-col gap-6">
+      <PageHeader
+        title={t('users.title')}
+        subtitle={t('users.subtitle')}
+        actions={
+          <Button size="sm" type="button" onClick={() => setCreateOpen(true)}>
+            <UserPlus size={14} />
+            <span>{t('users.addUser')}</span>
+          </Button>
+        }
+      />
 
-      <DataTable data={data} columns={columns} />
+      <DataTable
+        data={data}
+        columns={columns}
+        loading={isLoading}
+        error={isError ? t('common.loadError') : null}
+        onRetry={() => void refetch()}
+      />
 
       <Modal open={createOpen} onOpenChange={setCreateOpen} title={t('users.addUser')}>
-        <form onSubmit={handleCreate} className="flex flex-col gap-space-md">
+        <form onSubmit={handleCreate} className="flex flex-col gap-4">
           <Input
             label={t('users.username')}
             value={username}
@@ -137,7 +252,7 @@ export function UsersPage() {
             onChange={(e) => setPassword(e.target.value)}
             required
           />
-          <div className="flex justify-end gap-space-sm">
+          <div className="flex justify-end gap-2">
             <Button variant="ghost" type="button" onClick={() => setCreateOpen(false)}>
               {t('common.cancel')}
             </Button>
@@ -156,6 +271,151 @@ export function UsersPage() {
           if (deleteTarget !== null) void handleDelete(deleteTarget)
         }}
       />
+
+      <Modal open={editTarget !== null} onOpenChange={(o) => !o && setEditTarget(null)} title="تعديل بيانات المستخدم">
+        <form onSubmit={handleUpdateUser} className="flex flex-col gap-4">
+          <Input label={t('users.fullName')} value={editFullName} onChange={(e) => setEditFullName(e.target.value)} required />
+          <Select label={t('users.role')} value={editRole} onChange={(e) => setEditRole(e.target.value as UserRole)}>
+            {ROLES.map((r) => (
+              <option key={r} value={r}>
+                {t(`roles.${r}`)}
+              </option>
+            ))}
+          </Select>
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" type="button" onClick={() => setEditTarget(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button type="submit">{t('common.save')}</Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal open={resetTarget !== null} onOpenChange={(o) => !o && setResetTarget(null)} title="إعادة تعيين كلمة المرور">
+        <form onSubmit={handleResetPassword} className="flex flex-col gap-4">
+          <Input
+            label="كلمة المرور الجديدة"
+            type="password"
+            value={resetPwd}
+            onChange={(e) => setResetPwd(e.target.value)}
+            required
+          />
+          <div className="flex justify-end gap-2">
+            <Button variant="ghost" type="button" onClick={() => setResetTarget(null)}>
+              {t('common.cancel')}
+            </Button>
+            <Button type="submit">{t('common.save')}</Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Section title="مصفوفة الأدوار والصلاحيات التفصيلية">
+        <div className="mb-3 w-52">
+          <Select label="اختر الدور" value={permRole} onChange={(e) => setPermRole(e.target.value as UserRole)}>
+            {ROLES.map((r) => (
+              <option key={r} value={r}>
+                {t(`roles.${r}`)}
+              </option>
+            ))}
+          </Select>
+        </div>
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs text-right border-collapse">
+            <thead>
+              <tr className="border-b text-text-muted">
+                <th className="p-2">القسم</th>
+                <th className="p-2">عرض</th>
+                <th className="p-2">إنشاء</th>
+                <th className="p-2">تعديل</th>
+                <th className="p-2">حذف</th>
+                <th className="p-2">اعتماد</th>
+                <th className="p-2">تصدير</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(permsQ.data ?? []).map((p) => {
+                const toggle = (field: 'canView' | 'canCreate' | 'canEdit' | 'canDelete' | 'canApprove' | 'canExport') => {
+                  void window.api
+                    .saveRolePermission({
+                      roleName: p.roleName,
+                      moduleKey: p.moduleKey,
+                      canView: p.canView,
+                      canCreate: p.canCreate,
+                      canEdit: p.canEdit,
+                      canDelete: p.canDelete,
+                      canApprove: p.canApprove,
+                      canExport: p.canExport,
+                      [field]: !p[field]
+                    })
+                    .then(() => {
+                      pushToast('success', 'تم تحديث الصلاحية')
+                      void qc.invalidateQueries({ queryKey: ['role-permissions', permRole] })
+                    })
+                    .catch((err) => pushToast('error', err instanceof Error ? err.message : String(err)))
+                }
+                return (
+                  <tr key={p.id} className="border-b">
+                    <td className="p-2 font-mono font-semibold">{p.moduleKey}</td>
+                    {(['canView', 'canCreate', 'canEdit', 'canDelete', 'canApprove', 'canExport'] as const).map((f) => (
+                      <td key={f} className="p-2">
+                        <input type="checkbox" checked={p[f]} onChange={() => toggle(f)} />
+                      </td>
+                    ))}
+                  </tr>
+                )
+              })}
+            </tbody>
+          </table>
+        </div>
+      </Section>
+
+      <Section title="ملخص الأدوار الأساسية">
+        <table className="w-full text-xs text-right border-collapse">
+          <thead>
+            <tr className="border-b text-text-muted">
+              <th className="p-2">الدور</th>
+              <th className="p-2">المسمى العربي</th>
+              <th className="p-2">عرض التكاليف والأرباح والرواتب</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(rolesQ.data ?? []).map((r) => (
+              <tr key={r.name} className="border-b">
+                <td className="p-2 font-mono">{r.name}</td>
+                <td className="p-2 font-semibold">{r.labelAr}</td>
+                <td className="p-2">
+                  <StatusBadge tone={r.canViewCost ? 'success' : 'neutral'}>
+                    {r.canViewCost ? 'مسموح' : 'محجوب'}
+                  </StatusBadge>
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </Section>
+
+      <Section title="سجل الدخول والأمان">
+        <div className="overflow-x-auto">
+          <table className="w-full text-xs text-right border-collapse">
+            <thead>
+              <tr className="border-b text-text-muted">
+                <th className="p-2">التاريخ</th>
+                <th className="p-2">المستخدم</th>
+                <th className="p-2">الحدث</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(loginHistQ.data ?? []).map((l) => (
+                <tr key={l.id} className="border-b">
+                  <td className="p-2 tabular-nums">{l.createdAt.slice(0, 19).replace('T', ' ')}</td>
+                  <td className="p-2 font-mono">{l.username}</td>
+                  <td className="p-2 font-mono text-primary">{l.action}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Section>
     </div>
   )
 }

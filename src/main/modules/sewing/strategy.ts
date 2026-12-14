@@ -4,6 +4,7 @@ import type { SewingCostingInput, SewingMode } from '@shared/contracts'
 import { MONEY_SCALE, toMoneyInt, toQtyInt } from '@shared/money'
 import {
   computeProfitAndMargin,
+  computeProfitabilityMetrics,
   createProductionOrderWithStrategy,
   type CostingResult,
   type CostingStrategy
@@ -75,6 +76,29 @@ export class SewingCostingStrategy implements CostingStrategy<SewingCostingInput
         .toNumber()
     })
 
+    if ((input.printingCostPerPiece ?? 0) > 0) {
+      const printingTotal = new Decimal(input.printingCostPerPiece ?? 0).times(qty)
+      lines.push({
+        category: 'printing',
+        description: 'تكلفة الطباعة والتطريز',
+        estimatedInt: printingTotal
+          .times(MONEY_SCALE)
+          .toDecimalPlaces(0, Decimal.ROUND_HALF_UP)
+          .toNumber()
+      })
+    }
+
+    if ((input.otherCostsTotal ?? 0) > 0) {
+      lines.push({
+        category: 'other',
+        description: 'مصاريف إضافية ثابتة للطلبية',
+        estimatedInt: new Decimal(input.otherCostsTotal ?? 0)
+          .times(MONEY_SCALE)
+          .toDecimalPlaces(0, Decimal.ROUND_HALF_UP)
+          .toNumber()
+      })
+    }
+
     const estimatedCostInt = lines.reduce((acc, l) => acc + l.estimatedInt, 0)
     const sellingPriceInt = new Decimal(input.sellingPricePerPiece)
       .times(qty)
@@ -86,12 +110,21 @@ export class SewingCostingStrategy implements CostingStrategy<SewingCostingInput
       sellingPriceInt,
       estimatedCostInt
     )
+    const profitability = computeProfitabilityMetrics({
+      qty: input.qty,
+      estimatedCostInt,
+      sellingPriceInt,
+      profitInt,
+      profitMarginPctInt,
+      lowMarginThresholdPct: 10
+    })
 
     return {
       estimatedCostInt,
       sellingPriceInt,
       profitInt,
       profitMarginPctInt,
+      profitability,
       lines
     }
   }

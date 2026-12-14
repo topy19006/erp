@@ -7,9 +7,17 @@ const ARABIC_LABELS: Record<string, string> = {
   'reports.col.orderNumber': 'رقم الأمر',
   'reports.col.customer': 'العميل',
   'reports.col.department': 'القسم',
+  'reports.col.status': 'الحالة',
+  'reports.col.qty': 'الكمية',
+  'reports.col.unitCostSingle': 'تكلفة الوحدة (ج.م)',
+  'reports.col.marginPct': 'الهامش %',
   'reports.col.revenue': 'الإيراد (ج.م)',
   'reports.col.cost': 'التكلفة (ج.م)',
   'reports.col.profit': 'الربح (ج.م)',
+  'reports.col.metric': 'المؤشر المالي',
+  'reports.col.amount': 'القيمة (ج.م)',
+  'reports.col.notes': 'ملاحظات',
+  'reports.col.month': 'الشهر',
   'reports.col.date': 'التاريخ',
   'reports.col.ordersCount': 'عدد الأوامر',
   'reports.col.sku': 'كود الصنف',
@@ -35,6 +43,7 @@ const ARABIC_LABELS: Record<string, string> = {
 function formatCellForExport(col: ReportColumn, value: unknown): string | number {
   if (value === null || value === undefined) return '—'
   if (col.type === 'money' && typeof value === 'number') return Number(formatMoney(value))
+  if (col.type === 'percent' && typeof value === 'number') return `${formatMoney(value)}%`
   if (col.type === 'qty' && typeof value === 'number') return Number(formatQty(value))
   return String(value)
 }
@@ -60,6 +69,29 @@ export async function exportReportToExcel(
 
   for (const row of report.rows) {
     sheet.addRow(report.columns.map((col) => formatCellForExport(col, row[col.key])))
+  }
+
+  if (report.totals) {
+    sheet.addRow([])
+    const totalLabelMap: Record<string, string> = {
+      revenueInt: 'إجمالي الإيرادات',
+      costInt: 'إجمالي التكاليف',
+      profitInt: 'صافي الربح',
+      marginPctInt: 'هامش الربح %',
+      valuationInt: 'إجمالي التقييم',
+      remainingInt: 'إجمالي المتبقي'
+    }
+    for (const [k, v] of Object.entries(report.totals)) {
+      if (v === null || v === undefined) continue
+      const formatted =
+        k === 'marginPctInt' && typeof v === 'number'
+          ? `${formatMoney(v)}%`
+          : typeof v === 'number'
+            ? Number(formatMoney(v))
+            : String(v)
+      const r = sheet.addRow([totalLabelMap[k] ?? k, formatted])
+      r.font = { name: 'Cairo', size: 11, bold: true }
+    }
   }
 
   sheet.columns.forEach((column) => {
@@ -90,6 +122,29 @@ export function buildReportPdfHtml(report: ReportResult, title: string, dateRang
           .join('')}</tr>`
     )
     .join('')
+
+  const totalHtml = report.totals
+    ? `<div style="display:flex;gap:12px;margin-bottom:12px;flex-wrap:wrap">${Object.entries(report.totals)
+        .filter(([, v]) => v !== null && v !== undefined)
+        .map(([k, v]) => {
+          const labels: Record<string, string> = {
+            revenueInt: 'إجمالي الإيرادات',
+            costInt: 'إجمالي التكاليف',
+            profitInt: 'صافي الربح',
+            marginPctInt: 'هامش الربح %',
+            valuationInt: 'إجمالي التقييم',
+            remainingInt: 'إجمالي المتبقي'
+          }
+          const valStr =
+            k === 'marginPctInt' && typeof v === 'number'
+              ? `${formatMoney(v)}%`
+              : typeof v === 'number'
+                ? `${formatMoney(v)} ج.م`
+                : String(v)
+          return `<div style="border:1px solid #cbd5e1;border-radius:6px;padding:6px 12px;background:#f8fafc"><div style="font-size:10px;color:#64748b">${labels[k] ?? k}</div><div style="font-weight:700;font-size:13px">${escapeHtml(valStr)}</div></div>`
+        })
+        .join('')}</div>`
+    : ''
 
   return `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
@@ -139,6 +194,7 @@ export function buildReportPdfHtml(report: ReportResult, title: string, dateRang
     </div>
     <div class="meta">${escapeHtml(new Date().toISOString().slice(0, 10))}</div>
   </div>
+  ${totalHtml}
   <table>
     <thead><tr>${ths}</tr></thead>
     <tbody>${trs}</tbody>

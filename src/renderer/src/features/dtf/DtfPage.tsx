@@ -1,194 +1,428 @@
-import { useState } from 'react'
-import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useCallback, useEffect, useState } from 'react'
+import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import type { CostLineDto } from '@shared/contracts'
-import { formatMoney } from '@shared/money'
+import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react'
+import type { DtfPreviewV2Dto } from '@shared/contracts'
+import { fromMoneyInt } from '@shared/money'
 import { Button } from '@renderer/components/ui/Button'
 import { Input, Select } from '@renderer/components/ui/FormControls'
-import { useToastStore } from '@renderer/components/ui/Toast'
+import { Badge } from '@renderer/components/ui/Feedback'
+import { Section } from '@renderer/components/ui/Layout'
+import { PageHeader } from '@renderer/components/ui/PageHeader'
+import { Tabs } from '@renderer/components/ui/Tabs'
+import { ProfitBreakEvenCard } from '@renderer/components/shared/ProfitBreakEvenCard'
+import { DtfCostCurveChart } from './DtfCostCurveChart'
+import { DtfConsumablesTab, DtfPrintersTab, DtfRatesTab } from './DtfMasterTabs'
+import { DtfOrdersTab } from './DtfOrdersTab'
+import { DtfCalibrationTab, DtfShopFloorTab } from './DtfShopFloorTab'
+import { DtfPricingQuotationsTab } from './DtfPricingQuotationsTab'
+import { DtfReportsTab } from './DtfReportsTab'
+
+type DtfTab = 'calculator' | 'orders' | 'shopfloor' | 'calibration' | 'pricing' | 'reports' | 'printers' | 'consumables' | 'rates'
+
+interface DesignDraft {
+  designKey: string
+  orderRef: string
+  name: string
+  widthCm: string
+  heightCm: string
+  qty: string
+  allowRotation: boolean
+}
 
 export function DtfPage() {
   const { t } = useTranslation()
-  const qc = useQueryClient()
-  const pushToast = useToastStore((s) => s.push)
+  const [tab, setTab] = useState<DtfTab>('calculator')
 
-  const [orderNumber, setOrderNumber] = useState(`DTF-${Date.now().toString().slice(-4)}`)
-  const [customerId, setCustomerId] = useState<number>(0)
-  const [jobName, setJobName] = useState('رول شعارات A3 + صدر')
-  const [startDate, setStartDate] = useState(new Date().toISOString().slice(0, 10))
-  const [dueDate, setDueDate] = useState(new Date().toISOString().slice(0, 10))
+  const printersQ = useQuery({ queryKey: ['dtf-printers'], queryFn: () => window.api.listDtfPrinters() })
 
-  const [rollWidthCm, setRollWidthCm] = useState<30 | 60>(60)
-  const [linearMeters, setLinearMeters] = useState('18')
-  const [qty, setQty] = useState('450')
-  const [filmPrice, setFilmPrice] = useState('32')
-  const [powderCost, setPowderCost] = useState('14')
-  const [inkCost, setInkCost] = useState('45')
-  const [wastePct, setWastePct] = useState('4')
-  const [pressingLabor, setPressingLabor] = useState('350')
-  const [sellingTotal, setSellingTotal] = useState('3200')
+  const [qualityMode, setQualityMode] = useState<'draft' | 'normal' | 'high'>('normal')
+  const [whiteCov, setWhiteCov] = useState('')
+  const [includePressing, setIncludePressing] = useState(false)
+  const [blanksSource, setBlanksSource] = useState<'own' | 'customer'>('customer')
+  const [isRush, setIsRush] = useState(false)
+  const [isSpecialFilm, setIsSpecialFilm] = useState(false)
+  const [sellingTotal, setSellingTotal] = useState('')
+  const [profitPct, setProfitPct] = useState<number | null>(null)
+  const [manualMaterialCost, setManualMaterialCost] = useState<number | null>(null)
+  const handleApplySelling = useCallback(
+    (res: { totalPriceEgp: number }) => setSellingTotal(String(res.totalPriceEgp)),
+    []
+  )
 
-  const [preview, setPreview] = useState<{
-    estimatedCostInt: number | null
-    sellingPriceInt: number
-    profitInt: number | null
-    profitMarginPctInt: number | null
-    lines: CostLineDto[]
-  } | null>(null)
-
-  const customersQuery = useQuery({
-    queryKey: ['parties', 'customer'],
-    queryFn: () => window.api.listParties('customer')
-  })
-
-  function buildPayload() {
-    return {
-      qty: Number(qty),
-      rollWidthCm,
-      linearMeters: Number(linearMeters),
-      filmPricePerMeter: Number(filmPrice),
-      powderCostPerMeter: Number(powderCost),
-      inkCostPerMeter: Number(inkCost),
-      wastePct: Number(wastePct),
-      pressingAndLaborTotal: Number(pressingLabor),
-      sellingPriceTotal: Number(sellingTotal)
+  const [designs, setDesigns] = useState<DesignDraft[]>([
+    {
+      designKey: 'D1',
+      orderRef: 'ORD-1',
+      name: '',
+      widthCm: '',
+      heightCm: '',
+      qty: '',
+      allowRotation: true
     }
-  }
+  ])
 
-  async function handlePreview() {
-    try {
-      setPreview(await window.api.previewDtfCost(buildPayload()))
-    } catch (err) {
-      pushToast('error', err instanceof Error ? err.message : 'Error')
-    }
-  }
+  const [preview, setPreview] = useState<DtfPreviewV2Dto | null>(null)
+  const [calcError, setCalcError] = useState<string | null>(null)
+  const [expandedCat, setExpandedCat] = useState<string | null>(null)
 
-  async function handleCreate(e: React.FormEvent) {
-    e.preventDefault()
-    const targetCustomer = customerId || customersQuery.data?.[0]?.id
-    if (!targetCustomer) return
-    try {
-      await window.api.createDtfOrder({
-        orderNumber,
-        customerId: targetCustomer,
-        jobName,
-        startDate,
-        dueDate,
-        costing: buildPayload()
-      })
-      pushToast('success', t('dtf.createdOk'))
-      setOrderNumber(`DTF-${Date.now().toString().slice(-4)}`)
-      await qc.invalidateQueries({ queryKey: ['production-orders'] })
-    } catch (err) {
-      pushToast('error', err instanceof Error ? err.message : 'Error')
-    }
+  useEffect(() => {
+    const timer = setTimeout(() => {
+      if (designs.length === 0) return
+      void window.api
+        .previewDtfV2({
+          printerId: printersQ.data?.[0]?.id ?? null,
+          qualityMode,
+          whiteCoveragePct: Number(whiteCov) || 0,
+          includePressing,
+          blanksSource,
+          blankItemId: null,
+          isRush,
+          isSpecialFilm,
+          sellingPriceTotal: Number(sellingTotal) || 0,
+          designs: designs.map((d) => ({
+            designKey: d.designKey,
+            orderRef: d.orderRef || 'ORD-1',
+            name: d.name || 'تصميم',
+            widthCm: Math.max(1, Number(d.widthCm) || 10),
+            heightCm: Math.max(1, Number(d.heightCm) || 10),
+            qty: Math.max(1, Number(d.qty) || 1),
+            allowRotation: d.allowRotation
+          }))
+        })
+        .then((res) => {
+          setPreview(res)
+          setCalcError(null)
+        })
+        .catch((err) => {
+          setCalcError(err instanceof Error ? err.message : t('common.error'))
+        })
+    }, 150)
+    return () => clearTimeout(timer)
+  }, [
+    designs,
+    qualityMode,
+    whiteCov,
+    includePressing,
+    blanksSource,
+    isRush,
+    isSpecialFilm,
+    sellingTotal,
+    printersQ.data,
+    t
+  ])
+
+  const addDesign = () => {
+    setDesigns((p) => [
+      ...p,
+      {
+        designKey: `D${p.length + 1}`,
+        orderRef: 'ORD-1',
+        name: `تصميم ${p.length + 1}`,
+        widthCm: '15',
+        heightCm: '15',
+        qty: '10',
+        allowRotation: true
+      }
+    ])
   }
 
   return (
-    <div className="flex flex-col gap-space-lg">
-      <div className="bg-surface-container-lowest rounded-xl shadow-sm p-space-md flex flex-wrap items-center justify-between gap-space-md">
-        <div>
-          <h1 className="font-headline-md text-on-surface font-bold">{t('dtf.title')}</h1>
-          <p className="font-body-sm text-outline">{t('dtf.subtitle')}</p>
-        </div>
-        <div className="flex gap-space-xs">
-          <Button variant={rollWidthCm === 60 ? 'primary' : 'ghost'} type="button" onClick={() => setRollWidthCm(60)}>
-            {t('dtf.roll60')}
-          </Button>
-          <Button variant={rollWidthCm === 30 ? 'primary' : 'ghost'} type="button" onClick={() => setRollWidthCm(30)}>
-            {t('dtf.roll30')}
-          </Button>
-        </div>
-      </div>
+    <div className="space-y-4">
+      <PageHeader title={t('dtf.title')} subtitle={t('dtf.subtitle')} />
 
-      <div className="grid grid-cols-1 xl:grid-cols-12 gap-space-lg items-start">
-        <form
-          onSubmit={handleCreate}
-          className="xl:col-span-7 bg-surface-container-lowest rounded-xl shadow-sm p-space-lg flex flex-col gap-space-md"
-        >
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-space-md">
-            <Input label={t('sewing.orderNumber')} value={orderNumber} onChange={(e) => setOrderNumber(e.target.value)} required />
-            <Select
-              label={t('sewing.customer')}
-              value={customerId || customersQuery.data?.[0]?.id || ''}
-              onChange={(e) => setCustomerId(Number(e.target.value))}
+      <Tabs
+        value={tab}
+        onValueChange={(v) => setTab(v as DtfTab)}
+        items={[
+          { value: 'calculator', label: t('dtf.tabCalculator') },
+          { value: 'orders', label: t('dtf.tabOrders') },
+          { value: 'shopfloor', label: t('dtf.tabShopFloor') },
+          { value: 'calibration', label: t('dtf.tabCalibration') },
+          { value: 'pricing', label: t('dtf.tabPricing') },
+          { value: 'reports', label: t('dtf.tabReports') },
+          { value: 'printers', label: t('dtf.tabPrinters'), badge: printersQ.data?.length },
+          { value: 'consumables', label: t('dtf.tabConsumables') },
+          { value: 'rates', label: t('dtf.tabRates') }
+        ]}
+      />
+
+      {tab === 'calculator' && (
+        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+          <div className="lg:col-span-6 space-y-4">
+            <Section
+              title={t('dtf.designsTitle')}
+              actions={
+                <Button size="sm" variant="secondary" type="button" onClick={addDesign}>
+                  <Plus className="w-3.5 h-3.5 ml-1" />
+                  {t('dtf.addDesignBtn')}
+                </Button>
+              }
             >
-              {(customersQuery.data ?? []).map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </Select>
-            <Input label={t('dtf.jobName')} value={jobName} onChange={(e) => setJobName(e.target.value)} required />
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-space-md">
-            <Input label={t('sewing.startDate')} type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} required />
-            <Input label={t('sewing.dueDate')} type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} required />
-            <Input label={t('dtf.linearMeters')} type="number" step="0.5" value={linearMeters} onChange={(e) => setLinearMeters(e.target.value)} required />
-            <Input label={t('dtf.qty')} type="number" value={qty} onChange={(e) => setQty(e.target.value)} required />
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-4 gap-space-md p-space-md rounded-lg bg-surface-container-low">
-            <Input label={t('dtf.filmPrice')} type="number" step="0.5" value={filmPrice} onChange={(e) => setFilmPrice(e.target.value)} />
-            <Input label={t('dtf.powderCost')} type="number" step="0.5" value={powderCost} onChange={(e) => setPowderCost(e.target.value)} />
-            <Input label={t('dtf.inkCost')} type="number" step="0.5" value={inkCost} onChange={(e) => setInkCost(e.target.value)} />
-            <Input label={t('dtf.wastePct')} type="number" step="0.5" value={wastePct} onChange={(e) => setWastePct(e.target.value)} />
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-2 gap-space-md">
-            <Input label={t('dtf.pressingLabor')} type="number" step="1" value={pressingLabor} onChange={(e) => setPressingLabor(e.target.value)} />
-            <Input label={t('dtf.sellingTotal')} type="number" step="1" value={sellingTotal} onChange={(e) => setSellingTotal(e.target.value)} />
-          </div>
-
-          <div className="flex items-center gap-space-sm">
-            <Button variant="secondary" type="button" onClick={() => void handlePreview()}>
-              {t('sewing.previewBtn')}
-            </Button>
-            <Button type="submit">{t('dtf.createBtn')}</Button>
-          </div>
-        </form>
-
-        <div className="xl:col-span-5 bg-surface-container-lowest rounded-xl shadow-sm p-space-lg flex flex-col gap-space-md">
-          <h2 className="font-headline-sm text-on-surface font-bold">{t('sewing.summaryTitle')}</h2>
-          {!preview ? (
-            <p className="font-body-sm text-outline">{t('sewing.previewBtn')}</p>
-          ) : (
-            <div className="flex flex-col gap-space-sm tabular-nums">
-              {preview.lines.map((l) => (
-                <div key={l.category} className="flex items-center justify-between p-space-xs bg-surface-container-low rounded">
-                  <span>{l.description}</span>
-                  <strong>
-                    {l.estimatedInt === null ? t('dashboard.hiddenByRole') : `${formatMoney(l.estimatedInt)} ${t('app.currency')}`}
-                  </strong>
-                </div>
-              ))}
-              <div className="border-t border-outline-variant pt-space-sm flex justify-between">
-                <span>{t('production.estimatedCost')}</span>
-                <strong>
-                  {preview.estimatedCostInt === null ? t('dashboard.hiddenByRole') : `${formatMoney(preview.estimatedCostInt)} ${t('app.currency')}`}
-                </strong>
+              <div className="space-y-2 mb-4">
+                {designs.map((d, idx) => (
+                  <div key={d.designKey} className="grid grid-cols-2 md:grid-cols-6 gap-2 items-end p-2 rounded border border-border/60 text-xs">
+                    <Input
+                      label={t('common.name')}
+                      value={d.name}
+                      onChange={(e) =>
+                        setDesigns((p) => p.map((x, i) => (i === idx ? { ...x, name: e.target.value } : x)))
+                      }
+                    />
+                    <Input
+                      label={t('dtf.widthCmLabel')}
+                      type="number"
+                      value={d.widthCm}
+                      onChange={(e) =>
+                        setDesigns((p) => p.map((x, i) => (i === idx ? { ...x, widthCm: e.target.value } : x)))
+                      }
+                    />
+                    <Input
+                      label={t('dtf.heightCmLabel')}
+                      type="number"
+                      value={d.heightCm}
+                      onChange={(e) =>
+                        setDesigns((p) => p.map((x, i) => (i === idx ? { ...x, heightCm: e.target.value } : x)))
+                      }
+                    />
+                    <Input
+                      label={t('dtf.qty')}
+                      type="number"
+                      value={d.qty}
+                      onChange={(e) =>
+                        setDesigns((p) => p.map((x, i) => (i === idx ? { ...x, qty: e.target.value } : x)))
+                      }
+                    />
+                    <Input
+                      label={t('dtf.orderRefLabel')}
+                      value={d.orderRef}
+                      onChange={(e) =>
+                        setDesigns((p) => p.map((x, i) => (i === idx ? { ...x, orderRef: e.target.value } : x)))
+                      }
+                    />
+                    <div className="flex items-center justify-between pb-1">
+                      <label className="flex items-center gap-1 cursor-pointer">
+                        <input
+                          type="checkbox"
+                          checked={d.allowRotation}
+                          onChange={(e) =>
+                            setDesigns((p) =>
+                              p.map((x, i) => (i === idx ? { ...x, allowRotation: e.target.checked } : x))
+                            )
+                          }
+                        />
+                        <span>{t('dtf.rotationLabel')}</span>
+                      </label>
+                      {designs.length > 1 && (
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          type="button"
+                          onClick={() => setDesigns((p) => p.filter((_, i) => i !== idx))}
+                        >
+                          <Trash2 className="w-3.5 h-3.5 text-danger" />
+                        </Button>
+                      )}
+                    </div>
+                  </div>
+                ))}
               </div>
-              <div className="flex justify-between">
-                <span>{t('production.sellingPrice')}</span>
-                <strong>{formatMoney(preview.sellingPriceInt)} {t('app.currency')}</strong>
+
+              <div className="grid grid-cols-2 md:grid-cols-4 gap-3 items-end">
+                <Select
+                  label={t('dtf.qualityModeLabel')}
+                  value={qualityMode}
+                  onChange={(e) => setQualityMode(e.target.value as 'draft' | 'normal' | 'high')}
+                >
+                  <option value="draft">{t('dtf.qualityDraft')}</option>
+                  <option value="normal">{t('dtf.qualityNormal')}</option>
+                  <option value="high">{t('dtf.qualityHigh')}</option>
+                </Select>
+                <Input
+                  label={t('dtf.whiteCovLabel')}
+                  type="number"
+                  value={whiteCov}
+                  onChange={(e) => setWhiteCov(e.target.value)}
+                />
+                <Select
+                  label={t('silkscreen.blanksSourceLabel')}
+                  value={blanksSource}
+                  onChange={(e) => setBlanksSource(e.target.value as 'own' | 'customer')}
+                >
+                  <option value="customer">{t('silkscreen.blanksCustomer')}</option>
+                  <option value="own">{t('silkscreen.blanksOwn')}</option>
+                </Select>
+                <Input
+                  label={t('dtf.sellingTotal')}
+                  type="number"
+                  value={sellingTotal}
+                  onChange={(e) => setSellingTotal(e.target.value)}
+                />
               </div>
-              <div className="flex justify-between text-primary">
-                <span>{t('production.profit')}</span>
-                <strong>
-                  {preview.profitInt === null ? t('dashboard.hiddenByRole') : `${formatMoney(preview.profitInt)} ${t('app.currency')}`}
-                </strong>
+
+              <div className="mt-3">
+                <ProfitBreakEvenCard
+                  qty={Math.max(
+                    1,
+                    designs.reduce((s, d) => s + (Number(d.qty) || 0), 0)
+                  )}
+                  unitLabel="تحويلة"
+                  materialCostTotalEgp={
+                    manualMaterialCost ??
+                    (preview?.estimatedCostInt !== null &&
+                    preview?.estimatedCostInt !== undefined &&
+                    preview.estimatedCostInt > 0
+                      ? fromMoneyInt(preview.estimatedCostInt).toNumber()
+                      : null)
+                  }
+                  onMaterialCostChange={setManualMaterialCost}
+                  fixedSetupCostEgp={0}
+                  otherVariableCostTotalEgp={0}
+                  profitPct={profitPct}
+                  onProfitPctChange={setProfitPct}
+                  onApplySellingPrice={handleApplySelling}
+                />
               </div>
-              <div className="flex justify-between text-secondary">
-                <span>{t('production.margin')}</span>
-                <strong>
-                  {preview.profitMarginPctInt === null ? t('dashboard.hiddenByRole') : `${formatMoney(preview.profitMarginPctInt)}%`}
-                </strong>
+
+              <div className="mt-3 flex flex-wrap gap-4 text-xs font-semibold">
+                <label className="flex items-center gap-1.5 cursor-pointer">
+                  <input type="checkbox" checked={includePressing} onChange={(e) => setIncludePressing(e.target.checked)} />
+                  <span>{t('dtf.includePressingLabel')}</span>
+                </label>
+                <label className="flex items-center gap-1.5 cursor-pointer">
+                  <input type="checkbox" checked={isRush} onChange={(e) => setIsRush(e.target.checked)} />
+                  <span>{t('silkscreen.rushFlagLabel')}</span>
+                </label>
+                <label className="flex items-center gap-1.5 cursor-pointer">
+                  <input type="checkbox" checked={isSpecialFilm} onChange={(e) => setIsSpecialFilm(e.target.checked)} />
+                  <span>{t('dtf.specialFilmLabel')}</span>
+                </label>
               </div>
-            </div>
-          )}
+            </Section>
+
+            {preview && (
+              <Section
+                title={t('dtf.nestingPreviewTitle')}
+                actions={
+                  <Badge tone="info">
+                    {t('dtf.efficiencyLabel')}: {preview.overallEfficiencyPct}%
+                  </Badge>
+                }
+              >
+                <div
+                  className="overflow-auto max-h-96 border border-border/50 rounded p-2 bg-white"
+                  dangerouslySetInnerHTML={{ __html: preview.svgMarkup }}
+                />
+              </Section>
+            )}
+          </div>
+
+          <div className="lg:col-span-6 space-y-4">
+            {calcError && (
+              <div className="p-3 rounded-lg bg-danger/10 text-danger text-xs font-semibold">
+                {calcError}
+              </div>
+            )}
+
+            {preview && (
+              <>
+                <Section title={t('sewing.summaryTitle')}>
+                  <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs mb-4">
+                    <div className="p-2.5 rounded-lg bg-surface-muted">
+                      <div className="text-text-muted">{t('dtf.netFilmLabel')} / {t('dtf.grossFilmLabel')}</div>
+                      <div className="font-bold text-sm tabular-nums">
+                        {preview.netFilmLengthM.toFixed(2)} / {preview.grossFilmLengthM.toFixed(2)} م
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-surface-muted">
+                      <div className="text-text-muted">{t('dtf.costPerMeterLabel')}</div>
+                      <div className="font-bold text-sm text-primary tabular-nums">
+                        {preview.costPerMeterInt !== null ? fromMoneyInt(preview.costPerMeterInt).toFixed(2) : '—'}
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-surface-muted">
+                      <div className="text-text-muted">{t('dtf.costPerTransferLabel')}</div>
+                      <div className="font-bold text-sm tabular-nums">
+                        {preview.costPerTransferInt !== null ? fromMoneyInt(preview.costPerTransferInt).toFixed(2) : '—'}
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-surface-muted">
+                      <div className="text-text-muted">{t('dtf.costPerCm2Label')}</div>
+                      <div className="font-bold text-sm tabular-nums">
+                        {preview.costPerCm2Int !== null ? fromMoneyInt(preview.costPerCm2Int).toFixed(4) : '—'}
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-surface-muted">
+                      <div className="text-text-muted">{t('dtf.efficiencyWhatIfLabel')}</div>
+                      <div className="font-bold text-sm tabular-nums">
+                        {preview.efficiencyWhatIfAt85PctTransferInt !== null
+                          ? fromMoneyInt(preview.efficiencyWhatIfAt85PctTransferInt).toFixed(2)
+                          : '—'}
+                      </div>
+                    </div>
+                    <div className="p-2.5 rounded-lg bg-surface-muted">
+                      <div className="text-text-muted">الإجمالي / الربح</div>
+                      <div className="font-bold text-sm tabular-nums">
+                        {preview.estimatedCostInt !== null
+                          ? `${fromMoneyInt(preview.estimatedCostInt).toFixed(2)} / ${fromMoneyInt(preview.profitInt ?? 0).toFixed(2)}`
+                          : '—'}
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="divide-y divide-border/50 text-xs">
+                    {preview.detailedLines.map((line) => {
+                      const isOpen = expandedCat === line.category
+                      return (
+                        <div key={line.category} className="py-2">
+                          <button
+                            type="button"
+                            className="w-full flex items-center justify-between text-right hover:bg-surface-muted/50 px-1 py-0.5 rounded"
+                            onClick={() => setExpandedCat(isOpen ? null : line.category)}
+                          >
+                            <div className="flex items-center gap-2">
+                              {isOpen ? (
+                                <ChevronUp className="w-3.5 h-3.5 text-text-muted" />
+                              ) : (
+                                <ChevronDown className="w-3.5 h-3.5 text-text-muted" />
+                              )}
+                              <span className="font-semibold">{line.description}</span>
+                              <Badge tone={line.isFixed ? 'info' : 'neutral'}>
+                                {line.isFixed ? 'ثابت' : 'متغير'}
+                              </Badge>
+                            </div>
+                            <span className="font-bold tabular-nums">
+                              {line.estimatedInt !== null ? fromMoneyInt(line.estimatedInt).toFixed(2) : '—'}
+                            </span>
+                          </button>
+                          {isOpen && (
+                            <div className="mt-1 mr-6 text-text-muted bg-surface-muted/70 p-2 rounded">
+                              <strong>{t('silkscreen.howCalculatedLabel')}:</strong> {line.formulaExplanation}
+                            </div>
+                          )}
+                        </div>
+                      )
+                    })}
+                  </div>
+                </Section>
+
+                <Section title={t('dtf.costCurveTitle')}>
+                  <DtfCostCurveChart points={preview.costCurve} title={t('dtf.costCurveTitle')} />
+                </Section>
+              </>
+            )}
+          </div>
         </div>
-      </div>
+      )}
+
+      {tab === 'orders' && <DtfOrdersTab />}
+      {tab === 'shopfloor' && <DtfShopFloorTab />}
+      {tab === 'calibration' && <DtfCalibrationTab />}
+      {tab === 'pricing' && <DtfPricingQuotationsTab />}
+      {tab === 'reports' && <DtfReportsTab />}
+      {tab === 'printers' && <DtfPrintersTab />}
+      {tab === 'consumables' && <DtfConsumablesTab />}
+      {tab === 'rates' && <DtfRatesTab />}
     </div>
   )
 }

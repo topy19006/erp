@@ -17,8 +17,11 @@ import { ProductionOrdersPage } from './features/production/ProductionOrdersPage
 import { SewingPage } from './features/sewing/SewingPage'
 import { SilkScreenPage } from './features/silkscreen/SilkScreenPage'
 import { DtfPage } from './features/dtf/DtfPage'
+import { LcPage } from './features/lc/LcPage'
 import { AccountingPage } from './features/accounting/AccountingPage'
+import { ExpensesPage } from './features/expenses/ExpensesPage'
 import { HrPage } from './features/hr/HrPage'
+import { UiGalleryPage } from './features/dev/UiGalleryPage'
 
 export function App() {
   const { t } = useTranslation()
@@ -49,7 +52,7 @@ export function App() {
 
   if (sessionQuery.isLoading || licenseQuery.isLoading || !licenseQuery.data) {
     return (
-      <div className="min-h-screen flex items-center justify-center bg-surface text-on-surface">
+      <div className="min-h-screen flex items-center justify-center bg-surface text-text">
         {t('app.loading')}
       </div>
     )
@@ -93,9 +96,11 @@ export function App() {
           <Route path="/orders" element={<ProductionOrdersPage />} />
           <Route path="/silk-screen" element={<SilkScreenPage />} />
           <Route path="/dtf" element={<DtfPage />} />
+          <Route path="/lc" element={<LcPage />} />
           <Route path="/sewing" element={<SewingPage />} />
           <Route path="/inventory" element={<InventoryPage />} />
           <Route path="/accounting" element={<AccountingPage />} />
+          <Route path="/expenses" element={<ExpensesPage />} />
           <Route path="/hr" element={<HrPage />} />
           <Route path="/reports" element={<ReportsPage />} />
           <Route path="/settings" element={<SettingsPage />} />
@@ -108,6 +113,7 @@ export function App() {
             path="/license"
             element={<LicenseActivationPage license={license} onActivated={handleActivated} />}
           />
+          {import.meta.env.DEV && <Route path="/ui-gallery" element={<UiGalleryPage />} />}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>
       </AppShell>

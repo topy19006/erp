@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { LicenseStatus } from '@shared/contracts'
+import { Button } from '@renderer/components/ui/Button'
+import { Textarea } from '@renderer/components/ui/FormControls'
 
 interface LicenseActivationPageProps {
   license: LicenseStatus
@@ -30,73 +32,59 @@ export function LicenseActivationPage({ license, onActivated }: LicenseActivatio
   }
 
   return (
-    <div className="max-w-2xl mx-auto bg-surface-container-lowest rounded-xl shadow-sm p-space-xl flex flex-col gap-space-md">
+    <div className="max-w-2xl mx-auto bg-surface rounded-2xl border border-border shadow-md p-space-xl flex flex-col gap-space-md">
       <div>
-        <h1 className="font-headline-lg text-primary font-bold">{t('license.title')}</h1>
-        <p className="font-body-md text-on-surface-variant">{t('license.subtitle')}</p>
+        <h1 className="text-xl font-bold text-primary">{t('license.title')}</h1>
+        <p className="text-sm text-text-muted">{t('license.subtitle')}</p>
       </div>
 
       <div
         className={
           license.allowed
-            ? 'p-space-md rounded-lg bg-secondary-fixed text-on-secondary-fixed font-label-md'
-            : 'p-space-md rounded-lg bg-error-container text-on-error-container font-label-md'
+            ? 'p-space-md rounded-lg bg-success-container text-on-success-container border border-success/30 text-xs font-semibold'
+            : 'p-space-md rounded-lg bg-danger-container text-on-danger-container border border-danger/30 text-xs font-semibold'
         }
       >
         {t(license.messageKey)}
         {license.customerName && (
-          <div className="mt-1 text-body-sm">
+          <div className="mt-1 text-xs font-normal">
             {t('license.customerLabel')}: <strong>{license.customerName}</strong> |{' '}
             {t('license.expiresLabel')}: <strong className="tabular-nums">{license.expiresAt}</strong>
           </div>
         )}
       </div>
 
-      <div className="p-space-md rounded-lg bg-surface-container-low flex flex-col gap-space-xs">
-        <span className="font-label-sm text-on-surface-variant">{t('license.fingerprintLabel')}</span>
+      <div className="p-space-md rounded-lg bg-surface-subtle border border-border flex flex-col gap-space-xs">
+        <span className="text-xs font-semibold text-text-muted">{t('license.fingerprintLabel')}</span>
         <div className="flex items-center gap-space-sm">
-          <code className="flex-1 bg-surface-container-lowest px-space-md py-2 rounded border border-outline-variant font-mono text-sm tabular-nums text-left" dir="ltr">
+          <code className="flex-1 bg-surface px-space-md py-2 rounded border border-border font-mono text-sm tabular-nums text-left text-text" dir="ltr">
             {license.machineFingerprint}
           </code>
-          <button
-            type="button"
-            onClick={() => void handleCopy()}
-            className="px-space-md py-2 rounded-lg bg-primary-container text-on-primary font-label-md hover:bg-primary"
-          >
+          <Button type="button" onClick={() => void handleCopy()}>
             {copied ? t('license.copied') : t('license.copyFingerprint')}
-          </button>
+          </Button>
         </div>
       </div>
 
       <div className="flex items-center gap-space-sm">
-        <button
-          type="button"
-          onClick={() => void handlePickFile()}
-          className="px-space-md py-2 rounded-lg bg-secondary-fixed text-on-secondary-fixed font-label-md hover:bg-secondary-fixed-dim"
-        >
+        <Button variant="secondary" type="button" onClick={() => void handlePickFile()}>
           {t('license.selectFile')}
-        </button>
+        </Button>
       </div>
 
-      <div className="flex flex-col gap-space-xs">
-        <label className="font-label-sm text-on-surface-variant">{t('license.pasteLabel')}</label>
-        <textarea
-          rows={6}
-          dir="ltr"
-          value={licenseJson}
-          onChange={(e) => setLicenseJson(e.target.value)}
-          className="w-full p-space-sm rounded-lg bg-surface-container-low border border-outline-variant font-mono text-xs"
-        />
-      </div>
+      <Textarea
+        label={t('license.pasteLabel')}
+        rows={6}
+        dir="ltr"
+        value={licenseJson}
+        onChange={(e) => setLicenseJson(e.target.value)}
+        className="font-mono text-xs"
+      />
 
       <div>
-        <button
-          type="button"
-          onClick={() => void handleActivate()}
-          className="px-space-lg py-2 rounded-lg bg-primary-container text-on-primary font-headline-sm hover:bg-primary"
-        >
+        <Button type="button" onClick={() => void handleActivate()}>
           {t('license.activateBtn')}
-        </button>
+        </Button>
       </div>
     </div>
   )

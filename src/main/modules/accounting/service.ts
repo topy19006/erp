@@ -1,13 +1,58 @@
+import Decimal from 'decimal.js'
 import type Database from 'better-sqlite3'
 import { writeFile } from 'fs/promises'
-import type { AccountDto, InvoiceDto, JournalEntryDto } from '@shared/contracts'
+import type {
+  AccountDto,
+  AccountLedgerDto,
+  AccountingSummaryDto,
+  InvoiceDto,
+  JournalEntryDto,
+  JournalLineDto,
+  TrialBalanceRowDto
+} from '@shared/contracts'
 import { formatMoney, toMoneyInt } from '@shared/money'
 import { writeAuditLog } from '@main/services/audit'
+
+type AccountType = AccountDto['accountType']
 
 interface JournalLineInput {
   accountCode: string
   debitInt: number
   creditInt: number
+  department?: string | null
+}
+
+const DEFAULT_CHART: Array<[string, string, AccountType]> = [
+  ['1100', 'الخزينة النقدية', 'asset'],
+  ['1110', 'الحسابات البنكية', 'asset'],
+  ['1200', 'ذمم العملاء', 'asset'],
+  ['1300', 'المخزون والخامات', 'asset'],
+  ['1310', 'إنتاج تحت التشغيل (WIP)', 'asset'],
+  ['1320', 'إنتاج تام الصنع', 'asset'],
+  ['2100', 'ذمم الموردين', 'liability'],
+  ['2200', 'رواتب وأجور مستحقة', 'liability'],
+  ['2300', 'ضريبة القيمة المضافة المستحقة', 'liability'],
+  ['3100', 'رأس المال وحقوق الملكية', 'equity'],
+  ['4100', 'إيرادات المبيعات', 'revenue'],
+  ['4200', 'إيرادات أخرى', 'revenue'],
+  ['4900', 'مقاصة الخدمات الداخلية', 'revenue'],
+  ['5100', 'تكلفة المبيعات والإنتاج', 'expense'],
+  ['5150', 'خسائر هالك وتالف المخزون', 'expense'],
+  ['5210', 'مصروف الإيجار', 'expense'],
+  ['5220', 'مصروف الكهرباء والمرافق', 'expense'],
+  ['5230', 'مصروف الصيانة', 'expense'],
+  ['5240', 'مصروف النقل والشحن', 'expense'],
+  ['5250', 'مصروف المستلزمات', 'expense'],
+  ['5260', 'مصروفات تشغيلية متنوعة', 'expense'],
+  ['5300', 'مصروف الرواتب والأجور', 'expense']
+]
+
+/** Keeps old installations compatible while guaranteeing posting accounts are available. */
+export function ensureDefaultChartOfAccounts(sqlite: Database.Database): void {
+  const insert = sqlite.prepare(
+    `INSERT OR IGNORE INTO accounts (code, name, account_type, balance_int) VALUES (?, ?, ?, 0)`
+  )
+  for (const account of DEFAULT_CHART) insert.run(...account)
 }
 
 function getAccountByCode(sqlite: Database.Database, code: string): AccountDto {
@@ -21,6 +66,32 @@ function getAccountByCode(sqlite: Database.Database, code: string): AccountDto {
   return row
 }
 
+function isDebitNature(type: AccountType): boolean {
+  return type === 'asset' || type === 'expense'
+}
+
+function accountDelta(type: AccountType, debitInt: number, creditInt: number): number {
+  return isDebitNature(type) ? debitInt - creditInt : creditInt - debitInt
+}
+
+function assertJournalLines(lines: JournalLineInput[]): void {
+  if (lines.length < 2) throw new Error('القيد اليومي يحتاج إلى سطرين على الأقل')
+  const usedAccounts = new Set<string>()
+  for (const line of lines) {
+    if (!line.accountCode.trim()) throw new Error('يجب تحديد حساب لكل سطر')
+    if (!Number.isSafeInteger(line.debitInt) || !Number.isSafeInteger(line.creditInt)) {
+      throw new Error('قيم القيد غير صحيحة')
+    }
+    if (line.debitInt < 0 || line.creditInt < 0 || (line.debitInt > 0) === (line.creditInt > 0)) {
+      throw new Error('كل سطر يجب أن يحتوي على مدين أو دائن موجب فقط')
+    }
+    if (usedAccounts.has(line.accountCode)) {
+      throw new Error('لا تكرر الحساب نفسه داخل القيد؛ اجمع المبلغ في سطر واحد')
+    }
+    usedAccounts.add(line.accountCode)
+  }
+}
+
 export function postBalancedJournalEntry(
   sqlite: Database.Database,
   params: {
@@ -29,49 +100,45 @@ export function postBalancedJournalEntry(
     referenceType: string
     referenceId: string
     lines: JournalLineInput[]
+    createdAt?: string
   }
 ): number {
-  const totalDebit = params.lines.reduce((s, l) => s + l.debitInt, 0)
-  const totalCredit = params.lines.reduce((s, l) => s + l.creditInt, 0)
+  ensureDefaultChartOfAccounts(sqlite)
+  assertJournalLines(params.lines)
+  const totalDebit = params.lines.reduce((sum, line) => sum + line.debitInt, 0)
+  const totalCredit = params.lines.reduce((sum, line) => sum + line.creditInt, 0)
   if (totalDebit <= 0 || totalDebit !== totalCredit) {
     throw new Error('القيد اليومي غير متوازن (المدين لا يساوي الدائن)')
   }
 
-  const nowIso = new Date().toISOString()
   const info = sqlite
     .prepare(
       `INSERT INTO journal_entries (entry_number, description, reference_type, reference_id, posted, created_at)
        VALUES (?, ?, ?, ?, 1, ?)`
     )
     .run(
-      params.entryNumber,
-      params.description,
+      params.entryNumber.trim(),
+      params.description.trim(),
       params.referenceType,
       params.referenceId,
-      nowIso
+      params.createdAt ?? new Date().toISOString()
     )
   const entryId = Number(info.lastInsertRowid)
-
   const insertLine = sqlite.prepare(
-    `INSERT INTO journal_lines (journal_entry_id, account_id, debit_int, credit_int)
-     VALUES (?, ?, ?, ?)`
+    `INSERT INTO journal_lines (journal_entry_id, account_id, debit_int, credit_int, department)
+     VALUES (?, ?, ?, ?, ?)`
   )
-  const updateBal = sqlite.prepare(`UPDATE accounts SET balance_int = balance_int + ? WHERE id = ?`)
-
+  const updateBalance = sqlite.prepare(`UPDATE accounts SET balance_int = balance_int + ? WHERE id = ?`)
   for (const line of params.lines) {
-    const acc = getAccountByCode(sqlite, line.accountCode)
-    insertLine.run(entryId, acc.id, line.debitInt, line.creditInt)
-    const delta =
-      acc.accountType === 'asset' || acc.accountType === 'expense'
-        ? line.debitInt - line.creditInt
-        : line.creditInt - line.debitInt
-    updateBal.run(delta, acc.id)
+    const account = getAccountByCode(sqlite, line.accountCode)
+    insertLine.run(entryId, account.id, line.debitInt, line.creditInt, line.department ?? null)
+    updateBalance.run(accountDelta(account.accountType, line.debitInt, line.creditInt), account.id)
   }
-
   return entryId
 }
 
 export function listAccounts(sqlite: Database.Database): AccountDto[] {
+  ensureDefaultChartOfAccounts(sqlite)
   return sqlite
     .prepare(
       `SELECT id, code, name, account_type AS accountType, balance_int AS balanceInt
@@ -85,11 +152,15 @@ export function listInvoices(sqlite: Database.Database): InvoiceDto[] {
     .prepare(
       `SELECT inv.id, inv.invoice_number AS invoiceNumber, inv.customer_id AS customerId,
               c.name AS customerName, inv.order_id AS orderId, inv.status,
+              COALESCE(tax.subtotal_amount_int, inv.total_amount_int) AS subtotalAmountInt,
+              COALESCE(tax.vat_amount_int, 0) AS vatAmountInt,
+              COALESCE(tax.vat_rate_pct_int, 0) AS vatRatePctInt,
               inv.total_amount_int AS totalAmountInt, inv.paid_amount_int AS paidAmountInt,
               (inv.total_amount_int - inv.paid_amount_int) AS remainingInt,
               inv.issued_at AS issuedAt, inv.due_date AS dueDate
        FROM invoices inv
        INNER JOIN customers c ON c.id = inv.customer_id
+       LEFT JOIN invoice_tax_details tax ON tax.invoice_id = inv.id
        ORDER BY inv.id DESC`
     )
     .all() as InvoiceDto[]
@@ -106,9 +177,129 @@ export function listJournalEntries(sqlite: Database.Database): JournalEntryDto[]
        FROM journal_entries je
        LEFT JOIN journal_lines jl ON jl.journal_entry_id = je.id
        GROUP BY je.id
-       ORDER BY je.id DESC`
+       ORDER BY je.created_at DESC, je.id DESC`
     )
     .all() as JournalEntryDto[]
+}
+
+export function listJournalEntryLines(sqlite: Database.Database, journalEntryId: number): JournalLineDto[] {
+  return sqlite
+    .prepare(
+      `SELECT jl.id, jl.journal_entry_id AS journalEntryId, jl.account_id AS accountId,
+              a.code AS accountCode, a.name AS accountName,
+              jl.debit_int AS debitInt, jl.credit_int AS creditInt
+       FROM journal_lines jl
+       INNER JOIN accounts a ON a.id = jl.account_id
+       WHERE jl.journal_entry_id = ?
+       ORDER BY jl.id ASC`
+    )
+    .all(journalEntryId) as JournalLineDto[]
+}
+
+export function createManualJournal(
+  sqlite: Database.Database,
+  actorUserId: number,
+  input: {
+    entryNumber: string
+    description: string
+    entryDate?: string
+    lines: Array<{ accountCode: string; debit: number; credit: number }>
+  }
+): JournalEntryDto {
+  const lines = input.lines.map((line) => ({
+    accountCode: line.accountCode,
+    debitInt: toMoneyInt(line.debit),
+    creditInt: toMoneyInt(line.credit)
+  }))
+  const createdAt = input.entryDate ? `${input.entryDate}T12:00:00.000Z` : undefined
+  const entryId = sqlite.transaction(() => {
+    const id = postBalancedJournalEntry(sqlite, {
+      entryNumber: input.entryNumber,
+      description: input.description,
+      referenceType: 'manual_journal',
+      referenceId: input.entryNumber,
+      lines,
+      createdAt
+    })
+    writeAuditLog(sqlite, {
+      userId: actorUserId,
+      action: 'CREATE_MANUAL_JOURNAL',
+      tableName: 'journal_entries',
+      recordId: String(id),
+      newValue: input
+    })
+    return id
+  })()
+  return listJournalEntries(sqlite).find((entry) => entry.id === entryId)!
+}
+
+export function getAccountLedger(sqlite: Database.Database, accountId: number): AccountLedgerDto {
+  const account = sqlite
+    .prepare(
+      `SELECT id, code, name, account_type AS accountType, balance_int AS balanceInt
+       FROM accounts WHERE id = ?`
+    )
+    .get(accountId) as AccountDto | undefined
+  if (!account) throw new Error('الحساب غير موجود')
+
+  const rows = sqlite
+    .prepare(
+      `SELECT jl.id, jl.journal_entry_id AS journalEntryId, jl.account_id AS accountId,
+              a.code AS accountCode, a.name AS accountName, jl.debit_int AS debitInt,
+              jl.credit_int AS creditInt, je.entry_number AS entryNumber,
+              je.description, je.created_at AS createdAt
+       FROM journal_lines jl
+       INNER JOIN journal_entries je ON je.id = jl.journal_entry_id
+       INNER JOIN accounts a ON a.id = jl.account_id
+       WHERE jl.account_id = ?
+       ORDER BY je.created_at ASC, jl.id ASC`
+    )
+    .all(accountId) as Array<JournalLineDto & { entryNumber: string; description: string; createdAt: string }>
+
+  const movementTotal = rows.reduce(
+    (sum, row) => sum + accountDelta(account.accountType, row.debitInt, row.creditInt),
+    0
+  )
+  const openingBalanceInt = account.balanceInt - movementTotal
+  let runningBalance = openingBalanceInt
+  const movements = rows.map((row) => {
+    runningBalance += accountDelta(account.accountType, row.debitInt, row.creditInt)
+    return { ...row, balanceAfterInt: runningBalance }
+  })
+  return { account, openingBalanceInt, movements: movements.reverse() }
+}
+
+export function getTrialBalance(sqlite: Database.Database): TrialBalanceRowDto[] {
+  return listAccounts(sqlite).map((account) => {
+    const debitNature = isDebitNature(account.accountType)
+    const debitBalanceInt = debitNature
+      ? Math.max(account.balanceInt, 0)
+      : Math.max(-account.balanceInt, 0)
+    const creditBalanceInt = debitNature
+      ? Math.max(-account.balanceInt, 0)
+      : Math.max(account.balanceInt, 0)
+    return { ...account, debitBalanceInt, creditBalanceInt }
+  })
+}
+
+export function getAccountingSummary(sqlite: Database.Database): AccountingSummaryDto {
+  const trial = getTrialBalance(sqlite)
+  const byCode = (code: string) => trial.find((account) => account.code === code)?.balanceInt ?? 0
+  const sumByType = (type: AccountType) =>
+    trial.filter((account) => account.accountType === type).reduce((sum, account) => sum + account.balanceInt, 0)
+  const totalDebit = trial.reduce((sum, row) => sum + row.debitBalanceInt, 0)
+  const totalCredit = trial.reduce((sum, row) => sum + row.creditBalanceInt, 0)
+  const revenueInt = sumByType('revenue')
+  const expensesInt = sumByType('expense')
+  return {
+    cashAndBankInt: byCode('1100') + byCode('1110'),
+    receivablesInt: byCode('1200'),
+    liabilitiesInt: sumByType('liability'),
+    revenueInt,
+    expensesInt,
+    netProfitInt: revenueInt - expensesInt,
+    trialDifferenceInt: totalDebit - totalCredit
+  }
 }
 
 export function createAndIssueInvoice(
@@ -119,60 +310,57 @@ export function createAndIssueInvoice(
     customerId: number
     productionOrderId?: number
     totalAmount: number
+    vatRate?: number
     dueDate: string
   }
 ): InvoiceDto {
-  const totalAmountInt = toMoneyInt(input.totalAmount)
+  const subtotalAmountInt = toMoneyInt(input.totalAmount)
+  const vatRate = input.vatRate ?? 0
+  const vatAmountInt = toMoneyInt(new Decimal(input.totalAmount).times(vatRate).div(100))
+  const totalAmountInt = subtotalAmountInt + vatAmountInt
+  const vatRatePctInt = toMoneyInt(vatRate)
   const issuedAt = new Date().toISOString().slice(0, 10)
-
   const invoiceId = sqlite.transaction(() => {
-    const cust = sqlite
-      .prepare(`SELECT id, name FROM customers WHERE id = ? AND deleted_at IS NULL`)
-      .get(input.customerId) as { id: number; name: string } | undefined
-    if (!cust) throw new Error('العميل غير موجود')
-
+    const customer = sqlite
+      .prepare(`SELECT id FROM customers WHERE id = ? AND deleted_at IS NULL`)
+      .get(input.customerId) as { id: number } | undefined
+    if (!customer) throw new Error('العميل غير موجود')
     const info = sqlite
       .prepare(
         `INSERT INTO invoices (invoice_number, order_id, customer_id, status, total_amount_int, paid_amount_int, issued_at, due_date)
          VALUES (?, ?, ?, 'issued', ?, 0, ?, ?)`
       )
-      .run(
-        input.invoiceNumber,
-        input.productionOrderId ?? null,
-        input.customerId,
-        totalAmountInt,
-        issuedAt,
-        input.dueDate
-      )
+      .run(input.invoiceNumber.trim(), input.productionOrderId ?? null, input.customerId, totalAmountInt, issuedAt, input.dueDate)
     const id = Number(info.lastInsertRowid)
-
     sqlite
-      .prepare(`UPDATE customers SET balance_int = balance_int + ? WHERE id = ?`)
-      .run(totalAmountInt, input.customerId)
-
+      .prepare(
+        `INSERT INTO invoice_tax_details (invoice_id, subtotal_amount_int, vat_amount_int, vat_rate_pct_int)
+         VALUES (?, ?, ?, ?)`
+      )
+      .run(id, subtotalAmountInt, vatAmountInt, vatRatePctInt)
+    sqlite.prepare(`UPDATE customers SET balance_int = balance_int + ? WHERE id = ?`).run(totalAmountInt, input.customerId)
+    const lines: JournalLineInput[] = [
+      { accountCode: '1200', debitInt: totalAmountInt, creditInt: 0 },
+      { accountCode: '4100', debitInt: 0, creditInt: subtotalAmountInt }
+    ]
+    if (vatAmountInt > 0) lines.push({ accountCode: '2300', debitInt: 0, creditInt: vatAmountInt })
     postBalancedJournalEntry(sqlite, {
       entryNumber: `JE-INV-${id}-${Date.now()}`,
-      description: `إصدار فاتورة مبيعات رقم ${input.invoiceNumber}`,
+      description: `إصدار فاتورة مبيعات رقم ${input.invoiceNumber.trim()}`,
       referenceType: 'invoice',
       referenceId: String(id),
-      lines: [
-        { accountCode: '1200', debitInt: totalAmountInt, creditInt: 0 },
-        { accountCode: '4100', debitInt: 0, creditInt: totalAmountInt }
-      ]
+      lines
     })
-
     writeAuditLog(sqlite, {
       userId: actorUserId,
       action: 'ISSUE_INVOICE',
       tableName: 'invoices',
       recordId: String(id),
-      newValue: input
+      newValue: { ...input, subtotalAmountInt, vatAmountInt, totalAmountInt }
     })
-
     return id
   })()
-
-  return listInvoices(sqlite).find((i) => i.id === invoiceId)!
+  return listInvoices(sqlite).find((invoice) => invoice.id === invoiceId)!
 }
 
 export function recordInvoicePayment(
@@ -181,170 +369,121 @@ export function recordInvoicePayment(
   input: { invoiceId: number; amount: number; method: 'cash' | 'bank' }
 ): InvoiceDto {
   const amountInt = toMoneyInt(input.amount)
+  if (amountInt <= 0) throw new Error('مبلغ التحصيل يجب أن يكون أكبر من صفر')
   const nowIso = new Date().toISOString()
-
   sqlite.transaction(() => {
-    const inv = sqlite
+    const invoice = sqlite
       .prepare(
         `SELECT id, invoice_number AS invoiceNumber, customer_id AS customerId, status,
                 total_amount_int AS totalAmountInt, paid_amount_int AS paidAmountInt
          FROM invoices WHERE id = ?`
       )
       .get(input.invoiceId) as
-      | {
-          id: number
-          invoiceNumber: string
-          customerId: number
-          status: string
-          totalAmountInt: number
-          paidAmountInt: number
-        }
+      | { id: number; invoiceNumber: string; customerId: number; status: string; totalAmountInt: number; paidAmountInt: number }
       | undefined
-
-    if (!inv) throw new Error('الفاتورة غير موجودة')
-    if (inv.status !== 'issued') throw new Error('لا يمكن التحصيل على فاتورة غير مصدرة أو معكوسة')
-
-    const remaining = inv.totalAmountInt - inv.paidAmountInt
-    if (amountInt > remaining) {
-      throw new Error('مبلغ التحصيل أكبر من المبلغ المتبقي على الفاتورة')
-    }
-
+    if (!invoice) throw new Error('الفاتورة غير موجودة')
+    if (invoice.status !== 'issued') throw new Error('لا يمكن التحصيل على فاتورة غير مصدرة أو معكوسة')
+    const remaining = invoice.totalAmountInt - invoice.paidAmountInt
+    if (amountInt > remaining) throw new Error('مبلغ التحصيل أكبر من المبلغ المتبقي على الفاتورة')
     sqlite
       .prepare(`INSERT INTO invoice_payments (invoice_id, amount_int, method, paid_at) VALUES (?, ?, ?, ?)`)
-      .run(inv.id, amountInt, input.method, nowIso)
-
-    sqlite
-      .prepare(`UPDATE invoices SET paid_amount_int = paid_amount_int + ? WHERE id = ?`)
-      .run(amountInt, inv.id)
-
-    sqlite
-      .prepare(`UPDATE customers SET balance_int = balance_int - ? WHERE id = ?`)
-      .run(amountInt, inv.customerId)
-
+      .run(invoice.id, amountInt, input.method, nowIso)
+    sqlite.prepare(`UPDATE invoices SET paid_amount_int = paid_amount_int + ? WHERE id = ?`).run(amountInt, invoice.id)
+    sqlite.prepare(`UPDATE customers SET balance_int = balance_int - ? WHERE id = ?`).run(amountInt, invoice.customerId)
     postBalancedJournalEntry(sqlite, {
-      entryNumber: `JE-PAY-${inv.id}-${Date.now()}`,
-      description: `تحصيل دفعة للفاتورة ${inv.invoiceNumber}`,
+      entryNumber: `JE-PAY-${invoice.id}-${Date.now()}`,
+      description: `تحصيل دفعة للفاتورة ${invoice.invoiceNumber}`,
       referenceType: 'payment',
-      referenceId: String(inv.id),
+      referenceId: String(invoice.id),
       lines: [
-        { accountCode: '1100', debitInt: amountInt, creditInt: 0 },
+        { accountCode: input.method === 'cash' ? '1100' : '1110', debitInt: amountInt, creditInt: 0 },
         { accountCode: '1200', debitInt: 0, creditInt: amountInt }
       ]
     })
-
     writeAuditLog(sqlite, {
       userId: actorUserId,
       action: 'RECORD_PAYMENT',
       tableName: 'invoices',
-      recordId: String(inv.id),
+      recordId: String(invoice.id),
       newValue: input
     })
   })()
-
-  return listInvoices(sqlite).find((i) => i.id === input.invoiceId)!
+  return listInvoices(sqlite).find((invoice) => invoice.id === input.invoiceId)!
 }
 
-export function reverseInvoice(
-  sqlite: Database.Database,
-  actorUserId: number,
-  invoiceId: number
-): InvoiceDto {
+export function reverseInvoice(sqlite: Database.Database, actorUserId: number, invoiceId: number): InvoiceDto {
   sqlite.transaction(() => {
-    const inv = sqlite
+    const invoice = sqlite
       .prepare(
-        `SELECT id, invoice_number AS invoiceNumber, customer_id AS customerId, status,
-                total_amount_int AS totalAmountInt, paid_amount_int AS paidAmountInt
-         FROM invoices WHERE id = ?`
+        `SELECT inv.id, inv.invoice_number AS invoiceNumber, inv.customer_id AS customerId, inv.status,
+                inv.total_amount_int AS totalAmountInt, inv.paid_amount_int AS paidAmountInt,
+                COALESCE(tax.subtotal_amount_int, inv.total_amount_int) AS subtotalAmountInt,
+                COALESCE(tax.vat_amount_int, 0) AS vatAmountInt
+         FROM invoices inv LEFT JOIN invoice_tax_details tax ON tax.invoice_id = inv.id WHERE inv.id = ?`
       )
       .get(invoiceId) as
-      | {
-          id: number
-          invoiceNumber: string
-          customerId: number
-          status: string
-          totalAmountInt: number
-          paidAmountInt: number
-        }
+      | { id: number; invoiceNumber: string; customerId: number; status: string; totalAmountInt: number; paidAmountInt: number; subtotalAmountInt: number; vatAmountInt: number }
       | undefined
-
-    if (!inv) throw new Error('الفاتورة غير موجودة')
-    if (inv.status !== 'issued') throw new Error('الفاتورة معكوسة بالفعل أو غير مصدرة')
-
-    sqlite.prepare(`UPDATE invoices SET status = 'reversed' WHERE id = ?`).run(inv.id)
-
-    const unpaidInt = inv.totalAmountInt - inv.paidAmountInt
-    if (unpaidInt > 0) {
-      sqlite
-        .prepare(`UPDATE customers SET balance_int = balance_int - ? WHERE id = ?`)
-        .run(unpaidInt, inv.customerId)
-    }
-
+    if (!invoice) throw new Error('الفاتورة غير موجودة')
+    if (invoice.status !== 'issued') throw new Error('الفاتورة معكوسة بالفعل أو غير مصدرة')
+    sqlite.prepare(`UPDATE invoices SET status = 'reversed' WHERE id = ?`).run(invoice.id)
+    const unpaidInt = invoice.totalAmountInt - invoice.paidAmountInt
+    if (unpaidInt > 0) sqlite.prepare(`UPDATE customers SET balance_int = balance_int - ? WHERE id = ?`).run(unpaidInt, invoice.customerId)
+    const reversalLines: JournalLineInput[] = [
+      { accountCode: '4100', debitInt: invoice.subtotalAmountInt, creditInt: 0 },
+      { accountCode: '1200', debitInt: 0, creditInt: invoice.totalAmountInt }
+    ]
+    if (invoice.vatAmountInt > 0) reversalLines.push({ accountCode: '2300', debitInt: invoice.vatAmountInt, creditInt: 0 })
     postBalancedJournalEntry(sqlite, {
-      entryNumber: `JE-REV-${inv.id}-${Date.now()}`,
-      description: `إشعار دائن / عكس فاتورة رقم ${inv.invoiceNumber}`,
+      entryNumber: `JE-REV-${invoice.id}-${Date.now()}`,
+      description: `إشعار دائن / عكس فاتورة رقم ${invoice.invoiceNumber}`,
       referenceType: 'invoice_reversal',
-      referenceId: String(inv.id),
-      lines: [
-        { accountCode: '4100', debitInt: inv.totalAmountInt, creditInt: 0 },
-        { accountCode: '1200', debitInt: 0, creditInt: inv.totalAmountInt }
-      ]
+      referenceId: String(invoice.id),
+      lines: reversalLines
     })
-
+    const payments = sqlite
+      .prepare(`SELECT method, SUM(amount_int) AS amountInt FROM invoice_payments WHERE invoice_id = ? GROUP BY method`)
+      .all(invoice.id) as Array<{ method: 'cash' | 'bank'; amountInt: number }>
+    for (const payment of payments) {
+      if (payment.amountInt <= 0) continue
+      postBalancedJournalEntry(sqlite, {
+        entryNumber: `JE-REF-${invoice.id}-${payment.method}-${Date.now()}`,
+        description: `استرداد تحصيل فاتورة معكوسة ${invoice.invoiceNumber}`,
+        referenceType: 'invoice_refund',
+        referenceId: String(invoice.id),
+        lines: [
+          { accountCode: '1200', debitInt: payment.amountInt, creditInt: 0 },
+          { accountCode: payment.method === 'cash' ? '1100' : '1110', debitInt: 0, creditInt: payment.amountInt }
+        ]
+      })
+    }
     writeAuditLog(sqlite, {
       userId: actorUserId,
       action: 'REVERSE_INVOICE',
       tableName: 'invoices',
-      recordId: String(inv.id),
-      oldValue: { status: inv.status },
-      newValue: { status: 'reversed' }
+      recordId: String(invoice.id),
+      oldValue: { status: invoice.status },
+      newValue: { status: 'reversed', refundedAmountInt: invoice.paidAmountInt }
     })
   })()
+  return listInvoices(sqlite).find((invoice) => invoice.id === invoiceId)!
+}
 
-  return listInvoices(sqlite).find((i) => i.id === invoiceId)!
+function escapeHtml(value: string): string {
+  const entities: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', "'": '&#39;', '"': '&quot;' }
+  return value.replace(/[&<>'"]/g, (char) => entities[char] ?? char)
 }
 
 export async function printInvoiceToPdf(invoice: InvoiceDto, filePath: string): Promise<void> {
   const { BrowserWindow } = await import('electron')
-  const html = `<!DOCTYPE html>
-<html lang="ar" dir="rtl">
-<head><meta charset="utf-8" />
-<style>
-  @page { size: A4; margin: 16mm; }
-  body { font-family: 'Cairo', 'Tahoma', Arial, sans-serif; color: #191c1e; direction: rtl; font-size: 13px; }
-  .head { display: flex; justify-content: space-between; border-bottom: 2px solid #00288e; padding-bottom: 10px; margin-bottom: 18px; }
-  .brand { font-size: 18px; font-weight: 700; color: #00288e; }
-  table { width: 100%; border-collapse: collapse; margin-top: 16px; }
-  th, td { border: 1px solid #c4c5d5; padding: 8px; text-align: right; font-variant-numeric: tabular-nums; }
-  th { background: #f2f4f6; }
-</style>
-</head>
-<body>
-  <div class="head">
-    <div>
-      <div class="brand">ALLAM Textile ERP — فاتورة مبيعات</div>
-      <div>رقم الفاتورة: <strong>${invoice.invoiceNumber}</strong></div>
-    </div>
-    <div>
-      <div>تاريخ الإصدار: ${invoice.issuedAt}</div>
-      <div>تاريخ الاستحقاق: ${invoice.dueDate}</div>
-    </div>
-  </div>
-  <p>العميل: <strong>${invoice.customerName}</strong> | الحالة: <strong>${invoice.status}</strong></p>
-  <table>
-    <thead><tr><th>الإجمالي (ج.م)</th><th>المدفوع (ج.م)</th><th>المتبقي (ج.م)</th></tr></thead>
-    <tbody><tr>
-      <td>${formatMoney(invoice.totalAmountInt)}</td>
-      <td>${formatMoney(invoice.paidAmountInt)}</td>
-      <td>${formatMoney(invoice.remainingInt)}</td>
-    </tr></tbody>
-  </table>
-</body>
-</html>`
-
-  const win = new BrowserWindow({
-    show: false,
-    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false }
-  })
+  const status = invoice.status === 'reversed' ? 'معكوسة / إشعار دائن' : 'مصدرة'
+  const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8" />
+<style>@page { size:A4; margin:16mm; } body { font-family:'Cairo','Tahoma',Arial,sans-serif;color:#14213d;direction:rtl;font-size:13px; } .head { display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #1e40af;padding-bottom:12px;margin-bottom:20px; } .brand { font-size:22px;font-weight:800;color:#1e3a8a; } .muted { color:#64748b;margin-top:4px; } .status { display:inline-block;padding:4px 9px;border-radius:999px;background:#e0e7ff;color:#1e3a8a;font-weight:700; } table { width:100%;border-collapse:collapse;margin-top:18px; } th,td { border:1px solid #cbd5e1;padding:9px;text-align:right;font-variant-numeric:tabular-nums; } th { background:#eff6ff;color:#1e3a8a; } .total td { font-weight:800;background:#f8fafc; }</style></head><body>
+<div class="head"><div><div class="brand">ALLAM Textile ERP</div><div class="muted">فاتورة مبيعات ضريبية</div></div><div><div>رقم الفاتورة: <strong>${escapeHtml(invoice.invoiceNumber)}</strong></div><div class="muted">الإصدار: ${escapeHtml(invoice.issuedAt)} · الاستحقاق: ${escapeHtml(invoice.dueDate)}</div></div></div>
+<p>العميل: <strong>${escapeHtml(invoice.customerName)}</strong> &nbsp; <span class="status">${status}</span></p><table><thead><tr><th>البيان</th><th>القيمة (ج.م)</th></tr></thead><tbody>
+<tr><td>قيمة المبيعات قبل الضريبة</td><td>${formatMoney(invoice.subtotalAmountInt)}</td></tr><tr><td>ضريبة القيمة المضافة (${formatMoney(invoice.vatRatePctInt)}%)</td><td>${formatMoney(invoice.vatAmountInt)}</td></tr><tr class="total"><td>إجمالي الفاتورة</td><td>${formatMoney(invoice.totalAmountInt)}</td></tr><tr><td>إجمالي المحصل</td><td>${formatMoney(invoice.paidAmountInt)}</td></tr><tr class="total"><td>الرصيد المتبقي</td><td>${formatMoney(invoice.remainingInt)}</td></tr>
+</tbody></table></body></html>`
+  const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } })
   try {
     await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
     const pdf = await win.webContents.printToPDF({ pageSize: 'A4', printBackground: true })

@@ -1,3 +1,4 @@
+/// <reference types="vite/client" />
 import type { IpcApi } from '@shared/contracts'
 
 declare global {

@@ -158,10 +158,30 @@ export function seedDatabaseIfEmpty(sqlite: Database.Database): void {
     const insertAccount = sqlite.prepare(
       `INSERT OR IGNORE INTO accounts (code, name, account_type, balance_int) VALUES (?, ?, ?, ?)`
     )
-    insertAccount.run('1100', 'الصندوق والبنك', 'asset', toMoneyInt(97600))
-    insertAccount.run('1200', 'ذمم العملاء', 'asset', toMoneyInt(70900))
-    insertAccount.run('4100', 'إيرادات المبيعات', 'revenue', toMoneyInt(168500))
-    insertAccount.run('5100', 'تكلفة الإنتاج والخامات', 'expense', 0)
+    // أرصدة افتتاحية متوازنة مع دليل حسابات قابل للتوسع.
+    const chartOfAccounts: Array<[string, string, string, number]> = [
+      ['1100', 'الخزينة النقدية', 'asset', toMoneyInt(97600)],
+      ['1110', 'الحسابات البنكية', 'asset', 0],
+      ['1200', 'ذمم العملاء', 'asset', toMoneyInt(70900)],
+      ['1300', 'المخزون والخامات', 'asset', 0],
+      ['2100', 'ذمم الموردين', 'liability', 0],
+      ['2200', 'رواتب وأجور مستحقة', 'liability', 0],
+      ['2300', 'ضريبة القيمة المضافة المستحقة', 'liability', 0],
+      ['3100', 'رأس المال وحقوق الملكية', 'equity', 0],
+      ['4100', 'إيرادات المبيعات', 'revenue', toMoneyInt(168500)],
+      ['4200', 'إيرادات أخرى', 'revenue', 0],
+      ['5100', 'تكلفة المبيعات والإنتاج', 'expense', 0],
+      ['5210', 'مصروف الإيجار', 'expense', 0],
+      ['5220', 'مصروف الكهرباء والمرافق', 'expense', 0],
+      ['5230', 'مصروف الصيانة', 'expense', 0],
+      ['5240', 'مصروف النقل والشحن', 'expense', 0],
+      ['5250', 'مصروف المستلزمات', 'expense', 0],
+      ['5260', 'مصروفات تشغيلية متنوعة', 'expense', 0],
+      ['5300', 'مصروف الرواتب والأجور', 'expense', 0]
+    ]
+    for (const [code, name, accountType, balanceInt] of chartOfAccounts) {
+      insertAccount.run(code, name, accountType, balanceInt)
+    }
 
     // 6. Sample Employees
     const insertEmp = sqlite.prepare(

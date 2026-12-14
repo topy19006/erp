@@ -1,0 +1,538 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>ALLAM ERP — أداة توقيع التراخيص</title>
+<style>
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{font-family:Cairo,Tahoma,Arial,sans-serif;background:#0f172a;color:#e2e8f0;min-height:100vh;padding:24px}
+  h1{font-size:1.4rem;font-weight:700;color:#fff;margin-bottom:4px}
+  .sub{font-size:.8rem;color:#94a3b8;margin-bottom:24px}
+  .card{background:#1e293b;border:1px solid #334155;border-radius:12px;padding:20px;margin-bottom:16px}
+  .card-title{font-size:.85rem;font-weight:700;color:#38bdf8;margin-bottom:14px;display:flex;align-items:center;gap:6px}
+  .badge{font-size:.7rem;background:#0369a1;color:#fff;padding:2px 8px;border-radius:999px}
+  label{display:block;font-size:.75rem;font-weight:600;color:#94a3b8;margin-bottom:4px}
+  input,textarea,select{
+    width:100%;background:#0f172a;border:1px solid #475569;border-radius:8px;
+    color:#e2e8f0;font-size:.8rem;font-family:inherit;padding:8px 10px;
+    outline:none;transition:.15s;
+  }
+  input:focus,textarea:focus{border-color:#38bdf8;box-shadow:0 0 0 3px rgba(56,189,248,.15)}
+  textarea{resize:vertical;font-family:'Courier New',monospace;direction:ltr;font-size:.72rem}
+  .row{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+  .row3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+  .field{display:flex;flex-direction:column;gap:4px;margin-bottom:12px}
+  button{
+    cursor:pointer;border:none;border-radius:8px;font-family:inherit;
+    font-size:.8rem;font-weight:600;padding:9px 18px;transition:.15s;
+  }
+  .btn-primary{background:#0ea5e9;color:#fff}
+  .btn-primary:hover{background:#0284c7}
+  .btn-primary:disabled{background:#334155;color:#64748b;cursor:not-allowed}
+  .btn-secondary{background:#1e3a5f;color:#38bdf8;border:1px solid #0ea5e9}
+  .btn-secondary:hover{background:#0ea5e9;color:#fff}
+  .btn-success{background:#059669;color:#fff}
+  .btn-success:hover{background:#047857}
+  .btn-danger{background:#be123c;color:#fff}
+  .btn-danger:hover{background:#9f1239}
+  .btn-row{display:flex;gap:8px;flex-wrap:wrap;margin-top:4px}
+  .alert{padding:10px 14px;border-radius:8px;font-size:.78rem;margin-top:10px;line-height:1.5}
+  .alert-success{background:#064e3b;border:1px solid #10b981;color:#34d399}
+  .alert-error{background:#450a0a;border:1px solid #ef4444;color:#fca5a5}
+  .alert-info{background:#0c2340;border:1px solid #38bdf8;color:#7dd3fc}
+  .sep{border:none;border-top:1px solid #334155;margin:14px 0}
+  .mono{font-family:'Courier New',monospace;font-size:.72rem;direction:ltr;word-break:break-all;color:#a5f3fc}
+  .step-num{width:22px;height:22px;border-radius:999px;background:#0ea5e9;color:#fff;
+    font-size:.7rem;font-weight:700;display:inline-flex;align-items:center;justify-content:center;flex-shrink:0}
+  .steps{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+  .step{display:flex;align-items:flex-start;gap:8px;font-size:.78rem;color:#94a3b8}
+  code{background:#0f172a;padding:1px 5px;border-radius:4px;font-family:'Courier New',monospace;color:#a5f3fc;font-size:.75rem}
+  #pubKeyDisplay{color:#a5f3fc;font-size:.7rem;line-height:1.6}
+  .tabs{display:flex;gap:4px;margin-bottom:16px}
+  .tab{padding:7px 16px;border-radius:8px;cursor:pointer;font-size:.78rem;font-weight:600;border:1px solid #334155;color:#94a3b8;background:transparent}
+  .tab.active{background:#0ea5e9;color:#fff;border-color:#0ea5e9}
+  .pane{display:none}
+  .pane.active{display:block}
+  @media(max-width:600px){.row,.row3{grid-template-columns:1fr}}
+</style>
+</head>
+<body>
+
+<h1>🔐 ALLAM ERP — أداة توقيع التراخيص</h1>
+<p class="sub">أداة سرية خاصة بالمطور — لا ترسلها للعميل</p>
+
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('tab-sign')">✍️ توقيع ترخيص</div>
+  <div class="tab" onclick="switchTab('tab-keygen')">🔑 توليد مفاتيح</div>
+  <div class="tab" onclick="switchTab('tab-verify')">✅ التحقق من ترخيص</div>
+</div>
+
+<!-- ══════ TAB 1: SIGN ══════ -->
+<div id="tab-sign" class="pane active">
+
+  <div class="card">
+    <div class="card-title">🗝️ المفتاح الخاص <span class="badge">مطلوب</span></div>
+
+    <div class="field">
+      <label>الصق المفتاح الخاص هنا (PEM) أو اختر الملف</label>
+      <textarea id="privateKeyInput" rows="6" placeholder="-----BEGIN PRIVATE KEY-----
+MCxxx...
+-----END PRIVATE KEY-----"></textarea>
+    </div>
+    <div class="btn-row">
+      <input type="file" id="privateKeyFile" accept=".pem,.key,text/plain" style="display:none" onchange="loadPemFile(this,'privateKeyInput')">
+      <button class="btn-secondary" onclick="document.getElementById('privateKeyFile').click()">📂 فتح ملف private.pem</button>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">📋 بيانات الترخيص</div>
+
+    <div class="row">
+      <div class="field">
+        <label>اسم العميل *</label>
+        <input id="customerName" type="text" placeholder="مصنع النور للملابس" />
+      </div>
+      <div class="field">
+        <label>بصمة الجهاز (Fingerprint) *
+          <span id="fpStatus" style="font-weight:400;color:#94a3b8"></span>
+        </label>
+        <div style="display:flex;gap:6px;align-items:center">
+          <input id="fingerprint" type="text" placeholder="ALLAM-3A2E-B95F-1197-E4DB" dir="ltr" style="flex:1" />
+          <button class="btn-secondary" style="white-space:nowrap;flex-shrink:0" onclick="loadFingerprintFromFile()" title="اقرأ من fingerprint.txt">📂 جهازي</button>
+        </div>
+        <span style="font-size:.7rem;color:#64748b">أو شغّل: <code>npx.cmd tsx scripts/get-fingerprint.ts</code> ثم اضغط "جهازي"</span>
+      </div>
+    </div>
+
+    <div class="row3">
+      <div class="field">
+        <label>مدة الترخيص (أيام)</label>
+        <input id="days" type="number" value="365" min="1" max="3650" />
+      </div>
+      <div class="field">
+        <label>فترة السماح (أيام)</label>
+        <input id="graceDays" type="number" value="7" min="0" max="30" />
+      </div>
+      <div class="field">
+        <label>الإصدار</label>
+        <select id="edition">
+          <option value="standard">Standard</option>
+          <option value="pro">Pro</option>
+          <option value="enterprise">Enterprise</option>
+        </select>
+      </div>
+    </div>
+
+    <div class="btn-row">
+      <button class="btn-primary" id="signBtn" onclick="signLicense()">✍️ توقيع الترخيص</button>
+    </div>
+    <div id="signError" class="alert alert-error" style="display:none"></div>
+  </div>
+
+  <div class="card" id="outputCard" style="display:none">
+    <div class="card-title">✅ ملف الترخيص الموقّع</div>
+    <div class="field">
+      <textarea id="licenseOutput" rows="12" readonly></textarea>
+    </div>
+    <div class="btn-row">
+      <button class="btn-success" onclick="downloadLicense()">💾 تحميل license.lic</button>
+      <button class="btn-secondary" onclick="copyLicense()">📋 نسخ</button>
+    </div>
+    <div id="copyMsg" class="alert alert-success" style="display:none">✅ تم النسخ!</div>
+    <hr class="sep">
+    <div class="alert alert-info">
+      <strong>📌 بيانات الترخيص:</strong><br>
+      <span id="licenseInfo"></span>
+    </div>
+  </div>
+
+</div>
+
+<!-- ══════ TAB 2: KEYGEN ══════ -->
+<div id="tab-keygen" class="pane">
+
+  <div class="card">
+    <div class="card-title">🔑 توليد زوج مفاتيح Ed25519 جديد</div>
+
+    <div class="steps">
+      <div class="step"><div class="step-num">1</div><span>اضغط "توليد" للحصول على زوج مفاتيح جديد</span></div>
+      <div class="step"><div class="step-num">2</div><span>احتفظ بـ <code>private.pem</code> في مكان آمن خارج المشروع</span></div>
+      <div class="step"><div class="step-num">3</div><span>انسخ المفتاح العام وضعه في <code>src/main/services/license.ts</code> في ثابت <code>EMBEDDED_PUBLIC_KEY_PEM</code></span></div>
+      <div class="step"><div class="step-num">4</div><span>أعد بناء البرنامج <code>npm.cmd run pack:win</code></span></div>
+    </div>
+
+    <div class="btn-row" style="margin-top:14px">
+      <button class="btn-primary" onclick="generateKeypair()">⚡ توليد زوج مفاتيح جديد</button>
+    </div>
+
+    <div id="keygenResult" style="display:none;margin-top:14px">
+      <hr class="sep">
+
+      <div class="alert alert-error" style="margin-bottom:12px">
+        ⚠️ <strong>احتفظ بالمفتاح الخاص في مكان آمن — لا ترفعه على GitHub أبداً!</strong>
+      </div>
+
+      <div class="field">
+        <label>🔒 المفتاح الخاص (private.pem) — احتفظ به سراً</label>
+        <textarea id="genPrivateKey" rows="8" readonly></textarea>
+      </div>
+      <div class="btn-row">
+        <button class="btn-danger" onclick="downloadFile('private.pem', document.getElementById('genPrivateKey').value)">💾 تحميل private.pem</button>
+      </div>
+
+      <hr class="sep">
+
+      <div class="field">
+        <label>🔓 المفتاح العام (public.pem) — ضعه في license.ts</label>
+        <textarea id="genPublicKey" rows="6" readonly></textarea>
+      </div>
+      <div class="field" style="margin-top:8px">
+        <label>قيمة EMBEDDED_PUBLIC_KEY_PEM الجاهزة للنسخ في license.ts</label>
+        <textarea id="genEmbedReady" rows="6" readonly style="color:#a5f3fc"></textarea>
+      </div>
+      <div class="btn-row">
+        <button class="btn-secondary" onclick="downloadFile('public.pem', document.getElementById('genPublicKey').value)">💾 تحميل public.pem</button>
+        <button class="btn-secondary" onclick="copyEl('genEmbedReady')">📋 نسخ للـ license.ts</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="card">
+    <div class="card-title">📌 المفتاح العام المضمّن حالياً في البرنامج</div>
+    <div class="mono" id="pubKeyDisplay">MCowBQYDK2VwAyEA30YcqJSDC0Y8O7TRLymzCBe0CzXWBQDh/nmMIgOOTos=</div>
+    <div class="alert alert-info" style="margin-top:10px;font-size:.75rem">
+      هذا هو <code>EMBEDDED_PUBLIC_KEY_PEM</code> الموجود حالياً في <code>src/main/services/license.ts</code>.
+      إذا ولّدت مفاتيح جديدة، يجب استبداله وإعادة البناء.
+    </div>
+  </div>
+
+</div>
+
+<!-- ══════ TAB 3: VERIFY ══════ -->
+<div id="tab-verify" class="pane">
+
+  <div class="card">
+    <div class="card-title">✅ التحقق من صحة ترخيص</div>
+
+    <div class="field">
+      <label>المفتاح العام (PEM) — اتركه فارغاً لاستخدام المفتاح المضمّن</label>
+      <textarea id="verifyPubKey" rows="4" placeholder="-----BEGIN PUBLIC KEY-----&#10;(اختياري)&#10;-----END PUBLIC KEY-----"></textarea>
+    </div>
+
+    <div class="field">
+      <label>محتوى ملف الترخيص (JSON)</label>
+      <textarea id="verifyLicJson" rows="10" placeholder='{"payload":{...},"signatureBase64":"..."}'></textarea>
+    </div>
+
+    <div class="btn-row">
+      <input type="file" id="verifyFile" accept=".lic,.json" style="display:none" onchange="loadPemFile(this,'verifyLicJson')">
+      <button class="btn-secondary" onclick="document.getElementById('verifyFile').click()">📂 فتح ملف .lic</button>
+      <button class="btn-primary" onclick="verifyLicense()">✅ تحقق</button>
+    </div>
+
+    <div id="verifyResult" style="display:none;margin-top:12px"></div>
+  </div>
+
+</div>
+
+<script>
+// ══════════════════════════════
+// LOAD FINGERPRINT FROM FILE
+// ══════════════════════════════
+async function loadFingerprintFromFile() {
+  try {
+    // Try File System Access API (Chrome/Edge)
+    if (window.showOpenFilePicker) {
+      const [fh] = await window.showOpenFilePicker({
+        types: [{ description: 'Text', accept: {'text/plain': ['.txt']} }],
+        suggestedName: 'fingerprint.txt'
+      })
+      const file = await fh.getFile()
+      const text = (await file.text()).trim()
+      setFingerprint(text)
+    } else {
+      // Fallback: regular file input
+      const inp = document.createElement('input')
+      inp.type = 'file'; inp.accept = '.txt,text/plain'
+      inp.onchange = async () => {
+        const text = (await inp.files[0].text()).trim()
+        setFingerprint(text)
+      }
+      inp.click()
+    }
+  } catch(e) { /* user cancelled */ }
+}
+
+function setFingerprint(fp) {
+  const clean = fp.trim().toUpperCase()
+  document.getElementById('fingerprint').value = clean
+  const ok = /^ALLAM-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/.test(clean)
+  document.getElementById('fpStatus').textContent = ok ? '✅ صحيحة' : '⚠️ تحقق من الصيغة'
+  document.getElementById('fpStatus').style.color = ok ? '#34d399' : '#fbbf24'
+}
+
+// Auto-hint: paste fingerprint on load if available in URL hash
+window.addEventListener('load', () => {
+  const h = location.hash.slice(1)
+  if (h.startsWith('ALLAM-')) setFingerprint(decodeURIComponent(h))
+})
+
+// ══════════════════════════════
+// HELPERS
+// ══════════════════════════════
+const EMBEDDED_B64 = 'MCowBQYDK2VwAyEA30YcqJSDC0Y8O7TRLymzCBe0CzXWBQDh/nmMIgOOTos='
+
+function switchTab(id) {
+  document.querySelectorAll('.tab').forEach((t,i)=>{
+    t.classList.toggle('active', t.getAttribute('onclick').includes(id))
+  })
+  document.querySelectorAll('.pane').forEach(p=>{
+    p.classList.toggle('active', p.id===id)
+  })
+}
+
+function loadPemFile(input, targetId) {
+  const file = input.files[0]
+  if (!file) return
+  const reader = new FileReader()
+  reader.onload = e => { document.getElementById(targetId).value = e.target.result }
+  reader.readAsText(file)
+}
+
+function downloadFile(filename, content) {
+  const a = document.createElement('a')
+  a.href = 'data:text/plain;charset=utf-8,' + encodeURIComponent(content)
+  a.download = filename
+  a.click()
+}
+
+function copyEl(id) {
+  navigator.clipboard.writeText(document.getElementById(id).value)
+  alert('تم النسخ!')
+}
+
+// ══════════════════════════════
+// PEM ↔ CryptoKey helpers
+// ══════════════════════════════
+function pemToBytes(pem) {
+  const b64 = pem.replace(/-----[^-]+-----/g,'').replace(/\s+/g,'')
+  const binary = atob(b64)
+  return Uint8Array.from(binary, c=>c.charCodeAt(0))
+}
+
+function bytesToB64(bytes) {
+  return btoa(String.fromCharCode(...bytes))
+}
+
+async function importPrivateKey(pem) {
+  const keyData = pemToBytes(pem)
+  return crypto.subtle.importKey(
+    'pkcs8', keyData.buffer,
+    { name: 'Ed25519' },
+    false, ['sign']
+  )
+}
+
+async function importPublicKey(b64orPem) {
+  let bytes
+  if (b64orPem.includes('BEGIN')) {
+    bytes = pemToBytes(b64orPem)
+  } else {
+    const bin = atob(b64orPem)
+    bytes = Uint8Array.from(bin, c=>c.charCodeAt(0))
+  }
+  return crypto.subtle.importKey(
+    'spki', bytes.buffer,
+    { name: 'Ed25519' },
+    false, ['verify']
+  )
+}
+
+async function exportKeyToPem(key, type) {
+  const exported = await crypto.subtle.exportKey(type==='private'?'pkcs8':'spki', key)
+  const b64 = bytesToB64(new Uint8Array(exported))
+  const lines = b64.match(/.{1,64}/g).join('\n')
+  const header = type==='private' ? 'PRIVATE KEY' : 'PUBLIC KEY'
+  return `-----BEGIN ${header}-----\n${lines}\n-----END ${header}-----`
+}
+
+// ══════════════════════════════
+// canonicalLicensePayload (matches Node.js version)
+// ══════════════════════════════
+function canonicalLicensePayload(payload) {
+  return JSON.stringify({
+    customerName: payload.customerName,
+    machineFingerprint: payload.machineFingerprint,
+    issuedAt: payload.issuedAt,
+    expiresAt: payload.expiresAt,
+    graceDays: payload.graceDays ?? 7,
+    edition: payload.edition ?? 'standard'
+  })
+}
+
+// ══════════════════════════════
+// SIGN
+// ══════════════════════════════
+async function signLicense() {
+  const btn = document.getElementById('signBtn')
+  const errDiv = document.getElementById('signError')
+  errDiv.style.display='none'
+
+  const privPem = document.getElementById('privateKeyInput').value.trim()
+  const customerName = document.getElementById('customerName').value.trim()
+  const fingerprint = document.getElementById('fingerprint').value.trim()
+  const days = parseInt(document.getElementById('days').value) || 365
+  const graceDays = parseInt(document.getElementById('graceDays').value) ?? 7
+  const edition = document.getElementById('edition').value
+
+  if (!privPem) { showError(errDiv, 'الرجاء إدخال المفتاح الخاص'); return }
+  if (!customerName) { showError(errDiv, 'الرجاء إدخال اسم العميل'); return }
+  if (!fingerprint.match(/^ALLAM-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/i)) {
+    showError(errDiv, 'صيغة بصمة الجهاز غير صحيحة. المطلوب: ALLAM-XXXX-XXXX-XXXX-XXXX'); return
+  }
+
+  btn.disabled = true
+  btn.textContent = '⏳ جاري التوقيع...'
+
+  try {
+    const privateKey = await importPrivateKey(privPem)
+
+    const now = new Date()
+    const expires = new Date(now.getTime() + days * 24*60*60*1000)
+    const fmt = d => d.toISOString().slice(0,10)
+
+    const payload = {
+      customerName, machineFingerprint: fingerprint.toUpperCase(),
+      issuedAt: fmt(now), expiresAt: fmt(expires),
+      graceDays, edition
+    }
+
+    const canonical = canonicalLicensePayload(payload)
+    const msgBytes = new TextEncoder().encode(canonical)
+    const sigBytes = await crypto.subtle.sign('Ed25519', privateKey, msgBytes)
+    const signatureBase64 = bytesToB64(new Uint8Array(sigBytes))
+
+    const signed = { payload, signatureBase64 }
+    const json = JSON.stringify(signed, null, 2)
+
+    document.getElementById('licenseOutput').value = json
+    document.getElementById('outputCard').style.display = 'block'
+    document.getElementById('licenseInfo').innerHTML =
+      `👤 العميل: <strong>${customerName}</strong> &nbsp;|&nbsp; ` +
+      `📅 من: <strong>${fmt(now)}</strong> إلى: <strong>${fmt(expires)}</strong> (${days} يوم) &nbsp;|&nbsp; ` +
+      `🖥️ البصمة: <strong dir="ltr">${fingerprint.toUpperCase()}</strong>`
+
+    document.getElementById('outputCard').scrollIntoView({behavior:'smooth'})
+
+  } catch(err) {
+    showError(errDiv, 'خطأ في التوقيع: ' + err.message + '\nتأكد أن المفتاح الخاص صحيح ومن نوع Ed25519 (pkcs8 PEM).')
+  } finally {
+    btn.disabled = false
+    btn.textContent = '✍️ توقيع الترخيص'
+  }
+}
+
+function showError(el, msg) {
+  el.textContent = msg
+  el.style.display = 'block'
+}
+
+function downloadLicense() {
+  const json = document.getElementById('licenseOutput').value
+  downloadFile('license.lic', json)
+}
+
+function copyLicense() {
+  navigator.clipboard.writeText(document.getElementById('licenseOutput').value)
+  const msg = document.getElementById('copyMsg')
+  msg.style.display = 'block'
+  setTimeout(()=>msg.style.display='none', 2000)
+}
+
+// ══════════════════════════════
+// KEYGEN
+// ══════════════════════════════
+async function generateKeypair() {
+  const { privateKey, publicKey } = await crypto.subtle.generateKey(
+    { name: 'Ed25519' }, true, ['sign','verify']
+  )
+
+  const privPem = await exportKeyToPem(privateKey, 'private')
+  const pubPem  = await exportKeyToPem(publicKey, 'public')
+
+  // Extract base64 body for the EMBEDDED_PUBLIC_KEY_PEM constant
+  const pubB64 = pubPem.replace(/-----[^-]+-----/g,'').replace(/\s+/g,'')
+  const embedReady =
+    'export const EMBEDDED_PUBLIC_KEY_PEM = `-----BEGIN PUBLIC KEY-----\n' +
+    pubB64.match(/.{1,64}/g).join('\n') +
+    '\n-----END PUBLIC KEY-----`'
+
+  document.getElementById('genPrivateKey').value = privPem
+  document.getElementById('genPublicKey').value  = pubPem
+  document.getElementById('genEmbedReady').value = embedReady
+  document.getElementById('keygenResult').style.display = 'block'
+  document.getElementById('keygenResult').scrollIntoView({behavior:'smooth'})
+}
+
+// ══════════════════════════════
+// VERIFY
+// ══════════════════════════════
+async function verifyLicense() {
+  const resultDiv = document.getElementById('verifyResult')
+  resultDiv.style.display = 'none'
+
+  let json
+  try {
+    json = JSON.parse(document.getElementById('verifyLicJson').value.trim())
+  } catch {
+    resultDiv.innerHTML = '<div class="alert alert-error">❌ ملف JSON غير صحيح</div>'
+    resultDiv.style.display = 'block'; return
+  }
+
+  const { payload, signatureBase64 } = json
+  if (!payload || !signatureBase64) {
+    resultDiv.innerHTML = '<div class="alert alert-error">❌ الملف لا يحتوي على payload أو signatureBase64</div>'
+    resultDiv.style.display = 'block'; return
+  }
+
+  try {
+    const pubPemInput = document.getElementById('verifyPubKey').value.trim()
+    const pubKey = await importPublicKey(pubPemInput || EMBEDDED_B64)
+
+    const canonical = canonicalLicensePayload(payload)
+    const msgBytes  = new TextEncoder().encode(canonical)
+    const sigBytes  = Uint8Array.from(atob(signatureBase64), c=>c.charCodeAt(0))
+
+    const valid = await crypto.subtle.verify('Ed25519', pubKey, sigBytes, msgBytes)
+
+    const today = new Date().toISOString().slice(0,10)
+    const expired = payload.expiresAt < today
+    const inGrace = !expired ? false :
+      (new Date(today) <= new Date(new Date(payload.expiresAt).getTime() + (payload.graceDays??7)*86400000))
+
+    let statusHtml = valid
+      ? `<div class="alert alert-success">✅ التوقيع صحيح — الترخيص موقّع بشكل سليم</div>`
+      : `<div class="alert alert-error">❌ التوقيع غير صحيح أو تم التلاعب بالملف!</div>`
+
+    if (valid) {
+      statusHtml += `<div class="alert alert-info" style="margin-top:8px">
+        👤 العميل: <strong>${payload.customerName}</strong><br>
+        🖥️ البصمة: <strong dir="ltr">${payload.machineFingerprint}</strong><br>
+        📅 من: <strong>${payload.issuedAt}</strong> — حتى: <strong>${payload.expiresAt}</strong><br>
+        ⏳ الحالة: <strong>${expired && !inGrace ? '🔴 منتهي الصلاحية' : expired && inGrace ? '🟡 في فترة السماح' : '🟢 ساري'}</strong><br>
+        📦 الإصدار: <strong>${payload.edition ?? 'standard'}</strong>
+      </div>`
+    }
+
+    resultDiv.innerHTML = statusHtml
+    resultDiv.style.display = 'block'
+  } catch(err) {
+    resultDiv.innerHTML = `<div class="alert alert-error">❌ خطأ: ${err.message}</div>`
+    resultDiv.style.display = 'block'
+  }
+}
+</script>
+</body>
+</html>

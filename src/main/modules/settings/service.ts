@@ -82,3 +82,18 @@ export function updateSetting(
     isExample: false
   }
 }
+
+export function markAllSettingsReviewed(
+  sqlite: Database.Database,
+  actorUserId: number
+): { updatedCount: number } {
+  const res = sqlite.prepare(`UPDATE app_settings SET is_example = 0 WHERE is_example = 1`).run()
+  writeAuditLog(sqlite, {
+    userId: actorUserId,
+    action: 'MARK_SETTINGS_REVIEWED',
+    tableName: 'app_settings',
+    recordId: 'all',
+    newValue: { updatedCount: res.changes }
+  })
+  return { updatedCount: res.changes }
+}
