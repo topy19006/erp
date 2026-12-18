@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useRememberedId } from '@renderer/lib/lastUsed'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Printer, Plus, CheckCircle2, Play, Trash2 } from 'lucide-react'
 import { fromMoneyInt } from '@shared/money'
@@ -24,9 +25,10 @@ export function LcOrdersTab() {
   const customersQ = useQuery({ queryKey: ['parties-customers'], queryFn: () => window.api.listParties('customer') })
 
   const [jobName, setJobName] = useState('')
-  const [customerId, setCustomerId] = useState(1)
-  const [machineId, setMachineId] = useState(1)
-  const [materialId, setMaterialId] = useState(1)
+  // بدون قيمة افتراضية: آخر اختيار صالح فقط، وإلا يبقى 0 لحد ما المستخدم يختار
+  const [customerId, setCustomerId] = useRememberedId('lc.order.customerId', customersQ.data ?? [])
+  const [machineId, setMachineId] = useRememberedId('lc.order.machineId', machinesQ.data ?? [])
+  const [materialId, setMaterialId] = useRememberedId('lc.order.materialId', materialsQ.data ?? [])
   const [sourceType, setSourceType] = useState<'external' | 'internal'>('external')
   const [priority, setPriority] = useState<'normal' | 'urgent' | 'critical'>('normal')
   const [dueDate, setDueDate] = useState(new Date(Date.now() + 86400000 * 3).toISOString().slice(0, 10))
@@ -115,6 +117,7 @@ export function LcOrdersTab() {
             <option value="critical">حرج</option>
           </Select>
           <Select label="الماكينة" value={machineId} onChange={(e) => setMachineId(Number(e.target.value))}>
+            <option value={0}>— اختر الماكينة —</option>
             {(machinesQ.data ?? []).map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name}
@@ -122,6 +125,7 @@ export function LcOrdersTab() {
             ))}
           </Select>
           <Select label="الخامة" value={materialId} onChange={(e) => setMaterialId(Number(e.target.value))}>
+            <option value={0}>— اختر الخامة —</option>
             {(materialsQ.data ?? []).map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name}
@@ -148,7 +152,10 @@ export function LcOrdersTab() {
           <Input label="تاريخ التسليم" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
         </div>
         <div className="mt-3 flex items-center gap-3">
-          <Button onClick={() => createMut.mutate()} disabled={createMut.isPending}>
+          <Button
+            onClick={() => createMut.mutate()}
+            disabled={createMut.isPending || !customerId || !machineId || !materialId}
+          >
             <Plus className="w-4 h-4 ml-1" /> إنشاء أمر
           </Button>
           {errorMsg && <span className="text-sm text-rose-600">{errorMsg}</span>}

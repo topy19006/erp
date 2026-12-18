@@ -5,6 +5,7 @@ import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react'
 import type { SilkCalculatorPreviewDto } from '@shared/contracts'
 import { fromMoneyInt } from '@shared/money'
 import { Button } from '@renderer/components/ui/Button'
+import { readLastUsed, writeLastUsed } from '@renderer/lib/lastUsed'
 import { Input, Select } from '@renderer/components/ui/FormControls'
 import { Badge } from '@renderer/components/ui/Feedback'
 import { Section } from '@renderer/components/ui/Layout'
@@ -47,6 +48,10 @@ export function SilkScreenPage() {
   const [tab, setTab] = useState<SilkTab>('calculator')
 
   const inksQ = useQuery({ queryKey: ['silk-inks'], queryFn: () => window.api.listSilkInkTypes() })
+  // لا نضع نوع حبر افتراضي: القيمة المحفوظة من آخر استخدام تُقبل فقط لو النوع موجود فعلاً
+  const lastInkId = readLastUsed<number>('silk.inkTypeId')
+  const rememberedInkId =
+    lastInkId && (inksQ.data ?? []).some((i) => i.id === lastInkId) ? lastInkId : 0
   const recipesQ = useQuery({
     queryKey: ['silk-recipes'],
     queryFn: () => window.api.listSilkColorRecipes()
@@ -76,7 +81,7 @@ export function SilkScreenPage() {
     {
       name: '',
       isUnderbase: true,
-      inkTypeId: 1,
+      inkTypeId: 0,
       recipeId: 0,
       areaCm2: '',
       coveragePct: '',
@@ -86,7 +91,7 @@ export function SilkScreenPage() {
     {
       name: 'أحمر أساسي',
       isUnderbase: false,
-      inkTypeId: 1,
+      inkTypeId: 0,
       recipeId: 0,
       areaCm2: '350',
       coveragePct: '45',
@@ -101,6 +106,12 @@ export function SilkScreenPage() {
 
   useEffect(() => {
     const timer = setTimeout(() => {
+      const missingInk = colors.some((c) => c.recipeId <= 0 && c.inkTypeId <= 0)
+      if (missingInk) {
+        setPreview(null)
+        setCalcError(t('silkscreen.selectInkRequired'))
+        return
+      }
       const qNum = Number(goodQty)
       if (!qNum || qNum <= 0 || colors.length === 0) return
       void window.api
@@ -157,7 +168,7 @@ export function SilkScreenPage() {
       {
         name: `لون ${prev.length + 1}`,
         isUnderbase: false,
-        inkTypeId: inksQ.data?.[0]?.id ?? 1,
+        inkTypeId: rememberedInkId,
         recipeId: 0,
         areaCm2: '300',
         coveragePct: '40',
@@ -347,9 +358,11 @@ export function SilkScreenPage() {
                                   : x
                               )
                             )
+                            if (v.startsWith('i:')) writeLastUsed('silk.inkTypeId', Number(v.slice(2)))
                           }
                         }}
                       >
+                        <option value="i:0">{t('common.selectPlaceholder')}</option>
                         {(inksQ.data ?? []).map((ink) => (
                           <option key={`i-${ink.id}`} value={`i:${ink.id}`}>
                             {ink.name}

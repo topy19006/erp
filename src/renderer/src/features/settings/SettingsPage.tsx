@@ -6,6 +6,8 @@ import { z } from 'zod'
 import { Building2, CheckCheck, Database, FileText, Settings as SettingsIcon, ShieldAlert } from 'lucide-react'
 import type { AppSettingDto, BackupLogDto } from '@shared/contracts'
 import { formatDateTime } from '@renderer/lib/format'
+import { useSettings } from '@renderer/lib/settings'
+import { useErrorText } from '@renderer/lib/errors'
 import { Button } from '@renderer/components/ui/Button'
 import { Input, Select } from '@renderer/components/ui/FormControls'
 import { EmptyState, ErrorState, PageSkeleton, StatusBadge } from '@renderer/components/ui/Feedback'
@@ -48,10 +50,8 @@ export function SettingsPage() {
   const [draftErrors, setDraftErrors] = useState<Record<string, string>>({})
   const [restoreId, setRestoreId] = useState<number | null>(null)
 
-  const settingsQuery = useQuery({
-    queryKey: ['settings'],
-    queryFn: () => window.api.listSettings()
-  })
+  const settings = useSettings()
+  const errorText = useErrorText()
 
   const backupsQuery = useQuery({
     queryKey: ['backups'],
@@ -59,7 +59,7 @@ export function SettingsPage() {
   })
 
   const backupFolderSetting =
-    settingsQuery.data?.find((s) => s.key === 'backup_folder')?.value ?? ''
+    settings.all?.find((s) => s.key === 'backup_folder')?.value ?? ''
 
   const handleSaveSetting = useCallback(
     async (s: AppSettingDto) => {
@@ -92,10 +92,10 @@ export function SettingsPage() {
         pushToast('success', t('settings.savedOk'))
         await qc.invalidateQueries({ queryKey: ['settings'] })
       } catch (err) {
-        pushToast('error', err instanceof Error ? err.message : 'Error')
+        pushToast('error', errorText(err))
       }
     },
-    [drafts, pushToast, qc, t]
+    [drafts, errorText, pushToast, qc, t]
   )
 
   async function handlePickFolder() {
@@ -113,7 +113,7 @@ export function SettingsPage() {
       await qc.invalidateQueries({ queryKey: ['backups'] })
       await qc.invalidateQueries({ queryKey: ['session'] })
     } catch (err) {
-      pushToast('error', err instanceof Error ? err.message : 'Error')
+      pushToast('error', errorText(err))
     }
   }
 
@@ -121,7 +121,7 @@ export function SettingsPage() {
     try {
       await window.api.restoreBackup(id)
     } catch (err) {
-      pushToast('error', err instanceof Error ? err.message : 'Error')
+      pushToast('error', errorText(err))
     }
   }
 
@@ -176,16 +176,16 @@ export function SettingsPage() {
 
   const filteredSettings = useMemo(() => {
     const q = search.trim().toLowerCase()
-    return (settingsQuery.data ?? []).filter((s) => {
+    return (settings.all ?? []).filter((s) => {
       const cat = classifySetting(s.key)
       if (cat === 'company') return false
       if (catFilter !== 'all' && cat !== catFilter) return false
       if (q && !s.key.toLowerCase().includes(q) && !s.value.toLowerCase().includes(q)) return false
       return true
     })
-  }, [settingsQuery.data, search, catFilter])
+  }, [settings.all, search, catFilter])
 
-  const exampleCount = (settingsQuery.data ?? []).filter((s) => s.isExample).length
+  const exampleCount = (settings.all ?? []).filter((s) => s.isExample).length
 
   async function handleMarkReviewed() {
     try {
@@ -193,7 +193,7 @@ export function SettingsPage() {
       pushToast('success', `تم اعتماد ${res.updatedCount} إعداد كإعدادات فعلية`)
       await qc.invalidateQueries({ queryKey: ['settings'] })
     } catch (err) {
-      pushToast('error', err instanceof Error ? err.message : String(err))
+      pushToast('error', errorText(err))
     }
   }
 
@@ -224,7 +224,7 @@ export function SettingsPage() {
         >
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             {COMPANY_KEYS.map(({ key, label }) => {
-              const s = (settingsQuery.data ?? []).find((x) => x.key === key)
+              const s = (settings.all ?? []).find((x) => x.key === key)
               const val = drafts[key] ?? s?.value ?? ''
               return (
                 <div key={key} className="flex items-end gap-2">
@@ -266,7 +266,7 @@ export function SettingsPage() {
                         pushToast('success', 'تم حفظ شعار المصنع')
                         void qc.invalidateQueries({ queryKey: ['settings'] })
                       })
-                      .catch((err) => pushToast('error', err instanceof Error ? err.message : String(err)))
+                      .catch((err) => pushToast('error', errorText(err)))
                   }
                   reader.readAsDataURL(file)
                 }}
@@ -280,22 +280,22 @@ export function SettingsPage() {
                 <div>
                   <div className="font-bold text-sm">
                     {drafts['company_name'] ??
-                      (settingsQuery.data ?? []).find((x) => x.key === 'company_name')?.value ??
+                      (settings.all ?? []).find((x) => x.key === 'company_name')?.value ??
                       'اسم المصنع'}
                   </div>
                   <div className="text-xs text-text-muted">
                     {drafts['company_address'] ??
-                      (settingsQuery.data ?? []).find((x) => x.key === 'company_address')?.value ??
+                      (settings.all ?? []).find((x) => x.key === 'company_address')?.value ??
                       ''}{' '}
                     |{' '}
                     {drafts['company_phone'] ??
-                      (settingsQuery.data ?? []).find((x) => x.key === 'company_phone')?.value ??
+                      (settings.all ?? []).find((x) => x.key === 'company_phone')?.value ??
                       ''}
                   </div>
                 </div>
-                {((settingsQuery.data ?? []).find((x) => x.key === 'company_logo_data_url')?.value ?? '') && (
+                {((settings.all ?? []).find((x) => x.key === 'company_logo_data_url')?.value ?? '') && (
                   <img
-                    src={(settingsQuery.data ?? []).find((x) => x.key === 'company_logo_data_url')!.value}
+                    src={(settings.all ?? []).find((x) => x.key === 'company_logo_data_url')!.value}
                     alt="شعار المصنع"
                     className="h-10 w-auto object-contain"
                   />
@@ -303,7 +303,7 @@ export function SettingsPage() {
               </div>
               <div className="text-[11px] text-center text-text-muted pt-1">
                 {drafts['print_footer_note'] ??
-                  (settingsQuery.data ?? []).find((x) => x.key === 'print_footer_note')?.value ??
+                  (settings.all ?? []).find((x) => x.key === 'print_footer_note')?.value ??
                   ''}
               </div>
             </div>
@@ -343,10 +343,10 @@ export function SettingsPage() {
               </Select>
             </div>
           </div>
-          {settingsQuery.isLoading ? (
+          {settings.isLoading ? (
             <PageSkeleton rows={5} />
-          ) : settingsQuery.isError ? (
-            <ErrorState onRetry={() => void settingsQuery.refetch()} />
+          ) : settings.isError ? (
+            <ErrorState onRetry={() => void settings.refetch()} />
           ) : filteredSettings.length === 0 ? (
             <EmptyState title={t('common.noData')} />
           ) : (

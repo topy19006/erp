@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useRememberedId } from '@renderer/lib/lastUsed'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { AlertTriangle, ArrowRightLeft, FileText, Plus } from 'lucide-react'
 import { fromMoneyInt } from '@shared/money'
@@ -14,9 +15,10 @@ export function LcPricingQuotationsTab() {
   const customersQ = useQuery({ queryKey: ['parties-customers'], queryFn: () => window.api.listParties('customer') })
   const quotesQ = useQuery({ queryKey: ['lc-quotations'], queryFn: () => window.api.listLcQuotations() })
 
-  const [customerId, setCustomerId] = useState(1)
-  const [machineId, setMachineId] = useState(1)
-  const [materialId, setMaterialId] = useState(1)
+  // بدون قيمة افتراضية: آخر اختيار صالح فقط
+  const [customerId, setCustomerId] = useRememberedId('lc.pricing.customerId', customersQ.data ?? [])
+  const [machineId, setMachineId] = useRememberedId('lc.pricing.machineId', machinesQ.data ?? [])
+  const [materialId, setMaterialId] = useRememberedId('lc.pricing.materialId', materialsQ.data ?? [])
   const [pricingBasis, setPricingBasis] = useState<'per_minute' | 'per_area_cm2' | 'per_piece' | 'per_cut_meter'>('per_minute')
   const [widthMm, setWidthMm] = useState('150')
   const [heightMm, setHeightMm] = useState('100')
@@ -108,6 +110,7 @@ export function LcPricingQuotationsTab() {
             ))}
           </Select>
           <Select label="الماكينة" value={machineId} onChange={(e) => setMachineId(Number(e.target.value))}>
+            <option value={0}>— اختر الماكينة —</option>
             {(machinesQ.data ?? []).map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name}
@@ -115,6 +118,7 @@ export function LcPricingQuotationsTab() {
             ))}
           </Select>
           <Select label="الخامة" value={materialId} onChange={(e) => setMaterialId(Number(e.target.value))}>
+            <option value={0}>— اختر الخامة —</option>
             {(materialsQ.data ?? []).map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name}
@@ -147,7 +151,12 @@ export function LcPricingQuotationsTab() {
         </div>
 
         <div className="mt-3 flex flex-wrap gap-2 items-center">
-          <Button onClick={() => calcMut.mutate()}>حساب السعر المقترح</Button>
+          <Button
+            onClick={() => calcMut.mutate()}
+            disabled={!customerId || !machineId || !materialId}
+          >
+            حساب السعر المقترح
+          </Button>
           <Button variant="secondary" onClick={() => createQuoteMut.mutate()}>
             <Plus className="w-4 h-4 ml-1" /> حفظ كعرض سعر مجمد
           </Button>
