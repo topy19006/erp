@@ -2,6 +2,22 @@
 
 إجمالي ملفات الواجهة التي تحتوي نصوصاً عربية مكتوبة مباشرة: **45** ملفاً.
 
+## الشاشات المستخرجة في هذا الفرع (١٠ شاشات)
+
+| الشاشة | الملف | ملاحظة |
+|--------|-------|--------|
+| أوامر القص والنقش | `features/lc/LcOrdersTab.tsx` | كل النصوص + حالات الأمر |
+| التسعير وعروض الأسعار | `features/lc/LcPricingQuotationsTab.tsx` | + رسائل النجاح |
+| حاسبة القص والنقش | `features/lc/LcPage.tsx` | |
+| أرضية المصنع والمعايرة | `features/lc/LcShopFloorTab.tsx` | |
+| ماكينات/خامات/بواقي القص | `features/lc/LcMasterTabs.tsx` | |
+| دليل الأصناف | `features/inventory/Inv2PartATab.tsx` | |
+| الماسح والجرد وكارت الصنف | `features/inventory/Inv2PartBTab.tsx` | |
+| الموظفون ومسيّر الرواتب | `features/hr/HrPage.tsx` | |
+| التحليلات والورديات | `features/hr/HrAnalyticsTab.tsx` | |
+| السلف والإجازات والمكافآت | `features/hr/HrLeavesLoansTab.tsx` | |
+| الإعدادات | `features/settings/SettingsPage.tsx` | |
+
 ## ما تم إنجازه في هذا الفرع
 
 - إضافة `src/renderer/src/locales/en.ts` (الإنجليزية) وتسجيلها في `i18n.ts` مع `fallbackLng: 'ar'`.
