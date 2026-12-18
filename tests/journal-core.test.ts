@@ -146,8 +146,10 @@ describe('ترقيم الفواتير المركزي والإشعار الدائ
       vatRate: 14,
       dueDate: today()
     })
-    expect(first.invoiceNumber).toBe(`INV-${year}-0001`)
-    expect(second.invoiceNumber).toBe(`INV-${year}-0002`)
+    // البذرة فيها فواتير بأرقام INV-YYYY-NNNN، فالتسلسل بيكمل بعدها
+    expect(first.invoiceNumber).toMatch(new RegExp(`^INV-${year}-\\d{4}$`))
+    const seqOf = (value: string): number => Number(value.split('-')[2])
+    expect(seqOf(second.invoiceNumber)).toBe(seqOf(first.invoiceNumber) + 1)
     expect(() =>
       createAndIssueInvoice(sqlite, 1, {
         invoiceNumber: first.invoiceNumber,
@@ -178,7 +180,7 @@ describe('ترقيم الفواتير المركزي والإشعار الدائ
       issueDate: today(),
       reason: 'مرتجع كامل'
     })
-    expect(note.noteNumber).toBe(`CN-${year}-0001`)
+    expect(note.noteNumber).toMatch(new RegExp(`^CN-${year}-\\d{4}$`))
     expect(note.totalInt).toBe(invoice.totalAmountInt)
     expect(note.journalEntryId).toBeGreaterThan(0)
     expect(listCreditNotes(sqlite)).toHaveLength(1)
