@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { useRememberedId } from '@renderer/lib/lastUsed'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { Printer, Plus, CheckCircle2, Play, Trash2 } from 'lucide-react'
 import { fromMoneyInt } from '@shared/money'
 import { Button } from '@renderer/components/ui/Button'
@@ -8,16 +9,8 @@ import { Badge } from '@renderer/components/ui/Feedback'
 import { Input, Select } from '@renderer/components/ui/FormControls'
 import { Section } from '@renderer/components/ui/Layout'
 
-const STATUS_AR: Record<string, string> = {
-  draft: 'مسودة',
-  approved: 'معتمد',
-  in_progress: 'قيد التنفيذ',
-  completed: 'منتهي',
-  delivered: 'مُسلَّم',
-  cancelled: 'ملغي'
-}
-
 export function LcOrdersTab() {
+  const { t } = useTranslation()
   const qc = useQueryClient()
   const ordersQ = useQuery({ queryKey: ['lc-orders'], queryFn: () => window.api.listLcOrders() })
   const machinesQ = useQuery({ queryKey: ['lc-machines'], queryFn: () => window.api.listLcMachines() })
@@ -97,85 +90,85 @@ export function LcOrdersTab() {
 
   return (
     <div className="space-y-4">
-      <Section title="إنشاء أمر قص ونقش جديد (LC-YYYY-NNNN)">
+      <Section title={t('lc.newOrderTitle')}>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <Input label="اسم الشغلانة" value={jobName} onChange={(e) => setJobName(e.target.value)} />
-          <Select label="العميل" value={customerId} onChange={(e) => setCustomerId(Number(e.target.value))}>
+          <Input label={t('lc.jobNameLabel')} value={jobName} onChange={(e) => setJobName(e.target.value)} />
+          <Select label={t('lc.customerLabel')} value={customerId} onChange={(e) => setCustomerId(Number(e.target.value))}>
             {(customersQ.data ?? []).map((c) => (
               <option key={c.id} value={c.id}>
                 {c.name}
               </option>
             ))}
           </Select>
-          <Select label="المصدر" value={sourceType} onChange={(e) => setSourceType(e.target.value as 'external' | 'internal')}>
-            <option value="external">عميل خارجي</option>
-            <option value="internal">أمر داخلي</option>
+          <Select label={t('lc.originLabel')} value={sourceType} onChange={(e) => setSourceType(e.target.value as 'external' | 'internal')}>
+            <option value="external">{t('lc.originExternal')}</option>
+            <option value="internal">{t('lc.originInternal')}</option>
           </Select>
-          <Select label="الأولوية" value={priority} onChange={(e) => setPriority(e.target.value as 'normal' | 'urgent' | 'critical')}>
-            <option value="normal">عادي</option>
-            <option value="urgent">عاجل</option>
-            <option value="critical">حرج</option>
+          <Select label={t('lc.priorityLabel')} value={priority} onChange={(e) => setPriority(e.target.value as 'normal' | 'urgent' | 'critical')}>
+            <option value="normal">{t('lc.priorityNormal')}</option>
+            <option value="urgent">{t('lc.priorityUrgent')}</option>
+            <option value="critical">{t('lc.priorityCritical')}</option>
           </Select>
-          <Select label="الماكينة" value={machineId} onChange={(e) => setMachineId(Number(e.target.value))}>
-            <option value={0}>— اختر الماكينة —</option>
+          <Select label={t('lc.machineLabel')} value={machineId} onChange={(e) => setMachineId(Number(e.target.value))}>
+            <option value={0}>{t('lc.selectMachine')}</option>
             {(machinesQ.data ?? []).map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name}
               </option>
             ))}
           </Select>
-          <Select label="الخامة" value={materialId} onChange={(e) => setMaterialId(Number(e.target.value))}>
-            <option value={0}>— اختر الخامة —</option>
+          <Select label={t('lc.materialLabel')} value={materialId} onChange={(e) => setMaterialId(Number(e.target.value))}>
+            <option value={0}>{t('lc.selectMaterial')}</option>
             {(materialsQ.data ?? []).map((m) => (
               <option key={m.id} value={m.id}>
                 {m.name}
               </option>
             ))}
           </Select>
-          <Select label="العملية" value={operation} onChange={(e) => setOperation(e.target.value as 'cut' | 'engrave' | 'plotter_cut')}>
-            <option value="cut">قص</option>
-            <option value="engrave">نقش</option>
-            <option value="plotter_cut">كتر بلوتر</option>
+          <Select label={t('lc.processLabel')} value={operation} onChange={(e) => setOperation(e.target.value as 'cut' | 'engrave' | 'plotter_cut')}>
+            <option value="cut">{t('lc.opCut')}</option>
+            <option value="engrave">{t('lc.opEngrave')}</option>
+            <option value="plotter_cut">{t('lc.opPlotter')}</option>
           </Select>
-          <Select label="ملكية الخامة" value={ownerType} onChange={(e) => setOwnerType(e.target.value as 'own' | 'customer' | 'remnant')}>
-            <option value="own">ملك المصنع</option>
-            <option value="customer">أمانة عميل</option>
-            <option value="remnant">بواقي</option>
+          <Select label={t('lc.ownerLabel')} value={ownerType} onChange={(e) => setOwnerType(e.target.value as 'own' | 'customer' | 'remnant')}>
+            <option value="own">{t('lc.ownerOwn')}</option>
+            <option value="customer">{t('lc.ownerCustomer')}</option>
+            <option value="remnant">{t('lc.ownerRemnant')}</option>
           </Select>
-          <Input label="اسم التصميم" value={designName} onChange={(e) => setDesignName(e.target.value)} />
-          <Input label="مسار صورة المعاينة" value={previewPath} onChange={(e) => setPreviewPath(e.target.value)} placeholder="C:\...\preview.png" />
+          <Input label={t('lc.designNameLabel')} value={designName} onChange={(e) => setDesignName(e.target.value)} />
+          <Input label={t('lc.previewPathLabel')} value={previewPath} onChange={(e) => setPreviewPath(e.target.value)} placeholder="C:\...\preview.png" />
           <div className="grid grid-cols-3 gap-2">
-            <Input label="عرض مم" value={widthMm} onChange={(e) => setWidthMm(e.target.value)} />
-            <Input label="ارتفاع مم" value={heightMm} onChange={(e) => setHeightMm(e.target.value)} />
-            <Input label="الكمية" value={qty} onChange={(e) => setQty(e.target.value)} />
+            <Input label={t('lc.widthMmLabel')} value={widthMm} onChange={(e) => setWidthMm(e.target.value)} />
+            <Input label={t('lc.heightMmLabel')} value={heightMm} onChange={(e) => setHeightMm(e.target.value)} />
+            <Input label={t('lc.qtyLabel')} value={qty} onChange={(e) => setQty(e.target.value)} />
           </div>
-          <Input label="تاريخ التسليم" type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
+          <Input label={t('lc.dueDateLabel')} type="date" value={dueDate} onChange={(e) => setDueDate(e.target.value)} />
         </div>
         <div className="mt-3 flex items-center gap-3">
           <Button
             onClick={() => createMut.mutate()}
             disabled={createMut.isPending || !customerId || !machineId || !materialId}
           >
-            <Plus className="w-4 h-4 ml-1" /> إنشاء أمر
+            <Plus className="w-4 h-4 ml-1" />{t('lc.createOrderBtn')}
           </Button>
           {errorMsg && <span className="text-sm text-rose-600">{errorMsg}</span>}
         </div>
       </Section>
 
-      <Section title="أوامر قسم القص والنقش">
+      <Section title={t('lc.ordersSectionTitle')}>
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-right border-collapse">
             <thead>
               <tr className="border-b border-slate-200 text-slate-600">
-                <th className="p-2">رقم الأمر</th>
-                <th className="p-2">الشغلانة</th>
-                <th className="p-2">العميل</th>
-                <th className="p-2">الماكينة</th>
-                <th className="p-2">الكمية</th>
-                <th className="p-2">الحالة</th>
-                <th className="p-2">التقديرية</th>
-                <th className="p-2">الفعلية</th>
-                <th className="p-2">إجراءات</th>
+                <th className="p-2">{t('lc.colOrderNo')}</th>
+                <th className="p-2">{t('lc.colJob')}</th>
+                <th className="p-2">{t('lc.customerLabel')}</th>
+                <th className="p-2">{t('lc.machineLabel')}</th>
+                <th className="p-2">{t('lc.qtyLabel')}</th>
+                <th className="p-2">{t('lc.colStatus')}</th>
+                <th className="p-2">{t('lc.colEst')}</th>
+                <th className="p-2">{t('lc.colActual')}</th>
+                <th className="p-2">{t('lc.colActions')}</th>
               </tr>
             </thead>
             <tbody>
@@ -188,14 +181,14 @@ export function LcOrdersTab() {
                   <td className="p-2">{r.totalQty}</td>
                   <td className="p-2">
                     <Badge tone={r.status === 'cancelled' ? 'danger' : r.status === 'completed' ? 'success' : 'info'}>
-                      {STATUS_AR[r.status] ?? r.status}
+                      {t(`orderStatus.${r.status}`, { defaultValue: r.status })}
                     </Badge>
                   </td>
                   <td className="p-2">
-                    {r.estTotalCostInt === null ? '—' : `${fromMoneyInt(r.estTotalCostInt)} ج.م`}
+                    {r.estTotalCostInt === null ? '—' : `${fromMoneyInt(r.estTotalCostInt)} ${t('common.currencyEgp')}`}
                   </td>
                   <td className="p-2">
-                    {r.actualTotalCostInt === null ? '—' : `${fromMoneyInt(r.actualTotalCostInt)} ج.م`}
+                    {r.actualTotalCostInt === null ? '—' : `${fromMoneyInt(r.actualTotalCostInt)} ${t('common.currencyEgp')}`}
                   </td>
                   <td className="p-2">
                     <div className="flex flex-wrap gap-1">
@@ -206,7 +199,7 @@ export function LcOrdersTab() {
                             variant="secondary"
                             onClick={() => transitionMut.mutate({ orderId: r.id, nextStatus: 'approved' })}
                           >
-                            <CheckCircle2 className="w-3.5 h-3.5 ml-1" /> اعتماد
+                            <CheckCircle2 className="w-3.5 h-3.5 ml-1" />{t('lc.approveBtn')}
                           </Button>
                           <Button size="sm" variant="ghost" onClick={() => deleteMut.mutate(r.id)}>
                             <Trash2 className="w-3.5 h-3.5 text-rose-600" />
@@ -219,7 +212,7 @@ export function LcOrdersTab() {
                           variant="secondary"
                           onClick={() => transitionMut.mutate({ orderId: r.id, nextStatus: 'in_progress' })}
                         >
-                          <Play className="w-3.5 h-3.5 ml-1" /> بدء
+                          <Play className="w-3.5 h-3.5 ml-1" />{t('lc.startBtn')}
                         </Button>
                       )}
                       {r.status === 'in_progress' && (
@@ -235,7 +228,7 @@ export function LcOrdersTab() {
                         size="sm"
                         variant="ghost"
                         onClick={() => void window.api.printLcTechSheet(r.id, 1)}
-                        title="طباعة ورقة الفني PDF"
+                        title={t('lc.printSheetPdf')}
                       >
                         <Printer className="w-3.5 h-3.5" />
                       </Button>

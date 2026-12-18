@@ -22,12 +22,12 @@ import { SystemHealthBackupTab } from './SystemHealthBackupTab'
 type SysTab = 'company' | 'settings' | 'backup_health' | 'audit'
 
 const COMPANY_KEYS = [
-  { key: 'company_name', label: 'اسم المصنع / المنشأة' },
-  { key: 'company_address', label: 'العنوان' },
-  { key: 'company_phone', label: 'رقم الهاتف' },
-  { key: 'company_tax_id', label: 'الرقم الضريبي' },
-  { key: 'company_commercial_reg', label: 'السجل التجاري' },
-  { key: 'print_footer_note', label: 'تذييل المطبوعات والفواتير' }
+  { key: 'company_name', labelKey: 'settings.companyName' },
+  { key: 'company_address', labelKey: 'settings.companyAddress' },
+  { key: 'company_phone', labelKey: 'settings.companyPhone' },
+  { key: 'company_tax_id', labelKey: 'settings.companyTaxId' },
+  { key: 'company_commercial_reg', labelKey: 'settings.companyCommercialReg' },
+  { key: 'print_footer_note', labelKey: 'settings.footerNote' }
 ] as const
 
 function classifySetting(key: string): string {
@@ -190,7 +190,7 @@ export function SettingsPage() {
   async function handleMarkReviewed() {
     try {
       const res = await window.api.markAllSettingsReviewed()
-      pushToast('success', `تم اعتماد ${res.updatedCount} إعداد كإعدادات فعلية`)
+      pushToast('success', t('settings.reviewedOk', { count: res.updatedCount }))
       await qc.invalidateQueries({ queryKey: ['settings'] })
     } catch (err) {
       pushToast('error', errorText(err))
@@ -205,32 +205,32 @@ export function SettingsPage() {
         value={tab}
         onValueChange={(v) => setTab(v as SysTab)}
         items={[
-          { value: 'company', label: 'هوية المنشأة', icon: <Building2 size={14} /> },
+          { value: 'company', label: t('settings.tabCompany'), icon: <Building2 size={14} /> },
           {
             value: 'settings',
-            label: 'إعدادات التشغيل والضرائب',
+            label: t('settings.tabSettings'),
             icon: <SettingsIcon size={14} />,
             badge: exampleCount > 0 ? exampleCount : undefined
           },
-          { value: 'backup_health', label: 'النسخ الاحتياطي وصحة النظام', icon: <Database size={14} /> },
-          { value: 'audit', label: 'سجل التدقيق والرقابة', icon: <ShieldAlert size={14} /> }
+          { value: 'backup_health', label: t('settings.tabBackup'), icon: <Database size={14} /> },
+          { value: 'audit', label: t('settings.tabAudit'), icon: <ShieldAlert size={14} /> }
         ]}
       />
 
       {tab === 'company' && (
         <Section
-          title="بيانات هوية المصنع / المنشأة"
-          description="تظهر هذه البيانات في ترويسة وتذييل الفواتير والتقارير المطبوعة"
+          title={t('settings.companySectionTitle')}
+          description={t('settings.companySectionDesc')}
         >
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-            {COMPANY_KEYS.map(({ key, label }) => {
+            {COMPANY_KEYS.map(({ key, labelKey }) => {
               const s = (settings.all ?? []).find((x) => x.key === key)
               const val = drafts[key] ?? s?.value ?? ''
               return (
                 <div key={key} className="flex items-end gap-2">
                   <div className="flex-1">
                     <Input
-                      label={label}
+                      label={t(labelKey)}
                       value={val}
                       onChange={(e) => setDrafts((d) => ({ ...d, [key]: e.target.value }))}
                     />
@@ -250,7 +250,7 @@ export function SettingsPage() {
 
           <div className="mt-5 pt-4 border-t border-border grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
             <div className="space-y-2">
-              <label className="block text-xs font-semibold text-text-muted">شعار المصنع (يظهر في الترويسة)</label>
+              <label className="block text-xs font-semibold text-text-muted">{t('settings.logoLabel')}</label>
               <input
                 type="file"
                 accept="image/*"
@@ -263,7 +263,7 @@ export function SettingsPage() {
                     void window.api
                       .updateSetting('company_logo_data_url', dataUrl)
                       .then(() => {
-                        pushToast('success', 'تم حفظ شعار المصنع')
+                        pushToast('success', t('settings.logoSaved'))
                         void qc.invalidateQueries({ queryKey: ['settings'] })
                       })
                       .catch((err) => pushToast('error', errorText(err)))
@@ -275,13 +275,13 @@ export function SettingsPage() {
             </div>
 
             <div className="p-4 rounded-xl border border-border bg-white text-right space-y-2 shadow-sm">
-              <div className="text-[11px] text-text-muted">معاينة حية لترويسة وتذييل المطبوعات:</div>
+              <div className="text-[11px] text-text-muted">{t('settings.previewLabel')}</div>
               <div className="flex items-center justify-between border-b pb-2">
                 <div>
                   <div className="font-bold text-sm">
                     {drafts['company_name'] ??
                       (settings.all ?? []).find((x) => x.key === 'company_name')?.value ??
-                      'اسم المصنع'}
+                      t('settings.factoryNamePlaceholder')}
                   </div>
                   <div className="text-xs text-text-muted">
                     {drafts['company_address'] ??
@@ -296,7 +296,7 @@ export function SettingsPage() {
                 {((settings.all ?? []).find((x) => x.key === 'company_logo_data_url')?.value ?? '') && (
                   <img
                     src={(settings.all ?? []).find((x) => x.key === 'company_logo_data_url')!.value}
-                    alt="شعار المصنع"
+                    alt={t('settings.logoAlt')}
                     className="h-10 w-auto object-contain"
                   />
                 )}
@@ -318,7 +318,7 @@ export function SettingsPage() {
             exampleCount > 0 ? (
               <Button size="sm" variant="secondary" type="button" onClick={() => void handleMarkReviewed()}>
                 <CheckCheck size={14} />
-                <span>اعتماد الإعدادات التجريبية ({exampleCount})</span>
+                <span>{t('settings.approveExamples', { count: exampleCount })}</span>
               </Button>
             ) : undefined
           }
@@ -326,20 +326,20 @@ export function SettingsPage() {
           <div className="flex flex-wrap gap-3 mb-4">
             <div className="w-64">
               <Input
-                label="بحث في الإعدادات"
+                label={t('settings.searchLabel')}
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
-                placeholder="اسم الإعداد..."
+                placeholder={t('settings.searchPlaceholder')}
               />
             </div>
             <div className="w-52">
-              <Select label="التصنيف" value={catFilter} onChange={(e) => setCatFilter(e.target.value)}>
-                <option value="all">الكل</option>
-                <option value="security">الأمان والنسخ الاحتياطي</option>
-                <option value="accounting">المحاسبة والضرائب</option>
-                <option value="production">الإنتاج والتشغيل</option>
-                <option value="hr">الموارد البشرية</option>
-                <option value="expenses">المصروفات</option>
+              <Select label={t('settings.categoryLabel')} value={catFilter} onChange={(e) => setCatFilter(e.target.value)}>
+                <option value="all">{t('settings.catAll')}</option>
+                <option value="security">{t('settings.catSecurity')}</option>
+                <option value="accounting">{t('settings.catAccounting')}</option>
+                <option value="production">{t('settings.catProduction')}</option>
+                <option value="hr">{t('settings.catHr')}</option>
+                <option value="expenses">{t('settings.catExpenses')}</option>
               </Select>
             </div>
           </div>
