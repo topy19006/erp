@@ -12,6 +12,7 @@ import type {
 } from '@shared/contracts'
 import { formatMoney, toMoneyInt } from '@shared/money'
 import { writeAuditLog } from '@main/services/audit'
+import { nextDocumentNumber } from './documents'
 
 type AccountType = AccountDto['accountType']
 
@@ -419,7 +420,8 @@ export function createAndIssueInvoice(
   sqlite: Database.Database,
   actorUserId: number,
   input: {
-    invoiceNumber: string
+    /** لو فاضي، النظام يولّد INV-YYYY-NNNN متسلسل. */
+    invoiceNumber?: string
     customerId: number
     productionOrderId?: number
     totalAmount: number
@@ -433,17 +435,22 @@ export function createAndIssueInvoice(
   const totalAmountInt = subtotalAmountInt + vatAmountInt
   const vatRatePctInt = toMoneyInt(vatRate)
   const issuedAt = new Date().toISOString().slice(0, 10)
+  const requestedNumber = (input.invoiceNumber ?? '').trim()
   const invoiceId = sqlite.transaction(() => {
     const customer = sqlite
       .prepare(`SELECT id FROM customers WHERE id = ? AND deleted_at IS NULL`)
       .get(input.customerId) as { id: number } | undefined
     if (!customer) throw new Error('العميل غير موجود')
+    const invoiceNumber =
+      requestedNumber.length > 0 ? requestedNumber : nextDocumentNumber(sqlite, 'invoice', issuedAt)
+    const duplicate = sqlite.prepare(`SELECT 1 FROM invoices WHERE invoice_number = ?`).get(invoiceNumber)
+    if (duplicate) throw new Error('رقم الفاتورة مستخدم بالفعل')
     const info = sqlite
       .prepare(
         `INSERT INTO invoices (invoice_number, order_id, customer_id, status, total_amount_int, paid_amount_int, issued_at, due_date)
          VALUES (?, ?, ?, 'issued', ?, 0, ?, ?)`
       )
-      .run(input.invoiceNumber.trim(), input.productionOrderId ?? null, input.customerId, totalAmountInt, issuedAt, input.dueDate)
+      .run(invoiceNumber, input.productionOrderId ?? null, input.customerId, totalAmountInt, issuedAt, input.dueDate)
     const id = Number(info.lastInsertRowid)
     sqlite
       .prepare(
@@ -459,7 +466,7 @@ export function createAndIssueInvoice(
     if (vatAmountInt > 0) lines.push({ accountCode: '2300', debitInt: 0, creditInt: vatAmountInt })
     postSystemJournalEntry(sqlite, {
       journalType: 'system',
-      description: `إصدار فاتورة مبيعات رقم ${input.invoiceNumber.trim()}`,
+      description: `إصدار فاتورة مبيعات رقم ${invoiceNumber}`,
       referenceType: 'invoice',
       referenceId: String(id),
       lines
