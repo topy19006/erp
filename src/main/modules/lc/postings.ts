@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3'
+import { getMappedAccountCode } from '@main/modules/accounting/accountMapping'
 import { postSystemJournalEntry } from '@main/modules/accounting/service'
 
 export function postLcMaterialIssueToWip(
@@ -16,8 +17,8 @@ export function postLcMaterialIssueToWip(
     referenceType: 'lc_order_issue',
     referenceId: String(orderId),
     lines: [
-      { accountCode: '1310', debitInt: amountInt, creditInt: 0 },
-      { accountCode: '1300', debitInt: 0, creditInt: amountInt }
+      { accountCode: getMappedAccountCode(sqlite, 'wip'), debitInt: amountInt, creditInt: 0 },
+      { accountCode: getMappedAccountCode(sqlite, 'inventory'), debitInt: 0, creditInt: amountInt }
     ]
   })
 }
@@ -33,10 +34,10 @@ export function postLcLaborAndOverheadToWip(
   if (total <= 0) return
 
   const lines: Array<{ accountCode: string; debitInt: number; creditInt: number }> = [
-    { accountCode: '1310', debitInt: total, creditInt: 0 }
+    { accountCode: getMappedAccountCode(sqlite, 'wip'), debitInt: total, creditInt: 0 }
   ]
-  if (laborInt > 0) lines.push({ accountCode: '2200', debitInt: 0, creditInt: laborInt })
-  if (overheadInt > 0) lines.push({ accountCode: '5260', debitInt: 0, creditInt: overheadInt })
+  if (laborInt > 0) lines.push({ accountCode: getMappedAccountCode(sqlite, 'wages_payable'), debitInt: 0, creditInt: laborInt })
+  if (overheadInt > 0) lines.push({ accountCode: getMappedAccountCode(sqlite, 'overhead_applied'), debitInt: 0, creditInt: overheadInt })
 
   postSystemJournalEntry(sqlite, {
     journalType: 'system',
@@ -62,8 +63,8 @@ export function postLcWasteFromWip(
     referenceType: 'lc_waste',
     referenceId: String(refId),
     lines: [
-      { accountCode: '5150', debitInt: wasteInt, creditInt: 0 },
-      { accountCode: '1310', debitInt: 0, creditInt: wasteInt }
+      { accountCode: getMappedAccountCode(sqlite, 'production_waste'), debitInt: wasteInt, creditInt: 0 },
+      { accountCode: getMappedAccountCode(sqlite, 'wip'), debitInt: 0, creditInt: wasteInt }
     ]
   })
 }
@@ -83,8 +84,8 @@ export function postLcRemnantReturnToStock(
     referenceType: 'lc_remnant_return',
     referenceId: String(refId),
     lines: [
-      { accountCode: '1300', debitInt: remnantValueInt, creditInt: 0 },
-      { accountCode: '1310', debitInt: 0, creditInt: remnantValueInt }
+      { accountCode: getMappedAccountCode(sqlite, 'inventory'), debitInt: remnantValueInt, creditInt: 0 },
+      { accountCode: getMappedAccountCode(sqlite, 'wip'), debitInt: 0, creditInt: remnantValueInt }
     ]
   })
 }
@@ -105,8 +106,8 @@ export function postLcCompletion(
       referenceType: 'lc_internal_transfer',
       referenceId: String(orderId),
       lines: [
-        { accountCode: '5100', debitInt: amountInt, creditInt: 0 },
-        { accountCode: '4900', debitInt: 0, creditInt: amountInt }
+        { accountCode: getMappedAccountCode(sqlite, 'cogs'), debitInt: amountInt, creditInt: 0 },
+        { accountCode: getMappedAccountCode(sqlite, 'internal_elimination'), debitInt: 0, creditInt: amountInt }
       ]
     })
     return
@@ -118,8 +119,8 @@ export function postLcCompletion(
     referenceType: 'lc_finished_goods',
     referenceId: String(orderId),
     lines: [
-      { accountCode: '1320', debitInt: amountInt, creditInt: 0 },
-      { accountCode: '1310', debitInt: 0, creditInt: amountInt }
+      { accountCode: getMappedAccountCode(sqlite, 'finished_goods'), debitInt: amountInt, creditInt: 0 },
+      { accountCode: getMappedAccountCode(sqlite, 'wip'), debitInt: 0, creditInt: amountInt }
     ]
   })
 }

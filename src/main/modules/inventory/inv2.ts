@@ -1,6 +1,7 @@
 import Decimal from 'decimal.js'
 import ExcelJS from 'exceljs'
 import type Database from 'better-sqlite3'
+import { getMappedAccountCode } from '@main/modules/accounting/accountMapping'
 import { canViewCostAndProfit, type UserRole } from '@shared/constants'
 import { fromMoneyInt, fromQtyInt, MONEY_SCALE, toMoneyInt, toQtyInt } from '@shared/money'
 import { convertUnitCostToBase, convertUnitQty } from '@shared/units'
@@ -734,8 +735,8 @@ export function postReceipt(sqlite: Database.Database, actorUserId: number, rece
         referenceType: 'inv_receipt',
         referenceId: String(receiptId),
         lines: [
-          { accountCode: '1300', debitInt: totalOwnStockValueInt, creditInt: 0 },
-          { accountCode: '2100', debitInt: 0, creditInt: totalOwnStockValueInt }
+          { accountCode: getMappedAccountCode(sqlite, 'inventory'), debitInt: totalOwnStockValueInt, creditInt: 0 },
+          { accountCode: getMappedAccountCode(sqlite, 'accounts_payable'), debitInt: 0, creditInt: totalOwnStockValueInt }
         ]
       })
     }

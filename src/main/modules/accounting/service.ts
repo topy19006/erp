@@ -1,5 +1,6 @@
 import Decimal from 'decimal.js'
 import type Database from 'better-sqlite3'
+import { getMappedAccountCode } from './accountMapping'
 import { writeFile } from 'fs/promises'
 import type {
   AccountDto,
@@ -460,10 +461,10 @@ export function createAndIssueInvoice(
       .run(id, subtotalAmountInt, vatAmountInt, vatRatePctInt)
     sqlite.prepare(`UPDATE customers SET balance_int = balance_int + ? WHERE id = ?`).run(totalAmountInt, input.customerId)
     const lines: JournalLineInput[] = [
-      { accountCode: '1200', debitInt: totalAmountInt, creditInt: 0 },
-      { accountCode: '4100', debitInt: 0, creditInt: subtotalAmountInt }
+      { accountCode: getMappedAccountCode(sqlite, 'accounts_receivable'), debitInt: totalAmountInt, creditInt: 0 },
+      { accountCode: getMappedAccountCode(sqlite, 'sales_revenue'), debitInt: 0, creditInt: subtotalAmountInt }
     ]
-    if (vatAmountInt > 0) lines.push({ accountCode: '2300', debitInt: 0, creditInt: vatAmountInt })
+    if (vatAmountInt > 0) lines.push({ accountCode: getMappedAccountCode(sqlite, 'vat_output'), debitInt: 0, creditInt: vatAmountInt })
     postSystemJournalEntry(sqlite, {
       journalType: 'system',
       description: `إصدار فاتورة مبيعات رقم ${invoiceNumber}`,
@@ -517,7 +518,7 @@ export function recordInvoicePayment(
       referenceId: String(invoice.id),
       lines: [
         { accountCode: input.method === 'cash' ? '1100' : '1110', debitInt: amountInt, creditInt: 0 },
-        { accountCode: '1200', debitInt: 0, creditInt: amountInt }
+        { accountCode: getMappedAccountCode(sqlite, 'accounts_receivable'), debitInt: 0, creditInt: amountInt }
       ]
     })
     writeAuditLog(sqlite, {
@@ -550,10 +551,10 @@ export function reverseInvoice(sqlite: Database.Database, actorUserId: number, i
     const unpaidInt = invoice.totalAmountInt - invoice.paidAmountInt
     if (unpaidInt > 0) sqlite.prepare(`UPDATE customers SET balance_int = balance_int - ? WHERE id = ?`).run(unpaidInt, invoice.customerId)
     const reversalLines: JournalLineInput[] = [
-      { accountCode: '4100', debitInt: invoice.subtotalAmountInt, creditInt: 0 },
-      { accountCode: '1200', debitInt: 0, creditInt: invoice.totalAmountInt }
+      { accountCode: getMappedAccountCode(sqlite, 'sales_revenue'), debitInt: invoice.subtotalAmountInt, creditInt: 0 },
+      { accountCode: getMappedAccountCode(sqlite, 'accounts_receivable'), debitInt: 0, creditInt: invoice.totalAmountInt }
     ]
-    if (invoice.vatAmountInt > 0) reversalLines.push({ accountCode: '2300', debitInt: invoice.vatAmountInt, creditInt: 0 })
+    if (invoice.vatAmountInt > 0) reversalLines.push({ accountCode: getMappedAccountCode(sqlite, 'vat_output'), debitInt: invoice.vatAmountInt, creditInt: 0 })
     postSystemJournalEntry(sqlite, {
       journalType: 'system',
       description: `إشعار دائن / عكس فاتورة رقم ${invoice.invoiceNumber}`,
@@ -572,7 +573,7 @@ export function reverseInvoice(sqlite: Database.Database, actorUserId: number, i
         referenceType: 'invoice_refund',
         referenceId: String(invoice.id),
         lines: [
-          { accountCode: '1200', debitInt: payment.amountInt, creditInt: 0 },
+          { accountCode: getMappedAccountCode(sqlite, 'accounts_receivable'), debitInt: payment.amountInt, creditInt: 0 },
           { accountCode: payment.method === 'cash' ? '1100' : '1110', debitInt: 0, creditInt: payment.amountInt }
         ]
       })

@@ -2,7 +2,7 @@ import type Database from 'better-sqlite3'
 import { toMoneyInt } from '@shared/money'
 import { writeAuditLog } from '@main/services/audit'
 import { nextDocumentNumber } from './documents'
-import { getMappedAccountCode } from './accCore'
+import { getMappedAccountCode } from './accountMapping'
 import { postSystemJournalEntry } from './service'
 
 export interface CreditNoteDto {
