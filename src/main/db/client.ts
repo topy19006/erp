@@ -378,6 +378,40 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
     CREATE UNIQUE INDEX IF NOT EXISTS idx_stock_balances_key
       ON stock_balances(item_id, location_id, owner_type, COALESCE(owner_customer_id, 0));
     CREATE INDEX IF NOT EXISTS idx_stock_balances_item_loc ON stock_balances(item_id, location_id);
+
+    -- stock_balances is the single source of truth for on-hand quantity.
+    -- items.current_qty_int is a derived cache kept in sync here, so no code path
+    -- can write a balance without the item total following it.
+    CREATE TRIGGER IF NOT EXISTS trg_stock_balances_ai
+    AFTER INSERT ON stock_balances
+    BEGIN
+      UPDATE items SET current_qty_int = (
+        SELECT COALESCE(SUM(qty_int), 0) FROM stock_balances
+        WHERE item_id = NEW.item_id AND owner_type = 'own'
+      ) WHERE id = NEW.item_id;
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS trg_stock_balances_au
+    AFTER UPDATE OF qty_int, item_id, owner_type ON stock_balances
+    BEGIN
+      UPDATE items SET current_qty_int = (
+        SELECT COALESCE(SUM(qty_int), 0) FROM stock_balances
+        WHERE item_id = OLD.item_id AND owner_type = 'own'
+      ) WHERE id = OLD.item_id;
+      UPDATE items SET current_qty_int = (
+        SELECT COALESCE(SUM(qty_int), 0) FROM stock_balances
+        WHERE item_id = NEW.item_id AND owner_type = 'own'
+      ) WHERE id = NEW.item_id AND NEW.item_id <> OLD.item_id;
+    END;
+
+    CREATE TRIGGER IF NOT EXISTS trg_stock_balances_ad
+    AFTER DELETE ON stock_balances
+    BEGIN
+      UPDATE items SET current_qty_int = (
+        SELECT COALESCE(SUM(qty_int), 0) FROM stock_balances
+        WHERE item_id = OLD.item_id AND owner_type = 'own'
+      ) WHERE id = OLD.item_id;
+    END;
     CREATE INDEX IF NOT EXISTS idx_stock_balances_owner_cust ON stock_balances(owner_type, owner_customer_id);
 
     CREATE TABLE IF NOT EXISTS fabric_rolls (
@@ -465,6 +499,17 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
       )
       .run(mainLoc.id)
   }
+
+  // Reconcile the derived item balance with its balances once at startup, so a database
+  // that drifted under the old dual-write paths converges on the single source of truth.
+  sqlite.exec(`
+    UPDATE items
+       SET current_qty_int = (
+         SELECT COALESCE(SUM(sb.qty_int), 0) FROM stock_balances sb
+         WHERE sb.item_id = items.id AND sb.owner_type = 'own'
+       )
+     WHERE EXISTS (SELECT 1 FROM stock_balances sb2 WHERE sb2.item_id = items.id)
+  `)
 
   // Seed inventory ownership settings idempotently
   const seedSetting = sqlite.prepare(

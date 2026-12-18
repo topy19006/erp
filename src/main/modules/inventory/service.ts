@@ -162,7 +162,12 @@ function assertSufficientBalance(
   }
 }
 
-function syncItemTotalOwnQty(sqlite: Database.Database, itemId: number): number {
+/**
+ * Recomputes items.current_qty_int from stock_balances, the single source of truth for on-hand
+ * quantity. The stock_balances triggers in client.ts keep the derived column in sync on every
+ * write; this helper exists for explicit refreshes and for repairing a drifted database.
+ */
+export function recomputeItemOnHandQty(sqlite: Database.Database, itemId: number): number {
   const row = sqlite
     .prepare(
       `SELECT COALESCE(SUM(qty_int), 0) AS totalOwnQtyInt
@@ -1013,7 +1018,7 @@ export function executeInventoryOperation(
       }
     }
 
-    const nextOwnTotal = syncItemTotalOwnQty(sqlite, item.id)
+    const nextOwnTotal = recomputeItemOnHandQty(sqlite, item.id)
 
     const moveInfo = insertMovement.run(
       item.id,

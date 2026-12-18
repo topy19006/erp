@@ -277,10 +277,6 @@ export function approveCountSession(
         .run(l.varInt, nowIso, l.itemId, s.locationId, s.ownerType)
 
       sqlite
-        .prepare(`UPDATE items SET current_qty_int = current_qty_int + ? WHERE id = ?`)
-        .run(l.varInt, l.itemId)
-
-      sqlite
         .prepare(
           `INSERT INTO stock_movements
              (item_id, location_id, owner_type, movement_type, qty_int, unit_cost_int, delivery_note_no, reason, created_at)
