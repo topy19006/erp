@@ -335,7 +335,7 @@ export function createManualJournal(
       referenceId: input.entryNumber,
       lines,
       createdAt
-    })
+    }).entryId
     writeAuditLog(sqlite, {
       userId: actorUserId,
       action: 'CREATE_MANUAL_JOURNAL',
