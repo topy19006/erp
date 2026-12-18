@@ -660,7 +660,7 @@ export function HrPage() {
       },
       {
         accessorKey: 'allowanceAmountInt',
-        header: () => 'البدلات',
+        header: () => t('hr.colAllowances'),
         meta: { align: 'numeric' },
         cell: (c) => {
           const v = c.getValue() as number | null | undefined
@@ -669,7 +669,7 @@ export function HrPage() {
       },
       {
         accessorKey: 'bonusAmountInt',
-        header: () => 'المكافآت',
+        header: () => t('hr.colBonuses'),
         meta: { align: 'numeric' },
         cell: (c) => {
           const v = c.getValue() as number | null | undefined
@@ -678,7 +678,7 @@ export function HrPage() {
       },
       {
         accessorKey: 'loanDeductionInt',
-        header: () => 'قسط السلفة',
+        header: () => t('hr.colLoanInstalment'),
         meta: { align: 'numeric' },
         cell: (c) => {
           const v = c.getValue() as number | null | undefined
@@ -713,12 +713,12 @@ export function HrPage() {
       },
       {
         accessorKey: 'status',
-        header: () => 'الحالة',
+        header: () => t('common.status'),
         cell: (c) => {
           const st = (c.getValue() as string | undefined) ?? 'posted'
           return (
             <Badge tone={st === 'disbursed' ? 'success' : 'neutral'}>
-              {st === 'disbursed' ? 'تم الصرف' : 'مرحّل'}
+              {st === 'disbursed' ? t('hr.statusDisbursed') : t('hr.statusPosted')}
             </Badge>
           )
         }
@@ -889,7 +889,7 @@ export function HrPage() {
           items={[
             {
               value: 'analytics',
-              label: 'التحليلات والورديات',
+              label: t('hr.tabAnalytics'),
               icon: <Icon icon={BarChart3} size={14} />
             },
             {
@@ -908,7 +908,7 @@ export function HrPage() {
             },
             {
               value: 'leaves_loans',
-              label: 'السلف والإجازات والمكافآت',
+              label: t('hr.tabLeavesLoans'),
               icon: <Icon icon={CalendarDays} size={14} />
             },
             {
@@ -978,13 +978,13 @@ export function HrPage() {
                 type="button"
                 onClick={() => {
                   void window.api.markAllActivePresent(workDate).then((res) => {
-                    pushToast('success', `تم تحضير ${res.insertedCount} موظف نشط`)
+                    pushToast('success', t('hr.preparedActive', { count: res.insertedCount }))
                     void qc.invalidateQueries({ queryKey: ['hr-daily', workDate] })
                   })
                 }}
               >
                 <Icon icon={CheckCircle2} size={14} />
-                <span>تحضير جميع النشطين اليوم</span>
+                <span>{t('hr.prepareAllActive')}</span>
               </Button>
             </div>
 
@@ -1288,9 +1288,9 @@ export function HrPage() {
                 <Select
                   value={disburseBoxId}
                   onChange={(e) => setDisburseBoxId(Number(e.target.value))}
-                  aria-label="خزينة صرف الرواتب"
+                  aria-label={t('hr.payrollCashBox')}
                 >
-                  <option value={0}>اختر الخزينة / البنك للصرف...</option>
+                  <option value={0}>{t('hr.selectCashBoxToPay')}</option>
                   {(boxesQuery.data ?? []).map((b) => (
                     <option key={b.id} value={b.id}>
                       {b.name}
@@ -1310,7 +1310,7 @@ export function HrPage() {
                       entryDate: new Date().toISOString().slice(0, 10)
                     })
                     .then((res) => {
-                      pushToast('success', `تم صرف رواتب ${res.disbursedCount} موظف بنجاح`)
+                      pushToast('success', t('hr.disbursedOk', { count: res.disbursedCount }))
                       void qc.invalidateQueries({ queryKey: ['hr-payroll', month] })
                       void qc.invalidateQueries({ queryKey: ['acc-boxes'] })
                     })
@@ -1320,7 +1320,7 @@ export function HrPage() {
                 }}
               >
                 <Icon icon={Banknote} size={14} />
-                <span>صرف الرواتب</span>
+                <span>{t('hr.disbursePayroll')}</span>
               </Button>
               <Button
                 variant="outline"
@@ -1329,9 +1329,9 @@ export function HrPage() {
                 disabled={(payrollQuery.data ?? []).length === 0}
                 onClick={() => {
                   void window.api
-                    .reversePayrollRun(month, 'عكس مسير الرواتب من شاشة الموارد البشرية')
+                    .reversePayrollRun(month, t('hr.reverseReason'))
                     .then(() => {
-                      pushToast('success', 'تم عكس مسير الرواتب وفك قفل الخياطة')
+                      pushToast('success', t('hr.reversedOk'))
                       void qc.invalidateQueries({ queryKey: ['hr-payroll', month] })
                       void qc.invalidateQueries({ queryKey: ['hr-loans'] })
                     })
@@ -1341,7 +1341,7 @@ export function HrPage() {
                 }}
               >
                 <Icon icon={RotateCcw} size={14} />
-                <span>عكس المسير</span>
+                <span>{t('hr.reverseRun')}</span>
               </Button>
             </div>
             <div className="flex flex-wrap items-center gap-2">
@@ -1517,7 +1517,7 @@ export function HrPage() {
               required
             />
             <Input
-              label="البدل الثابت الشهري"
+              label={t('hr.fixedMonthlyAllowance')}
               type="number"
               step="0.01"
               value={fixedAllowance}
@@ -1525,26 +1525,26 @@ export function HrPage() {
             />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-            <Input label="الهاتف" value={phone} onChange={(e) => setPhone(e.target.value)} />
-            <Input label="الرقم القومي" value={nationalId} onChange={(e) => setNationalId(e.target.value)} />
-            <Input label="تاريخ التعيين" type="date" value={hireDate} onChange={(e) => setHireDate(e.target.value)} />
+            <Input label={t('hr.phone')} value={phone} onChange={(e) => setPhone(e.target.value)} />
+            <Input label={t('hr.nationalId')} value={nationalId} onChange={(e) => setNationalId(e.target.value)} />
+            <Input label={t('hr.hireDate')} type="date" value={hireDate} onChange={(e) => setHireDate(e.target.value)} />
           </div>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <Select
-              label="الحالة"
+              label={t('common.status')}
               value={empStatus}
               onChange={(e) => setEmpStatus(e.target.value as 'active' | 'on_leave' | 'terminated')}
             >
-              <option value="active">نشط</option>
-              <option value="on_leave">إجازة</option>
-              <option value="terminated">منتهي الخدمة</option>
+              <option value="active">{t('hr.empActive')}</option>
+              <option value="on_leave">{t('hr.empOnLeave')}</option>
+              <option value="terminated">{t('hr.empTerminated')}</option>
             </Select>
             <Select
-              label="الوردية"
+              label={t('hr.shift')}
               value={shiftId}
               onChange={(e) => setShiftId(Number(e.target.value))}
             >
-              <option value={0}>الوردية الافتراضية</option>
+              <option value={0}>{t('hr.defaultShift')}</option>
               {(shiftsQuery.data ?? []).map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name}
@@ -1552,13 +1552,13 @@ export function HrPage() {
               ))}
             </Select>
             <Input
-              label="رصيد الإجازات السنوية"
+              label={t('hr.annualLeaveBalance')}
               type="number"
               value={annualLeaveBalance}
               onChange={(e) => setAnnualLeaveBalance(e.target.value)}
             />
           </div>
-          <Input label="ملاحظات" value={empNotes} onChange={(e) => setEmpNotes(e.target.value)} />
+          <Input label={t('hr.notes')} value={empNotes} onChange={(e) => setEmpNotes(e.target.value)} />
           <div className="flex justify-end gap-2 pt-2 border-t border-border">
             <Button
               variant="ghost"

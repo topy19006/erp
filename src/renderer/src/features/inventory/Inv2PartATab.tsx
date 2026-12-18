@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { Archive, FileSpreadsheet, Layers, Plus, ShoppingCart } from 'lucide-react'
 import { fromMoneyInt, fromQtyInt } from '@shared/money'
 import { Button } from '@renderer/components/ui/Button'
@@ -8,6 +9,7 @@ import { Section } from '@renderer/components/ui/Layout'
 import { useToastStore } from '@renderer/components/ui/Toast'
 
 export function Inv2PartATab() {
+  const { t } = useTranslation()
   const qc = useQueryClient()
   const pushToast = useToastStore((s) => s.push)
   const itemsQ = useQuery({ queryKey: ['inv2-items'], queryFn: () => window.api.listItemMaster() })
@@ -18,7 +20,7 @@ export function Inv2PartATab() {
 
   const [sku, setSku] = useState('')
   const [name, setName] = useState('')
-  const [unit, setUnit] = useState('متر')
+  const [unit, setUnit] = useState(t('inventory.itmUnitDefault'))
   const [itemType, setItemType] = useState('fabric')
   const [trackingMode, setTrackingMode] = useState<'none' | 'roll' | 'lot'>('none')
   const [minQty, setMinQty] = useState('10')
@@ -26,7 +28,7 @@ export function Inv2PartATab() {
   const [reorderQty, setReorderQty] = useState('25')
 
   const [parentItemId, setParentItemId] = useState(0)
-  const [colorsStr, setColorsStr] = useState('أسود,أبيض')
+  const [colorsStr, setColorsStr] = useState('')
   const [sizesStr, setSizesStr] = useState('M,L,XL')
 
   const [recItemId, setRecItemId] = useState(0)
@@ -50,7 +52,7 @@ export function Inv2PartATab() {
         reorderQty: Number(reorderQty) || 0
       }),
     onSuccess: () => {
-      pushToast('success', 'تم حفظ الصنف بنجاح')
+      pushToast('success', t('inventory.itmSaved'))
       setSku('')
       setName('')
       void qc.invalidateQueries({ queryKey: ['inv2-items'] })
@@ -67,7 +69,7 @@ export function Inv2PartATab() {
         sizes: sizesStr.split(',').map((s) => s.trim()).filter(Boolean)
       }),
     onSuccess: (res) => {
-      pushToast('success', `تم توليد ${res.createdIds.length} متغير بنجاح`)
+      pushToast('success', t('inventory.itmVariantsCreated', { count: res.createdIds.length }))
       void qc.invalidateQueries({ queryKey: ['inv2-items'] })
     }
   })
@@ -75,7 +77,7 @@ export function Inv2PartATab() {
   const receiptMut = useMutation({
     mutationFn: async () => {
       const targetId = recItemId || Number((itemsQ.data ?? [])[0]?.id ?? 0)
-      if (!targetId) throw new Error('اختر صنفاً أولاً')
+      if (!targetId) throw new Error(t('inventory.itmSelectFirst'))
       const rec = await window.api.createAndInspectReceipt({
         ownerType: 'own',
         landedCostMethod: recLandedMethod,
@@ -95,7 +97,7 @@ export function Inv2PartATab() {
       return window.api.postReceipt(rec.receiptId)
     },
     onSuccess: () => {
-      pushToast('success', 'تم الاستلام والفحص والترحيل للمخزن')
+      pushToast('success', t('inventory.itmReceiptSaved'))
       void qc.invalidateQueries({ queryKey: ['inv2-items'] })
       void qc.invalidateQueries({ queryKey: ['inv2-reorder'] })
     },
@@ -104,99 +106,99 @@ export function Inv2PartATab() {
 
   return (
     <div className="space-y-4">
-      <Section title="دليل الأصناف المتقدم (ITM-NNNN)">
+      <Section title={t('inventory.itmTitle')}>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
           <Input label="SKU" value={sku} onChange={(e) => setSku(e.target.value)} />
-          <Input label="اسم الصنف" value={name} onChange={(e) => setName(e.target.value)} />
-          <Input label="الوحدة الأساسية" value={unit} onChange={(e) => setUnit(e.target.value)} />
-          <Select label="نوع الصنف" value={itemType} onChange={(e) => setItemType(e.target.value)}>
-            <option value="fabric">قماش</option>
-            <option value="thread">خيوط</option>
-            <option value="trim">إكسسوارات</option>
-            <option value="ink">أحبار</option>
-            <option value="film">فيلم</option>
-            <option value="powder">بودرة</option>
-            <option value="laser_material">خامات ليزر/كتر</option>
-            <option value="packaging">تغليف</option>
-            <option value="finished_good">منتج تام</option>
+          <Input label={t('inventory.itmName')} value={name} onChange={(e) => setName(e.target.value)} />
+          <Input label={t('inventory.itmUnit')} value={unit} onChange={(e) => setUnit(e.target.value)} />
+          <Select label={t('inventory.itmType')} value={itemType} onChange={(e) => setItemType(e.target.value)}>
+            <option value="fabric">{t('inventory.itmFabric')}</option>
+            <option value="thread">{t('inventory.itmThread')}</option>
+            <option value="trim">{t('inventory.itmTrim')}</option>
+            <option value="ink">{t('inventory.itmInk')}</option>
+            <option value="film">{t('inventory.itmFilm')}</option>
+            <option value="powder">{t('inventory.itmPowder')}</option>
+            <option value="laser_material">{t('inventory.itmLaserMaterial')}</option>
+            <option value="packaging">{t('inventory.itmPackaging')}</option>
+            <option value="finished_good">{t('inventory.itmFinishedGood')}</option>
           </Select>
-          <Select label="التتبع" value={trackingMode} onChange={(e) => setTrackingMode(e.target.value as typeof trackingMode)}>
-            <option value="none">بدون</option>
-            <option value="roll">بالرول</option>
-            <option value="lot">باللوط (FEFO)</option>
+          <Select label={t('inventory.itmTracking')} value={trackingMode} onChange={(e) => setTrackingMode(e.target.value as typeof trackingMode)}>
+            <option value="none">{t('inventory.itmTrackNone')}</option>
+            <option value="roll">{t('inventory.itmTrackRoll')}</option>
+            <option value="lot">{t('inventory.itmTrackLot')}</option>
           </Select>
-          <Input label="الحد الأدنى" value={minQty} onChange={(e) => setMinQty(e.target.value)} />
-          <Input label="نقطة إعادة الطلب" value={reorderQty} onChange={(e) => setReorderQty(e.target.value)} />
-          <Input label="الحد الأقصى" value={maxQty} onChange={(e) => setMaxQty(e.target.value)} />
+          <Input label={t('inventory.itmMinQty')} value={minQty} onChange={(e) => setMinQty(e.target.value)} />
+          <Input label={t('inventory.itmReorderPoint')} value={reorderQty} onChange={(e) => setReorderQty(e.target.value)} />
+          <Input label={t('inventory.itmMaxQty')} value={maxQty} onChange={(e) => setMaxQty(e.target.value)} />
         </div>
         <div className="mt-3">
           <Button onClick={() => saveMut.mutate()} disabled={!sku.trim() || !name.trim()}>
-            <Plus className="w-4 h-4 ml-1" /> إضافة صنف
+            <Plus className="w-4 h-4 ml-1" />{t('inventory.itmAddItem')}
           </Button>
         </div>
       </Section>
 
-      <Section title="توليد المتغيرات (ألوان × مقاسات)">
+      <Section title={t('inventory.itmVariantTitle')}>
         <div className="grid grid-cols-1 md:grid-cols-4 gap-3 items-end">
-          <Select label="الصنف الأب" value={parentItemId} onChange={(e) => setParentItemId(Number(e.target.value))}>
-            <option value={0}>— اختر صنفاً —</option>
+          <Select label={t('inventory.itmParentItem')} value={parentItemId} onChange={(e) => setParentItemId(Number(e.target.value))}>
+            <option value={0}>{t('inventory.itmSelectItem')}</option>
             {(itemsQ.data ?? []).map((it) => (
               <option key={String(it.id)} value={Number(it.id)}>
                 {String(it.code)} — {String(it.name)}
               </option>
             ))}
           </Select>
-          <Input label="الألوان (مفصولة بفاصلة)" value={colorsStr} onChange={(e) => setColorsStr(e.target.value)} />
-          <Input label="المقاسات (مفصولة بفاصلة)" value={sizesStr} onChange={(e) => setSizesStr(e.target.value)} />
+          <Input label={t('inventory.itmColors')} value={colorsStr} onChange={(e) => setColorsStr(e.target.value)} />
+          <Input label={t('inventory.itmSizes')} value={sizesStr} onChange={(e) => setSizesStr(e.target.value)} />
           <Button variant="secondary" onClick={() => variantsMut.mutate()} disabled={!parentItemId}>
-            <Layers className="w-4 h-4 ml-1" /> توليد المتغيرات
+            <Layers className="w-4 h-4 ml-1" />{t('inventory.itmGenerateVariants')}
           </Button>
         </div>
       </Section>
 
-      <Section title="استلام وفحص وتكاليف إضافية (Landed Cost)">
+      <Section title={t('inventory.itmReceiptTitle')}>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
-          <Select label="الصنف" value={recItemId} onChange={(e) => setRecItemId(Number(e.target.value))}>
-            <option value={0}>أول صنف</option>
+          <Select label={t('inventory.itmItem')} value={recItemId} onChange={(e) => setRecItemId(Number(e.target.value))}>
+            <option value={0}>{t('inventory.itmSelectItemPlaceholder')}</option>
             {(itemsQ.data ?? []).map((it) => (
               <option key={String(it.id)} value={Number(it.id)}>
                 {String(it.name)}
               </option>
             ))}
           </Select>
-          <Input label="الكمية المستلمة" value={recQty} onChange={(e) => setRecQty(e.target.value)} />
-          <Input label="الكمية المقبولة" value={recAccepted} onChange={(e) => setRecAccepted(e.target.value)} />
-          <Input label="الكمية المرفوضة" value={recRejected} onChange={(e) => setRecRejected(e.target.value)} />
-          <Input label="سعر الوحدة (ج.م)" value={recUnitPrice} onChange={(e) => setRecUnitPrice(e.target.value)} />
-          <Input label="تكاليف إضافية (شحن/جمارك)" value={recLandedCost} onChange={(e) => setRecLandedCost(e.target.value)} />
-          <Select label="توزيع التكلفة الإضافية" value={recLandedMethod} onChange={(e) => setRecLandedMethod(e.target.value as typeof recLandedMethod)}>
-            <option value="value">حسب القيمة</option>
-            <option value="weight">حسب الوزن</option>
-            <option value="qty">حسب الكمية</option>
+          <Input label={t('inventory.itmRecvQty')} value={recQty} onChange={(e) => setRecQty(e.target.value)} />
+          <Input label={t('inventory.itmAcceptedQty')} value={recAccepted} onChange={(e) => setRecAccepted(e.target.value)} />
+          <Input label={t('inventory.itmRejectedQty')} value={recRejected} onChange={(e) => setRecRejected(e.target.value)} />
+          <Input label={t('inventory.itmUnitPrice')} value={recUnitPrice} onChange={(e) => setRecUnitPrice(e.target.value)} />
+          <Input label={t('inventory.itmLandedCost')} value={recLandedCost} onChange={(e) => setRecLandedCost(e.target.value)} />
+          <Select label={t('inventory.itmLandedMethod')} value={recLandedMethod} onChange={(e) => setRecLandedMethod(e.target.value as typeof recLandedMethod)}>
+            <option value="value">{t('inventory.itmLandedByValue')}</option>
+            <option value="weight">{t('inventory.itmLandedByWeight')}</option>
+            <option value="qty">{t('inventory.itmLandedByQty')}</option>
           </Select>
           <div className="pt-6">
-            <Button onClick={() => receiptMut.mutate()}>اعتماد الاستلام والترحيل</Button>
+            <Button onClick={() => receiptMut.mutate()}>{t('inventory.itmConfirmReceipt')}</Button>
           </div>
         </div>
       </Section>
 
-      <Section title="اقتراحات إعادة الطلب">
+      <Section title={t('inventory.itmReorderTitle')}>
         <div className="mb-3 flex gap-2">
           <Button variant="secondary" onClick={() => void window.api.exportReorderSuggestionsExcel()}>
-            <FileSpreadsheet className="w-4 h-4 ml-1" /> تصدير Excel
+            <FileSpreadsheet className="w-4 h-4 ml-1" />{t('inventory.itmExportExcel')}
           </Button>
         </div>
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-right border-collapse">
             <thead>
               <tr className="border-b text-slate-600">
-                <th className="p-2">المورد</th>
-                <th className="p-2">الصنف</th>
-                <th className="p-2">الفعلي</th>
-                <th className="p-2">المحجوز</th>
-                <th className="p-2">المتاح</th>
-                <th className="p-2">المقترح للطلب</th>
-                <th className="p-2">إجراء</th>
+                <th className="p-2">{t('inventory.itmSupplier')}</th>
+                <th className="p-2">{t('inventory.itmItem')}</th>
+                <th className="p-2">{t('inventory.itmActual')}</th>
+                <th className="p-2">{t('inventory.itmReserved')}</th>
+                <th className="p-2">{t('inventory.itmAvailable')}</th>
+                <th className="p-2">{t('inventory.itmSuggestedQty')}</th>
+                <th className="p-2">{t('inventory.itmAction')}</th>
               </tr>
             </thead>
             <tbody>
@@ -218,11 +220,11 @@ export function Inv2PartATab() {
                           itemId: r.itemId,
                           orderedQtyBase: r.suggestedOrderQty
                         })
-                        pushToast('success', `تم إنشاء أمر شراء ${po.poNumber}`)
+                        pushToast('success', t('inventory.itmPoCreated', { number: po.poNumber }))
                         void qc.invalidateQueries({ queryKey: ['inv2-reorder'] })
                       }}
                     >
-                      <ShoppingCart className="w-3.5 h-3.5 ml-1" /> أمر شراء يدوي
+                      <ShoppingCart className="w-3.5 h-3.5 ml-1" />{t('inventory.itmManualPo')}
                     </Button>
                   </td>
                 </tr>
@@ -232,18 +234,18 @@ export function Inv2PartATab() {
         </div>
       </Section>
 
-      <Section title="قائمة الأصناف والمتغيرات">
+      <Section title={t('inventory.itmListTitle')}>
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-right border-collapse">
             <thead>
               <tr className="border-b text-slate-600">
-                <th className="p-2">الكود</th>
+                <th className="p-2">{t('inventory.itmCode')}</th>
                 <th className="p-2">SKU</th>
-                <th className="p-2">الاسم</th>
-                <th className="p-2">النوع</th>
-                <th className="p-2">الرصيد</th>
+                <th className="p-2">{t('inventory.itmNameCol')}</th>
+                <th className="p-2">{t('inventory.itmTypeCol')}</th>
+                <th className="p-2">{t('inventory.itmBalanceCol')}</th>
                 <th className="p-2">WAC</th>
-                <th className="p-2">أرشفة</th>
+                <th className="p-2">{t('inventory.itmArchiveCol')}</th>
               </tr>
             </thead>
             <tbody>
@@ -255,7 +257,7 @@ export function Inv2PartATab() {
                   <td className="p-2">{String(it.itemType)}</td>
                   <td className="p-2">{fromQtyInt(Number(it.currentQtyInt)).toNumber()} {String(it.unit)}</td>
                   <td className="p-2">
-                    {it.avgCostInt === null ? '—' : `${fromMoneyInt(Number(it.avgCostInt)).toFixed(2)} ج.م`}
+                    {it.avgCostInt === null ? '—' : `${fromMoneyInt(Number(it.avgCostInt)).toFixed(2)} ${t('common.currencyEgp')}`}
                   </td>
                   <td className="p-2">
                     <Button

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { Ban, Check, Plus, Trash2, X } from 'lucide-react'
 import type { EmployeeDto } from '@shared/contracts'
 import { fromMoneyInt } from '@shared/money'
@@ -15,6 +16,7 @@ export function HrLeavesLoansTab({
   employees: EmployeeDto[]
   month: string
 }) {
+  const { t } = useTranslation()
   const qc = useQueryClient()
   const pushToast = useToastStore((s) => s.push)
   const today = new Date().toISOString().slice(0, 10)
@@ -65,7 +67,7 @@ export function HrLeavesLoansTab({
         entryDate: today
       }),
     onSuccess: () => {
-      pushToast('success', 'تم تسجيل السلفة وتوليد الأقساط')
+      pushToast('success', t('hr.loanSaved'))
       setLoanAmount('')
       void qc.invalidateQueries({ queryKey: ['hr-loans'] })
       void qc.invalidateQueries({ queryKey: ['acc-boxes'] })
@@ -74,9 +76,9 @@ export function HrLeavesLoansTab({
   })
 
   const cancelLoanMut = useMutation({
-    mutationFn: (id: number) => window.api.cancelHrLoan(id, 'إلغاء من شاشة الموارد البشرية'),
+    mutationFn: (id: number) => window.api.cancelHrLoan(id, t('hr.loanCancelReason')),
     onSuccess: () => {
-      pushToast('success', 'تم إلغاء السلفة')
+      pushToast('success', t('hr.loanCancelled'))
       void qc.invalidateQueries({ queryKey: ['hr-loans'] })
       void qc.invalidateQueries({ queryKey: ['acc-boxes'] })
     },
@@ -94,7 +96,7 @@ export function HrLeavesLoansTab({
         reason: leaveReason
       }),
     onSuccess: () => {
-      pushToast('success', 'تم تسجيل طلب الإجازة')
+      pushToast('success', t('hr.leaveSaved'))
       setLeaveReason('')
       void qc.invalidateQueries({ queryKey: ['hr-leaves'] })
     },
@@ -105,7 +107,7 @@ export function HrLeavesLoansTab({
     mutationFn: ({ id, decision }: { id: number; decision: 'approved' | 'rejected' }) =>
       window.api.decideHrLeaveRequest(id, decision),
     onSuccess: () => {
-      pushToast('success', 'تم تحديث حالة الإجازة')
+      pushToast('success', t('hr.leaveUpdated'))
       void qc.invalidateQueries({ queryKey: ['hr-leaves'] })
       void qc.invalidateQueries({ queryKey: ['hr', 'employees'] })
     },
@@ -122,7 +124,7 @@ export function HrLeavesLoansTab({
         reason: bpReason.trim()
       }),
     onSuccess: () => {
-      pushToast('success', 'تم حفظ البند الشهري')
+      pushToast('success', t('hr.entrySaved'))
       setBpAmount('')
       setBpReason('')
       void qc.invalidateQueries({ queryKey: ['hr-bp', month] })
@@ -133,7 +135,7 @@ export function HrLeavesLoansTab({
   const deleteBpMut = useMutation({
     mutationFn: (id: number) => window.api.deleteHrBonusPenalty(id),
     onSuccess: () => {
-      pushToast('success', 'تم الحذف')
+      pushToast('success', t('hr.deleted'))
       void qc.invalidateQueries({ queryKey: ['hr-bp', month] })
     },
     onError: (err) => pushToast('error', err instanceof Error ? err.message : String(err))
@@ -141,19 +143,19 @@ export function HrLeavesLoansTab({
 
   return (
     <div className="space-y-4">
-      <Section title="السلف والقروض الشهرية (مع جدولة الأقساط)">
+      <Section title={t('hr.loansSectionTitle')}>
         <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-3">
-          <Select label="الموظف" value={loanEmpId || firstEmpId} onChange={(e) => setLoanEmpId(Number(e.target.value))}>
+          <Select label={t('hr.employee')} value={loanEmpId || firstEmpId} onChange={(e) => setLoanEmpId(Number(e.target.value))}>
             {employees.map((e) => (
               <option key={e.id} value={e.id}>
                 {e.fullName}
               </option>
             ))}
           </Select>
-          <Input label="المبلغ" type="number" value={loanAmount} onChange={(e) => setLoanAmount(e.target.value)} />
-          <Input label="عدد الأقساط" type="number" min="1" value={loanInstCount} onChange={(e) => setLoanInstCount(e.target.value)} />
-          <Select label="الصرف من الخزينة/البنك" value={loanBoxId} onChange={(e) => setLoanBoxId(Number(e.target.value))}>
-            <option value={0}>بدون قيد خزينة (تسجيل فقط)</option>
+          <Input label={t('hr.amount')} type="number" value={loanAmount} onChange={(e) => setLoanAmount(e.target.value)} />
+          <Input label={t('hr.instalmentsCount')} type="number" min="1" value={loanInstCount} onChange={(e) => setLoanInstCount(e.target.value)} />
+          <Select label={t('hr.payFromBox')} value={loanBoxId} onChange={(e) => setLoanBoxId(Number(e.target.value))}>
+            <option value={0}>{t('hr.noCashEntry')}</option>
             {(boxesQ.data ?? []).map((b) => (
               <option key={b.id} value={b.id}>
                 {b.name}
@@ -162,29 +164,29 @@ export function HrLeavesLoansTab({
           </Select>
           <div className="flex items-end">
             <Button size="sm" onClick={() => createLoanMut.mutate()} disabled={!loanAmount || employees.length === 0}>
-              <Plus className="w-4 h-4 ml-1" /> تسجيل سلفة
+              <Plus className="w-4 h-4 ml-1" />{t('hr.recordLoan')}
             </Button>
           </div>
         </div>
         <table className="w-full text-xs text-right border-collapse">
           <thead>
             <tr className="border-b text-text-muted">
-              <th className="p-2">الموظف</th>
-              <th className="p-2">الإجمالي</th>
-              <th className="p-2">الأقساط</th>
-              <th className="p-2">المتبقي</th>
-              <th className="p-2">بداية الخصم</th>
-              <th className="p-2">الحالة</th>
-              <th className="p-2">إجراء</th>
+              <th className="p-2">{t('hr.employee')}</th>
+              <th className="p-2">{t('hr.total')}</th>
+              <th className="p-2">{t('hr.instalments')}</th>
+              <th className="p-2">{t('hr.remaining')}</th>
+              <th className="p-2">{t('hr.deductionStart')}</th>
+              <th className="p-2">{t('common.status')}</th>
+              <th className="p-2">{t('hr.action')}</th>
             </tr>
           </thead>
           <tbody>
             {(loansQ.data ?? []).map((l) => (
               <tr key={l.id} className="border-b">
                 <td className="p-2 font-semibold">{l.employeeName}</td>
-                <td className="p-2">{fromMoneyInt(l.amountInt).toFixed(2)} ج.م</td>
+                <td className="p-2">{fromMoneyInt(l.amountInt).toFixed(2)} {t('common.currencyEgp')}</td>
                 <td className="p-2">{l.installmentCount}</td>
-                <td className="p-2 font-bold">{fromMoneyInt(l.remainingInt).toFixed(2)} ج.م</td>
+                <td className="p-2 font-bold">{fromMoneyInt(l.remainingInt).toFixed(2)} {t('common.currencyEgp')}</td>
                 <td className="p-2">{l.startMonth}</td>
                 <td className="p-2">{l.status}</td>
                 <td className="p-2">
@@ -201,39 +203,39 @@ export function HrLeavesLoansTab({
       </Section>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <Section title="طلبات الإجازات">
+        <Section title={t('hr.leavesTitle')}>
           <div className="grid grid-cols-2 md:grid-cols-3 gap-2 mb-3">
-            <Select label="الموظف" value={leaveEmpId || firstEmpId} onChange={(e) => setLeaveEmpId(Number(e.target.value))}>
+            <Select label={t('hr.employee')} value={leaveEmpId || firstEmpId} onChange={(e) => setLeaveEmpId(Number(e.target.value))}>
               {employees.map((e) => (
                 <option key={e.id} value={e.id}>
                   {e.fullName}
                 </option>
               ))}
             </Select>
-            <Select label="النوع" value={leaveType} onChange={(e) => setLeaveType(e.target.value as typeof leaveType)}>
-              <option value="annual">سنوية</option>
-              <option value="sick">مرضية</option>
-              <option value="unpaid">بدون أجر</option>
-              <option value="emergency">عارضة</option>
+            <Select label={t('hr.type')} value={leaveType} onChange={(e) => setLeaveType(e.target.value as typeof leaveType)}>
+              <option value="annual">{t('hr.leaveAnnual')}</option>
+              <option value="sick">{t('hr.leaveSick')}</option>
+              <option value="unpaid">{t('hr.leaveUnpaid')}</option>
+              <option value="emergency">{t('hr.leaveEmergency')}</option>
             </Select>
-            <Input label="عدد الأيام" type="number" min="1" value={daysCount} onChange={(e) => setDaysCount(e.target.value)} />
-            <Input label="من" type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
-            <Input label="إلى" type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
-            <Input label="السبب" value={leaveReason} onChange={(e) => setLeaveReason(e.target.value)} />
+            <Input label={t('hr.daysCount')} type="number" min="1" value={daysCount} onChange={(e) => setDaysCount(e.target.value)} />
+            <Input label={t('hr.from')} type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+            <Input label={t('hr.to')} type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
+            <Input label={t('hr.reason')} value={leaveReason} onChange={(e) => setLeaveReason(e.target.value)} />
           </div>
           <div className="mb-3">
             <Button size="sm" onClick={() => createLeaveMut.mutate()} disabled={employees.length === 0}>
-              <Plus className="w-4 h-4 ml-1" /> تقديم طلب إجازة
+              <Plus className="w-4 h-4 ml-1" />{t('hr.submitLeave')}
             </Button>
           </div>
           <table className="w-full text-xs text-right border-collapse">
             <thead>
               <tr className="border-b text-text-muted">
-                <th className="p-2">الموظف</th>
-                <th className="p-2">النوع</th>
-                <th className="p-2">الأيام</th>
-                <th className="p-2">الحالة</th>
-                <th className="p-2">اعتماد</th>
+                <th className="p-2">{t('hr.employee')}</th>
+                <th className="p-2">{t('hr.type')}</th>
+                <th className="p-2">{t('hr.days')}</th>
+                <th className="p-2">{t('common.status')}</th>
+                <th className="p-2">{t('hr.approve')}</th>
               </tr>
             </thead>
             <tbody>
@@ -261,43 +263,43 @@ export function HrLeavesLoansTab({
           </table>
         </Section>
 
-        <Section title={`المكافآت والجزاءات (${month})`}>
+        <Section title={t('hr.bonusPenaltyTitle', { month })}>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-3">
-            <Select label="الموظف" value={bpEmpId || firstEmpId} onChange={(e) => setBpEmpId(Number(e.target.value))}>
+            <Select label={t('hr.employee')} value={bpEmpId || firstEmpId} onChange={(e) => setBpEmpId(Number(e.target.value))}>
               {employees.map((e) => (
                 <option key={e.id} value={e.id}>
                   {e.fullName}
                 </option>
               ))}
             </Select>
-            <Select label="النوع" value={bpType} onChange={(e) => setBpType(e.target.value as typeof bpType)}>
-              <option value="bonus">مكافأة</option>
-              <option value="penalty">جزاء / خصم</option>
+            <Select label={t('hr.type')} value={bpType} onChange={(e) => setBpType(e.target.value as typeof bpType)}>
+              <option value="bonus">{t('hr.bonus')}</option>
+              <option value="penalty">{t('hr.penalty')}</option>
             </Select>
-            <Input label="المبلغ" type="number" value={bpAmount} onChange={(e) => setBpAmount(e.target.value)} />
-            <Input label="السبب" value={bpReason} onChange={(e) => setBpReason(e.target.value)} />
+            <Input label={t('hr.amount')} type="number" value={bpAmount} onChange={(e) => setBpAmount(e.target.value)} />
+            <Input label={t('hr.reason')} value={bpReason} onChange={(e) => setBpReason(e.target.value)} />
           </div>
           <div className="mb-3">
             <Button size="sm" onClick={() => createBpMut.mutate()} disabled={!bpAmount || !bpReason.trim() || employees.length === 0}>
-              <Plus className="w-4 h-4 ml-1" /> إضافة بند
+              <Plus className="w-4 h-4 ml-1" />{t('hr.addEntry')}
             </Button>
           </div>
           <table className="w-full text-xs text-right border-collapse">
             <thead>
               <tr className="border-b text-text-muted">
-                <th className="p-2">الموظف</th>
-                <th className="p-2">النوع</th>
-                <th className="p-2">المبلغ</th>
-                <th className="p-2">السبب</th>
-                <th className="p-2">حذف</th>
+                <th className="p-2">{t('hr.employee')}</th>
+                <th className="p-2">{t('hr.type')}</th>
+                <th className="p-2">{t('hr.amount')}</th>
+                <th className="p-2">{t('hr.reason')}</th>
+                <th className="p-2">{t('common.delete')}</th>
               </tr>
             </thead>
             <tbody>
               {(bpQ.data ?? []).map((b) => (
                 <tr key={b.id} className="border-b">
                   <td className="p-2">{b.employeeName}</td>
-                  <td className="p-2">{b.entryType === 'bonus' ? 'مكافأة' : 'جزاء'}</td>
-                  <td className="p-2 font-bold">{fromMoneyInt(b.amountInt).toFixed(2)} ج.م</td>
+                  <td className="p-2">{b.entryType === 'bonus' ? t('hr.bonus') : t('hr.penaltyShort')}</td>
+                  <td className="p-2 font-bold">{fromMoneyInt(b.amountInt).toFixed(2)} {t('common.currencyEgp')}</td>
                   <td className="p-2">{b.reason}</td>
                   <td className="p-2">
                     <Button size="sm" variant="ghost" onClick={() => deleteBpMut.mutate(b.id)}>
