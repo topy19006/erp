@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useSettings } from '@renderer/lib/settings'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { fromMoneyInt } from '@shared/money'
@@ -19,20 +20,28 @@ export function SilkScreenInksTab() {
     queryFn: () => window.api.listSilkInkDeposits()
   })
   const itemsQ = useQuery({ queryKey: ['items'], queryFn: () => window.api.listItems() })
+  const settings = useSettings()
 
   const [code, setCode] = useState('')
   const [name, setName] = useState('')
   const [itemId, setItemId] = useState<number>(0)
-  const [price, setPrice] = useState('320')
+  const [price, setPrice] = useState('')
   const [addPct, setAddPct] = useState('5')
-  const [defPct, setDefPct] = useState('3')
+  const [defPct, setDefPct] = useState('')
   const [isSpecial, setIsSpecial] = useState(false)
 
-  const [depInkId, setDepInkId] = useState<number>(1)
+  const [depInkId, setDepInkId] = useState<number>(0)
   const [depMesh, setDepMesh] = useState('55')
   const [depFabric, setDepFabric] = useState('cotton')
   const [depGrams, setDepGrams] = useState('0.0045')
   const [depSource, setDepSource] = useState('workshop_test')
+
+  // القيم الافتراضية تُقرأ من إعدادات التشغيل بدل تثبيتها في الكود، وتُزرع مرة واحدة
+  useEffect(() => {
+    if (settings.all.length === 0) return
+    setPrice((prev) => (prev === '' ? String(settings.num('silk_ink_price_per_kg', 320)) : prev))
+    setDefPct((prev) => (prev === '' ? String(settings.num('silk_screen_waste_pct', 3.5)) : prev))
+  }, [settings.all.length, settings])
 
   const handleSaveInk = async (e: React.FormEvent) => {
     e.preventDefault()

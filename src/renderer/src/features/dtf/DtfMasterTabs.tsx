@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { fromMoneyInt } from '@shared/money'
@@ -6,16 +6,24 @@ import { Button } from '@renderer/components/ui/Button'
 import { Input, Select } from '@renderer/components/ui/FormControls'
 import { Section } from '@renderer/components/ui/Layout'
 import { useToastStore } from '@renderer/components/ui/Toast'
+import { useSettings } from '@renderer/lib/settings'
 
 export function DtfPrintersTab() {
   const { t } = useTranslation()
   const qc = useQueryClient()
   const pushToast = useToastStore((s) => s.push)
   const q = useQuery({ queryKey: ['dtf-printers'], queryFn: () => window.api.listDtfPrinters() })
+  const settings = useSettings()
 
   const [code, setCode] = useState('')
   const [name, setName] = useState('')
-  const [widthCm, setWidthCm] = useState('60')
+  const [widthCm, setWidthCm] = useState('')
+  // عرض الرول الافتراضي من إعدادات التشغيل
+  useEffect(() => {
+    if (settings.all.length === 0) return
+    setWidthCm((prev) => (prev === '' ? String(settings.num('dtf_roll_width_cm', 60)) : prev))
+  }, [settings.all.length, settings])
+
   const [speedNormal, setSpeedNormal] = useState('12')
 
   const handleSave = async (e: React.FormEvent) => {
