@@ -76,7 +76,10 @@ function accountDelta(type: AccountType, debitInt: number, creditInt: number): n
 
 function assertJournalLines(lines: JournalLineInput[]): void {
   if (lines.length < 2) throw new Error('القيد اليومي يحتاج إلى سطرين على الأقل')
-  const usedAccounts = new Set<string>()
+  // السطر يُعتبر مكرراً لو تكرر نفس الحساب داخل نفس مركز التكلفة (القسم).
+  // نفس الحساب بأقسام مختلفة مسموح: توزيع مصروف واحد على أكثر من قسم (مثل الرواتب)
+  // لازم يفضل مقسوماً حتى تعمل قوائم الدخل على مستوى القسم.
+  const usedLines = new Set<string>()
   for (const line of lines) {
     if (!line.accountCode.trim()) throw new Error('يجب تحديد حساب لكل سطر')
     if (!Number.isSafeInteger(line.debitInt) || !Number.isSafeInteger(line.creditInt)) {
@@ -85,11 +88,27 @@ function assertJournalLines(lines: JournalLineInput[]): void {
     if (line.debitInt < 0 || line.creditInt < 0 || (line.debitInt > 0) === (line.creditInt > 0)) {
       throw new Error('كل سطر يجب أن يحتوي على مدين أو دائن موجب فقط')
     }
-    if (usedAccounts.has(line.accountCode)) {
+    const lineKey = `${line.accountCode}::${(line.department ?? '').trim()}`
+    if (usedLines.has(lineKey)) {
       throw new Error('لا تكرر الحساب نفسه داخل القيد؛ اجمع المبلغ في سطر واحد')
     }
-    usedAccounts.add(line.accountCode)
+    usedLines.add(lineKey)
   }
+}
+
+// أرقام القيود المولدة بـ Date.now() ممكن تتكرر لو اتسجل قيدين في نفس المللي ثانية
+// (مثلاً توريدين خامات ورا بعض)، و entry_number عليه UNIQUE فالتسجيل كان بيفشل.
+// الدالة دي بتضمن رقم فريد بإضافة لاحقة رقمية عند التعارض.
+function ensureUniqueEntryNumber(sqlite: Database.Database, entryNumber: string): string {
+  const base = entryNumber.trim()
+  const exists = sqlite.prepare(`SELECT 1 FROM journal_entries WHERE entry_number = ? LIMIT 1`)
+  let candidate = base
+  let suffix = 1
+  while (exists.get(candidate)) {
+    suffix += 1
+    candidate = `${base}-${suffix}`
+  }
+  return candidate
 }
 
 export function postBalancedJournalEntry(
@@ -117,7 +136,7 @@ export function postBalancedJournalEntry(
        VALUES (?, ?, ?, ?, 1, ?)`
     )
     .run(
-      params.entryNumber.trim(),
+      ensureUniqueEntryNumber(sqlite, params.entryNumber),
       params.description.trim(),
       params.referenceType,
       params.referenceId,

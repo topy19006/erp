@@ -92,22 +92,46 @@ export function seedDatabaseIfEmpty(sqlite: Database.Database): void {
     const insertItem = sqlite.prepare(
       `INSERT INTO items (sku, name, unit, current_qty_int, min_qty_int, avg_cost_int, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`
     )
+    const i1QtyInt = toQtyInt(85)
+    const i2QtyInt = toQtyInt(14)
+    const i3QtyInt = toQtyInt(240)
+    const i4QtyInt = toQtyInt(18)
     const i1 = Number(
-      insertItem.run('FAB-001', 'قماش سنجل ليكرا قطن', 'كجم', toQtyInt(85), toQtyInt(120), toMoneyInt(245), nowIso)
+      insertItem.run('FAB-001', 'قماش سنجل ليكرا قطن', 'كجم', i1QtyInt, toQtyInt(120), toMoneyInt(245), nowIso)
         .lastInsertRowid
     )
     const i2 = Number(
-      insertItem.run('INK-002', 'حبر بلاستيزول أبيض', 'كجم', toQtyInt(14), toQtyInt(20), toMoneyInt(380), nowIso)
+      insertItem.run('INK-002', 'حبر بلاستيزول أبيض', 'كجم', i2QtyInt, toQtyInt(20), toMoneyInt(380), nowIso)
         .lastInsertRowid
     )
     const i3 = Number(
-      insertItem.run('DTF-003', 'فيلم DTF رول 60 سم', 'متر', toQtyInt(240), toQtyInt(100), toMoneyInt(32), nowIso)
+      insertItem.run('DTF-003', 'فيلم DTF رول 60 سم', 'متر', i3QtyInt, toQtyInt(100), toMoneyInt(32), nowIso)
         .lastInsertRowid
     )
     const i4 = Number(
-      insertItem.run('THR-004', 'خيط أوفر 40/2 أسود', 'بكرة', toQtyInt(18), toQtyInt(30), toMoneyInt(28), nowIso)
+      insertItem.run('THR-004', 'خيط أوفر 40/2 أسود', 'بكرة', i4QtyInt, toQtyInt(30), toMoneyInt(28), nowIso)
         .lastInsertRowid
     )
+
+    // رصيد المخزون الفعلي بيتقرأ من stock_balances مش من items.current_qty_int،
+    // فلازم البذرة تنشئ رصيد افتتاحي في المخزن الرئيسي وإلا تقرير تقييم المخزون يطلع فاضي.
+    const mainLocation = sqlite
+      .prepare(`SELECT id FROM stock_locations WHERE code = 'MAIN' LIMIT 1`)
+      .get() as { id: number } | undefined
+    if (mainLocation) {
+      const insertBalance = sqlite.prepare(
+        `INSERT INTO stock_balances (item_id, location_id, owner_type, owner_customer_id, qty_int, updated_at)
+         VALUES (?, ?, 'own', NULL, ?, ?)`
+      )
+      for (const [itemId, qtyInt] of [
+        [i1, i1QtyInt],
+        [i2, i2QtyInt],
+        [i3, i3QtyInt],
+        [i4, i4QtyInt]
+      ] as Array<[number, number]>) {
+        insertBalance.run(itemId, mainLocation.id, qtyInt, nowIso)
+      }
+    }
 
     const insertOrder = sqlite.prepare(
       `INSERT INTO orders (order_number, customer_id, department, status, total_amount_int, total_cost_int, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`
