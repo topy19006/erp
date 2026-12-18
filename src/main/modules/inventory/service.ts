@@ -24,7 +24,7 @@ import {
   toQtyInt
 } from '@shared/money'
 import { writeAuditLog } from '@main/services/audit'
-import { postBalancedJournalEntry } from '@main/modules/accounting/service'
+import { postSystemJournalEntry } from '@main/modules/accounting/service'
 
 /**
  * Pure weighted-average unit cost calculation using Decimal (ROUND_HALF_UP).
@@ -675,8 +675,8 @@ export function executeInventoryOperation(
             : input.paymentMethod === 'bank'
               ? '1110'
               : '2100'
-        postBalancedJournalEntry(sqlite, {
-          entryNumber: `JE-PUR-${item.id}-${Date.now()}`,
+        postSystemJournalEntry(sqlite, {
+          journalType: 'system',
           description: `توريد مشتريات خامات: ${item.name} (${loc.nameAr})`,
           referenceType: 'stock_movement',
           referenceId: String(item.id),
@@ -864,8 +864,8 @@ export function executeInventoryOperation(
       if (ownerType === 'own') {
         const totalValInt = multiplyQtyByMoney(qtyInt, item.avgCostInt)
         if (totalValInt > 0) {
-          postBalancedJournalEntry(sqlite, {
-            entryNumber: `JE-ISS-${item.id}-${Date.now()}`,
+          postSystemJournalEntry(sqlite, {
+            journalType: 'system',
             description: `صرف خامات لأمر إنتاج: ${item.name} (${issueLoc.nameAr})`,
             referenceType: 'stock_movement',
             referenceId: String(input.productionOrderId ?? item.id),
@@ -902,8 +902,8 @@ export function executeInventoryOperation(
       if (ownerType === 'own') {
         const totalValInt = multiplyQtyByMoney(qtyInt, item.avgCostInt)
         if (totalValInt > 0) {
-          postBalancedJournalEntry(sqlite, {
-            entryNumber: `JE-RET-${item.id}-${Date.now()}`,
+          postSystemJournalEntry(sqlite, {
+            journalType: 'system',
             description: `مرتجع خامات من التشغيل: ${item.name} (${loc.nameAr})`,
             referenceType: 'stock_movement',
             referenceId: String(input.productionOrderId ?? item.id),
@@ -963,8 +963,8 @@ export function executeInventoryOperation(
       if (ownerType === 'own') {
         const totalValInt = multiplyQtyByMoney(qtyInt, item.avgCostInt)
         if (totalValInt > 0) {
-          postBalancedJournalEntry(sqlite, {
-            entryNumber: `JE-WST-${item.id}-${Date.now()}`,
+          postSystemJournalEntry(sqlite, {
+            journalType: 'system',
             description: `هالك وتالف خامات: ${item.name} (${loc.nameAr})`,
             referenceType: 'stock_movement',
             referenceId: String(item.id),
@@ -993,8 +993,8 @@ export function executeInventoryOperation(
       if (ownerType === 'own' && deltaInt !== 0) {
         const absValInt = multiplyQtyByMoney(Math.abs(deltaInt), item.avgCostInt)
         if (absValInt > 0) {
-          postBalancedJournalEntry(sqlite, {
-            entryNumber: `JE-ADJ-${item.id}-${Date.now()}`,
+          postSystemJournalEntry(sqlite, {
+            journalType: 'system',
             description: `تسوية جرد مخزون: ${item.name} (${loc.nameAr})`,
             referenceType: 'stock_movement',
             referenceId: String(item.id),

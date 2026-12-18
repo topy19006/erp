@@ -4,7 +4,7 @@ import type { ExpenseCategory, UserRole } from '@shared/constants'
 import type { ExpenseDto } from '@shared/contracts'
 import { fromMoneyInt, toMoneyInt } from '@shared/money'
 import { writeAuditLog } from '@main/services/audit'
-import { postBalancedJournalEntry } from '@main/modules/accounting/service'
+import { postSystemJournalEntry } from '@main/modules/accounting/service'
 import {
   getMappedAccountCode,
   postHardenedJournalEntry,
@@ -62,8 +62,8 @@ export function createExpense(
     sqlite
       .prepare(`INSERT INTO expense_payments (expense_id, method) VALUES (?, ?)`)
       .run(expenseId, input.paymentMethod)
-    postBalancedJournalEntry(sqlite, {
-      entryNumber: `JE-EXP-${expenseId}-${Date.now()}`,
+    postSystemJournalEntry(sqlite, {
+      journalType: 'system',
       description: `مصروف ${input.title}`,
       referenceType: 'expense',
       referenceId: String(expenseId),
@@ -110,8 +110,8 @@ export function softDeleteExpense(
       .get(id) as { title: string; category: ExpenseCategory; amountInt: number; paymentMethod: 'cash' | 'bank' } | undefined
     if (!expense) throw new Error('المصروف غير موجود أو تم عكسه بالفعل')
     sqlite.prepare(`UPDATE expenses SET deleted_at = ? WHERE id = ?`).run(nowIso, id)
-    postBalancedJournalEntry(sqlite, {
-      entryNumber: `JE-EXP-REV-${id}-${Date.now()}`,
+    postSystemJournalEntry(sqlite, {
+      journalType: 'system',
       description: `عكس مصروف ${expense.title}`,
       referenceType: 'expense_reversal',
       referenceId: String(id),

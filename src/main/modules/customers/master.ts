@@ -3,7 +3,7 @@ import ExcelJS from 'exceljs'
 import { canViewCostAndProfit, type UserRole } from '@shared/constants'
 import { toMoneyInt } from '@shared/money'
 import { writeAuditLog } from '@main/services/audit'
-import { postBalancedJournalEntry } from '@main/modules/accounting/service'
+import { postSystemJournalEntry } from '@main/modules/accounting/service'
 
 export type PartyRole = 'customer' | 'supplier' | 'both'
 export type PartyEntityType = 'individual' | 'company' | 'factory_cmt' | 'internal_dept'
@@ -260,8 +260,8 @@ export function savePartyMaster(
       if (openingInt > 0) {
         const isDebit = (input.openingBalanceType ?? 'debit') === 'debit'
         const partyAcc = input.partyRole === 'supplier' ? '2100' : '1200'
-        postBalancedJournalEntry(sqlite, {
-          entryNumber: `JE-OPEN-${partyId}-${Date.now()}`,
+        postSystemJournalEntry(sqlite, {
+          journalType: 'system',
           createdAt: input.openingBalanceDate ? `${input.openingBalanceDate}T00:00:00.000Z` : nowIso,
           description: `رصيد افتتاحي للطرف ${code} - ${input.name}`,
           referenceType: 'party_opening_balance',

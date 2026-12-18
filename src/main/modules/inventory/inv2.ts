@@ -5,7 +5,7 @@ import { canViewCostAndProfit, type UserRole } from '@shared/constants'
 import { fromMoneyInt, fromQtyInt, MONEY_SCALE, toMoneyInt, toQtyInt } from '@shared/money'
 import { convertUnitCostToBase, convertUnitQty } from '@shared/units'
 import { writeAuditLog } from '@main/services/audit'
-import { postBalancedJournalEntry } from '@main/modules/accounting/service'
+import { postSystemJournalEntry } from '@main/modules/accounting/service'
 import { computeWeightedAvgCostInt } from './service'
 
 function getSettingStr(sqlite: Database.Database, key: string, fallback: string): string {
@@ -728,8 +728,8 @@ export function postReceipt(sqlite: Database.Database, actorUserId: number, rece
 
     // Own receipt posts balanced journal entry; customer receipt posts NOTHING
     if (rec.ownerType === 'own' && totalOwnStockValueInt > 0) {
-      postBalancedJournalEntry(sqlite, {
-        entryNumber: `JE-REC-${receiptId}-${Date.now()}`,
+      postSystemJournalEntry(sqlite, {
+        journalType: 'system',
         description: `استلام مخزني معتمد ${rec.receiptNumber}`,
         referenceType: 'inv_receipt',
         referenceId: String(receiptId),

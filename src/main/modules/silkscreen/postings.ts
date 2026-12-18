@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3'
 import type { UserRole } from '@shared/constants'
 import { toMoneyInt } from '@shared/money'
-import { postBalancedJournalEntry } from '@main/modules/accounting/service'
+import { postSystemJournalEntry } from '@main/modules/accounting/service'
 import { getMappedAccountCode, postHardenedJournalEntry } from '@main/modules/accounting/accCore'
 import { writeAuditLog } from '@main/services/audit'
 
@@ -15,8 +15,8 @@ export function postSilkMaterialIssueToWip(
   // Customer custody blanks/materials NEVER post journal entries
   if (ownerType === 'customer' || amountInt <= 0) return
 
-  postBalancedJournalEntry(sqlite, {
-    entryNumber: `JE-SS-ISS-${orderId}-${Date.now()}`,
+  postSystemJournalEntry(sqlite, {
+    journalType: 'system',
     description: `صرف خامات سلك سكرين إلى التشغيل - ${orderNumber}`,
     referenceType: 'silk_order_issue',
     referenceId: String(orderId),
@@ -43,8 +43,8 @@ export function postSilkLaborAndOverheadToWip(
   if (laborInt > 0) lines.push({ accountCode: '2200', debitInt: 0, creditInt: laborInt })
   if (overheadInt > 0) lines.push({ accountCode: '5260', debitInt: 0, creditInt: overheadInt })
 
-  postBalancedJournalEntry(sqlite, {
-    entryNumber: `JE-SS-LOH-${orderId}-${Date.now()}`,
+  postSystemJournalEntry(sqlite, {
+    journalType: 'system',
     description: `تحميل عمالة ومصاريف سلك سكرين - ${orderNumber}`,
     referenceType: 'silk_order_loh',
     referenceId: String(orderId),
@@ -61,8 +61,8 @@ export function postSilkWasteFromWip(
 ): void {
   if (ownerType === 'customer' || wasteInt <= 0) return
 
-  postBalancedJournalEntry(sqlite, {
-    entryNumber: `JE-SS-WST-${orderId}-${Date.now()}`,
+  postSystemJournalEntry(sqlite, {
+    journalType: 'system',
     description: `هالك تشغيل سلك سكرين - ${orderNumber}`,
     referenceType: 'silk_order_waste',
     referenceId: String(orderId),
@@ -84,8 +84,8 @@ export function postSilkCompletion(
 
   if (sourceType === 'internal_sewing') {
     // Internal-service transfer to sewing with elimination account 4900
-    postBalancedJournalEntry(sqlite, {
-      entryNumber: `JE-SS-INT-${orderId}-${Date.now()}`,
+    postSystemJournalEntry(sqlite, {
+      journalType: 'system',
       description: `تحويل خدمة طباعة داخلية للخياطة - ${orderNumber}`,
       referenceType: 'silk_internal_transfer',
       referenceId: String(orderId),
@@ -97,8 +97,8 @@ export function postSilkCompletion(
     return
   }
 
-  postBalancedJournalEntry(sqlite, {
-    entryNumber: `JE-SS-FG-${orderId}-${Date.now()}`,
+  postSystemJournalEntry(sqlite, {
+    journalType: 'system',
     description: `إتمام إنتاج تام سلك سكرين - ${orderNumber}`,
     referenceType: 'silk_finished_goods',
     referenceId: String(orderId),

@@ -111,6 +111,99 @@ function ensureUniqueEntryNumber(sqlite: Database.Database, entryNumber: string)
   return candidate
 }
 
+/** السنة المالية تُشتق دائمًا من تاريخ القيد، ولا تُثبت على سنة محددة. */
+export function fiscalYearOfDate(dateStr: string): number {
+  const year = Number(dateStr.slice(0, 4))
+  if (!Number.isInteger(year) || year < 2000 || year > 2100) {
+    throw new Error('تاريخ القيد غير صحيح')
+  }
+  return year
+}
+
+/** يمنع الترحيل في فترة مالية مغلقة أو مقفولة، ويرجّع السنة المالية ورقم الفترة. */
+export function assertPeriodOpenForDate(
+  sqlite: Database.Database,
+  dateStr: string
+): { fiscalYear: number; periodId: number | null } {
+  const d = dateStr.slice(0, 10)
+  const fiscalYear = fiscalYearOfDate(d)
+  const period = sqlite
+    .prepare(
+      `SELECT id, status, name_ar AS nameAr
+       FROM acc_fiscal_periods
+       WHERE start_date <= ? AND end_date >= ?
+       LIMIT 1`
+    )
+    .get(d, d) as { id: number; status: string; nameAr: string } | undefined
+
+  if (period && period.status !== 'open') {
+    throw new Error(`الفترة المالية (${period.nameAr}) مغلقة أو مقفولة — لا يمكن الترحيل`)
+  }
+  return { fiscalYear, periodId: period?.id ?? null }
+}
+
+/** رقم القيد التالي بصيغة JE-YYYY-NNNN داخل السنة المالية. */
+export function nextFiscalJournalNumber(sqlite: Database.Database, fiscalYear: number): string {
+  const prefix = `JE-${fiscalYear}-`
+  const row = sqlite
+    .prepare(
+      `SELECT COALESCE(MAX(CAST(substr(entry_number, 9) AS INTEGER)), 0) + 1 AS nextSeq
+       FROM journal_entries WHERE entry_number LIKE ?`
+    )
+    .get(`${prefix}%`) as { nextSeq: number }
+  return `${prefix}${String(row.nextSeq).padStart(4, '0')}`
+}
+
+/**
+ * المسار الوحيد لترحيل القيود من الوحدات التشغيلية (مخزون، إنتاج، مصروفات، عملاء، فواتير).
+ * يتحقق من قفل الفترة المالية، ويشتق السنة المالية من تاريخ القيد، ويولّد رقم JE-YYYY-NNNN متسلسل.
+ * فحص صلاحية المستخدم يقع على طبقة الـIPC الخاصة بكل وحدة، وليس هنا.
+ */
+export function postSystemJournalEntry(
+  sqlite: Database.Database,
+  input: {
+    journalType?: 'manual' | 'system' | 'opening' | 'closing' | 'reversal' | 'adjustment'
+    entryDate?: string
+    createdAt?: string
+    entryNumberOverride?: string
+    description: string
+    referenceType: string
+    referenceId: string
+    attachmentPath?: string
+    reversedEntryId?: number | null
+    lines: JournalLineInput[]
+  }
+): { entryId: number; entryNumber: string } {
+  const entryDate = (input.entryDate ?? new Date().toISOString()).slice(0, 10)
+  const { fiscalYear, periodId } = assertPeriodOpenForDate(sqlite, entryDate)
+  const override = input.entryNumberOverride?.trim()
+  const entryNumber = override && override.length > 0 ? override : nextFiscalJournalNumber(sqlite, fiscalYear)
+  const entryId = postBalancedJournalEntry(sqlite, {
+    entryNumber,
+    description: input.description,
+    referenceType: input.referenceType,
+    referenceId: input.referenceId,
+    lines: input.lines,
+    createdAt: input.createdAt
+  })
+  sqlite
+    .prepare(
+      `UPDATE journal_entries
+       SET journal_type = ?, fiscal_year = ?, period_id = ?, is_posted = 1,
+           reversed_entry_id = ?, attachment_path = ?
+       WHERE id = ?`
+    )
+    .run(
+      input.journalType ?? 'system',
+      fiscalYear,
+      periodId,
+      input.reversedEntryId ?? null,
+      input.attachmentPath ?? '',
+      entryId
+    )
+  return { entryId, entryNumber }
+}
+
 export function postBalancedJournalEntry(
   sqlite: Database.Database,
   params: {
@@ -232,8 +325,9 @@ export function createManualJournal(
   }))
   const createdAt = input.entryDate ? `${input.entryDate}T12:00:00.000Z` : undefined
   const entryId = sqlite.transaction(() => {
-    const id = postBalancedJournalEntry(sqlite, {
-      entryNumber: input.entryNumber,
+    const id = postSystemJournalEntry(sqlite, {
+      journalType: 'manual',
+      entryNumberOverride: input.entryNumber,
       description: input.description,
       referenceType: 'manual_journal',
       referenceId: input.entryNumber,
@@ -363,8 +457,8 @@ export function createAndIssueInvoice(
       { accountCode: '4100', debitInt: 0, creditInt: subtotalAmountInt }
     ]
     if (vatAmountInt > 0) lines.push({ accountCode: '2300', debitInt: 0, creditInt: vatAmountInt })
-    postBalancedJournalEntry(sqlite, {
-      entryNumber: `JE-INV-${id}-${Date.now()}`,
+    postSystemJournalEntry(sqlite, {
+      journalType: 'system',
       description: `إصدار فاتورة مبيعات رقم ${input.invoiceNumber.trim()}`,
       referenceType: 'invoice',
       referenceId: String(id),
@@ -409,8 +503,8 @@ export function recordInvoicePayment(
       .run(invoice.id, amountInt, input.method, nowIso)
     sqlite.prepare(`UPDATE invoices SET paid_amount_int = paid_amount_int + ? WHERE id = ?`).run(amountInt, invoice.id)
     sqlite.prepare(`UPDATE customers SET balance_int = balance_int - ? WHERE id = ?`).run(amountInt, invoice.customerId)
-    postBalancedJournalEntry(sqlite, {
-      entryNumber: `JE-PAY-${invoice.id}-${Date.now()}`,
+    postSystemJournalEntry(sqlite, {
+      journalType: 'system',
       description: `تحصيل دفعة للفاتورة ${invoice.invoiceNumber}`,
       referenceType: 'payment',
       referenceId: String(invoice.id),
@@ -453,8 +547,8 @@ export function reverseInvoice(sqlite: Database.Database, actorUserId: number, i
       { accountCode: '1200', debitInt: 0, creditInt: invoice.totalAmountInt }
     ]
     if (invoice.vatAmountInt > 0) reversalLines.push({ accountCode: '2300', debitInt: invoice.vatAmountInt, creditInt: 0 })
-    postBalancedJournalEntry(sqlite, {
-      entryNumber: `JE-REV-${invoice.id}-${Date.now()}`,
+    postSystemJournalEntry(sqlite, {
+      journalType: 'system',
       description: `إشعار دائن / عكس فاتورة رقم ${invoice.invoiceNumber}`,
       referenceType: 'invoice_reversal',
       referenceId: String(invoice.id),
@@ -465,8 +559,8 @@ export function reverseInvoice(sqlite: Database.Database, actorUserId: number, i
       .all(invoice.id) as Array<{ method: 'cash' | 'bank'; amountInt: number }>
     for (const payment of payments) {
       if (payment.amountInt <= 0) continue
-      postBalancedJournalEntry(sqlite, {
-        entryNumber: `JE-REF-${invoice.id}-${payment.method}-${Date.now()}`,
+      postSystemJournalEntry(sqlite, {
+        journalType: 'system',
         description: `استرداد تحصيل فاتورة معكوسة ${invoice.invoiceNumber}`,
         referenceType: 'invoice_refund',
         referenceId: String(invoice.id),

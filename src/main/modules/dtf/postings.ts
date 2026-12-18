@@ -1,5 +1,5 @@
 import type Database from 'better-sqlite3'
-import { postBalancedJournalEntry } from '@main/modules/accounting/service'
+import { postSystemJournalEntry } from '@main/modules/accounting/service'
 
 export function postDtfMaterialIssueToWip(
   sqlite: Database.Database,
@@ -10,8 +10,8 @@ export function postDtfMaterialIssueToWip(
 ): void {
   if (ownerType === 'customer' || amountInt <= 0) return
 
-  postBalancedJournalEntry(sqlite, {
-    entryNumber: `JE-DTF-ISS-${orderId}-${Date.now()}`,
+  postSystemJournalEntry(sqlite, {
+    journalType: 'system',
     description: `صرف خامات DTF إلى التشغيل - ${orderNumber}`,
     referenceType: 'dtf_order_issue',
     referenceId: String(orderId),
@@ -38,8 +38,8 @@ export function postDtfLaborAndOverheadToWip(
   if (laborInt > 0) lines.push({ accountCode: '2200', debitInt: 0, creditInt: laborInt })
   if (overheadInt > 0) lines.push({ accountCode: '5260', debitInt: 0, creditInt: overheadInt })
 
-  postBalancedJournalEntry(sqlite, {
-    entryNumber: `JE-DTF-LOH-${refId}-${Date.now()}`,
+  postSystemJournalEntry(sqlite, {
+    journalType: 'system',
     description: `تحميل عمالة ومصاريف DTF - ${refLabel}`,
     referenceType: 'dtf_loh',
     referenceId: String(refId),
@@ -56,8 +56,8 @@ export function postDtfWasteFromWip(
 ): void {
   if (ownerType === 'customer' || wasteInt <= 0) return
 
-  postBalancedJournalEntry(sqlite, {
-    entryNumber: `JE-DTF-WST-${refId}-${Date.now()}`,
+  postSystemJournalEntry(sqlite, {
+    journalType: 'system',
     description: `هالك تشغيل DTF - ${refLabel}`,
     referenceType: 'dtf_waste',
     referenceId: String(refId),
@@ -78,8 +78,8 @@ export function postDtfCompletion(
   if (amountInt <= 0) return
 
   if (sourceType === 'internal_sewing') {
-    postBalancedJournalEntry(sqlite, {
-      entryNumber: `JE-DTF-INT-${orderId}-${Date.now()}`,
+    postSystemJournalEntry(sqlite, {
+      journalType: 'system',
       description: `تحويل خدمة طباعة DTF داخلية للخياطة - ${orderNumber}`,
       referenceType: 'dtf_internal_transfer',
       referenceId: String(orderId),
@@ -91,8 +91,8 @@ export function postDtfCompletion(
     return
   }
 
-  postBalancedJournalEntry(sqlite, {
-    entryNumber: `JE-DTF-FG-${orderId}-${Date.now()}`,
+  postSystemJournalEntry(sqlite, {
+    journalType: 'system',
     description: `إتمام إنتاج تام DTF - ${orderNumber}`,
     referenceType: 'dtf_finished_goods',
     referenceId: String(orderId),
