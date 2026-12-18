@@ -1,0 +1,361 @@
+import type { IpcHandlerDef } from '../registry'
+import { command, query } from '../registry'
+import { dialog } from 'electron'
+import { z } from 'zod'
+import { ApplySilkCalibrationSchema, CloseSilkInkBatchSchema, CreateSilkOrderV2Schema, CreateSilkScreenOrderSchema, IssueSilkMaterialSchema, RecordSilkInkBatchSchema, RecordSilkStageLogSchema, SaveSilkColorRecipeSchema, SaveSilkInkDepositSchema, SaveSilkInkTypeSchema, SaveSilkPressRateSchema, SaveSilkScreenSchema, SilkCalculatorPreviewSchema, SilkScreenCostingInputSchema, TransitionSilkOrderSchema } from '@shared/contracts'
+import { canViewCostAndProfit } from '@shared/constants'
+import { redactCostLines } from '@main/modules/production/core'
+import { getSilkOrderSettlementSummary, recordSilkOrderPayment } from '@main/modules/silkscreen/postings'
+import { createSilkScreenOrder, SilkScreenCostingStrategy } from '@main/modules/silkscreen/strategy'
+import { buildSilkScreenEngineInputFromDb, SilkScreenEngineStrategy } from '@main/modules/silkscreen/costEngine'
+import { listColorRecipes, listInkDeposits, listInkTypes, listPressRates, listScreens, saveColorRecipe, saveInkDeposit, saveInkType, savePressRate, saveScreen } from '@main/modules/silkscreen/master'
+import { addSilkOrderNote, createSilkOrderV2, deleteSilkOrder, getSilkOrderDetailV2, getSilkOrderVariance, issueSilkMaterial, listSilkOrdersV2, transitionSilkOrderStatus } from '@main/modules/silkscreen/orders'
+import { applyCalibrationSuggestion, closeInkBatch, getSilkCalibrationSuggestions, getSilkShopFloorSnapshot, recordInkBatch, recordSilkStageLog } from '@main/modules/silkscreen/shopfloor'
+import { buildTechnicianPrintSheetData } from '@main/modules/silkscreen/printSheet'
+import { printTechnicianSheetToPdf, renderTechnicianPrintSheetHtml } from '@main/services/silkPrintExport'
+
+/** مخطط تحقق لأمر SilkscreenGetOrderV2Input */
+const SilkscreenGetOrderV2Input = z.object({ orderId: z.number().int().positive() })
+
+/** مخطط تحقق لأمر SilkscreenDeleteOrderInput */
+const SilkscreenDeleteOrderInput = z.object({ orderId: z.number().int().positive() })
+
+/** مخطط تحقق لأمر SilkscreenAddOrderNoteInput */
+const SilkscreenAddOrderNoteInput =   z
+  .object({ orderId: z.number().int().positive(), noteText: z.string().min(1) })
+
+/** مخطط تحقق لأمر SilkscreenGetVarianceInput */
+const SilkscreenGetVarianceInput = z.object({ orderId: z.number().int().positive() })
+
+/** مخطط تحقق لأمر SilkscreenGetShopfloorInput */
+const SilkscreenGetShopfloorInput = z.object({ orderId: z.number().int().positive() })
+
+/** مخطط تحقق لأمر SilkscreenPreviewTechSheetInput */
+const SilkscreenPreviewTechSheetInput = z.object({ orderId: z.number().int().positive() })
+
+/** مخطط تحقق لأمر SilkscreenPrintTechSheetInput */
+const SilkscreenPrintTechSheetInput =   z
+  .object({
+  orderId: z.number().int().positive(),
+  copies: z.number().int().min(1).max(20).optional()
+  })
+
+/** مخطط تحقق لأمر SilkSettlementSummaryInput */
+const SilkSettlementSummaryInput = z.object({ productionOrderId: z.number().int().positive() })
+
+/** مخطط تحقق لأمر SilkRecordPaymentInput */
+const SilkRecordPaymentInput =   z
+  .object({
+  productionOrderId: z.number().int().positive(),
+  cashBoxId: z.number().int().positive(),
+  amountEgp: z.number().positive(),
+  paymentMethod: z.enum(['cash', 'bank', 'transfer']),
+  paymentDate: z.string(),
+  notes: z.string().optional()
+  })
+
+/** أوامر silkscreen. الصلاحية والتحقق مفروضان مركزياً من السجل. */
+export function silkscreenHandlers(): IpcHandlerDef[] {
+  return [
+    command({
+      channel: 'silkscreen:preview-cost',
+      input: SilkScreenCostingInputSchema,
+      handler: ({ session, input }) => {
+        const parsed = input
+        const res = new SilkScreenCostingStrategy().calculate(parsed)
+        const showCost = canViewCostAndProfit(session.role)
+        return {
+          estimatedCostInt: showCost ? res.estimatedCostInt : null,
+          sellingPriceInt: res.sellingPriceInt,
+          profitInt: showCost ? res.profitInt : null,
+          profitMarginPctInt: showCost ? res.profitMarginPctInt : null,
+          profitability: showCost ? res.profitability : null,
+          lines: redactCostLines(res.lines, session.role)
+        }
+      }
+    }),
+    command({
+      channel: 'silkscreen:create-order',
+      input: CreateSilkScreenOrderSchema,
+      handler: ({ ctx, session, input }) => {
+        const parsed = input
+        return createSilkScreenOrder(ctx.sqlite, session.userId, session.role, parsed)
+      }
+    }),
+    query({
+      channel: 'silkscreen:list-ink-types',
+      handler: ({ ctx }) => {
+        return listInkTypes(ctx.sqlite)
+      }
+    }),
+    command({
+      channel: 'silkscreen:save-ink-type',
+      input: SaveSilkInkTypeSchema,
+      handler: ({ ctx, session, input }) => {
+        const parsed = input
+        return saveInkType(ctx.sqlite, session.userId, parsed)
+      }
+    }),
+    query({
+      channel: 'silkscreen:list-ink-deposits',
+      handler: ({ ctx }) => {
+        return listInkDeposits(ctx.sqlite)
+      }
+    }),
+    command({
+      channel: 'silkscreen:save-ink-deposit',
+      input: SaveSilkInkDepositSchema,
+      handler: ({ ctx, session, input }) => {
+        const parsed = input
+        return saveInkDeposit(ctx.sqlite, session.userId, parsed)
+      }
+    }),
+    query({
+      channel: 'silkscreen:list-press-rates',
+      handler: ({ ctx }) => {
+        return listPressRates(ctx.sqlite)
+      }
+    }),
+    command({
+      channel: 'silkscreen:save-press-rate',
+      input: SaveSilkPressRateSchema,
+      handler: ({ ctx, session, input }) => {
+        const parsed = input
+        return savePressRate(ctx.sqlite, session.userId, parsed)
+      }
+    }),
+    query({
+      channel: 'silkscreen:list-screens',
+      handler: ({ ctx }) => {
+        return listScreens(ctx.sqlite)
+      }
+    }),
+    command({
+      channel: 'silkscreen:save-screen',
+      input: SaveSilkScreenSchema,
+      handler: ({ ctx, session, input }) => {
+        const parsed = input
+        return saveScreen(ctx.sqlite, session.userId, parsed)
+      }
+    }),
+    query({
+      channel: 'silkscreen:list-recipes',
+      handler: ({ ctx }) => {
+        return listColorRecipes(ctx.sqlite)
+      }
+    }),
+    command({
+      channel: 'silkscreen:save-recipe',
+      input: SaveSilkColorRecipeSchema,
+      handler: ({ ctx, session, input }) => {
+        const parsed = input
+        return saveColorRecipe(ctx.sqlite, session.userId, parsed)
+      }
+    }),
+    command({
+      channel: 'silkscreen:preview-v2',
+      input: SilkCalculatorPreviewSchema,
+      handler: ({ ctx, session, input }) => {
+        const parsed = input
+        const engineInput = buildSilkScreenEngineInputFromDb(ctx.sqlite, parsed)
+        const res = new SilkScreenEngineStrategy().calculate(engineInput)
+        const showCost = canViewCostAndProfit(session.role)
+        return {
+          goodQty: res.goodQty,
+          grossQty: res.grossQty,
+          spoiledQty: res.spoiledQty,
+          fixedCostInt: showCost ? res.fixedCostInt : null,
+          variableCostInt: showCost ? res.variableCostInt : null,
+          estimatedCostInt: showCost ? res.estimatedCostInt : null,
+          costPerGoodPieceInt: showCost ? res.costPerGoodPieceInt : null,
+          setupCostPerPieceInt: showCost ? res.setupCostPerPieceInt : null,
+          customerBlankClaimQty: res.customerBlankClaimQty,
+          breakEvenPiecesAtPrice: showCost ? res.breakEvenPiecesAtPrice : null,
+          sellingPriceInt: res.sellingPriceInt,
+          profitInt: showCost ? res.profitInt : null,
+          profitMarginPctInt: showCost ? res.profitMarginPctInt : null,
+          detailedLines: res.detailedLines.map((l) => ({
+            ...l,
+            estimatedInt: showCost ? l.estimatedInt : null
+          })),
+          costCurve: res.costCurve.map((pt) => ({
+            ...pt,
+            totalCostInt: showCost ? pt.totalCostInt : null,
+            costPerGoodPieceInt: showCost ? pt.costPerGoodPieceInt : null,
+            fixedPerPieceInt: showCost ? pt.fixedPerPieceInt : null,
+            variablePerPieceInt: showCost ? pt.variablePerPieceInt : null
+          }))
+        }
+      }
+    }),
+    query({
+      channel: 'silkscreen:list-orders-v2',
+      handler: ({ ctx, session }) => {
+        return listSilkOrdersV2(ctx.sqlite, session.role)
+      }
+    }),
+    command({
+      channel: 'silkscreen:get-order-v2',
+      input: SilkscreenGetOrderV2Input,
+      handler: ({ ctx, session, input }) => {
+        const parsed = input
+        return getSilkOrderDetailV2(ctx.sqlite, session.role, parsed.orderId)
+      }
+    }),
+    command({
+      channel: 'silkscreen:create-order-v2',
+      input: CreateSilkOrderV2Schema,
+      handler: ({ ctx, session, input }) => {
+        const parsed = input
+        return createSilkOrderV2(ctx.sqlite, session.userId, session.role, parsed)
+      }
+    }),
+    command({
+      channel: 'silkscreen:transition-order',
+      input: TransitionSilkOrderSchema,
+      handler: ({ ctx, session, input }) => {
+        const parsed = input
+        return transitionSilkOrderStatus(ctx.sqlite, session.userId, session.role, parsed)
+      }
+    }),
+    command({
+      channel: 'silkscreen:delete-order',
+      input: SilkscreenDeleteOrderInput,
+      handler: ({ ctx, session, input }) => {
+        const parsed = input
+        deleteSilkOrder(ctx.sqlite, session.userId, parsed.orderId)
+      }
+    }),
+    command({
+      channel: 'silkscreen:add-order-note',
+      input: SilkscreenAddOrderNoteInput,
+      handler: ({ ctx, session, input }) => {
+        const parsed = input
+        return addSilkOrderNote(ctx.sqlite, session.userId, parsed.orderId, parsed.noteText)
+      }
+    }),
+    command({
+      channel: 'silkscreen:issue-material',
+      input: IssueSilkMaterialSchema,
+      handler: ({ ctx, session, input }) => {
+        const parsed = input
+        issueSilkMaterial(ctx.sqlite, session.userId, session.role, parsed)
+      }
+    }),
+    command({
+      channel: 'silkscreen:get-variance',
+      input: SilkscreenGetVarianceInput,
+      handler: ({ ctx, input }) => {
+        const parsed = input
+        return getSilkOrderVariance(ctx.sqlite, parsed.orderId)
+      }
+    }),
+    command({
+      channel: 'silkscreen:get-shopfloor',
+      input: SilkscreenGetShopfloorInput,
+      handler: ({ ctx, input }) => {
+        const parsed = input
+        return getSilkShopFloorSnapshot(ctx.sqlite, parsed.orderId)
+      }
+    }),
+    command({
+      channel: 'silkscreen:record-stage-log',
+      input: RecordSilkStageLogSchema,
+      handler: ({ ctx, session, input }) => {
+        const parsed = input
+        return recordSilkStageLog(ctx.sqlite, session.userId, parsed)
+      }
+    }),
+    command({
+      channel: 'silkscreen:record-ink-batch',
+      input: RecordSilkInkBatchSchema,
+      handler: ({ ctx, session, input }) => {
+        const parsed = input
+        return recordInkBatch(ctx.sqlite, session.userId, parsed)
+      }
+    }),
+    command({
+      channel: 'silkscreen:close-ink-batch',
+      input: CloseSilkInkBatchSchema,
+      handler: ({ ctx, session, input }) => {
+        const parsed = input
+        closeInkBatch(ctx.sqlite, session.userId, parsed)
+      }
+    }),
+    query({
+      channel: 'silkscreen:get-calibration',
+      handler: ({ ctx }) => {
+        return getSilkCalibrationSuggestions(ctx.sqlite)
+      }
+    }),
+    command({
+      channel: 'silkscreen:apply-calibration',
+      input: ApplySilkCalibrationSchema,
+      handler: ({ ctx, session, input }) => {
+        const parsed = input
+        applyCalibrationSuggestion(ctx.sqlite, session.userId, session.role, parsed)
+      }
+    }),
+    command({
+      channel: 'silkscreen:preview-tech-sheet',
+      input: SilkscreenPreviewTechSheetInput,
+      handler: async ({ ctx, input }) => {
+        const parsed = input
+        const data = await buildTechnicianPrintSheetData(ctx.sqlite, parsed.orderId)
+        const html = renderTechnicianPrintSheetHtml(data)
+        return { data, html }
+      }
+    }),
+    command({
+      channel: 'silkscreen:print-tech-sheet',
+      input: SilkscreenPrintTechSheetInput,
+      handler: async ({ ctx, session, input }) => {
+        const parsed = input
+        const win = ctx.getMainWindow()
+        const res = await dialog.showSaveDialog(win!, {
+          title: 'حفظ أمر الطباعة الفني (PDF A4)',
+          defaultPath: `silk-tech-sheet-${parsed.orderId}.pdf`,
+          filters: [{ name: 'PDF', extensions: ['pdf'] }]
+        })
+        if (res.canceled || !res.filePath) return { canceled: true }
+        await printTechnicianSheetToPdf(
+          ctx.sqlite,
+          session.userId,
+          parsed.orderId,
+          res.filePath,
+          parsed.copies ?? 1
+        )
+        return { canceled: false, filePath: res.filePath }
+      }
+    }),
+    query({
+      channel: 'silkscreen:pick-design-image',
+      handler: async ({ ctx }) => {
+        const win = ctx.getMainWindow()
+        const res = await dialog.showOpenDialog(win!, {
+          title: 'اختيار صورة التصميم / ملف الطباعة',
+          properties: ['openFile'],
+          filters: [{ name: 'Design Files', extensions: ['png', 'jpg', 'jpeg', 'svg', 'pdf', 'ai'] }]
+        })
+        if (res.canceled || res.filePaths.length === 0) return null
+        return res.filePaths[0] ?? null
+      }
+    }),
+    command({
+      channel: 'silk:settlement-summary',
+      input: SilkSettlementSummaryInput,
+      handler: ({ ctx, input }) => {
+        const parsed = input
+        return getSilkOrderSettlementSummary(ctx.sqlite, parsed.productionOrderId)
+      }
+    }),
+    command({
+      channel: 'silk:record-payment',
+      input: SilkRecordPaymentInput,
+      handler: ({ ctx, session, input }) => {
+        const parsed = input
+        return recordSilkOrderPayment(ctx.sqlite, session.userId, session.role, parsed)
+      }
+    }),
+  ]
+}

@@ -6,6 +6,20 @@ export default [
     ignores: ['out/**', 'dist/**', 'release/**', 'node_modules/**']
   },
   {
+    files: ['src/**/*.ts'],
+    ignores: ['src/main/ipc/ipc-main.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: "CallExpression[callee.object.name='ipcMain'][callee.property.name='handle']",
+          message:
+            'سجّل الأمر عبر السجل المركزي (src/main/ipc/registry.ts) حتى تُفرض الصلاحية والتحقق.'
+        }
+      ]
+    }
+  },
+  {
     files: ['src/**/*.{ts,tsx}', 'tests/**/*.ts', 'scripts/**/*.ts'],
     languageOptions: {
       parser: tsParser,

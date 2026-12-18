@@ -1,0 +1,388 @@
+import type { UserRole } from '@shared/constants'
+import { rolesForPermission, type PermissionAction, type PermissionModule } from './permissions'
+
+/** كيف يُحمى أمر IPC واحد. */
+export type IpcAccess =
+  | { readonly kind: 'public' }
+  | { readonly kind: 'roles'; readonly roles: readonly UserRole[] }
+  | {
+      readonly kind: 'permission'
+      readonly module: PermissionModule
+      readonly action: PermissionAction
+    }
+
+/**
+ * مصفوفة الوصول الصريحة: كل أمر IPC في النظام له سطر واحد هنا.
+ * - public: يُستدعى قبل تسجيل الدخول (الدخول، الترخيص، جلسة التطبيق).
+ * - roles: قائمة أدوار صريحة، محفوظة كما كانت في الكود الأصلي.
+ * - permission: يُشتق من مصفوفة صلاحيات الوحدات في المشروع (permissions.ts).
+ * أي أمر غير مذكور هنا يرفضه السجل عند الإقلاع، فلا يمكن إضافة أمر بدون دور.
+ */
+export const IPC_ACCESS: Record<string, IpcAccess> = {
+  // التطبيق والجلسة
+  'app:get-session': { kind: 'public' },
+  'app:switch-role': { kind: 'roles', roles: ['admin'] },
+
+  // تسجيل الدخول وكلمة المرور
+  'auth:login': { kind: 'public' },
+  'auth:logout': { kind: 'public' },
+  'auth:change-password': { kind: 'roles', roles: ['admin', 'manager', 'accountant', 'storekeeper', 'operator'] },
+
+  // إدارة المستخدمين
+  'users:list': { kind: 'roles', roles: ['admin'] },
+  'users:create': { kind: 'roles', roles: ['admin'] },
+  'users:delete': { kind: 'roles', roles: ['admin'] },
+  'users:update': { kind: 'roles', roles: ['admin'] },
+  'users:reset-password': { kind: 'roles', roles: ['admin'] },
+  'users:unlock': { kind: 'roles', roles: ['admin'] },
+
+  // الأدوار
+  'roles:list': { kind: 'roles', roles: ['admin', 'manager'] },
+
+  // الإعدادات
+  'settings:list': { kind: 'roles', roles: ['admin', 'manager'] },
+  'settings:update': { kind: 'roles', roles: ['admin'] },
+  'settings:mark-reviewed': { kind: 'roles', roles: ['admin'] },
+  'settings:pick-backup-folder': { kind: 'roles', roles: ['admin'] },
+
+  // النسخ الاحتياطي
+  'backup:list': { kind: 'roles', roles: ['admin'] },
+  'backup:create': { kind: 'roles', roles: ['admin'] },
+  'backup:restore': { kind: 'roles', roles: ['admin'] },
+
+  // النظام والتدقيق
+  'system:audit-logs': { kind: 'roles', roles: ['admin', 'manager'] },
+  'system:export-audit': { kind: 'roles', roles: ['admin', 'manager'] },
+  'system:health': { kind: 'roles', roles: ['admin', 'manager'] },
+  'system:export-backup-to': { kind: 'roles', roles: ['admin'] },
+  'system:role-permissions': { kind: 'roles', roles: ['admin', 'manager'] },
+  'system:save-role-permission': { kind: 'roles', roles: ['admin'] },
+  'system:db-maintenance': { kind: 'roles', roles: ['admin'] },
+  'system:login-history': { kind: 'roles', roles: ['admin', 'manager'] },
+  'system:branding': { kind: 'roles', roles: ['admin', 'manager', 'accountant', 'storekeeper', 'operator'] },
+
+  // الأطراف والشركاء
+  'parties:list': { kind: 'permission', module: 'customers', action: 'view' },
+  'parties:save': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'parties:delete': { kind: 'roles', roles: ['admin', 'manager'] },
+  'parties:master-list': { kind: 'permission', module: 'customers', action: 'view' },
+  'parties:master-save': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'parties:find-duplicates': { kind: 'permission', module: 'customers', action: 'view' },
+  'parties:check-credit': { kind: 'permission', module: 'customers', action: 'view' },
+  'parties:archive': { kind: 'roles', roles: ['admin', 'manager'] },
+  'parties:merge': { kind: 'roles', roles: ['admin', 'manager'] },
+  'parties:list-specs': { kind: 'permission', module: 'customers', action: 'view' },
+  'parties:save-spec': { kind: 'permission', module: 'customers', action: 'create' },
+  'parties:save-price-override': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'parties:lookup-price-override': { kind: 'permission', module: 'customers', action: 'view' },
+  'parties:import': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'parties:export-excel': { kind: 'permission', module: 'customers', action: 'export' },
+
+  // العملاء
+  'customers:search-directory': { kind: 'permission', module: 'customers', action: 'view' },
+  'customers:get-360': { kind: 'permission', module: 'customers', action: 'view' },
+  'customers:add-activity': { kind: 'permission', module: 'customers', action: 'create' },
+  'customers:add-document': { kind: 'permission', module: 'customers', action: 'create' },
+  'customers:reminders': { kind: 'permission', module: 'customers', action: 'view' },
+  'customers:get-report': { kind: 'permission', module: 'customers', action: 'view' },
+  'customers:export-report': { kind: 'permission', module: 'customers', action: 'export' },
+  'customers:export-statement-pdf': { kind: 'permission', module: 'customers', action: 'export' },
+
+  // المخزون (النسخة الثانية)
+  'inv2:list-categories': { kind: 'permission', module: 'inventory', action: 'view' },
+  'inv2:save-category': { kind: 'roles', roles: ['admin', 'manager', 'storekeeper'] },
+  'inv2:list-items': { kind: 'permission', module: 'inventory', action: 'view' },
+  'inv2:save-item': { kind: 'roles', roles: ['admin', 'manager', 'storekeeper'] },
+  'inv2:archive-item': { kind: 'roles', roles: ['admin', 'manager'] },
+  'inv2:generate-variants': { kind: 'roles', roles: ['admin', 'manager', 'storekeeper'] },
+  'inv2:create-receipt': { kind: 'roles', roles: ['admin', 'manager', 'storekeeper'] },
+  'inv2:post-receipt': { kind: 'roles', roles: ['admin', 'manager', 'storekeeper'] },
+  'inv2:item-availability': { kind: 'permission', module: 'inventory', action: 'view' },
+  'inv2:reorder-suggestions': { kind: 'permission', module: 'inventory', action: 'view' },
+  'inv2:create-po': { kind: 'roles', roles: ['admin', 'manager', 'storekeeper'] },
+  'inv2:export-reorder-excel': { kind: 'permission', module: 'inventory', action: 'export' },
+  'inv2:list-bins': { kind: 'permission', module: 'inventory', action: 'view' },
+  'inv2:save-bin': { kind: 'roles', roles: ['admin', 'manager', 'storekeeper'] },
+  'inv2:create-count': { kind: 'roles', roles: ['admin', 'manager', 'storekeeper'] },
+  'inv2:get-count': { kind: 'permission', module: 'inventory', action: 'view' },
+  'inv2:record-count': { kind: 'roles', roles: ['admin', 'manager', 'storekeeper'] },
+  'inv2:approve-count': { kind: 'roles', roles: ['admin', 'manager'] },
+  'inv2:scan-barcode': { kind: 'permission', module: 'inventory', action: 'view' },
+  'inv2:stock-card': { kind: 'permission', module: 'inventory', action: 'view' },
+  'inv2:get-report': { kind: 'permission', module: 'inventory', action: 'view' },
+  'inv2:export-report': { kind: 'permission', module: 'inventory', action: 'export' },
+  'inv2:export-labels-pdf': { kind: 'permission', module: 'inventory', action: 'export' },
+  'inv2:dashboard-widgets': { kind: 'permission', module: 'inventory', action: 'view' },
+
+  // المحاسبة (الأوامر المتقدمة)
+  'acc:list-account-tree': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'acc:list-mapping': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'acc:list-periods': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'acc:set-period-status': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'acc:reverse-journal': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'acc:list-cash-boxes': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'acc:create-voucher': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'acc:create-cheque': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'acc:transition-cheque': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'acc:tax-summary': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'acc:register-asset': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'acc:run-depreciation': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'acc:close-checklist': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'acc:lock-period': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'acc:year-end-close': { kind: 'roles', roles: ['admin', 'manager'] },
+  'acc:full-trial-balance': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'acc:income-statement': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'acc:balance-sheet': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'acc:integrity-check': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'acc:controls-report': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'acc:export-statements-pdf': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+
+  // المصروفات
+  'expenses:list-v2': { kind: 'permission', module: 'expenses', action: 'view' },
+  'expenses:create-v2': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'expenses:reverse-v2': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'expenses:analytics': { kind: 'permission', module: 'expenses', action: 'view' },
+  'expenses:list-recurring': { kind: 'permission', module: 'expenses', action: 'view' },
+  'expenses:save-recurring': { kind: 'permission', module: 'expenses', action: 'create' },
+  'expenses:generate-recurring': { kind: 'permission', module: 'expenses', action: 'create' },
+  'expenses:mom-comparison': { kind: 'permission', module: 'expenses', action: 'view' },
+  'expenses:list-accruals': { kind: 'permission', module: 'expenses', action: 'view' },
+  'expenses:amortize-accrual': { kind: 'permission', module: 'expenses', action: 'approve' },
+  'expenses:export-file': { kind: 'permission', module: 'expenses', action: 'export' },
+  'expenses:list': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'expenses:create': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'expenses:delete': { kind: 'roles', roles: ['admin', 'manager'] },
+
+  // التقارير
+  'reports:unified-executive': { kind: 'permission', module: 'reports', action: 'view' },
+  'reports:export-unified': { kind: 'permission', module: 'reports', action: 'export' },
+  'reports:department-drilldown': { kind: 'permission', module: 'reports', action: 'view' },
+  'reports:export-executive-pack': { kind: 'permission', module: 'reports', action: 'export' },
+  'reports:get': { kind: 'permission', module: 'reports', action: 'view' },
+  'reports:export': { kind: 'permission', module: 'reports', action: 'export' },
+
+  // المخزون
+  'inventory:list-items': { kind: 'permission', module: 'inventory', action: 'view' },
+  'inventory:save-item': { kind: 'roles', roles: ['admin', 'manager', 'storekeeper'] },
+  'inventory:delete-item': { kind: 'roles', roles: ['admin', 'manager'] },
+  'inventory:list-movements': { kind: 'permission', module: 'inventory', action: 'view' },
+  'inventory:record-movement': { kind: 'roles', roles: ['admin', 'manager', 'storekeeper'] },
+  'inventory:list-locations': { kind: 'permission', module: 'inventory', action: 'view' },
+  'inventory:list-balances': { kind: 'permission', module: 'inventory', action: 'view' },
+  'inventory:item-detail': { kind: 'permission', module: 'inventory', action: 'view' },
+  'inventory:operation': { kind: 'roles', roles: ['admin', 'manager', 'storekeeper', 'operator'] },
+  'inventory:customer-custody': { kind: 'permission', module: 'inventory', action: 'view' },
+  'inventory:custody-reconciliation': { kind: 'permission', module: 'inventory', action: 'view' },
+  'inventory:export-report': { kind: 'permission', module: 'inventory', action: 'export' },
+
+  // الخياطة
+  'sewing:preview-cost': { kind: 'permission', module: 'production', action: 'view' },
+  'sewing:create-order': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'sewing:list-styles': { kind: 'permission', module: 'production', action: 'view' },
+  'sewing:save-style': { kind: 'roles', roles: ['admin', 'manager'] },
+  'sewing:pick-attachments': { kind: 'permission', module: 'production', action: 'view' },
+  'sewing:list-operations': { kind: 'permission', module: 'production', action: 'view' },
+  'sewing:save-operation': { kind: 'roles', roles: ['admin', 'manager'] },
+  'sewing:preview-matrix-order': { kind: 'permission', module: 'production', action: 'view' },
+  'sewing:create-matrix-order': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'sewing:order-detail': { kind: 'permission', module: 'production', action: 'view' },
+  'sewing:issue-material': { kind: 'roles', roles: ['admin', 'manager', 'storekeeper', 'operator'] },
+  'sewing:transition-status': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'sewing:delete-order': { kind: 'roles', roles: ['admin', 'manager'] },
+  'sewing:list-defect-reasons': { kind: 'permission', module: 'production', action: 'view' },
+  'sewing:save-defect-reason': { kind: 'roles', roles: ['admin', 'manager', 'operator'] },
+  'sewing:get-shopfloor-snapshot': { kind: 'permission', module: 'production', action: 'view' },
+  'sewing:record-cutting-log': { kind: 'roles', roles: ['admin', 'manager', 'operator', 'storekeeper'] },
+  'sewing:record-stage-entry': { kind: 'roles', roles: ['admin', 'manager', 'operator'] },
+  'sewing:add-packing-carton': { kind: 'roles', roles: ['admin', 'manager', 'operator', 'storekeeper'] },
+  'sewing:record-delivery': { kind: 'roles', roles: ['admin', 'manager', 'operator', 'storekeeper'] },
+  'sewing:print-pdf': { kind: 'permission', module: 'production', action: 'export' },
+  'sewing:export-report': { kind: 'permission', module: 'production', action: 'export' },
+  'sewing:pipeline-flow': { kind: 'permission', module: 'production', action: 'view' },
+  'sewing:record-batch-five-stages': { kind: 'permission', module: 'production', action: 'create' },
+
+  // أوامر الإنتاج
+  'production:list-orders': { kind: 'permission', module: 'production', action: 'view' },
+  'production:get-details': { kind: 'permission', module: 'production', action: 'view' },
+  'production:update-actual-cost': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'production:print-job-card': { kind: 'permission', module: 'production', action: 'export' },
+  'production:transition-status': { kind: 'roles', roles: ['admin', 'manager', 'operator'] },
+
+  // الطباعة الحريرية
+  'silkscreen:preview-cost': { kind: 'permission', module: 'production', action: 'view' },
+  'silkscreen:create-order': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'silkscreen:list-ink-types': { kind: 'permission', module: 'production', action: 'view' },
+  'silkscreen:save-ink-type': { kind: 'roles', roles: ['admin', 'manager', 'accountant', 'operator'] },
+  'silkscreen:list-ink-deposits': { kind: 'permission', module: 'production', action: 'view' },
+  'silkscreen:save-ink-deposit': { kind: 'roles', roles: ['admin', 'manager', 'accountant', 'operator'] },
+  'silkscreen:list-press-rates': { kind: 'permission', module: 'production', action: 'view' },
+  'silkscreen:save-press-rate': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'silkscreen:list-screens': { kind: 'permission', module: 'production', action: 'view' },
+  'silkscreen:save-screen': { kind: 'roles', roles: ['admin', 'manager', 'operator'] },
+  'silkscreen:list-recipes': { kind: 'permission', module: 'production', action: 'view' },
+  'silkscreen:save-recipe': { kind: 'roles', roles: ['admin', 'manager', 'operator'] },
+  'silkscreen:preview-v2': { kind: 'permission', module: 'production', action: 'view' },
+  'silkscreen:list-orders-v2': { kind: 'permission', module: 'production', action: 'view' },
+  'silkscreen:get-order-v2': { kind: 'permission', module: 'production', action: 'view' },
+  'silkscreen:create-order-v2': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'silkscreen:transition-order': { kind: 'roles', roles: ['admin', 'manager', 'accountant', 'operator'] },
+  'silkscreen:delete-order': { kind: 'roles', roles: ['admin', 'manager'] },
+  'silkscreen:add-order-note': { kind: 'roles', roles: ['admin', 'manager', 'accountant', 'operator'] },
+  'silkscreen:issue-material': { kind: 'roles', roles: ['admin', 'manager', 'storekeeper', 'operator'] },
+  'silkscreen:get-variance': { kind: 'permission', module: 'production', action: 'view' },
+  'silkscreen:get-shopfloor': { kind: 'permission', module: 'production', action: 'view' },
+  'silkscreen:record-stage-log': { kind: 'roles', roles: ['admin', 'manager', 'operator'] },
+  'silkscreen:record-ink-batch': { kind: 'roles', roles: ['admin', 'manager', 'operator'] },
+  'silkscreen:close-ink-batch': { kind: 'roles', roles: ['admin', 'manager', 'operator', 'storekeeper'] },
+  'silkscreen:get-calibration': { kind: 'permission', module: 'production', action: 'view' },
+  'silkscreen:apply-calibration': { kind: 'roles', roles: ['admin', 'manager'] },
+  'silkscreen:preview-tech-sheet': { kind: 'permission', module: 'production', action: 'view' },
+  'silkscreen:print-tech-sheet': { kind: 'permission', module: 'production', action: 'export' },
+  'silkscreen:pick-design-image': { kind: 'permission', module: 'production', action: 'view' },
+
+  // DTF
+  'dtf:preview-cost': { kind: 'permission', module: 'production', action: 'view' },
+  'dtf:create-order': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'dtf:list-printers': { kind: 'permission', module: 'production', action: 'view' },
+  'dtf:save-printer': { kind: 'roles', roles: ['admin', 'manager'] },
+  'dtf:list-consumables': { kind: 'permission', module: 'production', action: 'view' },
+  'dtf:list-rates': { kind: 'permission', module: 'production', action: 'view' },
+  'dtf:save-rate': { kind: 'roles', roles: ['admin', 'manager', 'operator'] },
+  'dtf:list-press-profiles': { kind: 'permission', module: 'production', action: 'view' },
+  'dtf:preview-v2': { kind: 'permission', module: 'production', action: 'view' },
+  'dtf:list-orders-v2': { kind: 'permission', module: 'production', action: 'view' },
+  'dtf:create-order-v2': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'dtf:transition-order': { kind: 'roles', roles: ['admin', 'manager', 'accountant', 'operator'] },
+  'dtf:list-sheets': { kind: 'permission', module: 'production', action: 'view' },
+  'dtf:create-sheet': { kind: 'roles', roles: ['admin', 'manager', 'operator'] },
+  'dtf:record-sheet-log': { kind: 'roles', roles: ['admin', 'manager', 'operator'] },
+  'dtf:list-maintenance': { kind: 'permission', module: 'production', action: 'view' },
+  'dtf:record-maintenance': { kind: 'roles', roles: ['admin', 'manager', 'operator'] },
+  'dtf:get-calibration': { kind: 'permission', module: 'production', action: 'view' },
+  'dtf:apply-calibration': { kind: 'roles', roles: ['admin', 'manager'] },
+  'dtf:preview-tech-sheet': { kind: 'permission', module: 'production', action: 'view' },
+  'dtf:print-tech-sheet': { kind: 'permission', module: 'production', action: 'export' },
+  'dtf:list-pricing-tiers': { kind: 'permission', module: 'production', action: 'view' },
+  'dtf:save-pricing-tier': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'dtf:preview-price': { kind: 'permission', module: 'production', action: 'view' },
+  'dtf:list-quotations': { kind: 'permission', module: 'production', action: 'view' },
+  'dtf:create-quotation': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'dtf:convert-quotation': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'dtf:print-quotation-pdf': { kind: 'permission', module: 'production', action: 'export' },
+  'dtf:get-report': { kind: 'permission', module: 'production', action: 'view' },
+  'dtf:export-report': { kind: 'permission', module: 'production', action: 'export' },
+
+  // LC
+  'lc:list-machines': { kind: 'permission', module: 'production', action: 'view' },
+  'lc:list-materials': { kind: 'permission', module: 'production', action: 'view' },
+  'lc:list-compatibility': { kind: 'permission', module: 'production', action: 'view' },
+  'lc:save-compatibility': { kind: 'roles', roles: ['admin', 'manager'] },
+  'lc:list-params': { kind: 'permission', module: 'production', action: 'view' },
+  'lc:list-remnants': { kind: 'permission', module: 'production', action: 'view' },
+  'lc:add-remnant': { kind: 'roles', roles: ['admin', 'manager', 'operator'] },
+  'lc:list-finishing': { kind: 'permission', module: 'production', action: 'view' },
+  'lc:preview-cost': { kind: 'permission', module: 'production', action: 'view' },
+  'lc:list-orders': { kind: 'permission', module: 'production', action: 'view' },
+  'lc:get-order-detail': { kind: 'permission', module: 'production', action: 'view' },
+  'lc:create-order': { kind: 'permission', module: 'production', action: 'create' },
+  'lc:transition-order': { kind: 'permission', module: 'production', action: 'edit' },
+  'lc:delete-order': { kind: 'permission', module: 'production', action: 'delete' },
+  'lc:set-design-approval': { kind: 'permission', module: 'production', action: 'approve' },
+  'lc:issue-material': { kind: 'permission', module: 'production', action: 'create' },
+  'lc:list-sheets': { kind: 'permission', module: 'production', action: 'view' },
+  'lc:create-sheet': { kind: 'permission', module: 'production', action: 'create' },
+  'lc:record-shopfloor': { kind: 'permission', module: 'production', action: 'create' },
+  'lc:maintenance-status': { kind: 'permission', module: 'production', action: 'view' },
+  'lc:record-maintenance': { kind: 'permission', module: 'production', action: 'create' },
+  'lc:suggest-calibration': { kind: 'permission', module: 'production', action: 'view' },
+  'lc:approve-calibration': { kind: 'roles', roles: ['admin', 'manager'] },
+  'lc:preview-tech-sheet': { kind: 'permission', module: 'production', action: 'view' },
+  'lc:print-tech-sheet': { kind: 'permission', module: 'production', action: 'export' },
+  'lc:list-pricing-tiers': { kind: 'permission', module: 'production', action: 'view' },
+  'lc:calculate-commercial-price': { kind: 'permission', module: 'production', action: 'view' },
+  'lc:create-quotation': { kind: 'permission', module: 'production', action: 'create' },
+  'lc:list-quotations': { kind: 'permission', module: 'production', action: 'view' },
+  'lc:convert-quotation': { kind: 'permission', module: 'production', action: 'create' },
+  'lc:export-quotation-pdf': { kind: 'permission', module: 'production', action: 'export' },
+  'lc:get-report': { kind: 'permission', module: 'production', action: 'view' },
+  'lc:export-report': { kind: 'permission', module: 'production', action: 'export' },
+
+  // المحاسبة
+  'accounting:list-accounts': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'accounting:list-invoices': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'accounting:create-invoice': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'accounting:record-payment': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'accounting:reverse-invoice': { kind: 'roles', roles: ['admin', 'accountant'] },
+  'accounting:print-invoice': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'accounting:list-journals': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'accounting:list-journal-lines': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'accounting:create-manual-journal': { kind: 'roles', roles: ['admin', 'accountant'] },
+  'accounting:get-ledger': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'accounting:trial-balance': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'accounting:summary': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+
+  // الموارد البشرية
+  'hr:list-employees': { kind: 'permission', module: 'hr', action: 'view' },
+  'hr:save-employee': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'hr:delete-employee': { kind: 'roles', roles: ['admin', 'manager'] },
+  'hr:list-payroll': { kind: 'permission', module: 'hr', action: 'view' },
+  'hr:generate-payroll': { kind: 'roles', roles: ['admin', 'accountant'] },
+  'hr:list-adjustments': { kind: 'permission', module: 'hr', action: 'view' },
+  'hr:save-adjustment': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'hr:list-daily-attendance': { kind: 'permission', module: 'hr', action: 'view' },
+  'hr:save-daily-attendance-batch': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'hr:monthly-attendance-summary': { kind: 'permission', module: 'hr', action: 'view' },
+  'hr:export-attendance': { kind: 'permission', module: 'hr', action: 'export' },
+  'hr:export-payroll': { kind: 'permission', module: 'hr', action: 'export' },
+  'hr:print-payslip': { kind: 'permission', module: 'hr', action: 'export' },
+  'hr:list-shifts': { kind: 'permission', module: 'hr', action: 'view' },
+  'hr:save-shift': { kind: 'permission', module: 'hr', action: 'edit' },
+  'hr:list-loans': { kind: 'permission', module: 'hr', action: 'view' },
+  'hr:create-loan': { kind: 'permission', module: 'hr', action: 'create' },
+  'hr:cancel-loan': { kind: 'permission', module: 'hr', action: 'edit' },
+  'hr:list-leave-requests': { kind: 'permission', module: 'hr', action: 'view' },
+  'hr:create-leave-request': { kind: 'permission', module: 'hr', action: 'create' },
+  'hr:decide-leave-request': { kind: 'permission', module: 'hr', action: 'approve' },
+  'hr:list-bonuses-penalties': { kind: 'permission', module: 'hr', action: 'view' },
+  'hr:create-bonus-penalty': { kind: 'permission', module: 'hr', action: 'create' },
+  'hr:delete-bonus-penalty': { kind: 'permission', module: 'hr', action: 'delete' },
+  'hr:mark-all-present': { kind: 'permission', module: 'hr', action: 'edit' },
+  'hr:disburse-payroll': { kind: 'permission', module: 'hr', action: 'approve' },
+  'hr:reverse-payroll': { kind: 'permission', module: 'hr', action: 'approve' },
+  'hr:analytics': { kind: 'permission', module: 'hr', action: 'view' },
+
+  // لوحة المعلومات
+  'dashboard:get': { kind: 'permission', module: 'reports', action: 'view' },
+
+  // التنبيهات
+  'alerts:list': { kind: 'permission', module: 'reports', action: 'view' },
+
+  // الترخيص
+  'license:status': { kind: 'public' },
+  'license:activate': { kind: 'public' },
+  'license:select-file': { kind: 'public' },
+
+  // التحديثات
+  'updater:run': { kind: 'roles', roles: ['admin'] },
+
+  // تحصيل الطباعة الحريرية
+  'silk:settlement-summary': { kind: 'permission', module: 'accounting', action: 'view' },
+  'silk:record-payment': { kind: 'permission', module: 'accounting', action: 'approve' },
+
+}
+
+/** يعيد مدخل المصفوفة لأمر معيّن، أو يرفض الأمر إن لم يُعرّف له دور. */
+export function getChannelAccess(channel: string): IpcAccess {
+  const access = IPC_ACCESS[channel]
+  if (!access) {
+    throw new Error(`أمر غير مسجل في مصفوفة الصلاحيات: ${channel}`)
+  }
+  return access
+}
+
+/** الأدوار المسموح لها بتنفيذ أمر، بعد فك صلاحية الوحدة إلى أدوار. */
+export function rolesForAccess(access: IpcAccess): readonly UserRole[] {
+  if (access.kind === 'public') return []
+  if (access.kind === 'roles') return access.roles
+  return rolesForPermission(access.module, access.action)
+}

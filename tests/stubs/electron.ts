@@ -1,0 +1,20 @@
+/** بديل مبسّط لوحدة electron داخل الاختبارات فقط. */
+export const ipcMain = {
+  handle: (): void => {},
+  on: (): void => {},
+  removeHandler: (): void => {}
+}
+
+export const dialog = {
+  showSaveDialog: async (): Promise<{ canceled: boolean; filePath?: string }> => ({ canceled: true }),
+  showOpenDialog: async (): Promise<{ canceled: boolean; filePaths?: string[] }> => ({ canceled: true }),
+  showErrorBox: (): void => {}
+}
+
+export const app = {
+  getPath: (): string => '/tmp',
+  getVersion: (): string => '1.0.0',
+  getAppPath: (): string => '/tmp'
+}
+
+export class BrowserWindow {}
