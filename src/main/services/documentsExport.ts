@@ -156,7 +156,7 @@ export function buildProductionOrderDocument(
         ['التكلفة التقديرية', money(order.estimatedCostInt)],
         ['سعر البيع', money(order.sellingPriceInt)],
         ['الربح', money(order.profitInt)],
-        ['الهامش', `${(order.marginPctInt / 100).toFixed(2)}%`]
+        ['الهامش', `${(order.marginPctInt / 10000).toFixed(2)}%`]
       ]
     })
   }
@@ -226,7 +226,7 @@ export function buildInvoiceDocument(sqlite: Database.Database, invoiceId: numbe
         rows: [
           ['البند', 'القيمة (ج)'],
           ['الإجمالي قبل الضريبة', money(invoice.subtotalInt)],
-          [`ضريبة القيمة المضافة (${(invoice.vatRatePctInt / 100).toFixed(2)}%)`, money(invoice.vatInt)],
+          [`ضريبة القيمة المضافة (${(invoice.vatRatePctInt / 10000).toFixed(2)}%)`, money(invoice.vatInt)],
           ['الإجمالي المستحق', money(invoice.totalAmountInt)],
           ['المدفوع', money(invoice.paidAmountInt)],
           ['المتبقي', money(invoice.totalAmountInt - invoice.paidAmountInt)]

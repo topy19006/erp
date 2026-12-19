@@ -158,7 +158,7 @@ function buildProductionOrdersSheet(sqlite: Database.Database): SheetSpec {
       estimatedCost: egp(row.estimatedCostInt),
       sellingPrice: egp(row.sellingPriceInt),
       profit: egp(row.profitInt),
-      marginPct: Number((row.marginPctInt / 100).toFixed(2))
+      marginPct: Number((row.marginPctInt / 10000).toFixed(2))
     }))
   }
 }

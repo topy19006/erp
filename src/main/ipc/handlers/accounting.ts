@@ -358,7 +358,7 @@ export function accountingHandlers(): IpcHandlerDef[] {
           filters: [{ name: 'PDF Document', extensions: ['pdf'] }]
         })
         if (saveRes.canceled || !saveRes.filePath) return { canceled: true }
-        await printCreditNoteToPdf(note, saveRes.filePath)
+        await printCreditNoteToPdf(note, saveRes.filePath, getCompanyBranding(ctx.sqlite))
         return { canceled: false, filePath: saveRes.filePath }
       }
     }),

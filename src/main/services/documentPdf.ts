@@ -46,7 +46,7 @@ export function renderDocumentHtml(sqlite: Database.Database, doc: DocxDocument)
   @page { size: A4; margin: 14mm; }
   body { font-family: Cairo, Tahoma, Arial, sans-serif; color: #111; font-size: 13px; }
   header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #111; padding-bottom: 8px; margin-bottom: 14px; }
-  .logo { height: 54px; object-fit: contain; filter: grayscale(1) brightness(0); }
+  .logo { height: 54px; object-fit: contain;  }
   .brand { font-size: 18px; font-weight: 800; }
   .brand small { display: block; font-size: 11px; font-weight: 400; color: #444; margin-top: 2px; }
   h2 { font-size: 16px; margin: 14px 0 8px; }
@@ -64,7 +64,6 @@ export function renderDocumentHtml(sqlite: Database.Database, doc: DocxDocument)
     </div>
     ${logo}
   </header>
-  <h1 style="font-size:20px;margin:0 0 10px;">${esc(doc.title)}</h1>
   ${blocks}
   <footer>
     <span>${esc(branding.printFooterNote || '')}</span>
