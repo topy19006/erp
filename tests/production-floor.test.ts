@@ -656,10 +656,11 @@ describe('تقرير PDF — تماسك عدد البنود مع التكلفة 
 
     const data = collectVarianceReportData(sqlite, 'admin', orderId)
     expect(data.issues).toHaveLength(1)
-    expect(data.issues[0].lines).toHaveLength(2)
-    expect(data.issues[0].totalActualInt).toBe(toMoneyInt(1800))
-    expect(data.issues[0].totalActualInt).toBe(
-      data.issues[0].lines.reduce((sum, line) => sum + (line.actualCostInt ?? 0), 0)
+    const postedIssue = data.issues[0]!
+    expect(postedIssue.lines).toHaveLength(2)
+    expect(postedIssue.totalActualInt).toBe(toMoneyInt(1800))
+    expect(postedIssue.totalActualInt).toBe(
+      postedIssue.lines.reduce((sum, line) => sum + (line.actualCostInt ?? 0), 0)
     )
 
     // الثابت اللي التقرير بيعتمد عليه: مفيش إذن بتكلفة موجبة وبنود صفر
