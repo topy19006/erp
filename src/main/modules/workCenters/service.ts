@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3'
 import { fromMoneyInt, toMoneyInt } from '@shared/money'
 import {
   computeWorkCenterRate,
+  type CostPeriod,
   type WorkCenterCostInput,
   type WorkCenterDepartment
 } from '@shared/workCenterRate'
@@ -25,6 +26,7 @@ export interface WorkCenterRow {
   monthlyConsumablesInt: number
   monthlySpaceInt: number
   billableHoursPerMonth: number
+  costPeriod: CostPeriod
   notes: string
   isActive: boolean
 }
@@ -51,6 +53,7 @@ export interface WorkCenterSaveInput {
   monthlyConsumablesEgp: number
   monthlySpaceEgp: number
   billableHoursPerMonth: number
+  costPeriod?: CostPeriod
   notes?: string
   isActive?: boolean
 }
@@ -76,6 +79,7 @@ function mapRow(row: Record<string, unknown>): WorkCenterRow {
     monthlyConsumablesInt: Number(row.monthlyConsumablesInt ?? 0),
     monthlySpaceInt: Number(row.monthlySpaceInt ?? 0),
     billableHoursPerMonth: Number(row.billableHoursPerMonth ?? 0),
+    costPeriod: row.costPeriod === 'annual' ? 'annual' : 'monthly',
     notes: String(row.notes ?? ''),
     isActive: Number(row.isActive ?? 1) === 1
   }
@@ -88,6 +92,7 @@ const SELECT_COLUMNS = `id, code, name, department,
   monthly_consumables_int AS monthlyConsumablesInt,
   monthly_space_int AS monthlySpaceInt,
   billable_hours_per_month AS billableHoursPerMonth,
+  cost_period AS costPeriod,
   notes, is_active AS isActive`
 
 function toCostInput(row: WorkCenterRow): WorkCenterCostInput {
@@ -97,7 +102,8 @@ function toCostInput(row: WorkCenterRow): WorkCenterCostInput {
     monthlyMaintenanceEgp: fromMoneyInt(row.monthlyMaintenanceInt).toNumber(),
     monthlyConsumablesEgp: fromMoneyInt(row.monthlyConsumablesInt).toNumber(),
     monthlySpaceEgp: fromMoneyInt(row.monthlySpaceInt).toNumber(),
-    billableHoursPerMonth: row.billableHoursPerMonth
+    billableHoursPerMonth: row.billableHoursPerMonth,
+    costPeriod: row.costPeriod
   }
 }
 
@@ -141,7 +147,8 @@ function recordRateIfChanged(
         maintenanceInt: center.monthlyMaintenanceInt,
         consumablesInt: center.monthlyConsumablesInt,
         spaceInt: center.monthlySpaceInt,
-        billableHours: center.billableHoursPerMonth
+        billableHours: center.billableHoursPerMonth,
+        costPeriod: center.costPeriod
       }),
       computedAt,
       actorUserId
@@ -221,7 +228,8 @@ export function saveWorkCenter(
     monthlyMaintenanceEgp: input.monthlyMaintenanceEgp,
     monthlyConsumablesEgp: input.monthlyConsumablesEgp,
     monthlySpaceEgp: input.monthlySpaceEgp,
-    billableHoursPerMonth: input.billableHoursPerMonth
+    billableHoursPerMonth: input.billableHoursPerMonth,
+    costPeriod: input.costPeriod === 'annual' ? 'annual' : 'monthly'
   }
   // الحساب بيتم هنا قبل أي كتابة: لو المدخلات مستحيلة، مفيش صف بيتحفظ.
   const computed = computeWorkCenterRate(costs)
@@ -244,7 +252,7 @@ export function saveWorkCenter(
           `UPDATE work_centers SET code = ?, name = ?, department = ?,
              monthly_direct_labor_int = ?, monthly_depreciation_int = ?, monthly_maintenance_int = ?,
              monthly_consumables_int = ?, monthly_space_int = ?, billable_hours_per_month = ?,
-             notes = ?, is_active = ?
+             cost_period = ?, notes = ?, is_active = ?
            WHERE id = ?`
         )
         .run(
@@ -257,6 +265,7 @@ export function saveWorkCenter(
           ints.consumables,
           ints.space,
           input.billableHoursPerMonth,
+          costs.costPeriod ?? 'monthly',
           input.notes ?? '',
           input.isActive === false ? 0 : 1,
           id
@@ -269,8 +278,8 @@ export function saveWorkCenter(
           `INSERT INTO work_centers
              (code, name, department, monthly_direct_labor_int, monthly_depreciation_int,
               monthly_maintenance_int, monthly_consumables_int, monthly_space_int,
-              billable_hours_per_month, notes, is_active, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+              billable_hours_per_month, cost_period, notes, is_active, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           code,
@@ -282,6 +291,7 @@ export function saveWorkCenter(
           ints.consumables,
           ints.space,
           input.billableHoursPerMonth,
+          costs.costPeriod ?? 'monthly',
           input.notes ?? '',
           input.isActive === false ? 0 : 1,
           new Date().toISOString()

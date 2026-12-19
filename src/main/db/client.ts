@@ -789,6 +789,7 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
       monthly_consumables_int INTEGER NOT NULL DEFAULT 0,
       monthly_space_int INTEGER NOT NULL DEFAULT 0,
       billable_hours_per_month INTEGER NOT NULL DEFAULT 0,
+      cost_period TEXT NOT NULL DEFAULT 'monthly',
       notes TEXT NOT NULL DEFAULT '',
       is_active INTEGER NOT NULL DEFAULT 1,
       created_at TEXT NOT NULL

@@ -97,6 +97,17 @@ export const STARTUP_MIGRATIONS: StartupMigration[] = [
         CREATE INDEX IF NOT EXISTS idx_recipe_operations_recipe ON recipe_operations(recipe_id);
       `)
     }
+  },
+  {
+    // فترة التكاليف على مركز العمل. عمود جديد بقيمة افتراضية 'monthly'،
+    // فكل المراكز الموجودة بتفضل على تفسيرها الشهري القديم بالحرف.
+    id: '005_work_center_cost_period',
+    apply: (sqlite) => {
+      const cols = sqlite.prepare(`PRAGMA table_info(work_centers)`).all() as Array<{ name: string }>
+      if (!cols.some((c) => c.name === 'cost_period')) {
+        sqlite.exec(`ALTER TABLE work_centers ADD COLUMN cost_period TEXT NOT NULL DEFAULT 'monthly'`)
+      }
+    }
   }
 ]
 

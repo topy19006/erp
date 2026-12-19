@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Plus, Save } from 'lucide-react'
-import { computeWorkCenterRate, WORK_CENTER_DEPARTMENTS } from '@shared/workCenterRate'
+import { computeWorkCenterRate, WORK_CENTER_DEPARTMENTS, type CostPeriod } from '@shared/workCenterRate'
 import { Button } from '@renderer/components/ui/Button'
 import { Input, Select } from '@renderer/components/ui/FormControls'
 import { Section } from '@renderer/components/ui/Layout'
@@ -27,6 +27,7 @@ interface Draft {
   consumables: string
   space: string
   hours: string
+  period: CostPeriod
 }
 
 const EMPTY_DRAFT: Draft = {
@@ -38,7 +39,8 @@ const EMPTY_DRAFT: Draft = {
   maintenance: '',
   consumables: '',
   space: '',
-  hours: ''
+  hours: '',
+  period: 'monthly'
 }
 
 function toDraft(center: WorkCenterDto): Draft {
@@ -51,7 +53,8 @@ function toDraft(center: WorkCenterDto): Draft {
     maintenance: String(center.monthlyMaintenanceInt / 10000),
     consumables: String(center.monthlyConsumablesInt / 10000),
     space: String(center.monthlySpaceInt / 10000),
-    hours: String(center.billableHoursPerMonth)
+    hours: String(center.billableHoursPerMonth),
+    period: center.costPeriod
   }
 }
 
@@ -65,7 +68,8 @@ function draftToInput(draft: Draft) {
     monthlyMaintenanceEgp: Number(draft.maintenance) || 0,
     monthlyConsumablesEgp: Number(draft.consumables) || 0,
     monthlySpaceEgp: Number(draft.space) || 0,
-    billableHoursPerMonth: Number(draft.hours) || 0
+    billableHoursPerMonth: Number(draft.hours) || 0,
+    costPeriod: draft.period
   }
 }
 
@@ -88,7 +92,8 @@ function RateCard({
         monthlyMaintenanceEgp: Number(draft.maintenance) || 0,
         monthlyConsumablesEgp: Number(draft.consumables) || 0,
         monthlySpaceEgp: Number(draft.space) || 0,
-        billableHoursPerMonth: Number(draft.hours) || 0
+        billableHoursPerMonth: Number(draft.hours) || 0,
+        costPeriod: draft.period
       })
     } catch {
       return null
@@ -148,6 +153,16 @@ function RateCard({
         <label className="space-y-1">
           <span className="text-[11px] text-text-muted">{t('workCenters.billableHours')}</span>
           <Input value={draft.hours} onChange={set('hours')} inputMode="numeric" />
+        </label>
+        <label className="space-y-1">
+          <span className="text-[11px] text-text-muted">{t('workCenters.costPeriod')}</span>
+          <Select
+            value={draft.period}
+            onChange={(e) => setDraft((d) => ({ ...d, period: e.target.value as CostPeriod }))}
+          >
+            <option value="monthly">{t('workCenters.periodMonthly')}</option>
+            <option value="annual">{t('workCenters.periodAnnual')}</option>
+          </Select>
         </label>
       </div>
 
