@@ -5,6 +5,7 @@ import type { UserRole } from '@shared/constants'
 import { fromMoneyInt } from '@shared/money'
 import { getCustomer360 } from '@main/modules/customers/customer360'
 import { getCustomerReportData, type CustomerReportKind } from '@main/modules/customers/reports'
+import { buildReportDocx } from './reportDocx'
 
 function esc(raw: string): string {
   return String(raw)
@@ -97,6 +98,73 @@ export async function exportCustomerStatementPdf(
 ) {
   const html = renderCustomerStatementHtml(sqlite, partyId, opts)
   await renderPdf(html, filePath, false)
+}
+
+/**
+ * كشف الحساب بنفس بيانات الـPDF لكن Word أو Excel (حل 25/26).
+ * الأرقام كلها من getCustomer360 — مفيش أي تكلفة داخلية أو هامش بيتطبع للعميل.
+ */
+export async function exportCustomerStatementFile(
+  sqlite: Database.Database,
+  partyId: number,
+  format: 'pdf' | 'word' | 'xlsx',
+  filePath: string,
+  opts?: { fromDate?: string; toDate?: string }
+): Promise<void> {
+  if (format === 'pdf') {
+    await exportCustomerStatementPdf(sqlite, partyId, filePath, opts)
+    return
+  }
+
+  const data = getCustomer360(sqlite, 'accountant', partyId, opts)
+  const rows = data.financial.statement.map((r) => ({
+    date: r.date,
+    description: `${r.type === 'invoice' ? 'فاتورة' : r.type === 'payment' ? 'دفعة' : 'رصيد افتتاحي'} ${r.ref}`.trim(),
+    debit: r.debitInt > 0 ? fromMoneyInt(r.debitInt).toFixed(2) : '—',
+    credit: r.creditInt > 0 ? fromMoneyInt(r.creditInt).toFixed(2) : '—',
+    balance: fromMoneyInt(r.runningBalanceInt).toFixed(2)
+  }))
+  const closing = fromMoneyInt(data.financial.statementClosingBalanceInt ?? 0).toFixed(2)
+  const title = `كشف حساب — ${data.party.name} (${data.party.code})`
+
+  if (format === 'word') {
+    await writeFile(
+      filePath,
+      buildReportDocx({
+        title,
+        subtitle: `الهاتف: ${data.party.phone || '—'} | الرقم الضريبي: ${data.party.taxRegNo || '—'}`,
+        columns: [
+          { key: 'date', label: 'التاريخ' },
+          { key: 'description', label: 'البيان' },
+          { key: 'debit', label: 'مدين (ج.م)' },
+          { key: 'credit', label: 'دائن (ج.م)' },
+          { key: 'balance', label: 'الرصيد التراكمي' }
+        ],
+        rows,
+        totals: [['الرصيد الختامي', `${closing} ج.م`]]
+      })
+    )
+    return
+  }
+
+  const wb = new ExcelJS.Workbook()
+  const ws = wb.addWorksheet('كشف حساب')
+  ws.views = [{ rightToLeft: true }]
+  ws.addRow([title])
+  ws.getRow(1).font = { name: 'Cairo', size: 14, bold: true }
+  ws.addRow([`الهاتف: ${data.party.phone || '—'}`, '', `الرقم الضريبي: ${data.party.taxRegNo || '—'}`])
+  ws.addRow([])
+  ws.addRow(['التاريخ', 'البيان', 'مدين (ج.م)', 'دائن (ج.م)', 'الرصيد التراكمي'])
+  ws.getRow(4).font = { name: 'Cairo', size: 11, bold: true }
+  for (const r of rows) {
+    ws.addRow([r.date, r.description, r.debit, r.credit, r.balance])
+  }
+  ws.addRow([])
+  ws.addRow(['الرصيد الختامي', '', '', '', closing])
+  ws.columns.forEach((c) => {
+    c.width = 20
+  })
+  await wb.xlsx.writeFile(filePath)
 }
 
 export async function exportCustomerReportToFile(
