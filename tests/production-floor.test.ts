@@ -22,7 +22,7 @@ import {
 } from '@main/modules/production/materials'
 import { createTimeTicket, getTimeSummary } from '@main/modules/production/timeTickets'
 import { closeOrder, computeOrderVariance } from '@main/modules/production/variance'
-import { buildVarianceReportHtml, escapeHtml, type VarianceReportData } from '@main/modules/production/varianceReport'
+import { buildVarianceReportHtml, collectVarianceReportData, escapeHtml, type VarianceReportData } from '@main/modules/production/varianceReport'
 
 function setup() {
   const ctx = openDatabase(':memory:')
@@ -522,6 +522,11 @@ describe('الحل 20 — لوحة الإنتاج والتأخير', () => {
 })
 
 
+/** الشعار base64 ممكن يحتوي حرفياً على "NaN" جوه السلسلة، فبنشيل الـdata URLs قبل الفحص. */
+function withoutDataUrls(html: string): string {
+  return html.replace(/src="data:[^"]*"/g, 'src=""')
+}
+
 describe('تقرير PDF — الفعلي مقابل المقدّر', () => {
   function fixture(overBudget: boolean): VarianceReportData {
     return {
@@ -625,9 +630,48 @@ describe('تقرير PDF — الفعلي مقابل المقدّر', () => {
     const html = buildVarianceReportHtml(fixture(true))
     expect(html).toContain('&lt;للملابس&gt;')
     expect(html).not.toContain('<للملابس>')
-    expect(html).not.toContain('NaN')
+    expect(withoutDataUrls(html)).not.toContain('NaN')
     expect(html).not.toContain('undefined')
     expect(html).toContain('تجاوز التكلفة المقدّرة')
     expect(escapeHtml('a & b')).toBe('a &amp; b')
+  })
+})
+
+
+describe('تقرير PDF — تماسك عدد البنود مع التكلفة (باج محتمل)', () => {
+  it('٤) عدد بنود الإذن في التقرير = سطور الصرف الحقيقية، وتكلفته = مجموع سطوره', () => {
+    const { sqlite, customerId, adminId, itemId } = setup()
+    const orderId = createOrder(sqlite, { customerId, status: 'completed' })
+
+    const issue = createMaterialIssue(sqlite, adminId, 'storekeeper', {
+      orderId,
+      issueDate: '2026-12-19',
+      notes: '',
+      lines: [
+        { itemId, qty: 4, ownerType: 'own', locationCode: 'MAIN', note: '' },
+        { itemId, qty: 2, ownerType: 'own', locationCode: 'MAIN', note: '' }
+      ]
+    })
+    postMaterialIssue(sqlite, adminId, 'admin', issue.id) // 6 × 300 = 1800
+
+    const data = collectVarianceReportData(sqlite, 'admin', orderId)
+    expect(data.issues).toHaveLength(1)
+    expect(data.issues[0].lines).toHaveLength(2)
+    expect(data.issues[0].totalActualInt).toBe(toMoneyInt(1800))
+    expect(data.issues[0].totalActualInt).toBe(
+      data.issues[0].lines.reduce((sum, line) => sum + (line.actualCostInt ?? 0), 0)
+    )
+
+    // الثابت اللي التقرير بيعتمد عليه: مفيش إذن بتكلفة موجبة وبنود صفر
+    for (const issueRow of data.issues) {
+      if ((issueRow.totalActualInt ?? 0) > 0) {
+        expect(issueRow.lines.length).toBeGreaterThan(0)
+      }
+    }
+
+    const html = buildVarianceReportHtml(data)
+    expect(html).toContain('MI-')
+    expect(html).toContain('1,800.00')
+    expect(withoutDataUrls(html)).not.toContain('NaN')
   })
 })
