@@ -4,7 +4,7 @@ import type { UserRole } from '@shared/constants'
 import { canViewCostAndProfit } from '@shared/constants'
 import { formatMoneyDisplay, fromMoneyInt } from '@shared/money'
 import type { MaterialIssueDto, OrderVarianceDto, TimeSummaryDto } from '@shared/productionFloorContracts'
-import { canonicalFloorStatus } from '@shared/productionWorkflow'
+import { canonicalFloorStatus, formatVariancePctInt } from '@shared/productionWorkflow'
 import { getMaterialSummary, listMaterialIssues } from './materials'
 import { getTimeSummary, listTimeTickets } from './timeTickets'
 import { computeOrderVariance } from './variance'
@@ -94,7 +94,13 @@ function money(value: number | null | undefined): string {
   return value === null || value === undefined ? '—' : formatMoneyDisplay(value)
 }
 
+/** نسبة فرق (بإشارة) — نفس دالة الشاشة. */
 function pct(value: number | null | undefined): string {
+  return value === null || value === undefined ? '—' : formatVariancePctInt(value)
+}
+
+/** نسبة عادية (نسبة الصرف) — من غير إشارة، مش فرق. */
+function plainPct(value: number | null | undefined): string {
   return value === null || value === undefined ? '—' : `${(value / 100).toFixed(1)}%`
 }
 
@@ -233,7 +239,7 @@ export function buildVarianceReportHtml(data: VarianceReportData): string {
       <th>المواد المصروفة</th><td class="num">${money(data.material.issuedInt)}</td>
     </tr>
     <tr>
-      <th>نسبة الصرف</th><td class="num">${pct(data.material.issuedPctInt)}</td>
+      <th>نسبة الصرف</th><td class="num">${plainPct(data.material.issuedPctInt)}</td>
       <th>تكلفة العمالة الفعلية</th><td class="num">${money(data.time.actualLaborCostInt)}</td>
     </tr>
     <tr>

@@ -124,6 +124,16 @@ export function computeVariancePctInt(estimatedInt: number, actualInt: number): 
   return Math.round(((actualInt - estimatedInt) * 10000) / estimatedInt)
 }
 
+/**
+ * عرض نسبة الفرق: القيمة مخزّنة ×10000 (100% = 10000)، والإشارة بتظهر على الموجب كمان.
+ * الشاشة والتقرير وملف Excel بيستخدموا الدالة دي عشان ما يختلفوش أبداً.
+ */
+export function formatVariancePctInt(pctInt: number): string {
+  const pct = pctInt / 100
+  const sign = pctInt > 0 ? '+' : ''
+  return `${sign}${pct.toFixed(1)}%`
+}
+
 export function summarizeVariance(inputs: readonly VarianceLineInput[]): VarianceSummary {
   const lines: VarianceLine[] = inputs.map((line) => {
     const varianceInt = line.actualInt - line.estimatedInt

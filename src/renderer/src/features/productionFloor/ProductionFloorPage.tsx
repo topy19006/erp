@@ -9,7 +9,7 @@ import type {
   OrderVarianceDto
 } from '@shared/productionFloorContracts'
 import type { ProductionOrderDto } from '@shared/contracts'
-import { canonicalFloorStatus, type FloorStatus } from '@shared/productionWorkflow'
+import { canonicalFloorStatus, formatVariancePctInt, type FloorStatus } from '@shared/productionWorkflow'
 import { formatMoney, formatQty } from '@renderer/lib/format'
 import { Button } from '@renderer/components/ui/Button'
 import { Input, Select } from '@renderer/components/ui/FormControls'
@@ -256,7 +256,7 @@ function VarianceTable({ variance }: { variance: OrderVarianceDto }): JSX.Elemen
                 {money(line.varianceInt)}
               </td>
               <td className={`px-2 py-1.5 ${line.over ? 'text-danger' : 'text-success'}`} dir="ltr">
-                {(line.variancePctInt / 100).toFixed(1)}%
+                {formatVariancePctInt(line.variancePctInt)}
               </td>
             </tr>
           ))}
@@ -268,7 +268,7 @@ function VarianceTable({ variance }: { variance: OrderVarianceDto }): JSX.Elemen
               {money(variance.varianceInt)}
             </td>
             <td className={`px-2 py-1.5 ${variance.overBudget ? 'text-danger' : 'text-success'}`} dir="ltr">
-              {variance.variancePctInt === null ? '—' : `${(variance.variancePctInt / 100).toFixed(1)}%`}
+              {variance.variancePctInt === null ? '—' : formatVariancePctInt(variance.variancePctInt)}
             </td>
           </tr>
         </tbody>

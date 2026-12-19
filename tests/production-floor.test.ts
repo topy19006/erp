@@ -5,6 +5,7 @@ import { toMoneyInt, toQtyInt } from '@shared/money'
 import {
   FLOOR_APPROVAL_REQUIRED_MESSAGE,
   canonicalFloorStatus,
+  formatVariancePctInt,
   summarizeVariance
 } from '@shared/productionWorkflow'
 import {
@@ -796,6 +797,48 @@ describe('تصدير Excel — الملف نفسه', () => {
     expect(values.some((line) => line.includes('الإجمالي'))).toBe(true)
     const { unlinkSync } = await import('fs')
     unlinkSync(filePath)
+    sqlite.close()
+  })
+})
+
+
+describe('نسبة الفرق — نفس الرقم في الشاشة والتقرير وExcel', () => {
+  it('٧) صيغة العرض واحدة: الإشارة على الموجب والنسبة من المخزّن ×10000', () => {
+    expect(formatVariancePctInt(21900)).toBe('+219.0%')
+    expect(formatVariancePctInt(2190)).toBe('+21.9%')
+    expect(formatVariancePctInt(-444)).toBe('-4.4%')
+    expect(formatVariancePctInt(0)).toBe('0.0%')
+    expect(formatVariancePctInt(10000)).toBe('+100.0%')
+  })
+
+  it('٨) أمر حقيقي: ١٠٠٠ مقدّر مقابل ٣١٩٠ فعلي = +٢١٩٪ في الحساب والتقرير وExcel', () => {
+    const { sqlite, customerId } = setup()
+    const orderId = createOrder(sqlite, { customerId, status: 'completed' })
+    addCostLines(sqlite, orderId, [['overhead', 1000]])
+    // مفيش صرف مواد ولا تذاكر: الفعلي كله مسجّل على الأمر (3,190 ج)
+    sqlite
+      .prepare(`UPDATE production_orders SET actual_cost_int = ? WHERE id = ?`)
+      .run(toMoneyInt(3190), orderId)
+
+    const variance = computeOrderVariance(sqlite, 'admin', orderId)
+    const otherLine = variance.lines.find((line) => line.category === 'other')!
+    expect(otherLine.estimatedInt).toBe(toMoneyInt(1000))
+    expect(otherLine.actualInt).toBe(toMoneyInt(3190))
+    expect(otherLine.varianceInt).toBe(toMoneyInt(2190))
+    // المخزّن ×10000: 219% = 21900
+    expect(otherLine.variancePctInt).toBe(21900)
+    // نفس الدالة اللي الشاشة بتستخدمها
+    expect(formatVariancePctInt(otherLine.variancePctInt)).toBe('+219.0%')
+
+    // ونفس الرقم في تقرير PDF
+    const html = buildVarianceReportHtml(collectVarianceReportData(sqlite, 'admin', orderId))
+    expect(html).toContain('+219.0%')
+    expect(html).not.toContain('+21.9%')
+
+    // وفي صفوف Excel (رقم مش نص): 219
+    const rows = buildVarianceWorkbookRows(collectVarianceReportData(sqlite, 'admin', orderId))
+    const otherRow = rows.find((row) => row[0] === 'بنود أخرى')!
+    expect(otherRow[4]).toBe(219)
     sqlite.close()
   })
 })
