@@ -23,6 +23,7 @@ import { Tabs } from '@renderer/components/ui/Tabs'
 import { ProfitBreakEvenCard } from '@renderer/components/shared/ProfitBreakEvenCard'
 import { CostApprovalPanel } from '@renderer/components/shared/CostApprovalPanel'
 import { localIsoDate } from '@renderer/lib/format'
+import { useToastStore } from '@renderer/components/ui/Toast'
 import { CostCurveChart } from './CostCurveChart'
 import {
   SilkScreenInksTab,
@@ -71,6 +72,7 @@ export function SilkScreenPage() {
   })
   const itemsQ = useQuery({ queryKey: ['items'], queryFn: () => window.api.listItems() })
 
+  const pushToast = useToastStore((s) => s.push)
   const [goodQty, setGoodQty] = useState('')
   const [fabricType, setFabricType] = useState('cotton')
   const [pressType, setPressType] = useState<'manual_carousel' | 'automatic'>('manual_carousel')
@@ -731,6 +733,90 @@ export function SilkScreenPage() {
 
           {/* Right: Live Breakdown + Expandable How Calculated + ECharts Cost Curve */}
           <div className="lg:col-span-6 space-y-4">
+            {/* شريط النتيجة الثابت: أهم ٥ أرقام دايمًا في النص قدام المستخدم */}
+            {preview && (
+              <div className="sticky top-0 z-10 rounded-lg border border-border bg-surface/95 backdrop-blur px-3 py-2">
+                <div className="grid grid-cols-5 gap-2 text-center text-[11px]">
+                  <div>
+                    <div className="text-text-muted">{t('silkscreen.goodQtyLabel')}</div>
+                    <div className="font-bold tabular-nums">{Number(goodQty) || 0}</div>
+                  </div>
+                  <div>
+                    <div className="text-text-muted">{t('silkscreen.stickyUnitCost')}</div>
+                    <div className="font-bold tabular-nums">
+                      {preview.costPerGoodPieceInt !== null
+                        ? fromMoneyInt(preview.costPerGoodPieceInt).toFixed(2)
+                        : '—'}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-text-muted">{t('silkscreen.stickySelling')}</div>
+                    <div className="font-bold tabular-nums">
+                      {Number(sellingPrice) ? Number(sellingPrice).toFixed(2) : '—'}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-text-muted">{t('silkscreen.stickyProfit')}</div>
+                    <div
+                      className={`font-bold tabular-nums ${(preview.profitInt ?? 0) < 0 ? 'text-danger' : 'text-primary'}`}
+                    >
+                      {preview.profitInt !== null ? fromMoneyInt(preview.profitInt).toFixed(2) : '—'}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-text-muted">{t('silkscreen.stickyMargin')}</div>
+                    <div className="font-bold tabular-nums">
+                      {preview.profitMarginPctInt !== null
+                        ? `${(preview.profitMarginPctInt / 10000).toFixed(1)}%`
+                        : '—'}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {preview && (
+              <div className="rounded-lg border-2 border-primary/40 bg-primary-fixed/30 px-3.5 py-3">
+                <div className="text-[12px] font-bold mb-1">{t('silkscreen.profitBoxTitle')}</div>
+                <p className="text-[12.5px] leading-relaxed">
+                  {preview.costPerGoodPieceInt !== null && Number(sellingPrice) > 0
+                    ? t('silkscreen.profitBoxSentence', {
+                        cost: fromMoneyInt(preview.costPerGoodPieceInt).toFixed(2),
+                        price: Number(sellingPrice).toFixed(2),
+                        unitProfit: (
+                          Number(sellingPrice) - fromMoneyInt(preview.costPerGoodPieceInt).toNumber()
+                        ).toFixed(2),
+                        qty: Number(goodQty) || 0,
+                        totalProfit: fromMoneyInt(preview.profitInt ?? 0).toFixed(2),
+                        margin:
+                          preview.profitMarginPctInt !== null
+                            ? (preview.profitMarginPctInt / 10000).toFixed(1)
+                            : '0'
+                      })
+                    : t('silkscreen.profitBoxEmpty')}
+                </p>
+                <div className="flex flex-wrap items-center gap-2 mt-2">
+                  <Button
+                    type="button"
+                    variant="accent"
+                    size="sm"
+                    disabled={preview.costPerGoodPieceInt === null}
+                    onClick={() => {
+                      if (preview.costPerGoodPieceInt === null) return
+                      const suggested = (
+                        fromMoneyInt(preview.costPerGoodPieceInt).toNumber() / 0.7
+                      ).toFixed(2)
+                      setSellingPrice(suggested)
+                      pushToast('success', `${t('silkscreen.priceApplied')} ${suggested} ج`)
+                    }}
+                  >
+                    {t('approval.applyPrice')}
+                  </Button>
+                  <span className="text-[11px] text-text-muted">{t('silkscreen.applyPriceHint')}</span>
+                </div>
+              </div>
+            )}
+
             {!preview && (
               <Section icon={<Calculator size={15} />} title={t('sewing.summaryTitle')}>
                 <div className="sys-guide">
