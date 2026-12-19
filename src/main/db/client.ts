@@ -343,6 +343,17 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
     );
     CREATE INDEX IF NOT EXISTS idx_hr_adj_month ON hr_attendance_advances(month);
 
+    CREATE TABLE IF NOT EXISTS hr_payroll_debts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      employee_id INTEGER NOT NULL REFERENCES employees(id),
+      origin_month TEXT NOT NULL,
+      amount_int INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      settled_in_month TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_hr_payroll_debts_emp ON hr_payroll_debts(employee_id, status);
+
     CREATE TABLE IF NOT EXISTS hr_daily_attendance (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       employee_id INTEGER NOT NULL REFERENCES employees(id),

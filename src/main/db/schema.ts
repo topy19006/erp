@@ -2134,6 +2134,24 @@ export const hrAttendanceAdvances = sqliteTable(
   })
 )
 
+export const hrPayrollDebts = sqliteTable(
+  'hr_payroll_debts',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    employeeId: integer('employee_id')
+      .notNull()
+      .references(() => employees.id),
+    originMonth: text('origin_month').notNull(), // YYYY-MM اللي اتولدت فيه المديونية
+    amountInt: integer('amount_int').notNull(),
+    status: text('status').notNull().default('pending'), // pending | settled
+    settledInMonth: text('settled_in_month'),
+    createdAt: text('created_at').notNull()
+  },
+  (table) => ({
+    empIdx: index('idx_hr_payroll_debts_emp').on(table.employeeId, table.status)
+  })
+)
+
 export const hrDailyAttendance = sqliteTable(
   'hr_daily_attendance',
   {

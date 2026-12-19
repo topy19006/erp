@@ -57,7 +57,8 @@ export function seedDatabaseIfEmpty(sqlite: Database.Database): void {
       ['electricity_cost_per_hr', '25', 'ج.م/ساعة', '0', '500'],
       ['min_profit_margin_pct', '20', '%', '0', '200'],
       ['approval_limit_egp', '25000', 'ج.م', '1000', '1000000'],
-      ['low_stock_alert_days', '7', 'يوم', '1', '90']
+      ['low_stock_alert_days', '7', 'يوم', '1', '90'],
+      ['payroll_absence_basis', '30', '26 | 30 | month | work', null, null]
     ]
     for (const [k, v, u, min, max] of exampleSettings) {
       insertSetting.run(k, v, u, min, max)

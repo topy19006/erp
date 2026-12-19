@@ -415,6 +415,19 @@ export function SettingsPage() {
                         </td>
                         <td className="py-[var(--cell-py)] px-[var(--cell-px)]">
                           <div className="flex flex-col gap-1">
+                            {s.key === 'payroll_absence_basis' ? (
+                              <Select
+                                value={drafts[s.key] ?? s.value}
+                                onChange={(e) =>
+                                  setDrafts((d) => ({ ...d, [s.key]: e.target.value }))
+                                }
+                              >
+                                <option value="26">26 {t('settings.basis26')}</option>
+                                <option value="30">30 {t('settings.basis30')}</option>
+                                <option value="month">{t('settings.basisMonth')}</option>
+                                <option value="work">{t('settings.basisWork')}</option>
+                              </Select>
+                            ) : (
                             <input
                               type="text"
                               value={drafts[s.key] ?? s.value}
@@ -428,6 +441,7 @@ export function SettingsPage() {
                                   : 'border-border-strong focus:border-primary focus:ring-primary/20'
                               }`}
                             />
+                            )}
                             {err && <span className="text-xs text-danger">{err}</span>}
                           </div>
                         </td>
