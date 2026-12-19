@@ -55,7 +55,7 @@ export function AccPartATab() {
 
   return (
     <div className="space-y-4">
-      <div className="p-3 rounded-lg bg-sky-50 border border-sky-200 text-sky-900 text-xs">
+      <div className="sys-notice">
         {t('accounting.chartNotice')}
       </div>
 

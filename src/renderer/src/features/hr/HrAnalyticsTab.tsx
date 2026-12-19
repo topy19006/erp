@@ -164,10 +164,22 @@ export function HrAnalyticsTab({ month }: { month: string }) {
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
         <Section title={t('hr.payrollByDept')}>
-          <div ref={deptChartRef} className="w-full h-60" />
+          {(analyticsQ.data?.payrollByDepartment ?? []).length === 0 ? (
+            <div className="flex h-60 items-center justify-center rounded-xl border border-dashed border-border text-[13px] text-text-muted">
+              {t('common.noData')}
+            </div>
+          ) : (
+            <div ref={deptChartRef} className="w-full h-60" />
+          )}
         </Section>
         <Section title={t('hr.attendanceDistribution')}>
-          <div ref={attChartRef} className="w-full h-60" />
+          {(analyticsQ.data?.attendanceByStatus ?? []).length === 0 ? (
+            <div className="flex h-60 items-center justify-center rounded-xl border border-dashed border-border text-[13px] text-text-muted">
+              {t('common.noData')}
+            </div>
+          ) : (
+            <div ref={attChartRef} className="w-full h-60" />
+          )}
         </Section>
       </div>
 

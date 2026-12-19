@@ -267,7 +267,13 @@ export function ExpensesPage() {
         </div>
 
         <Section title={t('expenses.byCategoryTitle')}>
-          <div ref={chartRef} className="w-full h-52" />
+          {(analyticsQ.data?.byCategory ?? []).length === 0 ? (
+            <div className="flex h-52 items-center justify-center rounded-xl border border-dashed border-border text-[13px] text-text-muted">
+              {t('common.noData')}
+            </div>
+          ) : (
+            <div ref={chartRef} className="w-full h-52" />
+          )}
         </Section>
       </div>
 
