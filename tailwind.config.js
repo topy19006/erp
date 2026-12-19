@@ -23,7 +23,7 @@ export default {
           DEFAULT: 'var(--primary)',
           hover: 'var(--primary-hover)',
           active: 'var(--primary-active)',
-          container: 'var(--primary-hover)',
+          container: 'var(--primary-container)',
           fixed: 'var(--primary-container)',
           'fixed-dim': 'var(--primary-container-strong)'
         },
@@ -94,12 +94,26 @@ export default {
         'tertiary-fixed-dim': 'var(--warning-container)',
         'on-tertiary-fixed': 'var(--on-warning-container)',
         'on-tertiary-fixed-variant': 'var(--warning)',
+        hero: {
+          from: 'var(--hero-grad)',
+          fg: 'var(--hero-fg)',
+          muted: 'var(--hero-fg-muted)',
+          line: 'var(--hero-border)'
+        },
+        chart: {
+          muted: 'var(--chart-muted)',
+          strong: 'var(--chart-muted-strong)',
+          grid: 'var(--chart-grid)'
+        },
         error: 'var(--danger)',
         'on-error': 'var(--on-danger)',
         'error-container': 'var(--danger-container)',
         'on-error-container': 'var(--on-danger-container)'
       },
       borderRadius: {
+        card: 'var(--radius-card)',
+        control: 'var(--radius-control)',
+        pill: 'var(--radius-pill)',
         DEFAULT: '0.25rem',
         sm: '0.25rem', // 4px
         md: '0.375rem', // 6px
@@ -114,6 +128,14 @@ export default {
         md: 'var(--shadow-md)',
         lg: 'var(--shadow-lg)',
         none: 'none'
+      },
+      height: {
+        row: 'var(--row-h)',
+        control: 'var(--control-h)',
+        tabbar: 'var(--tabbar-h)'
+      },
+      minHeight: {
+        row: 'var(--row-h)'
       },
       spacing: {
         gutter: '1rem',
@@ -141,19 +163,19 @@ export default {
         spring: 'var(--ease-spring)'
       },
       fontFamily: {
-        sans: ['Cairo', 'Tahoma', 'Arial', 'sans-serif'],
-        'title-bar': ['Cairo', 'sans-serif'],
-        'headline-lg': ['Cairo', 'sans-serif'],
-        'headline-md': ['Cairo', 'sans-serif'],
-        'headline-sm': ['Cairo', 'sans-serif'],
-        'title-md': ['Cairo', 'sans-serif'],
-        'body-lg': ['Cairo', 'sans-serif'],
-        'body-md': ['Cairo', 'sans-serif'],
-        'body-sm': ['Cairo', 'sans-serif'],
-        'table-data': ['Cairo', 'sans-serif'],
-        'label-md': ['Cairo', 'sans-serif'],
-        'label-sm': ['Cairo', 'sans-serif'],
-        'status-bar': ['Cairo', 'sans-serif']
+        sans: ['IBM Plex Sans Arabic', 'Tahoma', 'Arial', 'sans-serif'],
+        'title-bar': ['IBM Plex Sans Arabic', 'sans-serif'],
+        'headline-lg': ['IBM Plex Sans Arabic', 'sans-serif'],
+        'headline-md': ['IBM Plex Sans Arabic', 'sans-serif'],
+        'headline-sm': ['IBM Plex Sans Arabic', 'sans-serif'],
+        'title-md': ['IBM Plex Sans Arabic', 'sans-serif'],
+        'body-lg': ['IBM Plex Sans Arabic', 'sans-serif'],
+        'body-md': ['IBM Plex Sans Arabic', 'sans-serif'],
+        'body-sm': ['IBM Plex Sans Arabic', 'sans-serif'],
+        'table-data': ['IBM Plex Sans Arabic', 'sans-serif'],
+        'label-md': ['IBM Plex Sans Arabic', 'sans-serif'],
+        'label-sm': ['IBM Plex Sans Arabic', 'sans-serif'],
+        'status-bar': ['IBM Plex Sans Arabic', 'sans-serif']
       },
       fontSize: {
         // Canonical type scale (12/13/14/16/20/24/30)
