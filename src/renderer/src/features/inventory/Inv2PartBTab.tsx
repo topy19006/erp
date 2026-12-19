@@ -274,6 +274,9 @@ export function Inv2PartBTab() {
           <Button variant="secondary" onClick={() => void window.api.exportInv2Report(repKind, 'pdf')}>
             <FileDown className="w-4 h-4 ml-1" /> PDF
           </Button>
+          <Button variant="secondary" onClick={() => void window.api.exportInv2Report(repKind, 'word')}>
+            <FileDown className="w-4 h-4 ml-1" /> Word
+          </Button>
         </div>
         {repQ.data && (
           <table className="w-full text-xs text-right border-collapse">

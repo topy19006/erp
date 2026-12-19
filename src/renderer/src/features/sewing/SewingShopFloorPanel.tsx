@@ -221,7 +221,7 @@ export function SewingShopFloorPanel() {
       | 'piecework_earnings'
       | 'wip_by_stage'
       | 'customer_reconciliation',
-    format: 'excel' | 'pdf'
+    format: 'excel' | 'pdf' | 'word'
   ) => {
     try {
       const res = await window.api.exportSewingReport({ reportKind, format })
@@ -638,6 +638,10 @@ export function SewingShopFloorPanel() {
                   <Button size="sm" variant="ghost" onClick={() => handleExportReport(kind, 'pdf')}>
                     <FileDown className="w-3.5 h-3.5 ml-1" />
                     {t('sewing.exportPdf')}
+                  </Button>
+                  <Button size="sm" variant="ghost" onClick={() => handleExportReport(kind, 'word')}>
+                    <FileDown className="w-3.5 h-3.5 ml-1" />
+                    {t('sewing.exportWord')}
                   </Button>
                 </div>
               </div>

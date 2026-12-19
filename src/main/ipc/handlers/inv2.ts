@@ -91,7 +91,7 @@ const Inv2StockCardInput =   z
 const Inv2GetReportInput = z.object({ kind: inv2RepEnum })
 
 /** مخطط تحقق لأمر Inv2ExportReportInput */
-const Inv2ExportReportInput = z.object({ kind: inv2RepEnum, format: z.enum(['xlsx', 'pdf']) })
+const Inv2ExportReportInput = z.object({ kind: inv2RepEnum, format: z.enum(['xlsx', 'pdf', 'word']) })
 
 /** مخطط تحقق لأمر Inv2ExportLabelsPdfInput */
 const Inv2ExportLabelsPdfInput =   z
@@ -292,11 +292,13 @@ export function inv2Handlers(): IpcHandlerDef[] {
         const win = ctx.getMainWindow()
         const res = await dialog.showSaveDialog(win!, {
           title: 'تصدير تقرير المخزون',
-          defaultPath: `inv2-report-${parsed.kind}.${parsed.format}`,
+          defaultPath: `inv2-report-${parsed.kind}.${parsed.format === 'word' ? 'docx' : parsed.format}`,
           filters: [
             parsed.format === 'xlsx'
               ? { name: 'Excel', extensions: ['xlsx'] }
-              : { name: 'PDF', extensions: ['pdf'] }
+              : parsed.format === 'word'
+                ? { name: 'Word', extensions: ['docx'] }
+                : { name: 'PDF', extensions: ['pdf'] }
           ]
         })
         if (res.canceled || !res.filePath) return { canceled: true }

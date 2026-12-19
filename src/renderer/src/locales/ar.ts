@@ -950,6 +950,7 @@ export const ar = {
     repCustomerRec: 'تسوية أمانة العملاء',
     exportExcel: 'Excel',
     exportPdf: 'PDF',
+    exportWord: 'تصدير Word',
     approvalInCostSheet: 'الموافقة وإنشاء الأمر من ورقة التكلفة تحت جدول المصفوفة.'
   },
   preview: {
