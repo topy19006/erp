@@ -8,6 +8,8 @@
  */
 export const en = {
   common: {
+    resultGuideTitle: 'The summary appears here',
+    resultGuideHint: 'Fill in the fields on the other side and cost, profit and break-even show up here as you type.',
     code: 'Code',
     name: 'Name',
     date: 'Date',
