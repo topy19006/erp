@@ -33,11 +33,43 @@ export function CustomerReportsTab() {
     const series = reportQ.data?.chartSeries ?? []
     if (!el || series.length === 0) return
     const chart = echarts.init(el)
+    const css = (name: string, fallback: string) =>
+      getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
+    const primary = css('--primary', '#0b7a57')
+    const textMuted = css('--text-muted', '#6b7280')
+    const border = css('--border', '#e5e7eb')
     chart.setOption({
-      tooltip: { trigger: 'axis' },
-      xAxis: { type: 'category', data: series.map((s) => s.name) },
-      yAxis: { type: 'value' },
-      series: [{ type: 'bar', data: series.map((s) => s.value), itemStyle: { color: '#1d4ed8' } }]
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: css('--surface', '#ffffff'),
+        borderColor: border,
+        textStyle: { color: css('--text', '#0f172a'), fontFamily: 'IBM Plex Sans Arabic' }
+      },
+      grid: { left: 62, right: 16, top: 20, bottom: 44 },
+      xAxis: {
+        type: 'category',
+        data: series.map((s) => s.name),
+        axisLabel: {
+          color: textMuted,
+          fontSize: 11,
+          interval: 0,
+          fontFamily: 'IBM Plex Sans Arabic'
+        },
+        axisLine: { lineStyle: { color: border } }
+      },
+      yAxis: {
+        type: 'value',
+        axisLabel: { color: textMuted, fontSize: 11, fontFamily: 'IBM Plex Sans Arabic' },
+        splitLine: { lineStyle: { color: border, type: 'dashed' } }
+      },
+      series: [
+        {
+          type: 'bar',
+          data: series.map((s) => s.value),
+          itemStyle: { color: primary, borderRadius: [6, 6, 0, 0] },
+          barMaxWidth: 40
+        }
+      ]
     })
     return () => chart.dispose()
   }, [reportQ.data])

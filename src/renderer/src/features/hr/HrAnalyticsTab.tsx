@@ -9,6 +9,10 @@ import { Section } from '@renderer/components/ui/Layout'
 import { useToastStore } from '@renderer/components/ui/Toast'
 import { fromMoneyInt } from '@shared/money'
 
+function cssVar(name: string, fallback: string) {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
+}
+
 export function HrAnalyticsTab({ month }: { month: string }) {
   const { t } = useTranslation()
   const qc = useQueryClient()
@@ -54,16 +58,35 @@ export function HrAnalyticsTab({ month }: { month: string }) {
     const depts = analyticsQ.data?.payrollByDepartment ?? []
     if (!el || depts.length === 0) return
     const chart = echarts.init(el)
+    const primary = cssVar('--primary', '#0b7a57')
+    const textMuted = cssVar('--text-muted', '#6b7280')
+    const border = cssVar('--border', '#e5e7eb')
     chart.setOption({
-      tooltip: { trigger: 'axis' },
-      xAxis: { type: 'category', data: depts.map((d) => d.department) },
-      yAxis: { type: 'value' },
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: cssVar('--surface', '#ffffff'),
+        borderColor: border,
+        textStyle: { color: cssVar('--text', '#0f172a'), fontFamily: 'IBM Plex Sans Arabic' }
+      },
+      grid: { left: 62, right: 16, top: 20, bottom: 28 },
+      xAxis: {
+        type: 'category',
+        data: depts.map((d) => d.department),
+        axisLabel: { color: textMuted, fontSize: 11, fontFamily: 'IBM Plex Sans Arabic' },
+        axisLine: { lineStyle: { color: border } }
+      },
+      yAxis: {
+        type: 'value',
+        axisLabel: { color: textMuted, fontSize: 11, fontFamily: 'IBM Plex Sans Arabic' },
+        splitLine: { lineStyle: { color: border, type: 'dashed' } }
+      },
       series: [
         {
           name: t('hr.netPayroll'),
           type: 'bar',
           data: depts.map((d) => d.netPayEgp ?? 0),
-          itemStyle: { color: '#2563eb' }
+          itemStyle: { color: primary, borderRadius: [6, 6, 0, 0] },
+          barMaxWidth: 38
         }
       ]
     })
@@ -76,7 +99,25 @@ export function HrAnalyticsTab({ month }: { month: string }) {
     if (!el || att.length === 0) return
     const chart = echarts.init(el)
     chart.setOption({
-      tooltip: { trigger: 'item' },
+      color: [
+        cssVar('--primary', '#0b7a57'),
+        cssVar('--chart-muted-strong', '#9ca3af'),
+        cssVar('--warning', '#b45309'),
+        cssVar('--danger', '#dc2626'),
+        cssVar('--success', '#0b7a57')
+      ],
+      tooltip: {
+        trigger: 'item',
+        backgroundColor: cssVar('--surface', '#ffffff'),
+        borderColor: cssVar('--border', '#e5e7eb'),
+        textStyle: { color: cssVar('--text', '#0f172a'), fontFamily: 'IBM Plex Sans Arabic' }
+      },
+      legend: {
+        textStyle: { color: cssVar('--text-muted', '#6b7280'), fontSize: 11 },
+        icon: 'circle',
+        itemWidth: 8,
+        itemHeight: 8
+      },
       series: [
         {
           type: 'pie',

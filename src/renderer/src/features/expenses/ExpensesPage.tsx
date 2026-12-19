@@ -71,8 +71,27 @@ export function ExpensesPage() {
     const cats = analyticsQ.data?.byCategory ?? []
     if (!el || cats.length === 0) return
     const chart = echarts.init(el)
+    const css = (name: string, fallback: string) =>
+      getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
     chart.setOption({
-      tooltip: { trigger: 'item' },
+      color: [
+        css('--primary', '#0b7a57'),
+        css('--chart-muted-strong', '#9ca3af'),
+        css('--warning', '#b45309'),
+        css('--danger', '#dc2626')
+      ],
+      tooltip: {
+        trigger: 'item',
+        backgroundColor: css('--surface', '#ffffff'),
+        borderColor: css('--border', '#e5e7eb'),
+        textStyle: { color: css('--text', '#0f172a'), fontFamily: 'IBM Plex Sans Arabic' }
+      },
+      legend: {
+        textStyle: { color: css('--text-muted', '#6b7280'), fontSize: 11 },
+        icon: 'circle',
+        itemWidth: 8,
+        itemHeight: 8
+      },
       series: [
         {
           type: 'pie',
