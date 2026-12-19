@@ -322,10 +322,19 @@ export function SettingsPage() {
                     const reader = new FileReader()
                     reader.onload = () => {
                       const dataUrl = String(reader.result ?? '')
+                      // الشعار بيتحسّن في العملية الرئيسية قبل التخزين، والرسالة
+                      // بتوري الحجم قبل/بعد عشان المستخدم يعرف إن الصورة اتصغّرت.
                       void window.api
-                        .updateSetting('company_logo_data_url', dataUrl)
-                        .then(() => {
-                          pushToast('success', t('settings.logoSaved'))
+                        .setCompanyLogo({ dataUrl })
+                        .then((res) => {
+                          const before = Math.round(res.bytesBefore / 1024)
+                          const after = Math.round(res.bytesAfter / 1024)
+                          pushToast(
+                            'success',
+                            res.changed
+                              ? `${t('settings.logoSaved')} — ${before} ك.ب ← ${after} ك.ب`
+                              : t('settings.logoSaved')
+                          )
                           void qc.invalidateQueries({ queryKey: ['settings'] })
                         })
                         .catch((err) => pushToast('error', errorText(err)))

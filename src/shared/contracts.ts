@@ -81,6 +81,22 @@ export const UpdateSettingSchema = z.object({
   value: z.string().max(500)
 })
 
+/**
+ * شعار الشركة: بييجي data URL من ملف على الجهاز، فسقفه أعلى من الإعدادات
+ * العادية (اللي 500 حرف). التحسين بيحصل في العملية الرئيسية قبل التخزين.
+ */
+export const SetCompanyLogoSchema = z.object({
+  dataUrl: z.string().min(1).max(6_000_000)
+})
+
+export interface CompanyLogoResultDto {
+  bytesBefore: number
+  bytesAfter: number
+  width: number
+  height: number
+  changed: boolean
+}
+
 export const RestoreBackupSchema = z.object({
   backupId: z.number().int().positive()
 })
@@ -2254,6 +2270,7 @@ export interface IpcApi {
   softDeleteUser: (userId: number) => Promise<void>
   listSettings: () => Promise<AppSettingDto[]>
   updateSetting: (key: string, value: string) => Promise<AppSettingDto>
+  setCompanyLogo: (input: z.infer<typeof SetCompanyLogoSchema>) => Promise<CompanyLogoResultDto>
   pickBackupFolder: () => Promise<string | null>
   listBackups: () => Promise<BackupLogDto[]>
   createBackupNow: () => Promise<BackupLogDto>

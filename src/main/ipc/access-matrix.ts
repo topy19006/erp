@@ -58,6 +58,7 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   // الإعدادات
   'settings:list': { kind: 'roles', roles: ['admin', 'manager'] },
   'settings:update': { kind: 'roles', roles: ['admin'] },
+  'settings:set-logo': { kind: 'roles', roles: ['admin', 'manager'] },
   'settings:mark-reviewed': { kind: 'roles', roles: ['admin'] },
   'settings:pick-backup-folder': { kind: 'roles', roles: ['admin'] },
 

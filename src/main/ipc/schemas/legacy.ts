@@ -10,41 +10,6 @@ import { EXPENSE_CATEGORIES } from '@shared/constants'
 const money = z.number().finite()
 const positiveInt = z.number().int().positive()
 
-export const PartiesMasterSaveInputSchema = z
-  .object({
-    id: positiveInt.optional(),
-    partyRole: z.string().min(1),
-    partyType: z.string().min(1),
-    name: z.string().trim().min(1),
-    tradeName: z.string().optional(),
-    phone: z.string().optional(),
-    taxRegNo: z.string().optional(),
-    commRegNo: z.string().optional(),
-    status: z.string().optional(),
-    sourceNotes: z.string().optional(),
-    tags: z.array(z.string()).optional(),
-    paymentTermsDays: z.number().int().nonnegative().optional(),
-    creditLimitEgp: money.optional(),
-    openingBalanceEgp: money.optional(),
-    openingBalanceType: z.enum(['debit', 'credit']).optional(),
-    openingBalanceDate: z.string().optional(),
-    defaultDiscountPct: z.number().optional(),
-    contacts: z
-      .array(
-        z
-          .object({
-            name: z.string().trim().min(1),
-            role: z.string().optional(),
-            phone: z.string().optional(),
-            email: z.string().optional(),
-            isPrimary: z.boolean().optional()
-          })
-          .passthrough()
-      )
-      .optional()
-  })
-  .passthrough()
-
 export const CustomersSearchDirectoryInputSchema = z
   .object({
     search: z.string().optional(),

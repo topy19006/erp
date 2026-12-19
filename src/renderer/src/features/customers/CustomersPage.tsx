@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Archive, Eye, FileSpreadsheet, GitMerge, Plus } from 'lucide-react'
@@ -11,6 +11,7 @@ import { ExcelExportButton } from '@renderer/components/shared/ExcelExportButton
 import { Tabs } from '@renderer/components/ui/Tabs'
 import { StatusDot } from '@renderer/components/ui/System'
 import { useToastStore } from '@renderer/components/ui/Toast'
+import { createArabicFuse, fuzzySearch } from '@renderer/lib/fuzzy'
 import { Customer360View } from './Customer360View'
 import { CustomerReportsTab } from './CustomerReportsTab'
 
@@ -100,19 +101,22 @@ export function CustomersPage() {
     onError: (err) => pushToast('error', err instanceof Error ? err.message : String(err))
   })
 
-  const list = (partiesQ.data ?? []).filter((p) => {
-    if (roleFilter !== 'all' && p.partyRole !== roleFilter) return false
-    if (searchQ.trim()) {
-      const s = searchQ.trim().toLowerCase()
-      return (
-        String(p.name).toLowerCase().includes(s) ||
-        String(p.code).toLowerCase().includes(s) ||
-        String(p.phone).toLowerCase().includes(s) ||
-        String(p.taxRegNo).toLowerCase().includes(s)
-      )
-    }
-    return true
-  })
+  const parties = useMemo(() => partiesQ.data ?? [], [partiesQ.data])
+  // فهرس بحث واحد بيتبني لما القائمة تتغير بس، والبحث نفسه تسامح مع الأخطاء
+  // الإملائية وأشكال الحروف العربية (أ/ا، ى/ي، ة/ه، التشكيل، الأرقام العربية).
+  const partyFuse = useMemo(
+    () =>
+      createArabicFuse(parties, {
+        keys: ['name', 'code', 'phone', 'taxRegNo', 'tradeName']
+      }),
+    [parties]
+  )
+  const list = useMemo(() => {
+    const roleFiltered = parties.filter((p) => roleFilter === 'all' || p.partyRole === roleFilter)
+    if (!searchQ.trim()) return roleFiltered
+    const matched = new Set(fuzzySearch(partyFuse, searchQ, parties.length).map((p) => p.id))
+    return roleFiltered.filter((p) => matched.has(p.id))
+  }, [parties, partyFuse, roleFilter, searchQ])
 
   if (view360Id !== null) {
     return <Customer360View partyId={view360Id} onBack={() => setView360Id(null)} />

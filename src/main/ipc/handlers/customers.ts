@@ -8,7 +8,8 @@ import { archiveParty, checkPartyCreditLimit, exportPartiesToExcel, findDuplicat
 import { addPartyActivityLog, addPartyDocument, getCustomer360, getCustomerReminders, searchCustomerDirectory } from '@main/modules/customers/customer360'
 import { getCustomerReportData } from '@main/modules/customers/reports'
 import { exportCustomerReportToFile, exportCustomerStatementPdf } from '@main/services/cusReportsExport'
-import { CustomersSearchDirectoryInputSchema, PartiesMasterSaveInputSchema } from '../schemas/legacy'
+import { CustomersSearchDirectoryInputSchema } from '../schemas/legacy'
+import { partiesMasterSaveSchema } from '@main/db/zod'
 
 const cusReportEnum = z.enum([
   'top_customers',
@@ -175,13 +176,9 @@ export function customersHandlers(): IpcHandlerDef[] {
     }),
     command({
       channel: 'parties:master-save',
-      input: PartiesMasterSaveInputSchema,
+      input: partiesMasterSaveSchema,
       handler: ({ ctx, session, input }) => {
-        return savePartyMaster(
-          ctx.sqlite,
-          session.userId,
-          input as unknown as Parameters<typeof savePartyMaster>[2]
-        )
+        return savePartyMaster(ctx.sqlite, session.userId, input)
       }
     }),
     command({

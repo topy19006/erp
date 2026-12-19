@@ -34,6 +34,7 @@ const api: IpcApi = {
   listSettings: () => invoke('settings:list'),
   updateSetting: (key: string, value: string) =>
     invoke('settings:update', { key, value }),
+  setCompanyLogo: (input) => invoke('settings:set-logo', input),
   markAllSettingsReviewed: () => invoke('settings:mark-reviewed'),
   pickBackupFolder: () => invoke('settings:pick-backup-folder'),
   listBackups: () => invoke('backup:list'),
