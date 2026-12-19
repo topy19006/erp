@@ -2319,7 +2319,9 @@ export const ar = {
       ticketsCount: 'تذاكر وقت: {{count}}',
       isClosed: 'الأمر مقفول',
       notClosed: 'لسه مفتوح',
-      closed: 'الأمر اتقفل بالتكلفة الفعلية'
+      closed: 'الأمر اتقفل بالتكلفة الفعلية',
+      print: 'طباعة تقرير PDF',
+      printed: 'التقرير اتحفظ PDF'
     }
   },
 } as const

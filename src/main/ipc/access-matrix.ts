@@ -250,6 +250,7 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'production-floor:create-ticket': { kind: 'roles', roles: ['admin', 'manager', 'operator'] },
   'production-floor:delete-ticket': { kind: 'roles', roles: ['admin', 'manager'] },
   'production-floor:close-order': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'production-floor:print-variance': { kind: 'permission', module: 'production', action: 'export' },
 
   // الطباعة الحريرية
   'silkscreen:preview-cost': { kind: 'permission', module: 'production', action: 'view' },
