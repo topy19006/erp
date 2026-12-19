@@ -60,6 +60,9 @@ const api: IpcApi = {
   computeCost: (input) => invoke('costing:compute', input),
   getCostSnapshot: (refType, refId) => invoke('costing:snapshot', { refType, refId }),
   createApprovedDepartmentOrder: (input) => invoke('costing:create-approved-order', input),
+  exportTableXlsx: (kind, id) => invoke('export:table-xlsx', { kind, id }),
+  exportDocument: (kind, id, format) => invoke('export:document', { kind, id, format }),
+  previewDocument: (kind, id) => invoke('export:document-preview', { kind, id }),
   getSilkOrderSettlementSummary: (productionOrderId) =>
     invoke('silk:settlement-summary', { productionOrderId }),
   recordSilkOrderPayment: (input) => invoke('silk:record-payment', input),

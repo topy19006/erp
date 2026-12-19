@@ -29,6 +29,8 @@ const PRIORITY_BADGES: Record<string, { label: string; bg: string; color: string
 export interface TechnicianSheetOptions {
   /** صفحة التفاصيل الفنية الطويلة (إيمولشن/سكويجي/خلط حبر/فحص جودة) — اختيارية. */
   includeTechnical?: boolean
+  /** لوجو الشركة (أسود) في الترويسة. */
+  logoDataUrl?: string
 }
 
 export function renderTechnicianPrintSheetHtml(
@@ -188,7 +190,10 @@ export function renderTechnicianPrintSheetHtml(
               <span><strong>الموضع:</strong> ${esc(POS_LABELS[pos.positionType] ?? pos.positionType)} (${pageIdx + 1}/${data.positions.length})</span>
             </div>
           </div>
-          <div class="hdr-left">${data.code128Svg}</div>
+          <div class="hdr-left">
+            ${options.logoDataUrl ? `<img src="${options.logoDataUrl}" class="hdr-logo" alt="logo" />` : ''}
+            ${data.code128Svg}
+          </div>
         </header>
 
         <div class="grid-top">
@@ -372,6 +377,7 @@ export function renderTechnicianPrintSheetHtml(
   .page { padding: 4px; }
   .page-break { page-break-after: always; }
   .hdr { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #046c4e; padding-bottom: 8px; margin-bottom: 10px; }
+  .hdr-logo { height: 46px; object-fit: contain; filter: grayscale(1) brightness(0); display: block; margin-bottom: 4px; }
   .company { font-size: 24px; font-weight: 800; color: #000; margin-bottom: 6px; }
   .meta-line { display: flex; flex-wrap: wrap; gap: 12px; font-size: 11px; margin-top: 2px; }
   .prio { padding: 1px 8px; border-radius: 999px; font-weight: 700; }

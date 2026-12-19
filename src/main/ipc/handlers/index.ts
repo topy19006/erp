@@ -17,6 +17,7 @@ import { dtfHandlers } from './dtf'
 import { lcHandlers } from './lc'
 import { hrHandlers } from './hr'
 import { costingHandlers } from './costing'
+import { exportHandlers } from './export'
 
 /** كل أوامر IPC في النظام، مجمّعة من ملفات النطاقات. */
 export function allIpcHandlers(): IpcHandlerDef[] {
@@ -39,5 +40,6 @@ export function allIpcHandlers(): IpcHandlerDef[] {
     ...lcHandlers(),
     ...hrHandlers(),
     ...costingHandlers(),
+    ...exportHandlers(),
   ]
 }

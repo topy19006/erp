@@ -1,6 +1,8 @@
 import type Database from 'better-sqlite3'
 import { fromMoneyInt } from '@shared/money'
 import { buildDocxDocument, type DocxBlock } from './docxWriter'
+
+export type { DocxBlock } from './docxWriter'
 import { getCostSnapshot } from '@main/modules/costing/service'
 
 export type DocumentKind =

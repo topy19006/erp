@@ -935,6 +935,21 @@ export const ar = {
     exportPdf: 'PDF',
     approvalInCostSheet: 'الموافقة وإنشاء الأمر من ورقة التكلفة تحت جدول المصفوفة.'
   },
+  preview: {
+    title: 'معاينة المستند',
+    print: 'طباعة',
+    savePdf: 'حفظ PDF',
+    saveWord: 'حفظ Word'
+  },
+  export: {
+    excel: 'تصدير Excel',
+    word: 'تصدير Word',
+    pdf: 'تصدير PDF',
+    preview: 'معاينة',
+    costSheetExcel: 'ورقة التكلفة Excel',
+    done: 'اتحفظ الملف',
+    failed: 'فشل التصدير'
+  },
   approval: {
     title: 'ورقة التكلفة والموافقة',
     hint: 'كل بند تكلفة بسطره — أي تعديل في أي مدخل بيحدّث الأرقام فورًا، والأمر ما بيتعملش غير بعد موافقتك',

@@ -20,6 +20,8 @@ import { KpiCard } from '@renderer/components/ui/Feedback'
 import { StatusDot } from '@renderer/components/ui/System'
 import { ConfirmDialog, Drawer, Modal } from '@renderer/components/ui/Modal'
 import { OrderCostSnapshotPanel } from './OrderCostSnapshotPanel'
+import { DocumentPreviewModal } from '@renderer/components/shared/DocumentPreviewModal'
+import { FileDown, FileText } from 'lucide-react'
 import { PageHeader } from '@renderer/components/ui/PageHeader'
 import { useToastStore } from '@renderer/components/ui/Toast'
 
@@ -48,6 +50,8 @@ export function ProductionOrdersPage() {
   const [details, setDetails] = useState<ProductionOrderDetailsDto | null>(null)
   const [actualCostInput, setActualCostInput] = useState('')
   const [newOrderOpen, setNewOrderOpen] = useState(false)
+  const [previewOpen, setPreviewOpen] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const detailsSnapshotQ = useQuery({
     queryKey: ['cost-snapshot', 'order', details?.order.id ?? 0],
     queryFn: () => window.api.getCostSnapshot('order', details!.order.id),
@@ -357,6 +361,26 @@ export function ProductionOrdersPage() {
         subtitle={t('production.subtitle')}
         actions={
           <div className="flex items-center gap-2">
+            <Button
+              variant="secondary"
+              size="sm"
+              type="button"
+              disabled={exporting}
+              onClick={async () => {
+                setExporting(true)
+                try {
+                  const res = await window.api.exportTableXlsx('production_orders')
+                  if (!res.canceled) pushToast('success', t('export.done'))
+                } catch (err) {
+                  pushToast('error', err instanceof Error ? err.message : t('export.failed'))
+                } finally {
+                  setExporting(false)
+                }
+              }}
+            >
+              <FileDown size={14} />
+              <span>{t('export.excel')}</span>
+            </Button>
             <Button variant="primary" size="sm" type="button" onClick={() => setNewOrderOpen(true)}>
               <Plus size={14} />
               <span>{t('production.newOrder')}</span>
@@ -591,6 +615,52 @@ export function ProductionOrdersPage() {
 
             <OrderCostSnapshotPanel snapshot={detailsSnapshotQ.data ?? null} />
 
+            <div className="flex flex-wrap items-center gap-2 pt-2">
+              <Button type="button" variant="secondary" onClick={() => setPreviewOpen(true)}>
+                <Printer size={14} />
+                <span>{t('export.preview')}</span>
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() =>
+                  void window.api
+                    .exportDocument('production_order', details.order.id, 'pdf')
+                    .then((r) => r.canceled || pushToast('success', t('export.done')))
+                    .catch((e) => pushToast('error', e instanceof Error ? e.message : t('export.failed')))
+                }
+              >
+                <FileText size={14} />
+                <span>{t('export.pdf')}</span>
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() =>
+                  void window.api
+                    .exportDocument('production_order', details.order.id, 'docx')
+                    .then((r) => r.canceled || pushToast('success', t('export.done')))
+                    .catch((e) => pushToast('error', e instanceof Error ? e.message : t('export.failed')))
+                }
+              >
+                <FileDown size={14} />
+                <span>{t('export.word')}</span>
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() =>
+                  void window.api
+                    .exportTableXlsx('cost_sheet', details.order.id)
+                    .then((r) => r.canceled || pushToast('success', t('export.done')))
+                    .catch((e) => pushToast('error', e instanceof Error ? e.message : t('export.failed')))
+                }
+              >
+                <FileDown size={14} />
+                <span>{t('export.costSheetExcel')}</span>
+              </Button>
+            </div>
+
             {/* Update actual cost form */}
             {details.order.estimatedCostInt !== null && (
               <form
@@ -630,6 +700,15 @@ export function ProductionOrdersPage() {
         message={t('production.confirmCancelMsg')}
         danger
       />
+
+      {details && (
+        <DocumentPreviewModal
+          open={previewOpen}
+          onClose={() => setPreviewOpen(false)}
+          kind="production_order"
+          id={details.order.id}
+        />
+      )}
     </div>
   )
 }
