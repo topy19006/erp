@@ -4,6 +4,7 @@ import { canViewCostAndProfit, type UserRole } from '@shared/constants'
 import { toMoneyInt } from '@shared/money'
 import { mm2ToCm2, mmToMeters } from '@shared/units'
 import { writeAuditLog } from '@main/services/audit'
+import { assertQuoteConvertible, defaultValidUntil } from '@main/modules/costing/quoteValidity'
 import { buildLcEngineInputFromDb, calculateLcCost, type LcProcessType } from './costEngine'
 import { listLcMaterials } from './master'
 import { createLcOrder } from './orders'
@@ -487,6 +488,113 @@ export function listLcQuotations(sqlite: Database.Database, role: UserRole) {
   }))
 }
 
+/**
+ * إعادة تسعير عرض منتهي بسعر اليوم (حل 10).
+ *
+ * بيعيد حساب كل بند بنفس الحاسبة اللي العرض اتعمل بيها (بالأسعار الحالية)،
+ * بيكتب الأسعار الجديدة، ويمدّد الصالحية من إعدادات الصلاحية. الفرق بيتسجل
+ * في الـaudit عشان يبان كسبان ولا خسران في العرض ده.
+ */
+export function repriceLcQuotation(
+  sqlite: Database.Database,
+  actorUserId: number,
+  actorRole: UserRole,
+  quotationId: number,
+  today: string = new Date().toISOString().slice(0, 10)
+): { quotationId: number; oldTotalInt: number; newTotalInt: number; validUntil: string } {
+  const quote = sqlite
+    .prepare(
+      `SELECT id, quote_number AS quoteNumber, customer_id AS customerId, total_int AS totalInt, valid_until AS validUntil
+       FROM lc_quotations WHERE id = ?`
+    )
+    .get(quotationId) as
+    | { id: number; quoteNumber: string; customerId: number; totalInt: number; validUntil: string }
+    | undefined
+  if (!quote) throw new Error('عرض السعر غير موجود')
+
+  const lines = sqlite
+    .prepare(
+      `SELECT id, machine_id AS machineId, material_id AS materialId, operation,
+              pricing_basis AS pricingBasis, width_mm AS widthMm, height_mm AS heightMm, qty,
+              cut_length_mm AS cutLengthMm, engrave_area_cm2 AS engraveAreaCm2,
+              unit_price_int AS unitPriceInt, line_total_int AS lineTotalInt
+       FROM lc_quotation_lines WHERE quotation_id = ? ORDER BY id`
+    )
+    .all(quotationId) as Array<{
+    id: number
+    machineId: number
+    materialId: number
+    operation: 'cut' | 'engrave' | 'plotter_cut'
+    pricingBasis: LcPricingBasis
+    widthMm: number
+    heightMm: number
+    qty: number
+    cutLengthMm: number
+    engraveAreaCm2: number
+    unitPriceInt: number
+    lineTotalInt: number
+  }>
+  if (lines.length === 0) throw new Error('عرض السعر لا يحتوي على بنود')
+
+  return sqlite.transaction(() => {
+    let subtotalInt = 0
+    let vatAmountInt = 0
+    const upd = sqlite.prepare(
+      `UPDATE lc_quotation_lines SET unit_price_int = ?, line_total_int = ?, frozen_cost_snapshot_json = ?, frozen_estimated_cost_int = ? WHERE id = ?`
+    )
+
+    for (const l of lines) {
+      const processType: LcProcessType =
+        l.operation === 'engrave' ? 'laser_engrave' : l.operation === 'plotter_cut' ? 'plotter_cut' : 'laser_cut'
+      const priced = calculateLcCommercialPrice(sqlite, actorRole, {
+        customerId: quote.customerId,
+        machineId: l.machineId,
+        materialId: l.materialId,
+        processType,
+        pricingBasis: l.pricingBasis,
+        widthMm: l.widthMm,
+        heightMm: l.heightMm,
+        qty: l.qty,
+        cutLengthMm: l.cutLengthMm,
+        engraveAreaCm2: l.engraveAreaCm2,
+        pierceCount: 1,
+        isRush: false,
+        isSpecialMaterial: false,
+        includeSetupFee: true,
+        manualTotalPriceEgp: null
+      })
+      subtotalInt += priced.subtotalInt
+      vatAmountInt += priced.vatAmountInt
+      upd.run(
+        priced.unitPriceInt,
+        priced.subtotalInt,
+        JSON.stringify(priced.costSnapshot),
+        priced.costSnapshot.estimatedCostInt,
+        l.id
+      )
+    }
+
+    const totalInt = subtotalInt + vatAmountInt
+    const validUntil = defaultValidUntil(sqlite, today)
+    sqlite
+      .prepare(
+        `UPDATE lc_quotations SET subtotal_int = ?, vat_amount_int = ?, total_int = ?, valid_until = ? WHERE id = ?`
+      )
+      .run(subtotalInt, vatAmountInt, totalInt, validUntil, quotationId)
+
+    writeAuditLog(sqlite, {
+      userId: actorUserId,
+      action: 'LC_QUOTATION_REPRICE',
+      tableName: 'lc_quotations',
+      recordId: String(quotationId),
+      oldValue: { totalInt: quote.totalInt, validUntil: quote.validUntil },
+      newValue: { totalInt, validUntil }
+    })
+
+    return { quotationId, oldTotalInt: quote.totalInt, newTotalInt: totalInt, validUntil }
+  })()
+}
+
 export function convertLcQuotationToOrder(
   sqlite: Database.Database,
   actorUserId: number,
@@ -510,6 +618,12 @@ export function convertLcQuotationToOrder(
     | undefined
   if (!q) throw new Error('عرض السعر غير موجود')
   if (q.convertedOrderId) throw new Error('تم تحويل عرض السعر إلى أمر تشغيل مسبقاً')
+  // عرض منتهي مينفعش يتحول بسعره القديم — لازم إعادة تسعير بسعر اليوم الأول.
+  assertQuoteConvertible(
+    sqlite,
+    { validUntil: q.validUntil, quoteNumber: q.quoteNumber },
+    new Date().toISOString()
+  )
 
   const lines = sqlite
     .prepare(

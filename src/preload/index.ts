@@ -65,6 +65,13 @@ const api: IpcApi = {
   saveCostRecipe: (input) => invoke('costing:save-recipe', input),
   deleteCostRecipe: (id) => invoke('costing:delete-recipe', { id }),
   priceMatrix: (input) => invoke('costing:price-matrix', input),
+  listQuotesForFollowUp: (today) => invoke('pricing:quotes-followup', today ? { today } : {}),
+  repriceLcQuotation: (quotationId) => invoke('pricing:reprice-lc-quotation', { quotationId }),
+  listPriceLevels: () => invoke('pricing:price-levels'),
+  savePriceLevel: (input) => invoke('pricing:save-price-level', input),
+  deletePriceLevel: (id) => invoke('pricing:delete-price-level', { id }),
+  listPartyLevels: () => invoke('pricing:party-levels'),
+  assignPartyLevel: (input) => invoke('pricing:assign-party-level', input),
   listRecipeOperations: (recipeId, qty) =>
     invoke('costing:recipe-operations', qty ? { recipeId, qty } : { recipeId }),
   saveRecipeOperation: (input) => invoke('costing:save-recipe-operation', input),

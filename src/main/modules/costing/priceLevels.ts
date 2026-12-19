@@ -150,3 +150,46 @@ export function getPriceLevelMargin(sqlite: Database.Database, levelId: number):
     .get(levelId) as { marginX100: number } | undefined
   return row ? row.marginX100 / 100 : null
 }
+
+/**
+ * ربط عميل بمستوى تسعير (حل 8). القيمة null بترجع العميل لغير مستوى.
+ */
+export function assignPartyLevel(
+  sqlite: Database.Database,
+  actorUserId: number,
+  input: { partyId: number; priceLevelId: number | null }
+): { partyId: number; priceLevelId: number | null } {
+  const party = sqlite.prepare(`SELECT id, price_level_id AS levelId FROM parties WHERE id = ?`).get(input.partyId) as
+    | { id: number; levelId: number | null }
+    | undefined
+  if (!party) throw new Error('العميل غير موجود')
+  if (input.priceLevelId !== null) {
+    const level = sqlite.prepare(`SELECT id FROM price_levels WHERE id = ?`).get(input.priceLevelId)
+    if (!level) throw new Error('مستوى التسعير غير موجود')
+  }
+  sqlite.prepare(`UPDATE parties SET price_level_id = ? WHERE id = ?`).run(input.priceLevelId, input.partyId)
+  writeAuditLog(sqlite, {
+    userId: actorUserId,
+    action: 'ASSIGN_PARTY_PRICE_LEVEL',
+    tableName: 'parties',
+    recordId: String(input.partyId),
+    oldValue: { priceLevelId: party.levelId },
+    newValue: { priceLevelId: input.priceLevelId }
+  })
+  return { partyId: input.partyId, priceLevelId: input.priceLevelId }
+}
+
+/** عملاء على مستوى معيّن (أو كل العملاء مع مستواهم) — للشاشة. */
+export function listPartyLevels(sqlite: Database.Database): Array<{
+  partyId: number
+  name: string
+  code: string
+  priceLevelId: number | null
+}> {
+  return sqlite
+    .prepare(
+      `SELECT id AS partyId, name, code, price_level_id AS priceLevelId
+       FROM parties WHERE status = 'active' ORDER BY name LIMIT 500`
+    )
+    .all() as Array<{ partyId: number; name: string; code: string; priceLevelId: number | null }>
+}

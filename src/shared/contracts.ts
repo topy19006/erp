@@ -2294,6 +2294,27 @@ export interface IpcApi {
   workCenterRateHistory: (input: {
     workCenterId: number
   }) => Promise<import('@main/modules/workCenters/service').WorkCenterRateHistoryRow[]>
+  listQuotesForFollowUp: (
+    today?: string
+  ) => Promise<import('@main/modules/costing/quoteValidity').FollowUpQuoteRow[]>
+  repriceLcQuotation: (quotationId: number) => Promise<{
+    quotationId: number
+    oldTotalInt: number
+    newTotalInt: number
+    validUntil: string
+  }>
+  listPriceLevels: () => Promise<import('@main/modules/costing/priceLevels').PriceLevelRow[]>
+  savePriceLevel: (
+    input: import('@main/modules/costing/priceLevels').PriceLevelSaveInput
+  ) => Promise<import('@main/modules/costing/priceLevels').PriceLevelRow>
+  deletePriceLevel: (id: number) => Promise<{ deleted: boolean }>
+  listPartyLevels: () => Promise<
+    Array<{ partyId: number; name: string; code: string; priceLevelId: number | null }>
+  >
+  assignPartyLevel: (input: {
+    partyId: number
+    priceLevelId: number | null
+  }) => Promise<{ partyId: number; priceLevelId: number | null }>
   priceMatrix: (
     input: import('@main/modules/costing/priceMatrix').PriceMatrixQueryInput
   ) => Promise<import('@main/modules/costing/priceMatrix').PriceMatrixViewDto>

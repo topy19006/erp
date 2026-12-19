@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { ensureSchemaAndIndexes, openDatabase } from '@main/db/client'
 import { seedDatabaseIfEmpty } from '@main/db/seed'
-import { runStartupMigrations, STARTUP_MIGRATIONS } from '@main/db/migrations'
+import { STARTUP_MIGRATIONS } from '@main/db/migrations'
 import { listCostRecipes } from '@main/modules/costing/service'
 import { buildPriceMatrix } from '@main/modules/costing/priceMatrix'
 import { deletePriceLevel, listPriceLevels, savePriceLevel } from '@main/modules/costing/priceLevels'
@@ -29,7 +29,7 @@ describe('مستويات التسعير (حل 8)', () => {
     const levels = listPriceLevels(ctx.sqlite)
     expect(levels.map((l) => l.code)).toEqual(['wholesale', 'retail'])
     expect(levels.every((l) => l.marginPct === 0)).toBe(true)
-    expect(levels[0].isDefault).toBe(true)
+    expect(levels[0]!.isDefault).toBe(true)
     ctx.sqlite.close()
   })
 
