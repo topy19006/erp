@@ -7,6 +7,7 @@ import { Input, Select } from '@renderer/components/ui/FormControls'
 import { Section } from '@renderer/components/ui/Layout'
 import { useToastStore } from '@renderer/components/ui/Toast'
 import { useSettings } from '@renderer/lib/settings'
+import { localIsoDate } from '@renderer/lib/format'
 
 export function DtfPrintersTab() {
   const { t } = useTranslation()
@@ -162,7 +163,7 @@ export function DtfRatesTab() {
         inkLossPct: 5,
         powderLossPct: 8,
         source,
-        calibratedAt: new Date().toISOString().slice(0, 10),
+        calibratedAt: localIsoDate(),
         notes: ''
       })
       pushToast('success', t('common.saved'))

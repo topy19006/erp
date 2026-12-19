@@ -8,6 +8,13 @@
  */
 export const en = {
   common: {
+    code: 'Code',
+    name: 'Name',
+    date: 'Date',
+    status: 'Status',
+    error: 'Something went wrong, please try again',
+    saved: 'Saved successfully',
+    exportedOk: 'Exported successfully',
     search: 'Search...',
     rows: 'rows',
     noData: 'Nothing to display',
@@ -42,6 +49,15 @@ export const en = {
     range: 'The value is outside the allowed range. Check the highlighted fields.',
     validation: 'Some fields are missing or invalid. Check the highlighted fields.',
     unexpected: 'Something unexpected went wrong. Try again, and contact support if it repeats.'
+  },
+  productionStatus: {
+    draft: 'Draft',
+    confirmed: 'Confirmed',
+    new: 'New',
+    in_progress: 'In progress',
+    completed: 'Completed',
+    delivered: 'Delivered',
+    cancelled: 'Cancelled'
   },
   orderStatus: {
     draft: 'Draft',
@@ -529,6 +545,9 @@ export const en = {
     },
   },
   accounting: {
+    sources: {
+      stock_movement: 'Stock movement'
+    },
     cashTitle: 'Cash boxes and bank accounts',
     taxSummaryTitle: 'Tax summary for the period (internal review only)',
     fromDate: 'From',
@@ -657,6 +676,7 @@ export const en = {
     system: 'System'
   },
   shell: {
+    localTime: 'Local time on this device',
     toggleSidebar: 'Collapse / expand the menu (Ctrl+B)',
     searchPlaceholder: 'Search or jump to a screen...',
     notifications: 'Notifications',
@@ -845,6 +865,24 @@ export const en = {
     colUsable: 'Usable',
     yes: 'Yes',
     no: 'No',
+  },
+  reports: {
+    types: {
+      profit_by_order: 'Profit by order',
+      profit_by_department: 'Profit by department',
+      production_profitability: 'Production order profitability',
+      financial_summary: 'Full financial report',
+      top_customers: 'Top customers and profitability',
+      monthly_sales: 'Monthly sales and profit',
+      material_consumption: 'Material consumption',
+      inventory_valuation: 'Inventory valuation',
+      stock_by_location: 'Stock by location',
+      stock_by_owner: 'Stock by ownership',
+      custody_reconciliation: 'Customer material custody reconciliation',
+      receivables: 'Customer receivables',
+      productivity: 'Worker productivity',
+      piecework: 'Piecework'
+    }
   },
   settings: {
     title: 'System settings & backup',

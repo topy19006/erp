@@ -6,6 +6,7 @@ import { Input, Select } from '@renderer/components/ui/FormControls'
 import { Badge, EmptyState } from '@renderer/components/ui/Feedback'
 import { Section } from '@renderer/components/ui/Layout'
 import { useToastStore } from '@renderer/components/ui/Toast'
+import { localIsoDate } from '@renderer/lib/format'
 
 export function SilkScreenShopFloorTab() {
   const { t } = useTranslation()
@@ -43,7 +44,7 @@ export function SilkScreenShopFloorTab() {
     enabled: orderId > 0
   })
 
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localIsoDate()
   const [workDate, setWorkDate] = useState(today)
   const [shiftName, setShiftName] = useState('صباحي')
   const [employeeId, setEmployeeId] = useState<number>(1)

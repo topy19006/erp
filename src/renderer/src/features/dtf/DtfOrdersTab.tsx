@@ -11,6 +11,7 @@ import { Section } from '@renderer/components/ui/Layout'
 import { Modal } from '@renderer/components/ui/Modal'
 import { useToastStore } from '@renderer/components/ui/Toast'
 import { ProfitBreakEvenCard } from '@renderer/components/shared/ProfitBreakEvenCard'
+import { localIsoDate } from '@renderer/lib/format'
 
 export function DtfOrdersTab() {
   const { t } = useTranslation()
@@ -40,7 +41,7 @@ export function DtfOrdersTab() {
   const [previewHtml, setPreviewHtml] = useState('')
   const [previewData, setPreviewData] = useState<DtfTechnicianSheetDto | null>(null)
 
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localIsoDate()
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault()

@@ -11,6 +11,7 @@ import { Badge, EmptyState } from '@renderer/components/ui/Feedback'
 import { Section } from '@renderer/components/ui/Layout'
 import { useToastStore } from '@renderer/components/ui/Toast'
 import { SewingPipelineBatchSection } from './SewingPipelineBatchSection'
+import { localIsoDate } from '@renderer/lib/format'
 
 export function SewingShopFloorPanel() {
   const { t } = useTranslation()
@@ -57,7 +58,7 @@ export function SewingShopFloorPanel() {
     enabled: selectedOrderId > 0
   })
 
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localIsoDate()
 
   // Cutting form
   const [cutDate, setCutDate] = useState(today)

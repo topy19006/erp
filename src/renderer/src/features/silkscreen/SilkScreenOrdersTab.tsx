@@ -10,6 +10,7 @@ import { useToastStore } from '@renderer/components/ui/Toast'
 import { SilkPrintPreviewModal } from './SilkPrintPreviewModal'
 import { SilkSettlementModal } from './SilkSettlementModal'
 import { ProfitBreakEvenCard } from '@renderer/components/shared/ProfitBreakEvenCard'
+import { localIsoDate } from '@renderer/lib/format'
 
 export function SilkScreenOrdersTab() {
   const { t } = useTranslation()
@@ -34,7 +35,7 @@ export function SilkScreenOrdersTab() {
   })
 
   // Quick create form
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localIsoDate()
   const [sourceType, setSourceType] = useState<'external' | 'internal_sewing'>('external')
   const [customerId, setCustomerId] = useState<number>(1)
   const [productName, setProductName] = useState('')

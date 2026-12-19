@@ -34,7 +34,7 @@ import {
   type PayType
 } from '@shared/contracts'
 import { fromMoneyInt, sumScaled } from '@shared/money'
-import { formatMoney } from '@renderer/lib/format'
+import { formatMoney, localIsoDate } from '@renderer/lib/format'
 import { Button } from '@renderer/components/ui/Button'
 import { Input, Select } from '@renderer/components/ui/FormControls'
 import { DataTable } from '@renderer/components/ui/DataTable'
@@ -117,8 +117,8 @@ export function HrPage() {
   const pushToast = useToastStore((s) => s.push)
 
   const [tab, setTab] = useState<HrTab>('employees')
-  const [month, setMonth] = useState(new Date().toISOString().slice(0, 7))
-  const [workDate, setWorkDate] = useState(new Date().toISOString().slice(0, 10))
+  const [month, setMonth] = useState(localIsoDate().slice(0, 7))
+  const [workDate, setWorkDate] = useState(localIsoDate())
   const [deptFilter, setDeptFilter] = useState<Department | ''>('')
 
   const [empModal, setEmpModal] = useState(false)
@@ -1307,7 +1307,7 @@ export function HrPage() {
                     .disbursePayrollRun({
                       month,
                       cashBoxId: disburseBoxId,
-                      entryDate: new Date().toISOString().slice(0, 10)
+                      entryDate: localIsoDate()
                     })
                     .then((res) => {
                       pushToast('success', t('hr.disbursedOk', { count: res.disbursedCount }))

@@ -7,6 +7,7 @@ import { Input, Select } from '@renderer/components/ui/FormControls'
 import { EmptyState } from '@renderer/components/ui/Feedback'
 import { Section } from '@renderer/components/ui/Layout'
 import { useToastStore } from '@renderer/components/ui/Toast'
+import { localIsoDate } from '@renderer/lib/format'
 
 export function DtfShopFloorTab() {
   const { t } = useTranslation()
@@ -39,7 +40,7 @@ export function DtfShopFloorTab() {
     if ((employeesQ.data?.length ?? 0) > 0) setEmployeeId(employeesQ.data![0]!.id)
   }, [employeesQ.data])
 
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localIsoDate()
 
   const handleLog = async (e: React.FormEvent) => {
     e.preventDefault()
