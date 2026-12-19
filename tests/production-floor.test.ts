@@ -22,6 +22,7 @@ import {
 } from '@main/modules/production/materials'
 import { createTimeTicket, getTimeSummary } from '@main/modules/production/timeTickets'
 import { closeOrder, computeOrderVariance } from '@main/modules/production/variance'
+import { buildVarianceReportHtml, collectVarianceReportData, escapeHtml, type VarianceReportData } from '@main/modules/production/varianceReport'
 
 function setup() {
   const ctx = openDatabase(':memory:')
@@ -517,5 +518,161 @@ describe('الحل 20 — لوحة الإنتاج والتأخير', () => {
     expect(board.waitingMaterials.find((r) => r.id === waitingOrder)?.waitingReason).toBe('no_issue')
     expect(board.counts.overdue).toBe(1)
     sqlite.close()
+  })
+})
+
+
+/** الشعار base64 ممكن يحتوي حرفياً على "NaN" جوه السلسلة، فبنشيل الـdata URLs قبل الفحص. */
+function withoutDataUrls(html: string): string {
+  return html.replace(/src="data:[^"]*"/g, 'src=""')
+}
+
+describe('تقرير PDF — الفعلي مقابل المقدّر', () => {
+  function fixture(overBudget: boolean): VarianceReportData {
+    return {
+      order: {
+        orderNumber: 'PO-2026-0101',
+        customerName: 'شركة النيل <للملابس>',
+        departmentLabel: 'silk_screen',
+        status: 'completed',
+        qty: 1200,
+        startDate: '2026-12-10',
+        dueDate: '2026-12-14'
+      },
+      variance: {
+        orderId: 101,
+        orderNumber: 'PO-2026-0101',
+        status: 'finishing',
+        rawStatus: 'completed',
+        estimatedInt: toMoneyInt(7200),
+        actualInt: toMoneyInt(overBudget ? 8000 : 6880),
+        varianceInt: toMoneyInt(overBudget ? 800 : -320),
+        variancePctInt: overBudget ? 1111 : -444,
+        overBudget,
+        lines: [
+          {
+            category: 'materials',
+            estimatedInt: toMoneyInt(3000),
+            actualInt: toMoneyInt(2850),
+            varianceInt: toMoneyInt(-150),
+            variancePctInt: -500,
+            over: false
+          },
+          {
+            category: 'labor',
+            estimatedInt: toMoneyInt(3200),
+            actualInt: toMoneyInt(840),
+            varianceInt: toMoneyInt(-2360),
+            variancePctInt: -7375,
+            over: false
+          },
+          {
+            category: 'other',
+            estimatedInt: toMoneyInt(1000),
+            actualInt: toMoneyInt(overBudget ? 4310 : 3190),
+            varianceInt: toMoneyInt(overBudget ? 3310 : 2190),
+            variancePctInt: overBudget ? 3310 : 2190,
+            over: true
+          }
+        ],
+        closedAt: '2026-12-19T10:00:00.000Z',
+        materialIssueCount: 1,
+        ticketCount: 2
+      },
+      material: { estimatedInt: toMoneyInt(3000), issuedInt: toMoneyInt(2850), issuedPctInt: 9500 },
+      time: {
+        estimatedMinutes: 960,
+        actualMinutes: 480,
+        actualVsEstimatedPctInt: 5000,
+        actualLaborCostInt: toMoneyInt(840)
+      },
+      issues: [
+        {
+          id: 1,
+          issueNumber: 'MI-2026-0001',
+          issueDate: '2026-12-11',
+          status: 'posted',
+          notes: '',
+          postedAt: '2026-12-11T08:05:00.000Z',
+          totalEstimatedInt: toMoneyInt(3000),
+          totalActualInt: toMoneyInt(2850),
+          lines: []
+        }
+      ],
+      tickets: [
+        { workerName: 'محمود', stage: 'سحب', workDate: '2026-12-11', minutes: 480, pieces: 0, laborCostInt: toMoneyInt(480) }
+      ],
+      branding: {
+        companyName: 'مطبعة علام',
+        companyPhone: '01012379950',
+        companyAddress: 'بلبيس - الشرقية',
+        logoDataUrl: '',
+        footerNote: 'تقرير داخلي'
+      },
+      generatedAt: '2026-12-19T21:00:00.000Z'
+    }
+  }
+
+  it('١) التقرير بيطلع عربي RTL وفيه كل أرقام المقارنة', () => {
+    const html = buildVarianceReportHtml(fixture(false))
+    expect(html).toContain('dir="rtl"')
+    expect(html).toContain('PO-2026-0101')
+    expect(html).toContain('7,200.00')
+    expect(html).toContain('6,880.00')
+    expect(html).toContain('-320.00')
+    expect(html).toContain('-4.4%')
+    expect(html).toContain('MI-2026-0001')
+    expect(html).toContain('محمود')
+    expect(html).toContain('مفيش تجاوز')
+  })
+
+  it('٢) أسماء العملاء بتتهرّب من HTML، ومفيش NaN ولا undefined في التقرير', () => {
+    const html = buildVarianceReportHtml(fixture(true))
+    expect(html).toContain('&lt;للملابس&gt;')
+    expect(html).not.toContain('<للملابس>')
+    expect(withoutDataUrls(html)).not.toContain('NaN')
+    expect(html).not.toContain('undefined')
+    expect(html).toContain('تجاوز التكلفة المقدّرة')
+    expect(escapeHtml('a & b')).toBe('a &amp; b')
+  })
+})
+
+
+describe('تقرير PDF — تماسك عدد البنود مع التكلفة (باج محتمل)', () => {
+  it('٤) عدد بنود الإذن في التقرير = سطور الصرف الحقيقية، وتكلفته = مجموع سطوره', () => {
+    const { sqlite, customerId, adminId, itemId } = setup()
+    const orderId = createOrder(sqlite, { customerId, status: 'completed' })
+
+    const issue = createMaterialIssue(sqlite, adminId, 'storekeeper', {
+      orderId,
+      issueDate: '2026-12-19',
+      notes: '',
+      lines: [
+        { itemId, qty: 4, ownerType: 'own', locationCode: 'MAIN', note: '' },
+        { itemId, qty: 2, ownerType: 'own', locationCode: 'MAIN', note: '' }
+      ]
+    })
+    postMaterialIssue(sqlite, adminId, 'admin', issue.id) // 6 × 300 = 1800
+
+    const data = collectVarianceReportData(sqlite, 'admin', orderId)
+    expect(data.issues).toHaveLength(1)
+    const postedIssue = data.issues[0]!
+    expect(postedIssue.lines).toHaveLength(2)
+    expect(postedIssue.totalActualInt).toBe(toMoneyInt(1800))
+    expect(postedIssue.totalActualInt).toBe(
+      postedIssue.lines.reduce((sum, line) => sum + (line.actualCostInt ?? 0), 0)
+    )
+
+    // الثابت اللي التقرير بيعتمد عليه: مفيش إذن بتكلفة موجبة وبنود صفر
+    for (const issueRow of data.issues) {
+      if ((issueRow.totalActualInt ?? 0) > 0) {
+        expect(issueRow.lines.length).toBeGreaterThan(0)
+      }
+    }
+
+    const html = buildVarianceReportHtml(data)
+    expect(html).toContain('MI-')
+    expect(html).toContain('1,800.00')
+    expect(withoutDataUrls(html)).not.toContain('NaN')
   })
 })

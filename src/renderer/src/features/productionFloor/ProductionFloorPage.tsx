@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, CheckCircle2, ClipboardList, Clock, Factory, Layers, PackageMinus, Scale } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, ClipboardList, Clock, Factory, FileText, Layers, PackageMinus, Scale } from 'lucide-react'
 import type {
   FloorBoardDto,
   FloorOrderRowDto,
@@ -974,6 +974,14 @@ function VarianceTab({
     onError: (err) => pushToast('error', errorMessage(err))
   })
 
+  const printMut = useMutation({
+    mutationFn: () => window.api.printFloorVariance(orderId as number),
+    onSuccess: (res) => {
+      if (!res.canceled) pushToast('success', t('floor.variance.printed'))
+    },
+    onError: (err) => pushToast('error', errorMessage(err))
+  })
+
   const variance = varianceQ.data
   return (
     <Section
@@ -991,15 +999,20 @@ function VarianceTab({
               {t('floor.variance.issuesCount', { count: variance.materialIssueCount })} ·{' '}
               {t('floor.variance.ticketsCount', { count: variance.ticketCount })}
             </span>
-            {variance.closedAt ? (
-              <span className="text-success">{t('floor.variance.isClosed')}</span>
-            ) : variance.status === 'finishing' || variance.status === 'delivered' ? (
-              <Button onClick={() => closeMut.mutate()} disabled={closeMut.isPending}>
-                <Scale size={14} /> {t('floor.actions.close')}
+            <span className="flex items-center gap-2">
+              {variance.closedAt ? (
+                <span className="text-success">{t('floor.variance.isClosed')}</span>
+              ) : variance.status === 'finishing' || variance.status === 'delivered' ? (
+                <Button onClick={() => closeMut.mutate()} disabled={closeMut.isPending}>
+                  <Scale size={14} /> {t('floor.actions.close')}
+                </Button>
+              ) : (
+                <span>{t('floor.variance.notClosed')}</span>
+              )}
+              <Button variant="secondary" onClick={() => printMut.mutate()} disabled={printMut.isPending}>
+                <FileText size={14} /> {t('floor.variance.print')}
               </Button>
-            ) : (
-              <span>{t('floor.variance.notClosed')}</span>
-            )}
+            </span>
           </div>
         </div>
       ) : (

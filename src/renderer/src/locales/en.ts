@@ -1256,7 +1256,9 @@ export const en = {
       ticketsCount: 'Time tickets: {{count}}',
       isClosed: 'Order is closed',
       notClosed: 'Still open',
-      closed: 'Order closed with its actual cost'
+      closed: 'Order closed with its actual cost',
+      print: 'Print PDF report',
+      printed: 'Report saved as PDF'
     }
   },
 }

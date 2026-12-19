@@ -1,5 +1,6 @@
 import type { IpcHandlerDef } from '../registry'
 import { command, query } from '../registry'
+import { dialog } from 'electron'
 import {
   CloseOrderInput,
   CreateMaterialIssueInput,
@@ -19,6 +20,7 @@ import {
 } from '@main/modules/production/materials'
 import { createTimeTicket, deleteTimeTicket, listTimeTickets } from '@main/modules/production/timeTickets'
 import { closeOrder, computeOrderVariance } from '@main/modules/production/variance'
+import { printOrderVariancePdf } from '@main/modules/production/varianceReport'
 import {
   getOrderFloorDetail,
   getProductionBoard,
@@ -123,6 +125,21 @@ export function productionFloorHandlers(): IpcHandlerDef[] {
       input: CloseOrderInput,
       handler: ({ ctx, session, input }) =>
         closeOrder(ctx.sqlite, session.userId, session.role, input.orderId, input.note)
+    }),
+    command({
+      channel: 'production-floor:print-variance',
+      input: ProductionOrderIdInput,
+      handler: async ({ ctx, session, input }) => {
+        const win = ctx.getMainWindow()
+        const saveRes = await dialog.showSaveDialog(win ?? undefined!, {
+          title: 'حفظ تقرير التكلفة الفعلية PDF',
+          defaultPath: `variance-report-${input.orderId}.pdf`,
+          filters: [{ name: 'PDF Document', extensions: ['pdf'] }]
+        })
+        if (saveRes.canceled || !saveRes.filePath) return { canceled: true }
+        await printOrderVariancePdf(ctx.sqlite, session.role, input.orderId, saveRes.filePath)
+        return { canceled: false, filePath: saveRes.filePath }
+      }
     }),
     command({
       channel: 'production-floor:list-approvals',

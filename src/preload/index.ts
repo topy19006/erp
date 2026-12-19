@@ -139,6 +139,7 @@ const api: IpcApi = {
   deleteFloorTicket: (ticketId) => invoke('production-floor:delete-ticket', { ticketId }),
   getFloorVariance: (orderId) => invoke('production-floor:variance', { orderId }),
   closeFloorOrder: (input) => invoke('production-floor:close-order', input),
+  printFloorVariance: (orderId) => invoke('production-floor:print-variance', { orderId }),
   listFloorApprovals: (orderId) => invoke('production-floor:list-approvals', { orderId }),
   listExpenses: (month) => invoke('expenses:list', month),
   createExpense: (input) => invoke('expenses:create', input),

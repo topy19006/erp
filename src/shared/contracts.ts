@@ -2372,6 +2372,7 @@ export interface IpcApi {
   deleteFloorTicket: (ticketId: number) => Promise<{ deleted: boolean; orderId: number }>
   getFloorVariance: (orderId: number) => Promise<OrderVarianceDto>
   closeFloorOrder: (input: z.infer<typeof CloseOrderInput>) => Promise<OrderVarianceDto>
+  printFloorVariance: (orderId: number) => Promise<ExportResult>
   listFloorApprovals: (orderId: number) => Promise<ProductionApprovalDto[]>
   listExpenses: (month?: string) => Promise<ExpenseDto[]>
   createExpense: (input: z.infer<typeof CreateExpenseSchema>) => Promise<ExpenseDto>
