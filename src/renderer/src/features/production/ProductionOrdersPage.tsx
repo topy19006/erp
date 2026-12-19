@@ -18,6 +18,7 @@ import { DataTable } from '@renderer/components/ui/DataTable'
 import { KpiCard } from '@renderer/components/ui/Feedback'
 import { StatusDot } from '@renderer/components/ui/System'
 import { ConfirmDialog, Drawer } from '@renderer/components/ui/Modal'
+import { OrderCostSnapshotPanel } from './OrderCostSnapshotPanel'
 import { PageHeader } from '@renderer/components/ui/PageHeader'
 import { useToastStore } from '@renderer/components/ui/Toast'
 
@@ -540,6 +541,8 @@ export function ProductionOrdersPage() {
                 </div>
               ))}
             </div>
+
+            <OrderCostSnapshotPanel orderId={details.order.id} />
 
             {/* Update actual cost form */}
             {details.order.estimatedCostInt !== null && (

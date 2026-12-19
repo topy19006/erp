@@ -974,6 +974,8 @@ export const ar = {
     totalProfit: 'إجمالي الربح',
     margin: 'هامش',
     consumption: 'الاستهلاك',
+    snapshotTitle: 'تكلفة الأمر وقت الإنشاء (نسخة مجمّدة)',
+    snapshotNote: 'لا تتغير بتغير أسعار الخامات',
     unitPiece: 'قطعة',
     realPricingTitle: 'التسعير الحقيقي من تكلفة المواد ونقطة التعادل (ربح 10% – 100%)',
     materialCost: 'تكلفة المواد الفعلية (ج.م)',
