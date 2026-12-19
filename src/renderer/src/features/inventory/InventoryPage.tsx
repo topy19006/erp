@@ -415,6 +415,16 @@ export function InventoryPage() {
             : t('inventory.ownerOwn')
       },
       {
+        accessorKey: 'orderNumber',
+        header: () => t('inventory.productionOrder'),
+        cell: ({ row }) =>
+          row.original.orderNumber ? (
+            <span className="tabular-nums font-semibold">{row.original.orderNumber}</span>
+          ) : (
+            <span className="text-text-subtle">—</span>
+          )
+      },
+      {
         accessorKey: 'qtyInt',
         header: () => t('inventory.qty'),
         meta: { align: 'numeric' },

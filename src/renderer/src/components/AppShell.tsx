@@ -14,11 +14,11 @@ import {
   KeyRound,
   Keyboard,
   LayoutDashboard,
+  LayoutGrid,
   LogOut,
   Minus,
   Monitor,
   Moon,
-  MoreHorizontal,
   Printer,
   Receipt,
   Scissors,
@@ -115,61 +115,103 @@ export function AppShell({ session, license, onLogout, children }: AppShellProps
     return () => window.removeEventListener('keydown', onKeyDown)
   }, [toggleTheme])
 
-  const navGroups = useMemo(
-    () => ({
-      primary: [
-        {
-          to: '/',
-          label: t('nav.dashboard'),
-          icon: <Icon icon={LayoutDashboard} size={16} />
-        },
-        {
-          to: '/orders',
-          label: t('nav.orders'),
-          icon: <Icon icon={Factory} size={16} />,
-          count: counts?.orders
-        },
-        {
-          to: '/inventory',
-          label: t('nav.inventory'),
-          icon: <Icon icon={Boxes} size={16} />,
-          count: counts?.items
-        },
-        {
-          to: '/accounting',
-          label: t('nav.invoices'),
-          icon: <Icon icon={Receipt} size={16} />,
-          count: counts?.invoices
-        },
-        {
-          to: '/hr',
-          label: t('nav.hr'),
-          icon: <Icon icon={UserCheck} size={16} />,
-          count: counts?.employees
-        },
-        {
-          to: '/reports',
-          label: t('nav.reports'),
-          icon: <Icon icon={BarChart3} size={16} />
-        }
-      ],
-      secondary: [
-        { to: '/customers', label: t('nav.customers'), icon: <Icon icon={Users} size={16} /> },
-        { to: '/sewing', label: t('nav.sewing'), icon: <Icon icon={Scissors} size={16} /> },
-        { to: '/silk-screen', label: t('nav.silkScreen'), icon: <Icon icon={BookOpen} size={16} /> },
-        { to: '/dtf', label: t('nav.dtf'), icon: <Icon icon={Printer} size={16} /> },
-        { to: '/lc', label: t('nav.lc'), icon: <Icon icon={Scissors} size={16} /> },
-        { to: '/expenses', label: t('nav.expenses'), icon: <Icon icon={Receipt} size={16} /> },
-        { to: '/settings', label: t('nav.settings'), icon: <Icon icon={Settings} size={16} /> },
-        ...(session.role === 'admin'
-          ? [{ to: '/users', label: t('nav.users'), icon: <Icon icon={ShieldCheck} size={16} /> }]
-          : []),
-        { to: '/update', label: t('nav.update'), icon: <Icon icon={Download} size={16} /> },
-        { to: '/license', label: t('nav.license'), icon: <Icon icon={KeyRound} size={16} /> }
-      ] as NavItem[]
-    }),
-    [session.role, t, counts]
+  const primaryTabs = useMemo<NavItem[]>(
+    () => [
+      {
+        to: '/',
+        label: t('nav.dashboard'),
+        icon: <Icon icon={LayoutDashboard} size={16} />,
+        group: 'primary'
+      },
+      {
+        to: '/orders',
+        label: t('nav.orders'),
+        icon: <Icon icon={Factory} size={16} />,
+        count: counts?.orders,
+        group: 'primary'
+      },
+      {
+        to: '/inventory',
+        label: t('nav.inventory'),
+        icon: <Icon icon={Boxes} size={16} />,
+        count: counts?.items,
+        group: 'primary'
+      },
+      {
+        to: '/accounting',
+        label: t('nav.invoices'),
+        icon: <Icon icon={Receipt} size={16} />,
+        count: counts?.invoices,
+        group: 'primary'
+      },
+      {
+        to: '/hr',
+        label: t('nav.hr'),
+        icon: <Icon icon={UserCheck} size={16} />,
+        count: counts?.employees,
+        group: 'primary'
+      },
+      {
+        to: '/customers',
+        label: t('nav.customers'),
+        icon: <Icon icon={Users} size={16} />,
+        group: 'primary'
+      }
+    ],
+    [t, counts]
   )
+
+  /** كل شاشات النظام، مرتبة في مجموعات واضحة تُفتح من زر «الأقسام» في الشريط العلوي. */
+  const navSections = useMemo(() => {
+    const item = (to: string, label: string, icon: ReactNode): NavItem => ({
+      to,
+      label,
+      icon,
+      group: 'sections'
+    })
+    return [
+      {
+        id: 'production',
+        label: t('shell.sectionProduction'),
+        items: [
+          item('/orders', t('nav.orders'), <Icon icon={Factory} size={17} />),
+          item('/silk-screen', t('nav.silkScreen'), <Icon icon={BookOpen} size={17} />),
+          item('/dtf', t('nav.dtf'), <Icon icon={Printer} size={17} />),
+          item('/lc', t('nav.lc'), <Icon icon={Scissors} size={17} />),
+          item('/sewing', t('nav.sewing'), <Icon icon={Scissors} size={17} />)
+        ]
+      },
+      {
+        id: 'finance',
+        label: t('shell.sectionFinance'),
+        items: [
+          item('/accounting', t('nav.accounting'), <Icon icon={Receipt} size={17} />),
+          item('/expenses', t('nav.expenses'), <Icon icon={Receipt} size={17} />),
+          item('/reports', t('nav.reports'), <Icon icon={BarChart3} size={17} />)
+        ]
+      },
+      {
+        id: 'master',
+        label: t('shell.sectionMaster'),
+        items: [
+          item('/customers', t('nav.customers'), <Icon icon={Users} size={17} />),
+          item('/inventory', t('nav.inventory'), <Icon icon={Boxes} size={17} />)
+        ]
+      },
+      {
+        id: 'system',
+        label: t('shell.sectionSystem'),
+        items: [
+          item('/settings', t('nav.settings'), <Icon icon={Settings} size={17} />),
+          ...(session.role === 'admin'
+            ? [item('/users', t('nav.users'), <Icon icon={ShieldCheck} size={17} />)]
+            : []),
+          item('/update', t('nav.update'), <Icon icon={Download} size={17} />),
+          item('/license', t('nav.license'), <Icon icon={KeyRound} size={17} />)
+        ]
+      }
+    ]
+  }, [session.role, t])
 
   const lastBackupText = session.lastBackupAt
     ? formatDateTime(session.lastBackupAt)
@@ -181,7 +223,7 @@ export function AppShell({ session, license, onLogout, children }: AppShellProps
     'U'
   ).toUpperCase()
 
-  const secondaryActive = navGroups.secondary.some((item) => item.to === location.pathname)
+  const sectionsActive = !primaryTabs.some((item) => item.to === location.pathname)
 
   function navPillClass(isActive: boolean) {
     return `relative inline-flex items-center gap-1.5 h-9 px-3 rounded-full text-[13px] whitespace-nowrap transition-colors duration-fast ${
@@ -219,10 +261,10 @@ export function AppShell({ session, license, onLogout, children }: AppShellProps
 
             {/* Primary tabs */}
             <nav
-              className="hidden lg:flex items-center gap-0.5 min-w-0"
+              className="hidden lg:flex items-center gap-0.5 shrink-0"
               aria-label={t('shell.mainNavigation')}
             >
-              {navGroups.primary.map((item) => (
+              {primaryTabs.map((item) => (
                 <NavLink key={item.to} to={item.to} end={item.to === '/'}>
                   {({ isActive }) => (
                     <span className={navPillClass(isActive)}>
@@ -238,38 +280,50 @@ export function AppShell({ session, license, onLogout, children }: AppShellProps
               ))}
             </nav>
 
-            {/* Overflow: every remaining screen */}
+            {/* الأقسام — كل الشاشات في مجموعات واضحة */}
             <Popover
               align="end"
               trigger={
                 <button
                   type="button"
-                  title={t('shell.more')}
-                  aria-label={t('shell.more')}
-                  className={navPillClass(secondaryActive)}
+                  title={t('shell.sections')}
+                  aria-label={t('shell.sections')}
+                  className={navPillClass(sectionsActive)}
                 >
-                  <Icon icon={MoreHorizontal} size={16} />
-                  <span className="hidden md:inline">{t('shell.more')}</span>
+                  <Icon icon={LayoutGrid} size={16} />
+                  <span className="hidden md:inline">{t('shell.sections')}</span>
                 </button>
               }
             >
-              <div className="w-60 flex flex-col gap-0.5">
-                {navGroups.secondary.map((item) => (
-                  <NavLink
-                    key={item.to}
-                    to={item.to}
-                    onClick={() => undefined}
-                    className={({ isActive }) =>
-                      `flex items-center gap-2 h-9 px-2.5 rounded-xl text-[13px] ${
-                        isActive
-                          ? 'bg-surface-muted text-text font-semibold'
-                          : 'text-text-muted hover:bg-surface-subtle hover:text-text'
-                      }`
-                    }
-                  >
-                    {item.icon}
-                    <span className="truncate">{item.label}</span>
-                  </NavLink>
+              <div className="w-[22rem] max-h-[80vh] overflow-y-auto flex flex-col gap-1.5 p-1">
+                {navSections.map((section) => (
+                  <div key={section.id} className="flex flex-col">
+                    <div className="px-3 pt-1.5 pb-1 text-[11px] font-bold tracking-wide text-text-subtle">
+                      {section.label}
+                    </div>
+                    <div className="flex flex-col gap-0.5">
+                      {section.items.map((item) => (
+                        <NavLink
+                          key={item.to}
+                          to={item.to}
+                          onClick={() => undefined}
+                          className={({ isActive }) =>
+                            `flex items-center gap-3 h-9 px-3 rounded-xl text-[14px] transition-colors duration-fast ${
+                              isActive
+                                ? 'bg-surface-muted text-text font-semibold'
+                                : 'text-text-muted hover:bg-surface-subtle hover:text-text'
+                            }`
+                          }
+                        >
+                          {item.icon}
+                          <span className="truncate">{item.label}</span>
+                        </NavLink>
+                      ))}
+                    </div>
+                    {section.id !== 'system' && (
+                      <span className="h-px bg-border mx-2 mt-2" aria-hidden="true" />
+                    )}
+                  </div>
                 ))}
               </div>
             </Popover>
@@ -281,7 +335,7 @@ export function AppShell({ session, license, onLogout, children }: AppShellProps
               type="button"
               onClick={() => setCmdOpen(true)}
               aria-label={t('shell.searchPlaceholder')}
-              className="hidden md:flex h-9 w-56 xl:w-72 items-center justify-between gap-2 px-3 rounded-full bg-surface-muted/60 hover:bg-surface-muted border border-border text-[13px] text-text-subtle transition-colors duration-fast"
+              className="hidden xl:flex h-9 w-64 shrink-0 items-center justify-between gap-2 px-3 rounded-full bg-surface-muted/60 hover:bg-surface-muted border border-border text-[13px] text-text-subtle transition-colors duration-fast"
             >
               <span className="flex items-center gap-1.5 truncate">
                 <Icon icon={Search} size={14} className="shrink-0" />
@@ -293,6 +347,15 @@ export function AppShell({ session, license, onLogout, children }: AppShellProps
               >
                 Ctrl K
               </kbd>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => setCmdOpen(true)}
+              aria-label={t('shell.searchPlaceholder')}
+              className="xl:hidden w-9 h-9 shrink-0 rounded-full flex items-center justify-center text-text-muted hover:bg-surface-muted/60 transition-colors duration-fast"
+            >
+              <Icon icon={Search} size={16} />
             </button>
 
             {/* Alerts */}

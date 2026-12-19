@@ -300,6 +300,10 @@ const api: IpcApi = {
   recordInvoicePayment: (input) => ipcRenderer.invoke('accounting:record-payment', input),
   reverseInvoice: (invoiceId) => ipcRenderer.invoke('accounting:reverse-invoice', { invoiceId }),
   printInvoicePdf: (invoiceId) => ipcRenderer.invoke('accounting:print-invoice', { invoiceId }),
+  listCreditNotes: () => ipcRenderer.invoke('accounting:list-credit-notes'),
+  createCreditNote: (input) => ipcRenderer.invoke('accounting:create-credit-note', input),
+  printCreditNotePdf: (creditNoteId) =>
+    ipcRenderer.invoke('accounting:print-credit-note', { creditNoteId }),
   listJournalEntries: () => ipcRenderer.invoke('accounting:list-journals'),
   listJournalEntryLines: (journalEntryId) =>
     ipcRenderer.invoke('accounting:list-journal-lines', { journalEntryId }),

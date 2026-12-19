@@ -73,6 +73,7 @@ export const en = {
     cancelled: 'Cancelled'
   },
   inventory: {
+    productionOrder: 'Production order',
     itmTitle: 'Advanced item master (ITM-NNNN)',
     itmName: 'Item name',
     itmUnit: 'Base unit',
@@ -549,6 +550,27 @@ export const en = {
     },
   },
   accounting: {
+    creditNotesTab: 'Credit notes',
+    creditNotesTitle: 'Credit notes (sales returns)',
+    creditNotesDesc: 'A credit note against an issued invoice: reverses its value with a journal entry, lowers the customer balance, and prints as its own document.',
+    newCreditNote: 'New credit note',
+    newCreditNoteDesc: 'Pick the invoice, set an amount (leave empty to reverse the whole invoice), and write the reason.',
+    noCreditNotes: 'No credit notes yet',
+    noCreditNotesDesc: 'The first credit note will appear here once you issue one against an invoice.',
+    creditNoteNumber: 'Note no.',
+    creditNoteInvoice: 'Invoice',
+    creditNoteReason: 'Reason',
+    creditNoteReasonPlaceholder: 'e.g. return of 10 defective pieces',
+    creditNoteAmountOptional: 'Amount (optional)',
+    issueCreditNote: 'Issue and post',
+    printCreditNote: 'Print PDF',
+    creditNoteCreated: 'Credit note {{number}} issued and posted',
+    creditNotePrinted: 'Credit note saved as PDF',
+    creditNoteInvoiceRequired: 'Pick an invoice first',
+    creditNoteReasonRequired: 'Write the reason (at least 3 characters)',
+    creditNoteAmountInvalid: 'Credit note amount is not valid',
+    creditNoteIssued: 'Issued',
+    creditNoteCancelled: 'Cancelled',
     sources: {
       stock_movement: 'Stock movement'
     },
@@ -685,6 +707,11 @@ export const en = {
   },
   shell: {
     more: 'More',
+    sections: 'Sections',
+    sectionProduction: 'Production',
+    sectionFinance: 'Finance',
+    sectionMaster: 'Customers & stock',
+    sectionSystem: 'System',
     brandTagline: 'Textile ERP',
     localTime: 'Local time on this device',
     toggleSidebar: 'Collapse / expand the menu (Ctrl+B)',
@@ -980,5 +1007,10 @@ export const en = {
     catProduction: 'Production and operations',
     catHr: 'Human resources',
     catExpenses: 'Expenses',
-  }
+  },
+  production: {
+    newOrder: 'New production order',
+    newOrderHint: 'Pick the department the order belongs to. Each department has its own screen and a create action in its orders tab.',
+    openDepartment: 'Open'
+  },
 }

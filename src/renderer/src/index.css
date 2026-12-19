@@ -29,7 +29,7 @@
   /* Shell (top tab bar) & glass */
   --shell-bg: #ffffff;
   --shell-fg: #0f172a;
-  --glass-bg: rgba(255, 255, 255, 0.82);
+  --glass-bg: #ffffff;
   --glass-border: rgba(15, 23, 42, 0.08);
   --glass-backdrop: rgba(15, 23, 42, 0.28);
 
@@ -108,7 +108,7 @@
 
   --shell-bg: #15171d;
   --shell-fg: #f5f5f7;
-  --glass-bg: rgba(21, 23, 29, 0.82);
+  --glass-bg: #15171d;
   --glass-border: rgba(255, 255, 255, 0.08);
   --glass-backdrop: rgba(0, 0, 0, 0.6);
 
@@ -404,8 +404,6 @@ input[type='radio'] {
 /* Legacy aliases kept so untouched screens keep rendering */
 .glass-panel {
   background-color: var(--glass-bg);
-  backdrop-filter: blur(20px) saturate(180%);
-  -webkit-backdrop-filter: blur(20px) saturate(180%);
   border-color: var(--glass-border);
 }
 
