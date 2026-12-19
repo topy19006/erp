@@ -2827,6 +2827,7 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
       overhead_per_order_int INTEGER NOT NULL DEFAULT 0,
       margin_pct_x100 INTEGER NOT NULL DEFAULT 0,
       manual_selling_price_int INTEGER,
+      work_center_id INTEGER REFERENCES work_centers(id),
       is_default INTEGER NOT NULL DEFAULT 0,
       is_active INTEGER NOT NULL DEFAULT 1,
       note TEXT NOT NULL DEFAULT '',
@@ -2846,6 +2847,17 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
       sort_order INTEGER NOT NULL DEFAULT 0
     );
     CREATE INDEX IF NOT EXISTS idx_cost_recipe_lines_recipe ON cost_recipe_lines(recipe_id);
+
+    CREATE TABLE IF NOT EXISTS recipe_operations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      recipe_id INTEGER NOT NULL REFERENCES cost_recipes(id) ON DELETE CASCADE,
+      seq INTEGER NOT NULL DEFAULT 0,
+      name TEXT NOT NULL,
+      work_center_id INTEGER REFERENCES work_centers(id),
+      minutes_per_piece_x1000 INTEGER NOT NULL DEFAULT 0,
+      minutes_per_order_x1000 INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS idx_recipe_operations_recipe ON recipe_operations(recipe_id);
 
     CREATE TABLE IF NOT EXISTS cost_snapshots (
       id INTEGER PRIMARY KEY AUTOINCREMENT,

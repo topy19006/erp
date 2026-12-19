@@ -2265,6 +2265,8 @@ export const costRecipes = sqliteTable(
     overheadPerOrderInt: integer('overhead_per_order_int').notNull().default(0),
     marginPctX100: integer('margin_pct_x100').notNull().default(0),
     manualSellingPriceInt: integer('manual_selling_price_int'),
+    /** مركز العمل الافتراضي للوصفة (اختياري): العمليات بتورّثه لو مش محدّد لها مركز. */
+    workCenterId: integer('work_center_id').references(() => workCenters.id),
     isDefault: integer('is_default').notNull().default(0),
     isActive: integer('is_active').notNull().default(1),
     note: text('note').notNull().default(''),
@@ -2376,4 +2378,21 @@ export const workCenterRates = sqliteTable('work_center_rates', {
   inputsJson: text('inputs_json').notNull().default('{}'),
   computedAt: text('computed_at').notNull(),
   computedByUserId: integer('computed_by_user_id')
+})
+
+
+/**
+ * عمليات الوصفة: مسار التشغيل من التصميم للتغليف. كل عملية ليها مركز عمل
+ * وزمن لكل قطعة أو لكل أمر، والتكلفة بتتحسب من سعر ساعة المركز.
+ */
+export const recipeOperations = sqliteTable('recipe_operations', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  recipeId: integer('recipe_id')
+    .notNull()
+    .references(() => costRecipes.id),
+  seq: integer('seq').notNull().default(0),
+  name: text('name').notNull(),
+  workCenterId: integer('work_center_id').references(() => workCenters.id),
+  minutesPerPieceX1000: integer('minutes_per_piece_x1000').notNull().default(0),
+  minutesPerOrderX1000: integer('minutes_per_order_x1000').notNull().default(0)
 })
