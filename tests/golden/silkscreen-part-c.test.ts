@@ -1,4 +1,5 @@
-import { mkdirSync, statSync, writeFileSync } from 'fs'
+import { mkdtempSync, statSync, writeFileSync } from 'fs'
+import { tmpdir } from 'os'
 import { join } from 'path'
 import { describe, expect, it } from 'vitest'
 import { ensureSchemaAndIndexes, openDatabase } from '@main/db/client'
@@ -137,9 +138,8 @@ describe('Silk Screen Part C — Technician Print Sheet (A4 Arabic PDF)', () => 
     // No price/cost words leaked
     expect(html).not.toContain('45.00')
 
-    // Write Arabic connected-letters sample HTML for visual check
-    const outDir = join(process.cwd(), 'docs', 'samples')
-    mkdirSync(outDir, { recursive: true })
+    // Write Arabic connected-letters sample HTML for visual check (in a temp dir, not the repo)
+    const outDir = mkdtempSync(join(tmpdir(), 'allam-silk-sample-'))
     const samplePath = join(outDir, 'silkscreen-tech-sheet-sample.html')
     writeFileSync(samplePath, html, 'utf8')
     expect(statSync(samplePath).size).toBeGreaterThan(2000)
