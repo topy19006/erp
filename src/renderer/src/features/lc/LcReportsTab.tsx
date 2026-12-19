@@ -63,6 +63,9 @@ export function LcReportsTab() {
           <Button variant="secondary" onClick={() => void window.api.exportLcReport(kind, 'pdf')}>
             <FileDown className="w-4 h-4 ml-1" />{t('lc.exportPdf')}
           </Button>
+          <Button variant="secondary" onClick={() => void window.api.exportLcReport(kind, 'word')}>
+            <FileDown className="w-4 h-4 ml-1" />{t('lc.exportWord')}
+          </Button>
         </div>
 
         {(payload?.chartSeries?.length ?? 0) > 0 && (

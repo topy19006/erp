@@ -750,6 +750,7 @@ export const ar = {
     filterAll: 'الكل',
     exportExcel: 'تصدير Excel',
     exportPdf: 'تصدير PDF',
+    exportWord: 'تصدير Word',
     colTitle: 'البيان',
     colCategory: 'الفئة',
     colDepartment: 'القسم',

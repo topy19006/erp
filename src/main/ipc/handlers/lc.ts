@@ -63,7 +63,7 @@ const LcGetReportInput = z.object({ kind: LcReportKindSchema })
 
 /** مخطط تحقق لأمر LcExportReportInput */
 const LcExportReportInput =   z
-  .object({ kind: LcReportKindSchema, format: z.enum(['xlsx', 'pdf']) })
+  .object({ kind: LcReportKindSchema, format: z.enum(['xlsx', 'pdf', 'word']) })
 
 /** أوامر lc. الصلاحية والتحقق مفروضان مركزياً من السجل. */
 export function lcHandlers(): IpcHandlerDef[] {
@@ -388,11 +388,13 @@ export function lcHandlers(): IpcHandlerDef[] {
         const win = ctx.getMainWindow()
         const res = await dialog.showSaveDialog(win!, {
           title: 'تصدير تقرير القص والنقش',
-          defaultPath: `lc-report-${parsed.kind}.${parsed.format}`,
+          defaultPath: `lc-report-${parsed.kind}.${parsed.format === 'word' ? 'docx' : parsed.format}`,
           filters: [
             parsed.format === 'xlsx'
               ? { name: 'Excel', extensions: ['xlsx'] }
-              : { name: 'PDF', extensions: ['pdf'] }
+              : parsed.format === 'word'
+                ? { name: 'Word', extensions: ['docx'] }
+                : { name: 'PDF', extensions: ['pdf'] }
           ]
         })
         if (res.canceled || !res.filePath) return { canceled: true }

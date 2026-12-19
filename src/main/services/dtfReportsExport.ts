@@ -5,6 +5,7 @@ import type { UserRole } from '@shared/constants'
 import { fromMoneyInt } from '@shared/money'
 import { getDtfQuotationDetail } from '@main/modules/dtf/pricing'
 import { getDtfReportData, type DtfReportKind } from '@main/modules/dtf/reports'
+import { buildReportDocx } from './reportDocx'
 
 function esc(raw: string): string {
   return String(raw)
@@ -90,10 +91,21 @@ export async function exportDtfReportToFile(
   sqlite: Database.Database,
   role: UserRole,
   kind: DtfReportKind,
-  format: 'excel' | 'pdf',
+  format: 'excel' | 'pdf' | 'word',
   filePath: string
 ): Promise<void> {
   const payload = getDtfReportData(sqlite, role, kind)
+  if (format === 'word') {
+    await writeFile(
+      filePath,
+      buildReportDocx({
+        title: payload.title,
+        columns: payload.columns.map((c) => ({ key: c.key, label: c.label })),
+        rows: payload.rows
+      })
+    )
+    return
+  }
   if (format === 'excel') {
     const wb = new ExcelJS.Workbook()
     const sh = wb.addWorksheet(payload.title.slice(0, 30), { views: [{ rightToLeft: true }] })
