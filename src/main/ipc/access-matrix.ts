@@ -231,6 +231,23 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'production:print-job-card': { kind: 'permission', module: 'production', action: 'export' },
   'production:transition-status': { kind: 'roles', roles: ['admin', 'manager', 'operator'] },
 
+  // أرض الورشة: لوحة الإنتاج، الحالات، الموافقة، صرف المواد، تذاكر الوقت، الفعلي مقابل المقدّر
+  'production-floor:board': { kind: 'permission', module: 'production', action: 'view' },
+  'production-floor:order-detail': { kind: 'permission', module: 'production', action: 'view' },
+  'production-floor:list-issues': { kind: 'permission', module: 'production', action: 'view' },
+  'production-floor:list-tickets': { kind: 'permission', module: 'production', action: 'view' },
+  'production-floor:list-approvals': { kind: 'permission', module: 'production', action: 'view' },
+  'production-floor:variance': { kind: 'permission', module: 'production', action: 'view' },
+  'production-floor:transition': { kind: 'roles', roles: ['admin', 'manager', 'accountant', 'operator'] },
+  'production-floor:record-approval': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'production-floor:revoke-approval': { kind: 'roles', roles: ['admin', 'manager'] },
+  'production-floor:create-issue': { kind: 'roles', roles: ['admin', 'manager', 'storekeeper'] },
+  'production-floor:post-issue': { kind: 'roles', roles: ['admin', 'manager', 'storekeeper'] },
+  'production-floor:cancel-issue': { kind: 'roles', roles: ['admin', 'manager', 'storekeeper'] },
+  'production-floor:create-ticket': { kind: 'roles', roles: ['admin', 'manager', 'operator'] },
+  'production-floor:delete-ticket': { kind: 'roles', roles: ['admin', 'manager'] },
+  'production-floor:close-order': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+
   // الطباعة الحريرية
   'silkscreen:preview-cost': { kind: 'permission', module: 'production', action: 'view' },
   'silkscreen:create-order': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },

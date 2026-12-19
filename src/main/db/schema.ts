@@ -300,6 +300,10 @@ export const productionOrders = sqliteTable(
     profitInt: integer('profit_int').notNull().default(0),
     profitMarginPctInt: integer('profit_margin_pct_int').notNull().default(0), // x10000
     deletedAt: text('deleted_at'),
+    varianceInt: integer('variance_int').notNull().default(0),
+    variancePctInt: integer('variance_pct_int').notNull().default(0),
+    closedAt: text('closed_at'),
+    closedByUserId: integer('closed_by_user_id').references(() => users.id),
     createdAt: text('created_at').notNull()
   },
   (table) => ({
@@ -2398,3 +2402,113 @@ export const recipeOperations = sqliteTable('recipe_operations', {
   minutesPerPieceX1000: integer('minutes_per_piece_x1000').notNull().default(0),
   minutesPerOrderX1000: integer('minutes_per_order_x1000').notNull().default(0)
 })
+
+// ===== أرض الورشة: حالات الأمر، الموافقات، صرف المواد، تذاكر الوقت (الحلول 19–24) =====
+
+export const productionStatusEvents = sqliteTable(
+  'production_status_events',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    productionOrderId: integer('production_order_id')
+      .notNull()
+      .references(() => productionOrders.id),
+    fromStatus: text('from_status').notNull(),
+    toStatus: text('to_status').notNull(),
+    actorUserId: integer('actor_user_id').references(() => users.id),
+    actorRole: text('actor_role').notNull().default(''),
+    note: text('note').notNull().default(''),
+    createdAt: text('created_at').notNull()
+  },
+  (table) => ({
+    orderIdx: index('idx_prod_status_events_order').on(table.productionOrderId)
+  })
+)
+
+export const productionOrderApprovals = sqliteTable(
+  'production_order_approvals',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    productionOrderId: integer('production_order_id')
+      .notNull()
+      .references(() => productionOrders.id),
+    approvalType: text('approval_type').notNull(), // customer | manager
+    approverName: text('approver_name').notNull(),
+    approverUserId: integer('approver_user_id').references(() => users.id),
+    approvedAt: text('approved_at').notNull(),
+    note: text('note').notNull().default(''),
+    revokedAt: text('revoked_at'),
+    revokedByUserId: integer('revoked_by_user_id').references(() => users.id)
+  },
+  (table) => ({
+    orderIdx: index('idx_prod_approvals_order').on(table.productionOrderId)
+  })
+)
+
+export const productionMaterialIssues = sqliteTable(
+  'production_material_issues',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    productionOrderId: integer('production_order_id')
+      .notNull()
+      .references(() => productionOrders.id),
+    issueNumber: text('issue_number').notNull().unique(),
+    issueDate: text('issue_date').notNull(),
+    status: text('status').notNull().default('draft'), // draft | posted | cancelled
+    notes: text('notes').notNull().default(''),
+    createdByUserId: integer('created_by_user_id').references(() => users.id),
+    createdAt: text('created_at').notNull(),
+    postedAt: text('posted_at')
+  },
+  (table) => ({
+    orderIdx: index('idx_prod_material_issues_order').on(table.productionOrderId)
+  })
+)
+
+export const productionMaterialIssueLines = sqliteTable(
+  'production_material_issue_lines',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    issueId: integer('issue_id')
+      .notNull()
+      .references(() => productionMaterialIssues.id),
+    itemId: integer('item_id')
+      .notNull()
+      .references(() => items.id),
+    qtyInt: integer('qty_int').notNull(),
+    estimatedCostInt: integer('estimated_cost_int').notNull().default(0),
+    actualCostInt: integer('actual_cost_int').notNull().default(0),
+    ownerType: text('owner_type').notNull().default('own'),
+    ownerCustomerId: integer('owner_customer_id').references(() => customers.id),
+    locationCode: text('location_code').notNull().default('MAIN'),
+    note: text('note').notNull().default('')
+  },
+  (table) => ({
+    issueIdx: index('idx_prod_material_issue_lines_issue').on(table.issueId)
+  })
+)
+
+export const productionTimeTickets = sqliteTable(
+  'production_time_tickets',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    productionOrderId: integer('production_order_id')
+      .notNull()
+      .references(() => productionOrders.id),
+    employeeId: integer('employee_id').references(() => employees.id),
+    workerName: text('worker_name').notNull(),
+    department: text('department').notNull(),
+    stage: text('stage').notNull().default(''),
+    workDate: text('work_date').notNull(),
+    minutesInt: integer('minutes_int').notNull().default(0),
+    qtyInt: integer('qty_int').notNull().default(0),
+    hourlyCostInt: integer('hourly_cost_int').notNull().default(0),
+    pieceRateInt: integer('piece_rate_int').notNull().default(0),
+    laborCostInt: integer('labor_cost_int').notNull().default(0),
+    createdByUserId: integer('created_by_user_id').references(() => users.id),
+    createdAt: text('created_at').notNull()
+  },
+  (table) => ({
+    orderIdx: index('idx_prod_time_tickets_order').on(table.productionOrderId),
+    dateIdx: index('idx_prod_time_tickets_date').on(table.workDate)
+  })
+)

@@ -12,6 +12,7 @@ import { reportsHandlers } from './reports'
 import { inventoryHandlers } from './inventory'
 import { sewingHandlers } from './sewing'
 import { productionHandlers } from './production'
+import { productionFloorHandlers } from './productionFloor'
 import { silkscreenHandlers } from './silkscreen'
 import { dtfHandlers } from './dtf'
 import { lcHandlers } from './lc'
@@ -36,6 +37,7 @@ export function allIpcHandlers(): IpcHandlerDef[] {
     ...inventoryHandlers(),
     ...sewingHandlers(),
     ...productionHandlers(),
+    ...productionFloorHandlers(),
     ...silkscreenHandlers(),
     ...dtfHandlers(),
     ...lcHandlers(),
