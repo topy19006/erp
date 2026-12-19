@@ -107,22 +107,27 @@ export function PriceMatrixPage(): JSX.Element {
             <div>
               {t('priceMatrix.perPieceCost')}:{' '}
               <span className="font-semibold text-text tabular-nums">{view.perPieceCostEgp.toFixed(4)} ج</span>
-              {view.operationsPerPieceEgp > 0 && (
-                <span className="text-text-subtle">
-                  {' '}
-                  ({t('priceMatrix.operationsPerPiece')} {view.operationsPerPieceEgp.toFixed(4)} ج)
-                </span>
-              )}
+              <div className="text-text-subtle tabular-nums" dir="rtl">
+                {t('priceMatrix.breakdownPerPiece', {
+                  materials: view.perPieceBreakdown.materialsEgp.toFixed(4),
+                  labor: view.perPieceBreakdown.laborEgp.toFixed(4),
+                  waste: view.perPieceBreakdown.wasteEgp.toFixed(4),
+                  overhead: view.perPieceBreakdown.overheadEgp.toFixed(4),
+                  operations: view.perPieceBreakdown.operationsEgp.toFixed(4)
+                })}
+              </div>
             </div>
             <div>
               {t('priceMatrix.fixedPerOrder')}:{' '}
               <span className="font-semibold text-text tabular-nums">{view.fixedPerOrderEgp.toFixed(4)} ج</span>
-              {view.operationsPerOrderEgp > 0 && (
-                <span className="text-text-subtle">
-                  {' '}
-                  ({t('priceMatrix.operationsPerOrder')} {view.operationsPerOrderEgp.toFixed(4)} ج)
-                </span>
-              )}
+              <div className="text-text-subtle tabular-nums" dir="rtl">
+                {t('priceMatrix.breakdownPerOrder', {
+                  materials: view.perOrderBreakdown.materialsEgp.toFixed(4),
+                  waste: view.perOrderBreakdown.wasteEgp.toFixed(4),
+                  overhead: view.perOrderBreakdown.overheadEgp.toFixed(4),
+                  operations: view.perOrderBreakdown.operationsEgp.toFixed(4)
+                })}
+              </div>
             </div>
             <div className="text-text-subtle">
               {t('priceMatrix.formula', {
