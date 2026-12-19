@@ -526,19 +526,17 @@ export function SilkScreenPage() {
 
           {/* Right: Live Breakdown + Expandable How Calculated + ECharts Cost Curve */}
           <div className="lg:col-span-6 space-y-4">
-            {calcError && (
-              <div className="p-3 rounded-lg bg-danger/10 text-danger text-xs font-semibold">
-                {calcError}
-              </div>
-            )}
-
-            {!preview && !calcError && (
+            {!preview && (
               <Section icon={<Calculator size={15} />} title={t('sewing.summaryTitle')}>
-                <EmptyState
-                  title={t('silkscreen.resultEmptyTitle')}
-                  description={t('silkscreen.resultEmptyHint')}
-                  icon={<Calculator size={20} />}
-                />
+                {calcError ? (
+                  <div className="sys-notice sys-notice-warn">{calcError}</div>
+                ) : (
+                  <EmptyState
+                    title={t('silkscreen.resultEmptyTitle')}
+                    description={t('silkscreen.resultEmptyHint')}
+                    icon={<Calculator size={20} />}
+                  />
+                )}
               </Section>
             )}
 
