@@ -49,6 +49,9 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'costing:compute': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
   'costing:snapshot': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
   'costing:create-approved-order': { kind: 'roles', roles: ['admin', 'manager'] },
+  'costing:recipe-operations': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'costing:save-recipe-operation': { kind: 'roles', roles: ['admin', 'manager'] },
+  'costing:delete-recipe-operation': { kind: 'roles', roles: ['admin'] },
 
   // التصدير والطباعة
   'export:table-xlsx': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },

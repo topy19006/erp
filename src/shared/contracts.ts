@@ -2294,6 +2294,14 @@ export interface IpcApi {
   workCenterRateHistory: (input: {
     workCenterId: number
   }) => Promise<import('@main/modules/workCenters/service').WorkCenterRateHistoryRow[]>
+  listRecipeOperations: (
+    recipeId: number,
+    qty?: number
+  ) => Promise<import('@main/modules/costing/recipeOperations').RecipeOperationsViewDto>
+  saveRecipeOperation: (
+    input: import('@main/modules/costing/recipeOperations').RecipeOperationSaveInput
+  ) => Promise<{ id: number }>
+  deleteRecipeOperation: (id: number) => Promise<{ deleted: boolean }>
   pickBackupFolder: () => Promise<string | null>
   listBackups: () => Promise<BackupLogDto[]>
   createBackupNow: () => Promise<BackupLogDto>
