@@ -45,6 +45,11 @@ export function ProductionOrdersPage() {
   const [cancelOrderId, setCancelOrderId] = useState<number | null>(null)
   const [details, setDetails] = useState<ProductionOrderDetailsDto | null>(null)
   const [actualCostInput, setActualCostInput] = useState('')
+  const detailsSnapshotQ = useQuery({
+    queryKey: ['cost-snapshot', 'order', details?.order.id ?? 0],
+    queryFn: () => window.api.getCostSnapshot('order', details!.order.id),
+    enabled: details !== null
+  })
 
   const { data = [], isLoading, isError, refetch } = useQuery({
     queryKey: ['production-orders'],
@@ -525,9 +530,11 @@ export function ProductionOrdersPage() {
       >
         {details && (
           <div className="flex flex-col gap-4 tabular-nums">
-            {/* Cost breakdown */}
+            {/* Cost breakdown: the frozen recipe snapshot is the single money figure.
+                محرك القسم بيظهر كتفصيل فني فقط لو مفيش snapshot. */}
             <div className="flex flex-col gap-1">
-              {details.costLines.map((l, idx) => (
+              {!detailsSnapshotQ.data &&
+                details.costLines.map((l, idx) => (
                 <div
                   key={idx}
                   className="flex justify-between p-2.5 rounded-lg bg-bg border border-border text-sm"
@@ -542,7 +549,7 @@ export function ProductionOrdersPage() {
               ))}
             </div>
 
-            <OrderCostSnapshotPanel orderId={details.order.id} />
+            <OrderCostSnapshotPanel snapshot={detailsSnapshotQ.data ?? null} />
 
             {/* Update actual cost form */}
             {details.order.estimatedCostInt !== null && (

@@ -451,6 +451,27 @@ export interface SilkCalculatorLookupRequest {
   }>
 }
 
+/**
+ * سعر كيلو الحبر من كتالوج الخامات الموحّد (شاشة الخامات والأسعار).
+ * الكتالوج هو المرجع لسعر الحبر، ومحرك السلك سكرين بيقرأ منه بدل رقم ثابت في الكود.
+ */
+function catalogInkPricePerKg(sqlite: Database.Database, inkTypeId: number): number | null {
+  const ink = sqlite.prepare(`SELECT name FROM silk_ink_types WHERE id = ?`).get(inkTypeId) as
+    | { name: string }
+    | undefined
+  if (!ink) return null
+  const token = ink.name.split(/[\s(]/).filter(Boolean)[0]
+  if (!token) return null
+  const row = sqlite
+    .prepare(
+      `SELECT unit_price_int AS priceInt FROM cost_materials
+       WHERE department = 'silk_screen' AND is_active = 1 AND name_ar LIKE ?
+       ORDER BY id LIMIT 1`
+    )
+    .get('%' + token + '%') as { priceInt: number } | undefined
+  return row ? new Decimal(row.priceInt).div(MONEY_SCALE).toNumber() : null
+}
+
 export function buildSilkScreenEngineInputFromDb(
   sqlite: Database.Database,
   req: SilkCalculatorLookupRequest
@@ -598,8 +619,12 @@ export function buildSilkScreenEngineInputFromDb(
         | undefined
       if (!ink) throw new Error(`نوع الحبر غير موجود للون (${c.name})`)
       if (!req.inkPricePerKgOverride) {
+        const catalogPrice = catalogInkPricePerKg(sqlite, c.inkTypeId)
         const priceInt = ink.itemCostInt && ink.itemCostInt > 0 ? ink.itemCostInt : ink.fallbackInt
-        inkPricePerKg = new Decimal(priceInt).div(MONEY_SCALE).toNumber()
+        inkPricePerKg =
+          catalogPrice !== null
+            ? catalogPrice
+            : new Decimal(priceInt).div(MONEY_SCALE).toNumber()
       }
       additivePct = ink.addX100 / 100
       isSpecialInk = Boolean(ink.isSpecial)

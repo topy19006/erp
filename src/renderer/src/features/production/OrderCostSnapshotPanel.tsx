@@ -1,17 +1,13 @@
-import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
+import type { CostSnapshotDto } from '@shared/contracts'
 import { formatMoney } from '@renderer/lib/format'
 
 /**
  * نسخة التكلفة المجمّدة لأمر الإنتاج: أرقام وقت الإنشاء لا تتغير مع تغيير أسعار الخامات.
+ * هي رقم التكلفة الوحيد المعروض في الشاشة، عشان ما يبقاش فيه رقمين متضاربين لنفس الأمر.
  */
-export function OrderCostSnapshotPanel({ orderId }: { orderId: number }) {
+export function OrderCostSnapshotPanel({ snapshot }: { snapshot: CostSnapshotDto | null }) {
   const { t } = useTranslation()
-  const snapshotQ = useQuery({
-    queryKey: ['cost-snapshot', 'order', orderId],
-    queryFn: () => window.api.getCostSnapshot('order', orderId)
-  })
-  const snapshot = snapshotQ.data
   if (!snapshot) return null
 
   const money = (value: number) => `${formatMoney(Math.round(value * 10000))} ${t('app.currency')}`

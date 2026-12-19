@@ -976,6 +976,7 @@ export const ar = {
     consumption: 'الاستهلاك',
     snapshotTitle: 'تكلفة الأمر وقت الإنشاء (نسخة مجمّدة)',
     snapshotNote: 'لا تتغير بتغير أسعار الخامات',
+    snapshotShort: 'التكلفة المجمّدة',
     unitPiece: 'قطعة',
     realPricingTitle: 'التسعير الحقيقي من تكلفة المواد ونقطة التعادل (ربح 10% – 100%)',
     materialCost: 'تكلفة المواد الفعلية (ج.م)',
