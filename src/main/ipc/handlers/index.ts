@@ -1,0 +1,41 @@
+import type { IpcHandlerDef } from '../registry'
+import { appHandlers } from './app'
+import { authHandlers } from './auth'
+import { usersHandlers } from './users'
+import { settingsHandlers } from './settings'
+import { systemHandlers } from './system'
+import { customersHandlers } from './customers'
+import { inv2Handlers } from './inv2'
+import { accountingHandlers } from './accounting'
+import { expensesHandlers } from './expenses'
+import { reportsHandlers } from './reports'
+import { inventoryHandlers } from './inventory'
+import { sewingHandlers } from './sewing'
+import { productionHandlers } from './production'
+import { silkscreenHandlers } from './silkscreen'
+import { dtfHandlers } from './dtf'
+import { lcHandlers } from './lc'
+import { hrHandlers } from './hr'
+
+/** كل أوامر IPC في النظام، مجمّعة من ملفات النطاقات. */
+export function allIpcHandlers(): IpcHandlerDef[] {
+  return [
+    ...appHandlers(),
+    ...authHandlers(),
+    ...usersHandlers(),
+    ...settingsHandlers(),
+    ...systemHandlers(),
+    ...customersHandlers(),
+    ...inv2Handlers(),
+    ...accountingHandlers(),
+    ...expensesHandlers(),
+    ...reportsHandlers(),
+    ...inventoryHandlers(),
+    ...sewingHandlers(),
+    ...productionHandlers(),
+    ...silkscreenHandlers(),
+    ...dtfHandlers(),
+    ...lcHandlers(),
+    ...hrHandlers(),
+  ]
+}

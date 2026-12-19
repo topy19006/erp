@@ -1,11 +1,12 @@
 import Decimal from 'decimal.js'
 import ExcelJS from 'exceljs'
 import type Database from 'better-sqlite3'
+import { getMappedAccountCode } from '@main/modules/accounting/accountMapping'
 import { canViewCostAndProfit, type UserRole } from '@shared/constants'
 import { fromMoneyInt, fromQtyInt, MONEY_SCALE, toMoneyInt, toQtyInt } from '@shared/money'
 import { convertUnitCostToBase, convertUnitQty } from '@shared/units'
 import { writeAuditLog } from '@main/services/audit'
-import { postBalancedJournalEntry } from '@main/modules/accounting/service'
+import { postSystemJournalEntry } from '@main/modules/accounting/service'
 import { computeWeightedAvgCostInt } from './service'
 
 function getSettingStr(sqlite: Database.Database, key: string, fallback: string): string {
@@ -650,9 +651,11 @@ export function postReceipt(sqlite: Database.Database, actorUserId: number, rece
           acceptedBaseInt,
           effectiveBaseCostInt
         )
+        // items.current_qty_int is derived from stock_balances (see the triggers in client.ts);
+        // only the weighted average cost is written here.
         sqlite
-          .prepare(`UPDATE items SET current_qty_int = current_qty_int + ?, avg_cost_int = ? WHERE id = ?`)
-          .run(acceptedBaseInt, newAvg, l.itemId)
+          .prepare(`UPDATE items SET avg_cost_int = ? WHERE id = ?`)
+          .run(newAvg, l.itemId)
       }
 
       // Upsert stock_balances
@@ -728,14 +731,14 @@ export function postReceipt(sqlite: Database.Database, actorUserId: number, rece
 
     // Own receipt posts balanced journal entry; customer receipt posts NOTHING
     if (rec.ownerType === 'own' && totalOwnStockValueInt > 0) {
-      postBalancedJournalEntry(sqlite, {
-        entryNumber: `JE-REC-${receiptId}-${Date.now()}`,
+      postSystemJournalEntry(sqlite, {
+        journalType: 'system',
         description: `استلام مخزني معتمد ${rec.receiptNumber}`,
         referenceType: 'inv_receipt',
         referenceId: String(receiptId),
         lines: [
-          { accountCode: '1300', debitInt: totalOwnStockValueInt, creditInt: 0 },
-          { accountCode: '2100', debitInt: 0, creditInt: totalOwnStockValueInt }
+          { accountCode: getMappedAccountCode(sqlite, 'inventory'), debitInt: totalOwnStockValueInt, creditInt: 0 },
+          { accountCode: getMappedAccountCode(sqlite, 'accounts_payable'), debitInt: 0, creditInt: totalOwnStockValueInt }
         ]
       })
     }

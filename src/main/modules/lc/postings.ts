@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3'
-import { postBalancedJournalEntry } from '@main/modules/accounting/service'
+import { getMappedAccountCode } from '@main/modules/accounting/accountMapping'
+import { postSystemJournalEntry } from '@main/modules/accounting/service'
 
 export function postLcMaterialIssueToWip(
   sqlite: Database.Database,
@@ -10,14 +11,14 @@ export function postLcMaterialIssueToWip(
 ): void {
   if (ownerType === 'customer' || amountInt <= 0) return
 
-  postBalancedJournalEntry(sqlite, {
-    entryNumber: `JE-LC-ISS-${orderId}-${Date.now()}`,
+  postSystemJournalEntry(sqlite, {
+    journalType: 'system',
     description: `صرف خامات قسم القص والنقش إلى التشغيل - ${orderNumber}`,
     referenceType: 'lc_order_issue',
     referenceId: String(orderId),
     lines: [
-      { accountCode: '1310', debitInt: amountInt, creditInt: 0 },
-      { accountCode: '1300', debitInt: 0, creditInt: amountInt }
+      { accountCode: getMappedAccountCode(sqlite, 'wip'), debitInt: amountInt, creditInt: 0 },
+      { accountCode: getMappedAccountCode(sqlite, 'inventory'), debitInt: 0, creditInt: amountInt }
     ]
   })
 }
@@ -33,13 +34,13 @@ export function postLcLaborAndOverheadToWip(
   if (total <= 0) return
 
   const lines: Array<{ accountCode: string; debitInt: number; creditInt: number }> = [
-    { accountCode: '1310', debitInt: total, creditInt: 0 }
+    { accountCode: getMappedAccountCode(sqlite, 'wip'), debitInt: total, creditInt: 0 }
   ]
-  if (laborInt > 0) lines.push({ accountCode: '2200', debitInt: 0, creditInt: laborInt })
-  if (overheadInt > 0) lines.push({ accountCode: '5260', debitInt: 0, creditInt: overheadInt })
+  if (laborInt > 0) lines.push({ accountCode: getMappedAccountCode(sqlite, 'wages_payable'), debitInt: 0, creditInt: laborInt })
+  if (overheadInt > 0) lines.push({ accountCode: getMappedAccountCode(sqlite, 'overhead_applied'), debitInt: 0, creditInt: overheadInt })
 
-  postBalancedJournalEntry(sqlite, {
-    entryNumber: `JE-LC-LOH-${refId}-${Date.now()}`,
+  postSystemJournalEntry(sqlite, {
+    journalType: 'system',
     description: `تحميل عمالة ومصاريف قسم القص والنقش - ${refLabel}`,
     referenceType: 'lc_loh',
     referenceId: String(refId),
@@ -56,14 +57,14 @@ export function postLcWasteFromWip(
 ): void {
   if (ownerType === 'customer' || wasteInt <= 0) return
 
-  postBalancedJournalEntry(sqlite, {
-    entryNumber: `JE-LC-WST-${refId}-${Date.now()}`,
+  postSystemJournalEntry(sqlite, {
+    journalType: 'system',
     description: `هالك تشغيل قسم القص والنقش - ${refLabel}`,
     referenceType: 'lc_waste',
     referenceId: String(refId),
     lines: [
-      { accountCode: '5150', debitInt: wasteInt, creditInt: 0 },
-      { accountCode: '1310', debitInt: 0, creditInt: wasteInt }
+      { accountCode: getMappedAccountCode(sqlite, 'production_waste'), debitInt: wasteInt, creditInt: 0 },
+      { accountCode: getMappedAccountCode(sqlite, 'wip'), debitInt: 0, creditInt: wasteInt }
     ]
   })
 }
@@ -77,14 +78,14 @@ export function postLcRemnantReturnToStock(
 ): void {
   if (ownerType === 'customer' || remnantValueInt <= 0) return
 
-  postBalancedJournalEntry(sqlite, {
-    entryNumber: `JE-LC-REM-${refId}-${Date.now()}`,
+  postSystemJournalEntry(sqlite, {
+    journalType: 'system',
     description: `إرجاع بواقي خامات صالحة للمخزن - ${refLabel}`,
     referenceType: 'lc_remnant_return',
     referenceId: String(refId),
     lines: [
-      { accountCode: '1300', debitInt: remnantValueInt, creditInt: 0 },
-      { accountCode: '1310', debitInt: 0, creditInt: remnantValueInt }
+      { accountCode: getMappedAccountCode(sqlite, 'inventory'), debitInt: remnantValueInt, creditInt: 0 },
+      { accountCode: getMappedAccountCode(sqlite, 'wip'), debitInt: 0, creditInt: remnantValueInt }
     ]
   })
 }
@@ -99,27 +100,27 @@ export function postLcCompletion(
   if (amountInt <= 0) return
 
   if (sourceType === 'internal') {
-    postBalancedJournalEntry(sqlite, {
-      entryNumber: `JE-LC-INT-${orderId}-${Date.now()}`,
+    postSystemJournalEntry(sqlite, {
+      journalType: 'system',
       description: `تحويل خدمة قص ونقش داخلية - ${orderNumber}`,
       referenceType: 'lc_internal_transfer',
       referenceId: String(orderId),
       lines: [
-        { accountCode: '5100', debitInt: amountInt, creditInt: 0 },
-        { accountCode: '4900', debitInt: 0, creditInt: amountInt }
+        { accountCode: getMappedAccountCode(sqlite, 'cogs'), debitInt: amountInt, creditInt: 0 },
+        { accountCode: getMappedAccountCode(sqlite, 'internal_elimination'), debitInt: 0, creditInt: amountInt }
       ]
     })
     return
   }
 
-  postBalancedJournalEntry(sqlite, {
-    entryNumber: `JE-LC-FG-${orderId}-${Date.now()}`,
+  postSystemJournalEntry(sqlite, {
+    journalType: 'system',
     description: `إتمام إنتاج تام قسم القص والنقش - ${orderNumber}`,
     referenceType: 'lc_finished_goods',
     referenceId: String(orderId),
     lines: [
-      { accountCode: '1320', debitInt: amountInt, creditInt: 0 },
-      { accountCode: '1310', debitInt: 0, creditInt: amountInt }
+      { accountCode: getMappedAccountCode(sqlite, 'finished_goods'), debitInt: amountInt, creditInt: 0 },
+      { accountCode: getMappedAccountCode(sqlite, 'wip'), debitInt: 0, creditInt: amountInt }
     ]
   })
 }

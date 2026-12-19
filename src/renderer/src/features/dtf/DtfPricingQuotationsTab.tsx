@@ -42,7 +42,7 @@ export function DtfPricingQuotationsTab() {
           manualTotalPrice: manualTotal !== '' ? Number(manualTotal) : null,
           designs: [
             {
-              designName: 'تصميم عرض سعر',
+              designName: t('dtf.defaultQuoteDesign'),
               widthCm: Math.max(1, Number(widthCm) || 20),
               heightCm: Math.max(1, Number(heightCm) || 25),
               qty: Math.max(1, Number(qty) || 1)
@@ -66,7 +66,7 @@ export function DtfPricingQuotationsTab() {
         notes: '',
         lines: [
           {
-            description: `طباعة DTF (${qty} قطعة)`,
+            description: t('dtf.quoteDescription', { qty }),
             pricingRequest: {
               pricingMode,
               qualityMode: 'normal',
@@ -77,7 +77,7 @@ export function DtfPricingQuotationsTab() {
               manualTotalPrice: manualTotal !== '' ? Number(manualTotal) : null,
               designs: [
                 {
-                  designName: 'تصميم عرض سعر',
+                  designName: t('dtf.defaultQuoteDesign'),
                   widthCm: Math.max(1, Number(widthCm) || 20),
                   heightCm: Math.max(1, Number(heightCm) || 25),
                   qty: Math.max(1, Number(qty) || 1)
@@ -87,7 +87,7 @@ export function DtfPricingQuotationsTab() {
           }
         ]
       })
-      pushToast('success', `تم إنشاء عرض السعر ${q.quoteNumber}`)
+      pushToast('success', t('dtf.quoteCreated', { number: q.quoteNumber }))
       await qc.invalidateQueries({ queryKey: ['dtf-quotations'] })
     } catch (err) {
       pushToast('error', err instanceof Error ? err.message : t('common.error'))
@@ -96,79 +96,79 @@ export function DtfPricingQuotationsTab() {
 
   return (
     <div className="space-y-4">
-      <Section title="حاسبة التسعير التجاري وعروض الأسعار (DTF)">
+      <Section title={t('dtf.pricingTitle')}>
         <div className="grid grid-cols-2 md:grid-cols-6 gap-3 items-end mb-4">
           <Select label={t('sewing.customer')} value={customerId} onChange={(e) => setCustomerId(Number(e.target.value))}>
             {(customersQ.data ?? []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
           </Select>
-          <Select label="نظام التسعير" value={pricingMode} onChange={(e) => setPricingMode(e.target.value as 'by_meter' | 'by_transfer_band' | 'by_pressed_piece')}>
-            <option value="by_meter">بالمتر الطولي</option>
-            <option value="by_transfer_band">بفئة مساحة الطبعة</option>
-            <option value="by_pressed_piece">بالقطعة المكبوسة</option>
+          <Select label={t('dtf.pricingModeLabel')} value={pricingMode} onChange={(e) => setPricingMode(e.target.value as 'by_meter' | 'by_transfer_band' | 'by_pressed_piece')}>
+            <option value="by_meter">{t('dtf.modeByMeter')}</option>
+            <option value="by_transfer_band">{t('dtf.modeByBand')}</option>
+            <option value="by_pressed_piece">{t('dtf.modeByPiece')}</option>
           </Select>
           <Input label={t('dtf.widthCmLabel')} type="number" value={widthCm} onChange={(e) => setWidthCm(e.target.value)} />
           <Input label={t('dtf.heightCmLabel')} type="number" value={heightCm} onChange={(e) => setHeightCm(e.target.value)} />
           <Input label={t('dtf.qty')} type="number" value={qty} onChange={(e) => setQty(e.target.value)} />
-          <Input label="سعر يدوي (اختياري)" type="number" value={manualTotal} onChange={(e) => setManualTotal(e.target.value)} />
+          <Input label={t('dtf.manualPriceLabel')} type="number" value={manualTotal} onChange={(e) => setManualTotal(e.target.value)} />
         </div>
 
         <div className="flex flex-wrap items-center justify-between gap-3 mb-4 text-xs">
           <div className="flex gap-4">
             <label className="flex items-center gap-1.5 cursor-pointer">
               <input type="checkbox" checked={includeSetupFee} onChange={(e) => setIncludeSetupFee(e.target.checked)} />
-              <span>رسوم التجهيز والملف</span>
+              <span>{t('dtf.setupFees')}</span>
             </label>
             <label className="flex items-center gap-1.5 cursor-pointer">
               <input type="checkbox" checked={isRush} onChange={(e) => setIsRush(e.target.checked)} />
               <span>{t('silkscreen.rushFlagLabel')}</span>
             </label>
           </div>
-          <Button size="sm" onClick={handleCreateQuote}>إنشاء عرض سعر (Quotation)</Button>
+          <Button size="sm" onClick={handleCreateQuote}>{t('dtf.createQuoteBtn')}</Button>
         </div>
 
         {preview && (
           <div className="space-y-3">
             <div className="grid grid-cols-2 md:grid-cols-5 gap-3 text-xs">
               <div className="p-2.5 rounded bg-surface-muted">
-                <div className="text-text-muted">الشريحة</div>
+                <div className="text-text-muted">{t('dtf.bandLabel')}</div>
                 <div className="font-bold">{preview.matchedTierName}</div>
               </div>
               <div className="p-2.5 rounded bg-surface-muted">
-                <div className="text-text-muted">الإجمالي شامل الضريبة</div>
+                <div className="text-text-muted">{t('dtf.totalWithVat')}</div>
                 <div className="font-bold text-primary text-sm tabular-nums">{fromMoneyInt(preview.totalWithVatInt).toFixed(2)}</div>
               </div>
               <div className="p-2.5 rounded bg-surface-muted">
-                <div className="text-text-muted">التكلفة التقديرية</div>
+                <div className="text-text-muted">{t('dtf.estimatedCost')}</div>
                 <div className="font-bold tabular-nums">{preview.estimatedCostInt !== null ? fromMoneyInt(preview.estimatedCostInt).toFixed(2) : '—'}</div>
               </div>
               <div className="p-2.5 rounded bg-surface-muted">
-                <div className="text-text-muted">السعر المقترح</div>
+                <div className="text-text-muted">{t('dtf.suggestedPrice')}</div>
                 <div className="font-bold tabular-nums">{preview.suggestedPriceInt !== null ? fromMoneyInt(preview.suggestedPriceInt).toFixed(2) : '—'}</div>
               </div>
               <div className="p-2.5 rounded bg-surface-muted">
-                <div className="text-text-muted">هامش الربح</div>
+                <div className="text-text-muted">{t('dtf.profitMargin')}</div>
                 <div className="font-bold tabular-nums">{preview.marginPct !== null ? `${preview.marginPct}%` : '—'}</div>
               </div>
             </div>
 
             <div className="flex flex-wrap gap-2">
-              {preview.minChargeApplied && <Badge tone="info">تم تطبيق الحد الأدنى للطلب</Badge>}
-              {preview.belowCostWarning && <Badge tone="danger">تحذير: السعر أقل من التكلفة!</Badge>}
-              {preview.lowMarginWarning && <Badge tone="warning">تنبيه: الهامش أقل من الحد الأدنى!</Badge>}
+              {preview.minChargeApplied && <Badge tone="info">{t('dtf.minChargeApplied')}</Badge>}
+              {preview.belowCostWarning && <Badge tone="danger">{t('dtf.warnBelowCost')}</Badge>}
+              {preview.lowMarginWarning && <Badge tone="warning">{t('dtf.warnLowMargin')}</Badge>}
             </div>
           </div>
         )}
       </Section>
 
-      <Section title="عروض أسعار DTF">
+      <Section title={t('dtf.quotesTitle')}>
         <div className="overflow-x-auto text-xs">
           <table className="w-full text-right border-collapse">
             <thead>
               <tr className="border-b border-border text-text-muted">
-                <th className="py-2 px-3">رقم العرض</th>
+                <th className="py-2 px-3">{t('dtf.colQuoteNo')}</th>
                 <th className="py-2 px-3">{t('sewing.customer')}</th>
                 <th className="py-2 px-3">{t('common.date')}</th>
-                <th className="py-2 px-3">الإجمالي</th>
+                <th className="py-2 px-3">{t('dtf.colTotal')}</th>
                 <th className="py-2 px-3">{t('common.status')}</th>
                 <th className="py-2 px-3" />
               </tr>
@@ -198,12 +198,12 @@ export function DtfPricingQuotationsTab() {
                         variant="secondary"
                         onClick={async () => {
                           const ord = await window.api.convertDtfQuotation(q.id)
-                          pushToast('success', `تم التحويل لأمر ${ord.orderNumber}`)
+                          pushToast('success', t('dtf.convertedToOrder', { number: ord.orderNumber }))
                           await qc.invalidateQueries({ queryKey: ['dtf-quotations'] })
                           await qc.invalidateQueries({ queryKey: ['dtf-orders-v2'] })
                         }}
                       >
-                        <ArrowRightLeft className="w-3.5 h-3.5 ml-1" /> تحويل لأمر
+                        <ArrowRightLeft className="w-3.5 h-3.5 ml-1" />{t('dtf.convertToOrder')}
                       </Button>
                     )}
                   </td>

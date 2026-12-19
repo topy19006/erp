@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRight, FileDown, Plus } from 'lucide-react'
 import { fromMoneyInt, fromQtyInt } from '@shared/money'
@@ -14,6 +15,7 @@ export function Customer360View({
   partyId: number
   onBack: () => void
 }) {
+  const { t } = useTranslation()
   const qc = useQueryClient()
   const [tab, setTab] = useState<'overview' | 'orders' | 'financial' | 'custody' | 'designs' | 'activity' | 'docs'>('overview')
   const [fromDate, setFromDate] = useState('')
@@ -62,14 +64,14 @@ export function Customer360View({
   })
 
   const d = dataQ.data
-  if (!d) return <div className="p-6 text-sm text-slate-500">جاري تحميل ملف العميل...</div>
+  if (!d) return <div className="p-6 text-sm text-slate-500">{t('c360.loading')}</div>
 
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between bg-white p-4 rounded-xl border">
         <div>
           <Button variant="ghost" size="sm" onClick={onBack}>
-            <ArrowRight className="w-4 h-4 ml-1" /> عودة للقائمة
+            <ArrowRight className="w-4 h-4 ml-1" />{t('c360.backToList')}
           </Button>
           <h2 className="text-xl font-bold mt-1">
             {d.party.name} <span className="font-mono text-sm text-slate-500">({d.party.code})</span>
@@ -84,7 +86,7 @@ export function Customer360View({
             })
           }
         >
-          <FileDown className="w-4 h-4 ml-1" /> طباعة كشف حساب (PDF)
+          <FileDown className="w-4 h-4 ml-1" />{t('c360.printStatement')}
         </Button>
       </div>
 
@@ -92,58 +94,58 @@ export function Customer360View({
         value={tab}
         onValueChange={(v) => setTab(v as typeof tab)}
         items={[
-          { value: 'overview', label: 'نظرة عامة' },
-          { value: 'orders', label: `الأوامر (${d.orders.length})` },
-          { value: 'financial', label: 'كشف الحساب وأعمار الديون' },
-          { value: 'custody', label: `العهدة (${d.custody.balances.length})` },
-          { value: 'designs', label: `التصاميم (${d.designs.length})` },
-          { value: 'activity', label: 'المتابعة والملاحظات' },
-          { value: 'docs', label: 'المستندات' }
+          { value: 'overview', label: t('c360.tabOverview') },
+          { value: 'orders', label: t('c360.tabOrders', { count: d.orders.length }) },
+          { value: 'financial', label: t('c360.tabFinancial') },
+          { value: 'custody', label: t('c360.tabCustody', { count: d.custody.balances.length }) },
+          { value: 'designs', label: t('c360.tabDesigns', { count: d.designs.length }) },
+          { value: 'activity', label: t('c360.tabActivity') },
+          { value: 'docs', label: t('c360.tabDocs') }
         ]}
       />
 
       {tab === 'overview' && (
         <div className="grid grid-cols-2 md:grid-cols-3 gap-3">
-          <Section title="الرصيد الحالي">
+          <Section title={t('c360.currentBalance')}>
             <div className="text-lg font-bold">
-              {d.overview.balanceInt === null ? '—' : `${fromMoneyInt(d.overview.balanceInt).toFixed(2)} ج.م`}
+              {d.overview.balanceInt === null ? '—' : `${fromMoneyInt(d.overview.balanceInt).toFixed(2)} ${t('common.currencyEgp')}`}
             </div>
           </Section>
-          <Section title="المتأخرات">
+          <Section title={t('c360.overdue')}>
             <div className="text-lg font-bold text-rose-600">
-              {d.overview.overdueInt === null ? '—' : `${fromMoneyInt(d.overview.overdueInt).toFixed(2)} ج.م`}
+              {d.overview.overdueInt === null ? '—' : `${fromMoneyInt(d.overview.overdueInt).toFixed(2)} ${t('common.currencyEgp')}`}
             </div>
           </Section>
-          <Section title="استهلاك الحد الائتماني">
+          <Section title={t('c360.creditUsage')}>
             <div className="text-lg font-bold">
               {d.overview.creditUsedPct === null ? '—' : `${d.overview.creditUsedPct}%`}
             </div>
           </Section>
-          <Section title="إجمالي المبيعات">
+          <Section title={t('c360.lifetimeSales')}>
             <div className="text-lg font-bold">
-              {d.overview.lifetimeSalesInt === null ? '—' : `${fromMoneyInt(d.overview.lifetimeSalesInt).toFixed(2)} ج.م`}
+              {d.overview.lifetimeSalesInt === null ? '—' : `${fromMoneyInt(d.overview.lifetimeSalesInt).toFixed(2)} ${t('common.currencyEgp')}`}
             </div>
           </Section>
-          <Section title="متوسط أيام السداد">
-            <div className="text-lg font-bold">{d.overview.avgPaymentDays} يوم</div>
+          <Section title={t('c360.avgPaymentDays')}>
+            <div className="text-lg font-bold">{d.overview.avgPaymentDays} {t('c360.dayUnit')}</div>
           </Section>
-          <Section title="آخر أمر تشغيل">
+          <Section title={t('c360.lastOrder')}>
             <div className="text-lg font-bold">{d.overview.lastOrderDate ?? '—'}</div>
           </Section>
         </div>
       )}
 
       {tab === 'orders' && (
-        <Section title="أوامر العميل عبر كافة الأقسام">
+        <Section title={t('c360.ordersTitle')}>
           <table className="w-full text-sm text-right border-collapse">
             <thead>
               <tr className="border-b text-slate-600">
-                <th className="p-2">رقم الأمر</th>
-                <th className="p-2">القسم</th>
-                <th className="p-2">الحالة</th>
-                <th className="p-2">الكمية</th>
-                <th className="p-2">سعر البيع</th>
-                <th className="p-2">الربح</th>
+                <th className="p-2">{t('c360.colOrderNo')}</th>
+                <th className="p-2">{t('c360.colDepartment')}</th>
+                <th className="p-2">{t('common.status')}</th>
+                <th className="p-2">{t('c360.colQty')}</th>
+                <th className="p-2">{t('c360.colSellingPrice')}</th>
+                <th className="p-2">{t('c360.colProfit')}</th>
               </tr>
             </thead>
             <tbody>
@@ -153,9 +155,9 @@ export function Customer360View({
                   <td className="p-2">{o.department}</td>
                   <td className="p-2">{o.status}</td>
                   <td className="p-2">{o.qty}</td>
-                  <td className="p-2">{fromMoneyInt(o.sellingPriceInt).toFixed(2)} ج.م</td>
+                  <td className="p-2">{fromMoneyInt(o.sellingPriceInt).toFixed(2)} {t('common.currencyEgp')}</td>
                   <td className="p-2">
-                    {o.profitInt === null ? '—' : `${fromMoneyInt(o.profitInt).toFixed(2)} ج.م`}
+                    {o.profitInt === null ? '—' : `${fromMoneyInt(o.profitInt).toFixed(2)} ${t('common.currencyEgp')}`}
                   </td>
                 </tr>
               ))}
@@ -166,31 +168,31 @@ export function Customer360View({
 
       {tab === 'financial' && (
         <div className="space-y-4">
-          <Section title="نطاق كشف الحساب">
+          <Section title={t('c360.statementRange')}>
             <div className="grid grid-cols-2 gap-3 max-w-md">
-              <Input label="من تاريخ" type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
-              <Input label="إلى تاريخ" type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
+              <Input label={t('c360.fromDate')} type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+              <Input label={t('c360.toDate')} type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
             </div>
           </Section>
           {d.financial.aging && (
-            <Section title="أعمار الديون (Aging)">
+            <Section title={t('c360.agingTitle')}>
               <div className="grid grid-cols-4 gap-3 text-sm">
-                <div>0-30 يوم: <strong>{fromMoneyInt(d.financial.aging.b0_30).toFixed(2)} ج.م</strong></div>
-                <div>31-60 يوم: <strong>{fromMoneyInt(d.financial.aging.b31_60).toFixed(2)} ج.م</strong></div>
-                <div>61-90 يوم: <strong>{fromMoneyInt(d.financial.aging.b61_90).toFixed(2)} ج.م</strong></div>
-                <div>+90 يوم: <strong>{fromMoneyInt(d.financial.aging.b90Plus).toFixed(2)} ج.م</strong></div>
+                <div>{t('c360.aging0')} <strong>{fromMoneyInt(d.financial.aging.b0_30).toFixed(2)} {t('common.currencyEgp')}</strong></div>
+                <div>{t('c360.aging31')} <strong>{fromMoneyInt(d.financial.aging.b31_60).toFixed(2)} {t('common.currencyEgp')}</strong></div>
+                <div>{t('c360.aging61')} <strong>{fromMoneyInt(d.financial.aging.b61_90).toFixed(2)} {t('common.currencyEgp')}</strong></div>
+                <div>{t('c360.aging90')} <strong>{fromMoneyInt(d.financial.aging.b90Plus).toFixed(2)} {t('common.currencyEgp')}</strong></div>
               </div>
             </Section>
           )}
-          <Section title="حركة كشف الحساب">
+          <Section title={t('c360.statementMoves')}>
             <table className="w-full text-sm text-right border-collapse">
               <thead>
                 <tr className="border-b text-slate-600">
-                  <th className="p-2">التاريخ</th>
-                  <th className="p-2">البيان</th>
-                  <th className="p-2">مدين</th>
-                  <th className="p-2">دائن</th>
-                  <th className="p-2">الرصيد التراكمي</th>
+                  <th className="p-2">{t('c360.colDate')}</th>
+                  <th className="p-2">{t('c360.colDescription')}</th>
+                  <th className="p-2">{t('c360.debit')}</th>
+                  <th className="p-2">{t('c360.credit')}</th>
+                  <th className="p-2">{t('c360.runningBalance')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -210,21 +212,21 @@ export function Customer360View({
       )}
 
       {tab === 'custody' && (
-        <Section title="أرصدة وتسوية عهدة العميل">
+        <Section title={t('c360.custodyTitle')}>
           <div className="grid grid-cols-5 gap-2 mb-4 text-sm bg-slate-50 p-3 rounded border">
-            <div>مستلم: {fromQtyInt(d.custody.reconciliation.receivedInt).toNumber()}</div>
-            <div>مستخدم: {fromQtyInt(d.custody.reconciliation.usedInt).toNumber()}</div>
-            <div>مرتجع: {fromQtyInt(d.custody.reconciliation.returnedInt).toNumber()}</div>
-            <div>هالك: {fromQtyInt(d.custody.reconciliation.wasteInt).toNumber()}</div>
-            <div><strong>متبقٍ: {fromQtyInt(d.custody.reconciliation.remainingInt).toNumber()}</strong></div>
+            <div>{t('c360.received')} {fromQtyInt(d.custody.reconciliation.receivedInt).toNumber()}</div>
+            <div>{t('c360.used')} {fromQtyInt(d.custody.reconciliation.usedInt).toNumber()}</div>
+            <div>{t('c360.returned')} {fromQtyInt(d.custody.reconciliation.returnedInt).toNumber()}</div>
+            <div>{t('c360.waste')} {fromQtyInt(d.custody.reconciliation.wasteInt).toNumber()}</div>
+            <div><strong>{t('c360.remaining')} {fromQtyInt(d.custody.reconciliation.remainingInt).toNumber()}</strong></div>
           </div>
           <table className="w-full text-sm text-right border-collapse">
             <thead>
               <tr className="border-b text-slate-600">
-                <th className="p-2">الصنف</th>
-                <th className="p-2">المخزن</th>
-                <th className="p-2">الكمية</th>
-                <th className="p-2">أيام البقاء</th>
+                <th className="p-2">{t('c360.colItem')}</th>
+                <th className="p-2">{t('c360.colLocation')}</th>
+                <th className="p-2">{t('c360.colQty')}</th>
+                <th className="p-2">{t('c360.colDaysHeld')}</th>
               </tr>
             </thead>
             <tbody>
@@ -233,7 +235,7 @@ export function Customer360View({
                   <td className="p-2">{b.itemName}</td>
                   <td className="p-2">{b.locationName}</td>
                   <td className="p-2">{fromQtyInt(b.qtyInt).toNumber()} {b.unit}</td>
-                  <td className="p-2">{b.daysHeld} يوم</td>
+                  <td className="p-2">{b.daysHeld} {t('c360.dayUnit')}</td>
                 </tr>
               ))}
             </tbody>
@@ -242,7 +244,7 @@ export function Customer360View({
       )}
 
       {tab === 'designs' && (
-        <Section title="تصاميم العميل">
+        <Section title={t('c360.designsTitle')}>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
             {d.designs.map((des, i) => (
               <div key={i} className="p-3 border rounded bg-slate-50">
@@ -255,19 +257,19 @@ export function Customer360View({
       )}
 
       {tab === 'activity' && (
-        <Section title="سجل المتابعة والملاحظات">
+        <Section title={t('c360.activityTitle')}>
           <div className="grid grid-cols-1 md:grid-cols-4 gap-2 mb-3">
-            <Select label="النوع" value={actType} onChange={(e) => setActType(e.target.value as typeof actType)}>
-              <option value="call">مكالمة</option>
-              <option value="visit">زيارة</option>
-              <option value="complaint">شكوى</option>
-              <option value="note">ملاحظة</option>
+            <Select label={t('c360.colType')} value={actType} onChange={(e) => setActType(e.target.value as typeof actType)}>
+              <option value="call">{t('c360.actCall')}</option>
+              <option value="visit">{t('c360.actVisit')}</option>
+              <option value="complaint">{t('c360.actComplaint')}</option>
+              <option value="note">{t('c360.actNote')}</option>
             </Select>
-            <Input label="الملخص" value={actSummary} onChange={(e) => setActSummary(e.target.value)} />
-            <Input label="تاريخ المتابعة" type="date" value={followUpDate} onChange={(e) => setFollowUpDate(e.target.value)} />
+            <Input label={t('c360.summary')} value={actSummary} onChange={(e) => setActSummary(e.target.value)} />
+            <Input label={t('c360.followUpDate')} type="date" value={followUpDate} onChange={(e) => setFollowUpDate(e.target.value)} />
             <div className="pt-6">
               <Button onClick={() => actMut.mutate()} disabled={!actSummary.trim()}>
-                <Plus className="w-4 h-4 ml-1" /> إضافة
+                <Plus className="w-4 h-4 ml-1" />{t('c360.add')}
               </Button>
             </div>
           </div>
@@ -277,7 +279,7 @@ export function Customer360View({
               return (
                 <div key={String(row.id)} className="p-2 border rounded flex justify-between">
                   <span>[{String(row.activityType)}] {String(row.summary)}</span>
-                  <span className="text-xs text-slate-500">متابعة: {String(row.followUpDate || '—')}</span>
+                  <span className="text-xs text-slate-500">{t('c360.followUp')} {String(row.followUpDate || '—')}</span>
                 </div>
               )
             })}
@@ -286,13 +288,13 @@ export function Customer360View({
       )}
 
       {tab === 'docs' && (
-        <Section title="المستندات المحلية">
+        <Section title={t('c360.docsTitle')}>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-2 mb-3">
-            <Input label="العنوان" value={docTitle} onChange={(e) => setDocTitle(e.target.value)} />
-            <Input label="المسار" value={docPath} onChange={(e) => setDocPath(e.target.value)} />
+            <Input label={t('c360.docTitle')} value={docTitle} onChange={(e) => setDocTitle(e.target.value)} />
+            <Input label={t('c360.docPath')} value={docPath} onChange={(e) => setDocPath(e.target.value)} />
             <div className="pt-6">
               <Button onClick={() => docMut.mutate()} disabled={!docTitle.trim() || !docPath.trim()}>
-                إرفاق
+                {t('c360.attach')}
               </Button>
             </div>
           </div>

@@ -417,7 +417,8 @@ export const CreateDtfOrderSchema = z.object({
 })
 
 export const CreateInvoiceSchema = z.object({
-  invoiceNumber: z.string().min(2).max(50),
+  /** يُترك فارغًا ليولّد النظام رقمًا متسلسلًا INV-YYYY-NNNN. */
+  invoiceNumber: z.string().trim().max(50).optional(),
   customerId: z.number().int().positive(),
   productionOrderId: z.number().int().positive().optional(),
   /** قيمة البيع قبل ضريبة القيمة المضافة. */

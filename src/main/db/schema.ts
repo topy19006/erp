@@ -2,7 +2,8 @@ import {
   sqliteTable,
   integer,
   text,
-  index
+  index,
+  primaryKey
 } from 'drizzle-orm/sqlite-core'
 
 export const appSettings = sqliteTable('app_settings', {
@@ -2082,4 +2083,109 @@ export const silkOrderPayments = sqliteTable('silk_order_payments', {
   journalEntryId: integer('journal_entry_id'),
   createdBy: integer('created_by'),
   createdAt: text('created_at').notNull()
+})
+
+// ---------------------------------------------------------------------------
+// HR attendance tables.
+// These two tables were created only by the raw SQL bootstrap in client.ts, which
+// kept them outside the typed schema, outside Drizzle queries and outside any
+// future migration. They are defined here additively so schema.ts is the single
+// source of truth for the database shape.
+// The bootstrap DDL also carries UNIQUE(employee_id, month) and
+// UNIQUE(employee_id, work_date) plus the indexes below; those constraints are
+// left in the DDL so this addition stays additive.
+// ---------------------------------------------------------------------------
+export const hrAttendanceAdvances = sqliteTable(
+  'hr_attendance_advances',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    employeeId: integer('employee_id')
+      .notNull()
+      .references(() => employees.id),
+    month: text('month').notNull(), // YYYY-MM
+    absentDays: integer('absent_days').notNull().default(0),
+    advanceAmountInt: integer('advance_amount_int').notNull().default(0),
+    notes: text('notes').notNull().default(''),
+    createdAt: text('created_at').notNull()
+  },
+  (table) => ({
+    monthIdx: index('idx_hr_adj_month').on(table.month)
+  })
+)
+
+export const hrDailyAttendance = sqliteTable(
+  'hr_daily_attendance',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    employeeId: integer('employee_id')
+      .notNull()
+      .references(() => employees.id),
+    workDate: text('work_date').notNull(),
+    status: text('status').notNull().default('present'),
+    checkIn: text('check_in').notNull().default(''),
+    checkOut: text('check_out').notNull().default(''),
+    lateMinutes: integer('late_minutes').notNull().default(0),
+    // REAL in the bootstrap DDL; stored as a number here.
+    overtimeHours: integer('overtime_hours').notNull().default(0),
+    deductionAmountInt: integer('deduction_amount_int').notNull().default(0),
+    notes: text('notes').notNull().default(''),
+    createdAt: text('created_at').notNull()
+  },
+  (table) => ({
+    dateIdx: index('idx_hr_daily_date').on(table.workDate),
+    empDateIdx: index('idx_hr_daily_emp_date').on(table.employeeId, table.workDate)
+  })
+)
+
+// ---------------------------------------------------------------------------
+// Document numbering + standalone credit notes (accounting batch 2).
+// Created by the raw SQL bootstrap in client.ts; defined here additively so
+// schema.ts stays the single source of truth for the database shape.
+// ---------------------------------------------------------------------------
+export const docSequences = sqliteTable(
+  'doc_sequences',
+  {
+    docType: text('doc_type').notNull(),
+    year: integer('year').notNull(),
+    lastSeq: integer('last_seq').notNull().default(0)
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.docType, table.year] })
+  })
+)
+
+export const creditNotes = sqliteTable(
+  'credit_notes',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    noteNumber: text('note_number').notNull().unique(),
+    invoiceId: integer('invoice_id')
+      .notNull()
+      .references(() => invoices.id),
+    customerId: integer('customer_id')
+      .notNull()
+      .references(() => customers.id),
+    issueDate: text('issue_date').notNull(),
+    reason: text('reason').notNull().default(''),
+    subtotalInt: integer('subtotal_int').notNull().default(0),
+    vatInt: integer('vat_int').notNull().default(0),
+    totalInt: integer('total_int').notNull().default(0),
+    status: text('status').notNull().default('issued'),
+    journalEntryId: integer('journal_entry_id'),
+    createdBy: integer('created_by').references(() => users.id),
+    createdAt: text('created_at').notNull()
+  },
+  (table) => ({
+    invoiceIdx: index('idx_credit_notes_invoice').on(table.invoiceId),
+    customerIdx: index('idx_credit_notes_customer').on(table.customerId)
+  })
+)
+
+export const creditNoteLines = sqliteTable('credit_note_lines', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  creditNoteId: integer('credit_note_id')
+    .notNull()
+    .references(() => creditNotes.id),
+  description: text('description').notNull().default(''),
+  amountInt: integer('amount_int').notNull().default(0)
 })

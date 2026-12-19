@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
+import { useSettings } from '@renderer/lib/settings'
 import { useTranslation } from 'react-i18next'
 import type { ColumnDef } from '@tanstack/react-table'
 import { CheckCircle2, Paperclip, Plus, Scissors, Trash2 } from 'lucide-react'
@@ -45,6 +46,8 @@ export function SewingPage() {
   const { t } = useTranslation()
   const qc = useQueryClient()
   const pushToast = useToastStore((s) => s.push)
+  // نسب الهالك الافتراضية من إعدادات التشغيل بدل أرقام مثبتة في الواجهة
+  const settings = useSettings()
 
   const [tab, setTab] = useState<SewingTab>('order')
 
@@ -754,7 +757,7 @@ export function SewingPage() {
                       groupName: 'body',
                       itemId: firstItem,
                       qtyPerPiece: '1.35',
-                      wastePct: '6',
+                      wastePct: String(settings.num('sewing_waste_pct', 6)),
                       sourceDefault: 'own'
                     }
                   ])
@@ -858,7 +861,7 @@ export function SewingPage() {
                       groupName: 'trims',
                       itemId: itemsQuery.data?.[0]?.id ?? 1,
                       qtyPerPiece: '1',
-                      wastePct: '3',
+                      wastePct: String(settings.num('sewing_waste_pct', 3)),
                       sourceDefault: 'own'
                     }
                   ])

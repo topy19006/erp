@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Archive, Eye, FileSpreadsheet, GitMerge, Plus, ShieldBan } from 'lucide-react'
 import { fromMoneyInt } from '@shared/money'
 import { Button } from '@renderer/components/ui/Button'
@@ -13,6 +14,7 @@ import { Customer360View } from './Customer360View'
 import { CustomerReportsTab } from './CustomerReportsTab'
 
 export function CustomersPage() {
+  const { t } = useTranslation()
   const qc = useQueryClient()
   const pushToast = useToastStore((s) => s.push)
   const [tab, setTab] = useState<'list' | 'specs' | 'merge' | 'reports'>('list')
@@ -67,7 +69,7 @@ export function CustomersPage() {
         openingBalanceType: openingType
       }),
     onSuccess: () => {
-      pushToast('success', 'تم حفظ الطرف بنجاح')
+      pushToast('success', t('parties.savedOk'))
       setName('')
       setPhone('')
       setTaxRegNo('')
@@ -91,7 +93,7 @@ export function CustomersPage() {
         confirmDifferentRoleOrStatus: mergeConfirm
       }),
     onSuccess: () => {
-      pushToast('success', 'تم دمج الطرفين بنجاح')
+      pushToast('success', t('parties.mergedOk'))
       void qc.invalidateQueries({ queryKey: ['party-master'] })
     },
     onError: (err) => pushToast('error', err instanceof Error ? err.message : String(err))
@@ -118,17 +120,17 @@ export function CustomersPage() {
   return (
     <div className="space-y-4">
       <PageHeader
-        title="العملاء والموردون (دليل الأطراف الموحّد)"
-        subtitle="إدارة الأطراف، ملف العميل 360، الحد الائتماني، المواصفات، والتقارير"
+        title={t('parties.pageTitle')}
+        subtitle={t('parties.pageSubtitle')}
       />
 
       {(remindersQ.data?.totalAlerts ?? 0) > 0 && (
         <div className="p-3 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 text-xs flex flex-wrap gap-4">
-          <strong>تنبيهات العملاء ({remindersQ.data!.totalAlerts}):</strong>
-          <span>متابعات مستحقة: {remindersQ.data!.followUps.length}</span>
-          <span>تجاوز ائتمان: {remindersQ.data!.overCredit.length}</span>
-          <span>فواتير متأخرة: {remindersQ.data!.overdueInvoices.length}</span>
-          <span>عهدة قديمة: {remindersQ.data!.oldCustody.length}</span>
+          <strong>{t('parties.alertsTitle', { count: remindersQ.data!.totalAlerts })}</strong>
+          <span>{t('parties.followUps')} {remindersQ.data!.followUps.length}</span>
+          <span>{t('parties.overCredit')} {remindersQ.data!.overCredit.length}</span>
+          <span>{t('parties.overdueInvoices')} {remindersQ.data!.overdueInvoices.length}</span>
+          <span>{t('parties.oldCustody')} {remindersQ.data!.oldCustody.length}</span>
         </div>
       )}
 
@@ -136,19 +138,19 @@ export function CustomersPage() {
         value={tab}
         onValueChange={(v) => setTab(v as typeof tab)}
         items={[
-          { value: 'list', label: 'دليل الأطراف والائتمان' },
-          { value: 'specs', label: 'مواصفات العميل والأسعار' },
-          { value: 'merge', label: 'منع التكرار والدمج' },
-          { value: 'reports', label: 'تقارير العملاء' }
+          { value: 'list', label: t('parties.tabList') },
+          { value: 'specs', label: t('parties.tabSpecs') },
+          { value: 'merge', label: t('parties.tabMerge') },
+          { value: 'reports', label: t('parties.tabReports') }
         ]}
       />
 
       {tab === 'list' && (
         <div className="space-y-4">
-          <Section title="إضافة طرف جديد (CUS-NNNN / SUP-NNNN)">
+          <Section title={t('parties.newPartyTitle')}>
             <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
               <Input
-                label="الاسم"
+                label={t('parties.name')}
                 value={name}
                 onChange={async (e) => {
                   const val = e.target.value
@@ -161,70 +163,70 @@ export function CustomersPage() {
                   }
                 }}
               />
-              <Select label="الدور" value={partyRole} onChange={(e) => setPartyRole(e.target.value as typeof partyRole)}>
-                <option value="customer">عميل</option>
-                <option value="supplier">مورد</option>
-                <option value="both">عميل ومورد</option>
+              <Select label={t('parties.role')} value={partyRole} onChange={(e) => setPartyRole(e.target.value as typeof partyRole)}>
+                <option value="customer">{t('parties.roleCustomer')}</option>
+                <option value="supplier">{t('parties.roleSupplier')}</option>
+                <option value="both">{t('parties.roleBoth')}</option>
               </Select>
-              <Select label="النوع" value={partyType} onChange={(e) => setPartyType(e.target.value as typeof partyType)}>
-                <option value="company">شركة / براند</option>
-                <option value="individual">فرد</option>
-                <option value="factory_cmt">مصنع تشغيل (CMT)</option>
-                <option value="internal_dept">قسم داخلي</option>
+              <Select label={t('parties.type')} value={partyType} onChange={(e) => setPartyType(e.target.value as typeof partyType)}>
+                <option value="company">{t('parties.typeCompany')}</option>
+                <option value="individual">{t('parties.typeIndividual')}</option>
+                <option value="factory_cmt">{t('parties.typeFactory')}</option>
+                <option value="internal_dept">{t('parties.typeInternal')}</option>
               </Select>
-              <Input label="الهاتف" value={phone} onChange={(e) => setPhone(e.target.value)} />
-              <Input label="الرقم الضريبي" value={taxRegNo} onChange={(e) => setTaxRegNo(e.target.value)} />
-              <Input label="الحد الائتماني (ج.م)" value={creditLimit} onChange={(e) => setCreditLimit(e.target.value)} />
-              <Input label="الرصيد الافتتاحي (ج.م)" value={openingBalance} onChange={(e) => setOpeningBalance(e.target.value)} />
-              <Select label="طبيعة الرصيد" value={openingType} onChange={(e) => setOpeningType(e.target.value as 'debit' | 'credit')}>
-                <option value="debit">مدين</option>
-                <option value="credit">دائن</option>
+              <Input label={t('parties.phone')} value={phone} onChange={(e) => setPhone(e.target.value)} />
+              <Input label={t('parties.taxRegNo')} value={taxRegNo} onChange={(e) => setTaxRegNo(e.target.value)} />
+              <Input label={t('parties.creditLimit')} value={creditLimit} onChange={(e) => setCreditLimit(e.target.value)} />
+              <Input label={t('parties.openingBalance')} value={openingBalance} onChange={(e) => setOpeningBalance(e.target.value)} />
+              <Select label={t('parties.openingType')} value={openingType} onChange={(e) => setOpeningType(e.target.value as 'debit' | 'credit')}>
+                <option value="debit">{t('parties.debit')}</option>
+                <option value="credit">{t('parties.credit')}</option>
               </Select>
             </div>
 
             {dupWarnings.length > 0 && (
               <div className="mt-3 p-2.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 text-xs flex items-center gap-2">
                 <AlertTriangle className="w-4 h-4 text-amber-600" />
-                تحذير تكرار محتمل: {dupWarnings.map((d) => `${d.code} (${d.name})`).join('، ')}
+                {t('parties.dupWarning')} {dupWarnings.map((d) => `${d.code} (${d.name})`).join(', ')}
               </div>
             )}
 
             <div className="mt-3 flex flex-wrap gap-2">
               <Button onClick={() => saveMut.mutate()} disabled={!name.trim() || saveMut.isPending}>
-                <Plus className="w-4 h-4 ml-1" /> حفظ الطرف
+                <Plus className="w-4 h-4 ml-1" />{t('parties.saveParty')}
               </Button>
               <Button variant="secondary" onClick={() => void window.api.exportPartiesToExcel()}>
-                <FileSpreadsheet className="w-4 h-4 ml-1" /> تصدير Excel
+                <FileSpreadsheet className="w-4 h-4 ml-1" />{t('parties.exportExcel')}
               </Button>
             </div>
           </Section>
 
-          <Section title="قائمة الأطراف">
+          <Section title={t('parties.listTitle')}>
             <div className="mb-3 flex flex-wrap gap-3">
               <Input
-                label="بحث (الاسم / الكود / الهاتف / الرقم الضريبي)"
+                label={t('parties.searchPlaceholder')}
                 value={searchQ}
                 onChange={(e) => setSearchQ(e.target.value)}
               />
-              <Select label="تصفية الدور" value={roleFilter} onChange={(e) => setRoleFilter(e.target.value as typeof roleFilter)}>
-                <option value="all">الكل</option>
-                <option value="customer">العملاء</option>
-                <option value="supplier">الموردون</option>
-                <option value="both">عميل ومورد</option>
+              <Select label={t('parties.filterRole')} value={roleFilter} onChange={(e) => setRoleFilter(e.target.value as typeof roleFilter)}>
+                <option value="all">{t('parties.all')}</option>
+                <option value="customer">{t('parties.customers')}</option>
+                <option value="supplier">{t('parties.suppliers')}</option>
+                <option value="both">{t('parties.roleBoth')}</option>
               </Select>
             </div>
             <div className="overflow-x-auto">
               <table className="w-full text-sm text-right border-collapse">
                 <thead>
                   <tr className="border-b border-slate-200 text-slate-600">
-                    <th className="p-2">الكود</th>
-                    <th className="p-2">الاسم</th>
-                    <th className="p-2">الدور</th>
-                    <th className="p-2">الهاتف</th>
-                    <th className="p-2">الحد الائتماني</th>
-                    <th className="p-2">الرصيد</th>
-                    <th className="p-2">الحالة</th>
-                    <th className="p-2">إجراءات</th>
+                    <th className="p-2">{t('parties.colCode')}</th>
+                    <th className="p-2">{t('parties.name')}</th>
+                    <th className="p-2">{t('parties.role')}</th>
+                    <th className="p-2">{t('parties.phone')}</th>
+                    <th className="p-2">{t('parties.colCreditLimit')}</th>
+                    <th className="p-2">{t('parties.colBalance')}</th>
+                    <th className="p-2">{t('common.status')}</th>
+                    <th className="p-2">{t('parties.colActions')}</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -235,10 +237,10 @@ export function CustomersPage() {
                       <td className="p-2">{String(r.partyRole)}</td>
                       <td className="p-2">{String(r.phone || '—')}</td>
                       <td className="p-2">
-                        {r.creditLimitInt === null ? '—' : `${fromMoneyInt(Number(r.creditLimitInt)).toFixed(2)} ج.م`}
+                        {r.creditLimitInt === null ? '—' : `${fromMoneyInt(Number(r.creditLimitInt)).toFixed(2)} ${t('common.currencyEgp')}`}
                       </td>
                       <td className="p-2">
-                        {r.balanceInt === null ? '—' : `${fromMoneyInt(Number(r.balanceInt)).toFixed(2)} ج.م`}
+                        {r.balanceInt === null ? '—' : `${fromMoneyInt(Number(r.balanceInt)).toFixed(2)} ${t('common.currencyEgp')}`}
                       </td>
                       <td className="p-2">
                         <Badge tone={r.status === 'blocked' ? 'danger' : r.status === 'active' ? 'success' : 'warning'}>
@@ -247,10 +249,10 @@ export function CustomersPage() {
                         </Badge>
                       </td>
                       <td className="p-2 flex gap-1">
-                        <Button size="sm" variant="secondary" onClick={() => setView360Id(Number(r.id))} title="ملف 360">
+                        <Button size="sm" variant="secondary" onClick={() => setView360Id(Number(r.id))} title={t('parties.profile360')}>
                           <Eye className="w-3.5 h-3.5 ml-1" /> 360
                         </Button>
-                        <Button size="sm" variant="ghost" onClick={() => archiveMut.mutate(Number(r.id))} title="أرشفة">
+                        <Button size="sm" variant="ghost" onClick={() => archiveMut.mutate(Number(r.id))} title={t('parties.archive')}>
                           <Archive className="w-4 h-4 text-slate-500" />
                         </Button>
                       </td>
@@ -264,24 +266,24 @@ export function CustomersPage() {
       )}
 
       {tab === 'specs' && (
-        <Section title="مواصفات العميل حسب القسم">
+        <Section title={t('parties.specsTitle')}>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-3">
-            <Select label="الطرف" value={selectedPartyId} onChange={(e) => setSelectedPartyId(Number(e.target.value))}>
-              <option value={0}>— اختر طرفاً —</option>
+            <Select label={t('parties.party')} value={selectedPartyId} onChange={(e) => setSelectedPartyId(Number(e.target.value))}>
+              <option value={0}>{t('parties.selectParty')}</option>
               {(partiesQ.data ?? []).map((p) => (
                 <option key={String(p.id)} value={Number(p.id)}>
                   {String(p.code)} — {String(p.name)}
                 </option>
               ))}
             </Select>
-            <Select label="القسم" value={specDept} onChange={(e) => setSpecDept(e.target.value as typeof specDept)}>
-              <option value="sewing">الخياطة</option>
-              <option value="silkscreen">السلك سكرين</option>
-              <option value="dtf_lc">DTF / القص والنقش</option>
-              <option value="general">عام</option>
+            <Select label={t('parties.department')} value={specDept} onChange={(e) => setSpecDept(e.target.value as typeof specDept)}>
+              <option value="sewing">{t('parties.deptSewing')}</option>
+              <option value="silkscreen">{t('parties.deptSilk')}</option>
+              <option value="dtf_lc">{t('parties.deptDtfLc')}</option>
+              <option value="general">{t('parties.deptGeneral')}</option>
             </Select>
-            <Input label="المواصفة" value={specKey} onChange={(e) => setSpecKey(e.target.value)} />
-            <Input label="القيمة" value={specValue} onChange={(e) => setSpecValue(e.target.value)} />
+            <Input label={t('parties.specKey')} value={specKey} onChange={(e) => setSpecKey(e.target.value)} />
+            <Input label={t('parties.specValue')} value={specValue} onChange={(e) => setSpecValue(e.target.value)} />
           </div>
           <Button
             disabled={!selectedPartyId}
@@ -296,7 +298,7 @@ export function CustomersPage() {
               void qc.invalidateQueries({ queryKey: ['party-specs', selectedPartyId] })
             }}
           >
-            حفظ المواصفة
+            {t('parties.saveSpec')}
           </Button>
           <div className="mt-4 space-y-1 text-sm">
             {(specsQ.data ?? []).map((s) => (
@@ -310,18 +312,18 @@ export function CustomersPage() {
       )}
 
       {tab === 'merge' && (
-        <Section title="دمج الأطراف المكررة وإعادة ربط المستندات">
+        <Section title={t('parties.mergeTitle')}>
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3 mb-3">
-            <Select label="الطرف المكرر (سيُؤرشف)" value={mergeSrc} onChange={(e) => setMergeSrc(Number(e.target.value))}>
-              <option value={0}>— اختر —</option>
+            <Select label={t('parties.mergeSource')} value={mergeSrc} onChange={(e) => setMergeSrc(Number(e.target.value))}>
+              <option value={0}>{t('common.selectPlaceholder')}</option>
               {(partiesQ.data ?? []).map((p) => (
                 <option key={String(p.id)} value={Number(p.id)}>
                   {String(p.code)} — {String(p.name)}
                 </option>
               ))}
             </Select>
-            <Select label="الطرف الباقي (الهدف)" value={mergeTgt} onChange={(e) => setMergeTgt(Number(e.target.value))}>
-              <option value={0}>— اختر —</option>
+            <Select label={t('parties.mergeTarget')} value={mergeTgt} onChange={(e) => setMergeTgt(Number(e.target.value))}>
+              <option value={0}>{t('common.selectPlaceholder')}</option>
               {(partiesQ.data ?? []).map((p) => (
                 <option key={String(p.id)} value={Number(p.id)}>
                   {String(p.code)} — {String(p.name)}
@@ -330,11 +332,11 @@ export function CustomersPage() {
             </Select>
             <label className="flex items-center gap-2 text-sm pt-6">
               <input type="checkbox" checked={mergeConfirm} onChange={(e) => setMergeConfirm(e.target.checked)} />
-              تأكيد الدمج حتى لو اختلف الدور أو الحالة
+              {t('parties.mergeConfirmCheckbox')}
             </label>
           </div>
           <Button onClick={() => mergeMut.mutate()} disabled={!mergeSrc || !mergeTgt}>
-            <GitMerge className="w-4 h-4 ml-1" /> تنفيذ الدمج
+            <GitMerge className="w-4 h-4 ml-1" />{t('parties.executeMerge')}
           </Button>
         </Section>
       )}

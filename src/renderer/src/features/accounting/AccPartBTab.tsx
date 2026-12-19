@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { CheckCircle2, FileDown, Lock, ShieldAlert, ShieldCheck } from 'lucide-react'
 import { fromMoneyInt } from '@shared/money'
@@ -8,6 +9,7 @@ import { Section } from '@renderer/components/ui/Layout'
 import { useToastStore } from '@renderer/components/ui/Toast'
 
 export function AccPartBTab() {
+  const { t } = useTranslation()
   const qc = useQueryClient()
   const pushToast = useToastStore((s) => s.push)
   const today = new Date().toISOString().slice(0, 10)
@@ -44,50 +46,50 @@ export function AccPartBTab() {
 
   return (
     <div className="space-y-4">
-      <Section title="القوائم المالية والتقارير">
+      <Section title={t('accounting.statementsTitle')}>
         <div className="flex flex-wrap items-end gap-3 mb-4">
-          <Input label="من تاريخ" type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
-          <Input label="إلى تاريخ" type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
-          <Select label="القسم (اختياري)" value={dept} onChange={(e) => setDept(e.target.value)}>
-            <option value="">كل الأقسام</option>
-            <option value="sewing">الخياطة</option>
-            <option value="silk_screen">السلك سكرين</option>
+          <Input label={t('accounting.fromDateFull')} type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+          <Input label={t('accounting.toDateFull')} type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
+          <Select label={t('accounting.deptOptional')} value={dept} onChange={(e) => setDept(e.target.value)}>
+            <option value="">{t('accounting.allDepts')}</option>
+            <option value="sewing">{t('accounting.deptSewing')}</option>
+            <option value="silk_screen">{t('accounting.deptSilk')}</option>
             <option value="dtf">DTF</option>
-            <option value="lc">القص والنقش</option>
+            <option value="lc">{t('accounting.deptLc')}</option>
           </Select>
           <label className="flex items-center gap-2 text-xs pb-2">
             <input type="checkbox" checked={includeElim} onChange={(e) => setIncludeElim(e.target.checked)} />
-            تضمين حساب المقاصة الداخلية
+            {t('accounting.includeClearing')}
           </label>
           <Button variant="secondary" onClick={() => void window.api.exportFinancialStatementsPdf(fromDate, toDate)}>
-            <FileDown className="w-4 h-4 ml-1" /> تصدير PDF
+            <FileDown className="w-4 h-4 ml-1" />{t('accounting.exportPdf')}
           </Button>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
           {isQ.data && (
             <div className="p-3 border rounded-lg bg-slate-50 space-y-1">
-              <div className="font-bold border-b pb-1">قائمة الدخل</div>
-              <div>إجمالي الإيرادات: <strong>{fromMoneyInt(isQ.data.totalRevenueInt).toFixed(2)} ج.م</strong></div>
-              <div>إجمالي المصروفات: <strong>{fromMoneyInt(isQ.data.totalExpenseInt).toFixed(2)} ج.م</strong></div>
-              <div>صافي الدخل: <strong className="text-emerald-700">{fromMoneyInt(isQ.data.netIncomeInt).toFixed(2)} ج.م</strong></div>
+              <div className="font-bold border-b pb-1">{t('accounting.incomeStatement')}</div>
+              <div>{t('accounting.totalRevenue')} <strong>{fromMoneyInt(isQ.data.totalRevenueInt).toFixed(2)} {t('common.currencyEgp')}</strong></div>
+              <div>{t('accounting.totalExpense')} <strong>{fromMoneyInt(isQ.data.totalExpenseInt).toFixed(2)} {t('common.currencyEgp')}</strong></div>
+              <div>{t('accounting.netIncome')} <strong className="text-emerald-700">{fromMoneyInt(isQ.data.netIncomeInt).toFixed(2)} {t('common.currencyEgp')}</strong></div>
             </div>
           )}
           {bsQ.data && (
             <div className="p-3 border rounded-lg bg-slate-50 space-y-1">
-              <div className="font-bold border-b pb-1">الميزانية العمومية</div>
-              <div>إجمالي الأصول: <strong>{fromMoneyInt(bsQ.data.totalAssetsInt).toFixed(2)} ج.م</strong></div>
-              <div>إجمالي الالتزامات: <strong>{fromMoneyInt(bsQ.data.totalLiabilitiesInt).toFixed(2)} ج.م</strong></div>
-              <div>حقوق الملكية + صافي الفترة: <strong>{fromMoneyInt(bsQ.data.totalEquityInt).toFixed(2)} ج.م</strong></div>
+              <div className="font-bold border-b pb-1">{t('accounting.balanceSheet')}</div>
+              <div>{t('accounting.totalAssets')} <strong>{fromMoneyInt(bsQ.data.totalAssetsInt).toFixed(2)} {t('common.currencyEgp')}</strong></div>
+              <div>{t('accounting.totalLiabilities')} <strong>{fromMoneyInt(bsQ.data.totalLiabilitiesInt).toFixed(2)} {t('common.currencyEgp')}</strong></div>
+              <div>{t('accounting.totalEquity')} <strong>{fromMoneyInt(bsQ.data.totalEquityInt).toFixed(2)} {t('common.currencyEgp')}</strong></div>
             </div>
           )}
         </div>
       </Section>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Section title="قائمة الإقفال الشهري والسنوي">
+        <Section title={t('accounting.closingTitle')}>
           <div className="flex gap-2 items-end mb-3">
-            <Select label="الفترة" value={periodId} onChange={(e) => setPeriodId(Number(e.target.value))}>
+            <Select label={t('accounting.periodLabel')} value={periodId} onChange={(e) => setPeriodId(Number(e.target.value))}>
               {(periodsQ.data ?? []).map((p) => {
                 const row = p as Record<string, unknown>
                 return (
@@ -102,28 +104,28 @@ export function AccPartBTab() {
               onClick={async () => {
                 try {
                   await window.api.lockPeriodWithChecklist(periodId)
-                  pushToast('success', 'تم إقفال الفترة بنجاح')
+                  pushToast('success', t('accounting.periodClosed'))
                   void qc.invalidateQueries({ queryKey: ['acc-periods'] })
                 } catch (err) {
                   pushToast('error', err instanceof Error ? err.message : String(err))
                 }
               }}
             >
-              <Lock className="w-4 h-4 ml-1" /> قفل الفترة
+              <Lock className="w-4 h-4 ml-1" />{t('accounting.lockPeriod')}
             </Button>
             <Button
               variant="outline"
               onClick={async () => {
                 try {
                   await window.api.runYearEndClose(curYr)
-                  pushToast('success', `تم إقفال السنة المالية ${curYr}`)
+                  pushToast('success', t('accounting.yearClosed', { year: curYr }))
                   void qc.invalidateQueries({ queryKey: ['acc-periods'] })
                 } catch (err) {
                   pushToast('error', err instanceof Error ? err.message : String(err))
                 }
               }}
             >
-              إقفال سنة {curYr}
+              {t('accounting.closeYear', { year: curYr })}
             </Button>
           </div>
           {chkQ.data && (
@@ -142,19 +144,19 @@ export function AccPartBTab() {
           )}
         </Section>
 
-        <Section title="فحص السلامة المحاسبية الشامل">
+        <Section title={t('accounting.integrityTitle')}>
           {intQ.data && (
             <div className="space-y-2 text-xs">
               <div className="flex items-center gap-2 font-bold">
                 {intQ.data.healthy ? (
                   <>
                     <ShieldCheck className="w-5 h-5 text-emerald-600" />
-                    <span className="text-emerald-700">جميع الدفاتر والحسابات الفرعية والمخزون متطابقة</span>
+                    <span className="text-emerald-700">{t('accounting.integrityOk')}</span>
                   </>
                 ) : (
                   <>
                     <ShieldAlert className="w-5 h-5 text-rose-600" />
-                    <span className="text-rose-700">تم اكتشاف {intQ.data.issueCount} عدم تطابق</span>
+                    <span className="text-rose-700">{t('accounting.integrityIssues', { count: intQ.data.issueCount })}</span>
                   </>
                 )}
               </div>

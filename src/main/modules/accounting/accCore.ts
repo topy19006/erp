@@ -1,26 +1,17 @@
 import type Database from 'better-sqlite3'
 import type { UserRole } from '@shared/constants'
 import { writeAuditLog } from '@main/services/audit'
-import { postBalancedJournalEntry } from './service'
+import { getMappedAccountCode, listAccountMapping } from './accountMapping'
+
+export { getMappedAccountCode, listAccountMapping }
+import { assertPeriodOpenForDate, nextFiscalJournalNumber, postSystemJournalEntry } from './service'
+
+export { assertPeriodOpenForDate, nextFiscalJournalNumber }
 
 export function requireAccountingRole(role: UserRole): void {
   if (role !== 'admin' && role !== 'manager' && role !== 'accountant') {
     throw new Error('هذه العملية متاحة للمحاسب أو المدير فقط')
   }
-}
-
-export function getMappedAccountCode(sqlite: Database.Database, mappingKey: string): string {
-  const row = sqlite
-    .prepare(`SELECT account_code AS code FROM account_mapping WHERE mapping_key = ?`)
-    .get(mappingKey) as { code: string } | undefined
-  if (!row) throw new Error(`ربط الحساب غير موجود في account_mapping: ${mappingKey}`)
-  return row.code
-}
-
-export function listAccountMapping(sqlite: Database.Database) {
-  return sqlite
-    .prepare(`SELECT id, mapping_key AS mappingKey, account_code AS accountCode, description FROM account_mapping ORDER BY id ASC`)
-    .all()
 }
 
 export function updateAccountMapping(
@@ -195,38 +186,6 @@ export function setFiscalPeriodStatus(
   })
 }
 
-export function assertPeriodOpenForDate(
-  sqlite: Database.Database,
-  dateStr: string
-): { fiscalYear: number; periodId: number | null } {
-  const d = dateStr.slice(0, 10)
-  const yr = Number(d.slice(0, 4))
-  const period = sqlite
-    .prepare(
-      `SELECT id, status, name_ar AS nameAr
-       FROM acc_fiscal_periods
-       WHERE start_date <= ? AND end_date >= ?
-       LIMIT 1`
-    )
-    .get(d, d) as { id: number; status: string; nameAr: string } | undefined
-
-  if (period && period.status !== 'open') {
-    throw new Error(`الفترة المالية (${period.nameAr}) مغلقة أو مقفولة — لا يمكن الترحيل`)
-  }
-  return { fiscalYear: yr, periodId: period?.id ?? null }
-}
-
-export function nextFiscalJournalNumber(sqlite: Database.Database, fiscalYear: number): string {
-  const prefix = `JE-${fiscalYear}-`
-  const row = sqlite
-    .prepare(
-      `SELECT COALESCE(MAX(CAST(substr(entry_number, 9) AS INTEGER)), 0) + 1 AS nextSeq
-       FROM journal_entries WHERE entry_number LIKE ?`
-    )
-    .get(`${prefix}%`) as { nextSeq: number }
-  return `${prefix}${String(row.nextSeq).padStart(4, '0')}`
-}
-
 export function postHardenedJournalEntry(
   sqlite: Database.Database,
   actorUserId: number,
@@ -243,33 +202,17 @@ export function postHardenedJournalEntry(
   }
 ): { entryId: number; entryNumber: string } {
   requireAccountingRole(actorRole)
-  const { fiscalYear, periodId } = assertPeriodOpenForDate(sqlite, input.entryDate)
-  const entryNumber = nextFiscalJournalNumber(sqlite, fiscalYear)
-
-  const entryId = postBalancedJournalEntry(sqlite, {
-    entryNumber,
+  const { entryId, entryNumber } = postSystemJournalEntry(sqlite, {
+    journalType: input.journalType,
+    entryDate: input.entryDate,
+    createdAt: `${input.entryDate.slice(0, 10)}T12:00:00.000Z`,
     description: input.description,
     referenceType: input.referenceType,
     referenceId: input.referenceId,
-    lines: input.lines,
-    createdAt: `${input.entryDate.slice(0, 10)}T12:00:00.000Z`
+    attachmentPath: input.attachmentPath,
+    reversedEntryId: input.reversedEntryId,
+    lines: input.lines
   })
-
-  sqlite
-    .prepare(
-      `UPDATE journal_entries
-       SET journal_type = ?, fiscal_year = ?, period_id = ?, is_posted = 1,
-           reversed_entry_id = ?, attachment_path = ?
-       WHERE id = ?`
-    )
-    .run(
-      input.journalType,
-      fiscalYear,
-      periodId,
-      input.reversedEntryId ?? null,
-      input.attachmentPath ?? '',
-      entryId
-    )
 
   writeAuditLog(sqlite, {
     userId: actorUserId,

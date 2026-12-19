@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3'
 import type { UserRole } from '@shared/constants'
 import { toMoneyInt } from '@shared/money'
-import { postBalancedJournalEntry } from '@main/modules/accounting/service'
+import { postSystemJournalEntry } from '@main/modules/accounting/service'
 import { getMappedAccountCode, postHardenedJournalEntry } from '@main/modules/accounting/accCore'
 import { writeAuditLog } from '@main/services/audit'
 
@@ -15,14 +15,14 @@ export function postSilkMaterialIssueToWip(
   // Customer custody blanks/materials NEVER post journal entries
   if (ownerType === 'customer' || amountInt <= 0) return
 
-  postBalancedJournalEntry(sqlite, {
-    entryNumber: `JE-SS-ISS-${orderId}-${Date.now()}`,
+  postSystemJournalEntry(sqlite, {
+    journalType: 'system',
     description: `صرف خامات سلك سكرين إلى التشغيل - ${orderNumber}`,
     referenceType: 'silk_order_issue',
     referenceId: String(orderId),
     lines: [
-      { accountCode: '1310', debitInt: amountInt, creditInt: 0 },
-      { accountCode: '1300', debitInt: 0, creditInt: amountInt }
+      { accountCode: getMappedAccountCode(sqlite, 'wip'), debitInt: amountInt, creditInt: 0 },
+      { accountCode: getMappedAccountCode(sqlite, 'inventory'), debitInt: 0, creditInt: amountInt }
     ]
   })
 }
@@ -38,13 +38,13 @@ export function postSilkLaborAndOverheadToWip(
   if (total <= 0) return
 
   const lines: Array<{ accountCode: string; debitInt: number; creditInt: number }> = [
-    { accountCode: '1310', debitInt: total, creditInt: 0 }
+    { accountCode: getMappedAccountCode(sqlite, 'wip'), debitInt: total, creditInt: 0 }
   ]
-  if (laborInt > 0) lines.push({ accountCode: '2200', debitInt: 0, creditInt: laborInt })
-  if (overheadInt > 0) lines.push({ accountCode: '5260', debitInt: 0, creditInt: overheadInt })
+  if (laborInt > 0) lines.push({ accountCode: getMappedAccountCode(sqlite, 'wages_payable'), debitInt: 0, creditInt: laborInt })
+  if (overheadInt > 0) lines.push({ accountCode: getMappedAccountCode(sqlite, 'overhead_applied'), debitInt: 0, creditInt: overheadInt })
 
-  postBalancedJournalEntry(sqlite, {
-    entryNumber: `JE-SS-LOH-${orderId}-${Date.now()}`,
+  postSystemJournalEntry(sqlite, {
+    journalType: 'system',
     description: `تحميل عمالة ومصاريف سلك سكرين - ${orderNumber}`,
     referenceType: 'silk_order_loh',
     referenceId: String(orderId),
@@ -61,14 +61,14 @@ export function postSilkWasteFromWip(
 ): void {
   if (ownerType === 'customer' || wasteInt <= 0) return
 
-  postBalancedJournalEntry(sqlite, {
-    entryNumber: `JE-SS-WST-${orderId}-${Date.now()}`,
+  postSystemJournalEntry(sqlite, {
+    journalType: 'system',
     description: `هالك تشغيل سلك سكرين - ${orderNumber}`,
     referenceType: 'silk_order_waste',
     referenceId: String(orderId),
     lines: [
-      { accountCode: '5150', debitInt: wasteInt, creditInt: 0 },
-      { accountCode: '1310', debitInt: 0, creditInt: wasteInt }
+      { accountCode: getMappedAccountCode(sqlite, 'production_waste'), debitInt: wasteInt, creditInt: 0 },
+      { accountCode: getMappedAccountCode(sqlite, 'wip'), debitInt: 0, creditInt: wasteInt }
     ]
   })
 }
@@ -84,27 +84,27 @@ export function postSilkCompletion(
 
   if (sourceType === 'internal_sewing') {
     // Internal-service transfer to sewing with elimination account 4900
-    postBalancedJournalEntry(sqlite, {
-      entryNumber: `JE-SS-INT-${orderId}-${Date.now()}`,
+    postSystemJournalEntry(sqlite, {
+      journalType: 'system',
       description: `تحويل خدمة طباعة داخلية للخياطة - ${orderNumber}`,
       referenceType: 'silk_internal_transfer',
       referenceId: String(orderId),
       lines: [
-        { accountCode: '5100', debitInt: amountInt, creditInt: 0 },
-        { accountCode: '4900', debitInt: 0, creditInt: amountInt }
+        { accountCode: getMappedAccountCode(sqlite, 'cogs'), debitInt: amountInt, creditInt: 0 },
+        { accountCode: getMappedAccountCode(sqlite, 'internal_elimination'), debitInt: 0, creditInt: amountInt }
       ]
     })
     return
   }
 
-  postBalancedJournalEntry(sqlite, {
-    entryNumber: `JE-SS-FG-${orderId}-${Date.now()}`,
+  postSystemJournalEntry(sqlite, {
+    journalType: 'system',
     description: `إتمام إنتاج تام سلك سكرين - ${orderNumber}`,
     referenceType: 'silk_finished_goods',
     referenceId: String(orderId),
     lines: [
-      { accountCode: '1320', debitInt: amountInt, creditInt: 0 },
-      { accountCode: '1310', debitInt: 0, creditInt: amountInt }
+      { accountCode: getMappedAccountCode(sqlite, 'finished_goods'), debitInt: amountInt, creditInt: 0 },
+      { accountCode: getMappedAccountCode(sqlite, 'wip'), debitInt: 0, creditInt: amountInt }
     ]
   })
 }

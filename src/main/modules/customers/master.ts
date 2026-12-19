@@ -1,9 +1,10 @@
 import type Database from 'better-sqlite3'
+import { getMappedAccountCode } from '@main/modules/accounting/accountMapping'
 import ExcelJS from 'exceljs'
 import { canViewCostAndProfit, type UserRole } from '@shared/constants'
 import { toMoneyInt } from '@shared/money'
 import { writeAuditLog } from '@main/services/audit'
-import { postBalancedJournalEntry } from '@main/modules/accounting/service'
+import { postSystemJournalEntry } from '@main/modules/accounting/service'
 
 export type PartyRole = 'customer' | 'supplier' | 'both'
 export type PartyEntityType = 'individual' | 'company' | 'factory_cmt' | 'internal_dept'
@@ -260,8 +261,8 @@ export function savePartyMaster(
       if (openingInt > 0) {
         const isDebit = (input.openingBalanceType ?? 'debit') === 'debit'
         const partyAcc = input.partyRole === 'supplier' ? '2100' : '1200'
-        postBalancedJournalEntry(sqlite, {
-          entryNumber: `JE-OPEN-${partyId}-${Date.now()}`,
+        postSystemJournalEntry(sqlite, {
+          journalType: 'system',
           createdAt: input.openingBalanceDate ? `${input.openingBalanceDate}T00:00:00.000Z` : nowIso,
           description: `رصيد افتتاحي للطرف ${code} - ${input.name}`,
           referenceType: 'party_opening_balance',
@@ -269,10 +270,10 @@ export function savePartyMaster(
           lines: isDebit
             ? [
                 { accountCode: partyAcc, debitInt: openingInt, creditInt: 0 },
-                { accountCode: '3100', debitInt: 0, creditInt: openingInt }
+                { accountCode: getMappedAccountCode(sqlite, 'opening_equity'), debitInt: 0, creditInt: openingInt }
               ]
             : [
-                { accountCode: '3100', debitInt: openingInt, creditInt: 0 },
+                { accountCode: getMappedAccountCode(sqlite, 'opening_equity'), debitInt: openingInt, creditInt: 0 },
                 { accountCode: partyAcc, debitInt: 0, creditInt: openingInt }
               ]
         })

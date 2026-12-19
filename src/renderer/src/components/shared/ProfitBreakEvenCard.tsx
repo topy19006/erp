@@ -7,6 +7,7 @@ import {
   calculateRealPricingAndBreakEven
 } from '@shared/pricingMath'
 import { Input } from '@renderer/components/ui/FormControls'
+import { useTranslation } from 'react-i18next'
 
 export interface ProfitBreakEvenCardProps {
   qty: number
@@ -22,7 +23,7 @@ export interface ProfitBreakEvenCardProps {
 
 export function ProfitBreakEvenCard({
   qty,
-  unitLabel = 'قطعة',
+  unitLabel,
   materialCostTotalEgp,
   onMaterialCostChange,
   fixedSetupCostEgp = 0,
@@ -31,6 +32,8 @@ export function ProfitBreakEvenCard({
   onProfitPctChange,
   onApplySellingPrice
 }: ProfitBreakEvenCardProps) {
+  const { t } = useTranslation()
+  const unit = unitLabel ?? t('costing.unitPiece')
   const hasInputs =
     materialCostTotalEgp !== null &&
     materialCostTotalEgp > 0 &&
@@ -61,18 +64,18 @@ export function ProfitBreakEvenCard({
       <div className="flex flex-wrap items-center justify-between gap-2">
         <div className="flex items-center gap-2 font-bold text-sm text-text">
           <Calculator size={16} className="text-primary" />
-          <span>التسعير الحقيقي من تكلفة المواد ونقطة التعادل (ربح 10% – 100%)</span>
+          <span>{t('costing.realPricingTitle')}</span>
         </div>
-        <span className="text-xs text-text-muted">الكمية: {qty > 0 ? qty : '—'} {unitLabel}</span>
+        <span className="text-xs text-text-muted">{t('costing.qtyLabel')} {qty > 0 ? qty : '—'} {unit}</span>
       </div>
 
       <div className="grid grid-cols-1 md:grid-cols-3 gap-3 items-end">
         <Input
-          label="تكلفة المواد الفعلية (ج.م)"
+          label={t('costing.materialCost')}
           type="number"
           min="0"
           step="0.01"
-          placeholder="أدخل تكلفة المواد..."
+          placeholder={t('costing.materialCostPlaceholder')}
           value={materialCostTotalEgp === null ? '' : String(materialCostTotalEgp)}
           onChange={(e) => {
             const raw = e.target.value.trim()
@@ -81,31 +84,31 @@ export function ProfitBreakEvenCard({
         />
         <div className="p-2.5 rounded-lg bg-surface border border-border text-xs space-y-1">
           <div className="flex justify-between">
-            <span className="text-text-muted">تكلفة ثابتة / تجهيز:</span>
-            <strong className="tabular-nums">{fixedSetupCostEgp.toFixed(2)} ج.م</strong>
+            <span className="text-text-muted">{t('costing.fixedSetup')}</span>
+            <strong className="tabular-nums">{fixedSetupCostEgp.toFixed(2)} {t('common.currencyEgp')}</strong>
           </div>
           <div className="flex justify-between">
-            <span className="text-text-muted">تشغيل / عمالة إضافية:</span>
-            <strong className="tabular-nums">{otherVariableCostTotalEgp.toFixed(2)} ج.م</strong>
+            <span className="text-text-muted">{t('costing.otherVariable')}</span>
+            <strong className="tabular-nums">{otherVariableCostTotalEgp.toFixed(2)} {t('common.currencyEgp')}</strong>
           </div>
         </div>
         <div className="p-2.5 rounded-lg bg-surface border border-border text-xs space-y-1">
           <div className="flex justify-between">
-            <span className="text-text-muted">إجمالي التكلفة الحقيقية:</span>
+            <span className="text-text-muted">{t('costing.totalRealCost')}</span>
             <strong className="tabular-nums text-text">
-              {calc ? `${calc.totalCostEgp.toFixed(2)} ج.م` : '—'}
+              {calc ? `${calc.totalCostEgp.toFixed(2)} ${t('common.currencyEgp')}` : '—'}
             </strong>
           </div>
           <div className="flex justify-between">
-            <span className="text-text-muted">تكلفة الـ{unitLabel}:</span>
-            <strong className="tabular-nums">{calc ? `${calc.unitCostEgp.toFixed(2)} ج.م` : '—'}</strong>
+            <span className="text-text-muted">{t('costing.unitCostOf')} {unit}:</span>
+            <strong className="tabular-nums">{calc ? `${calc.unitCostEgp.toFixed(2)} ${t('common.currencyEgp')}` : '—'}</strong>
           </div>
         </div>
       </div>
 
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <span className="text-xs font-semibold text-text-muted">اختر نسبة الربح (10% إلى 100%):</span>
+          <span className="text-xs font-semibold text-text-muted">{t('costing.chooseMargin')}</span>
           <div className="flex items-center gap-2">
             <input
               type="range"
@@ -141,29 +144,29 @@ export function ProfitBreakEvenCard({
 
       {!calc ? (
         <div className="text-xs px-3 py-2.5 rounded-lg border border-border bg-surface text-text-muted">
-          أدخل تكلفة المواد الفعلية واختر نسبة الربح (من 10% إلى 100%) لحساب سعر البيع الحقيقي ونقطة التعادل.
+          {t('costing.hint')}
         </div>
       ) : (
         <>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2 text-xs">
             <div className="p-2.5 rounded-lg bg-surface border border-border">
-              <div className="text-text-muted">سعر بيع الـ{unitLabel}</div>
-              <strong className="text-sm text-primary tabular-nums">{calc.unitSellingPriceEgp.toFixed(2)} ج.م</strong>
+              <div className="text-text-muted">{t('costing.sellingPriceOf')} {unit}</div>
+              <strong className="text-sm text-primary tabular-nums">{calc.unitSellingPriceEgp.toFixed(2)} {t('common.currencyEgp')}</strong>
             </div>
             <div className="p-2.5 rounded-lg bg-surface border border-border">
-              <div className="text-text-muted">إجمالي سعر البيع</div>
-              <strong className="text-sm text-primary tabular-nums">{calc.sellingTotalEgp.toFixed(2)} ج.م</strong>
+              <div className="text-text-muted">{t('costing.totalSellingPrice')}</div>
+              <strong className="text-sm text-primary tabular-nums">{calc.sellingTotalEgp.toFixed(2)} {t('common.currencyEgp')}</strong>
             </div>
             <div className="p-2.5 rounded-lg bg-surface border border-border">
-              <div className="text-text-muted">صافي الربح الحقيقي</div>
-              <strong className="text-sm text-emerald-700 tabular-nums">{calc.profitEgp.toFixed(2)} ج.م</strong>
+              <div className="text-text-muted">{t('costing.realNetProfit')}</div>
+              <strong className="text-sm text-emerald-700 tabular-nums">{calc.profitEgp.toFixed(2)} {t('common.currencyEgp')}</strong>
             </div>
             <div className="p-2.5 rounded-lg bg-amber-50/70 border border-amber-300">
-              <div className="text-amber-900">نقطة التعادل</div>
+              <div className="text-amber-900">{t('costing.breakEven')}</div>
               <strong className="text-sm text-amber-950 tabular-nums">
                 {calc.breakEvenUnits === null
-                  ? 'غير محقق'
-                  : `${calc.breakEvenUnits} ${unitLabel} (${calc.breakEvenRevenueEgp?.toFixed(2)} ج.م)`}
+                  ? t('costing.notReached')
+                  : `${calc.breakEvenUnits} ${unit} (${calc.breakEvenRevenueEgp?.toFixed(2)} ${t('common.currencyEgp')})`}
               </strong>
             </div>
           </div>

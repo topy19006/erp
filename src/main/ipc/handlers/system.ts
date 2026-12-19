@@ -1,0 +1,269 @@
+import type Database from 'better-sqlite3'
+import type { IpcHandlerDef } from '../registry'
+import { command, publicCommand, publicQuery, query } from '../registry'
+import { dialog, app } from 'electron'
+import { z } from 'zod'
+import { ActivateLicenseSchema, OfflineUpdateSchema, RestoreBackupSchema } from '@shared/contracts'
+import { APP_VERSION, ROLES } from '@shared/constants'
+import { listRolePermissions, saveRolePermission } from '@main/modules/auth/service'
+import { exportAuditLogsExcel, exportBackupToPath, getCompanyBranding, getLoginHistory, getSystemHealth, queryAuditLogs, runDatabaseMaintenance } from '@main/modules/system/service'
+import { createDatabaseBackup, getBackupDirectory, listBackups, restoreDatabaseBackup } from '@main/services/backup'
+import { loadLicenseFromFile, saveAndVerifyLicenseFile } from '@main/services/license'
+import { applyOfflineUpdate, loadUpdatePackageFromFile } from '@main/services/updater'
+import { writeAuditLog } from '@main/services/audit'
+import { join } from 'path'
+import { readFileSync } from 'fs'
+
+/** مخطط تحقق لأمر SystemAuditLogsInput */
+const SystemAuditLogsInput =   z
+  .object({
+  userId: z.number().int().positive().optional(),
+  action: z.string().optional(),
+  tableName: z.string().optional(),
+  fromDate: z.string().optional(),
+  toDate: z.string().optional(),
+  search: z.string().optional(),
+  limit: z.number().int().positive().optional()
+  })
+
+/** مخطط تحقق لأمر SystemExportAuditInput */
+const SystemExportAuditInput =   z
+  .object({
+  userId: z.number().int().positive().optional(),
+  action: z.string().optional(),
+  tableName: z.string().optional(),
+  fromDate: z.string().optional(),
+  toDate: z.string().optional(),
+  search: z.string().optional()
+  })
+
+/** مخطط تحقق لأمر SystemRolePermissionsInput */
+const SystemRolePermissionsInput = z.object({ roleName: z.enum(ROLES).optional() })
+
+/** مخطط تحقق لأمر SystemSaveRolePermissionInput */
+const SystemSaveRolePermissionInput =   z
+  .object({
+  roleName: z.enum(ROLES),
+  moduleKey: z.string().min(1),
+  canView: z.boolean(),
+  canCreate: z.boolean(),
+  canEdit: z.boolean(),
+  canDelete: z.boolean(),
+  canApprove: z.boolean(),
+  canExport: z.boolean()
+  })
+
+/** مخطط تحقق لأمر SystemLoginHistoryInput */
+const SystemLoginHistoryInput = z.object({ limit: z.number().int().positive().optional() })
+
+
+/** عدد أيام السماح في الترخيص كما هو مضبوط في الإعدادات. */
+function getGraceDaysFromSettings(sqlite: Database.Database): number {
+  const row = sqlite
+    .prepare(`SELECT value FROM app_settings WHERE key = 'license_grace_days'`)
+    .get() as { value: string } | undefined
+  const parsed = row ? Number(row.value) : 7
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : 7
+}
+
+/** أوامر system. الصلاحية والتحقق مفروضان مركزياً من السجل. */
+export function systemHandlers(): IpcHandlerDef[] {
+  return [
+    query({
+      channel: 'backup:list',
+      handler: ({ ctx }) => {
+        return listBackups(ctx.sqlite)
+      }
+    }),
+    query({
+      channel: 'backup:create',
+      handler: async ({ ctx, session }) => {
+        const targetDir = getBackupDirectory(ctx.sqlite, ctx.backupDir)
+        const entry = await createDatabaseBackup(ctx.sqlite, targetDir, 'manual')
+        writeAuditLog(ctx.sqlite, {
+          userId: session.userId,
+          action: 'CREATE_BACKUP',
+          tableName: 'backup_log',
+          recordId: String(entry.id),
+          newValue: entry
+        })
+        return entry
+      }
+    }),
+    command({
+      channel: 'backup:restore',
+      input: RestoreBackupSchema,
+      handler: async ({ ctx, input }) => {
+        const parsed = input
+        const targetDir = getBackupDirectory(ctx.sqlite, ctx.backupDir)
+        const res = await restoreDatabaseBackup(ctx.sqlite, ctx.dbPath, targetDir, parsed.backupId)
+        app.relaunch()
+        app.exit(0)
+        return { success: true, safetyBackupPath: res.safetyBackupPath }
+      }
+    }),
+    command({
+      channel: 'system:audit-logs',
+      input: SystemAuditLogsInput,
+      emptyInputIsValid: true,
+      handler: ({ ctx, input }) => {
+        const parsed = input
+        return queryAuditLogs(ctx.sqlite, parsed)
+      }
+    }),
+    command({
+      channel: 'system:export-audit',
+      input: SystemExportAuditInput,
+      emptyInputIsValid: true,
+      handler: async ({ ctx, input }) => {
+        const parsed = input
+        const win = ctx.getMainWindow()
+        const res = await dialog.showSaveDialog(win!, {
+          title: 'تصدير سجل التدقيق',
+          defaultPath: `audit-log-${new Date().toISOString().slice(0, 10)}.xlsx`,
+          filters: [{ name: 'Excel', extensions: ['xlsx'] }]
+        })
+        if (res.canceled || !res.filePath) return { canceled: true }
+        await exportAuditLogsExcel(ctx.sqlite, parsed, res.filePath)
+        return { canceled: false, filePath: res.filePath }
+      }
+    }),
+    query({
+      channel: 'system:health',
+      handler: ({ ctx }) => {
+        return getSystemHealth(ctx.sqlite)
+      }
+    }),
+    query({
+      channel: 'system:export-backup-to',
+      handler: async ({ ctx, session }) => {
+        const win = ctx.getMainWindow()
+        const res = await dialog.showSaveDialog(win!, {
+          title: 'حفظ نسخة احتياطية في مسار خارجي',
+          defaultPath: `allam-erp-backup-${new Date().toISOString().slice(0, 10)}.db`,
+          filters: [{ name: 'SQLite Database', extensions: ['db', 'sqlite'] }]
+        })
+        if (res.canceled || !res.filePath) return { canceled: true }
+        const out = await exportBackupToPath(ctx.sqlite, session.userId, res.filePath)
+        return { canceled: false, filePath: out.filePath, sizeBytes: out.sizeBytes }
+      }
+    }),
+    command({
+      channel: 'system:role-permissions',
+      input: SystemRolePermissionsInput,
+      emptyInputIsValid: true,
+      handler: ({ ctx, input }) => {
+        const parsed = input
+        return listRolePermissions(ctx.sqlite, parsed.roleName)
+      }
+    }),
+    command({
+      channel: 'system:save-role-permission',
+      input: SystemSaveRolePermissionInput,
+      handler: ({ ctx, session, input }) => {
+        const parsed = input
+        return saveRolePermission(ctx.sqlite, session.userId, parsed)
+      }
+    }),
+    query({
+      channel: 'system:db-maintenance',
+      handler: ({ ctx, session }) => {
+        return runDatabaseMaintenance(ctx.sqlite, session.userId)
+      }
+    }),
+    command({
+      channel: 'system:login-history',
+      input: SystemLoginHistoryInput,
+      emptyInputIsValid: true,
+      handler: ({ ctx, input }) => {
+        const parsed = input
+        return getLoginHistory(ctx.sqlite, parsed.limit)
+      }
+    }),
+    query({
+      channel: 'system:branding',
+      handler: ({ ctx }) => {
+        return getCompanyBranding(ctx.sqlite)
+      }
+    }),
+    publicQuery({
+      channel: 'license:status',
+      handler: ({ ctx }) => {
+        const graceDays = getGraceDaysFromSettings(ctx.sqlite)
+        return loadLicenseFromFile(ctx.licensePath, graceDays)
+      }
+    }),
+    publicCommand({
+      channel: 'license:activate',
+      input: ActivateLicenseSchema,
+      handler: ({ ctx, input }) => {
+        const parsed = input
+        const graceDays = getGraceDaysFromSettings(ctx.sqlite)
+        const status = saveAndVerifyLicenseFile(ctx.licensePath, parsed.licenseJson, graceDays)
+        writeAuditLog(ctx.sqlite, {
+          userId: ctx.getSession()?.userId ?? null,
+          action: 'ACTIVATE_LICENSE',
+          tableName: 'license',
+          recordId: status.machineFingerprint,
+          newValue: { status: status.status, allowed: status.allowed }
+        })
+        return status
+      }
+    }),
+    publicQuery({
+      channel: 'license:select-file',
+      handler: async ({ ctx }) => {
+        const win = ctx.getMainWindow()
+        const openResult = await dialog.showOpenDialog(win ?? undefined!, {
+          title: 'اختر ملف الترخيص',
+          filters: [{ name: 'License File', extensions: ['lic', 'json'] }],
+          properties: ['openFile']
+        })
+        if (openResult.canceled || !openResult.filePaths[0]) return null
+        const raw = readFileSync(openResult.filePaths[0], 'utf8')
+        const graceDays = getGraceDaysFromSettings(ctx.sqlite)
+        return saveAndVerifyLicenseFile(ctx.licensePath, raw, graceDays)
+      }
+    }),
+    command({
+      channel: 'updater:run',
+      input: OfflineUpdateSchema,
+      emptyInputIsValid: true,
+      handler: async ({ ctx, session, input }) => {
+        const parsed = input
+        let pkgPath = parsed.packagePath
+        if (!pkgPath) {
+          const win = ctx.getMainWindow()
+          const picked = await dialog.showOpenDialog(win ?? undefined!, {
+            title: 'اختر حزمة التحديث الأوفلاين',
+            filters: [{ name: 'Update Package', extensions: ['json'] }],
+            properties: ['openFile']
+          })
+          if (picked.canceled || !picked.filePaths[0]) {
+            return {
+              success: false,
+              backupPath: '',
+              appliedMigrations: 0,
+              rolledBack: false,
+              error: 'canceled'
+            }
+          }
+          pkgPath = picked.filePaths[0]
+        }
+
+        const pkg = loadUpdatePackageFromFile(pkgPath)
+        const result = await applyOfflineUpdate(ctx.dbPath, join(ctx.backupDir, 'updates'), pkg)
+
+        writeAuditLog(ctx.sqlite, {
+          userId: session.userId,
+          action: 'OFFLINE_UPDATE',
+          tableName: 'system',
+          recordId: pkg.version ?? APP_VERSION,
+          newValue: result
+        })
+
+        return result
+      }
+    }),
+  ]
+}

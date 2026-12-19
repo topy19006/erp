@@ -95,7 +95,7 @@ describe('Phase 1 Foundation: Auth, Settings, Migrations, Backup & Restore', () 
   it('runs startup migrations after taking pre_migration backup and restores verified backups', async () => {
     const { sqlite } = openDatabase(dbPath)
     const applied = await runStartupMigrations(sqlite, backupDir)
-    expect(applied).toBe(1)
+    expect(applied).toBe(2)
 
     const b1 = await createDatabaseBackup(sqlite, backupDir, 'manual')
     expect(b1.integrityOk).toBe(true)

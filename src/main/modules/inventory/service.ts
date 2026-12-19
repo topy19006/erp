@@ -1,5 +1,6 @@
 import Decimal from 'decimal.js'
 import type Database from 'better-sqlite3'
+import { getMappedAccountCode } from '@main/modules/accounting/accountMapping'
 import { canViewCostAndProfit, type UserRole } from '@shared/constants'
 import type {
   CustomerCustodyRowDto,
@@ -24,7 +25,7 @@ import {
   toQtyInt
 } from '@shared/money'
 import { writeAuditLog } from '@main/services/audit'
-import { postBalancedJournalEntry } from '@main/modules/accounting/service'
+import { postSystemJournalEntry } from '@main/modules/accounting/service'
 
 /**
  * Pure weighted-average unit cost calculation using Decimal (ROUND_HALF_UP).
@@ -162,7 +163,12 @@ function assertSufficientBalance(
   }
 }
 
-function syncItemTotalOwnQty(sqlite: Database.Database, itemId: number): number {
+/**
+ * Recomputes items.current_qty_int from stock_balances, the single source of truth for on-hand
+ * quantity. The stock_balances triggers in client.ts keep the derived column in sync on every
+ * write; this helper exists for explicit refreshes and for repairing a drifted database.
+ */
+export function recomputeItemOnHandQty(sqlite: Database.Database, itemId: number): number {
   const row = sqlite
     .prepare(
       `SELECT COALESCE(SUM(qty_int), 0) AS totalOwnQtyInt
@@ -675,13 +681,13 @@ export function executeInventoryOperation(
             : input.paymentMethod === 'bank'
               ? '1110'
               : '2100'
-        postBalancedJournalEntry(sqlite, {
-          entryNumber: `JE-PUR-${item.id}-${Date.now()}`,
+        postSystemJournalEntry(sqlite, {
+          journalType: 'system',
           description: `توريد مشتريات خامات: ${item.name} (${loc.nameAr})`,
           referenceType: 'stock_movement',
           referenceId: String(item.id),
           lines: [
-            { accountCode: '1300', debitInt: totalValInt, creditInt: 0, department: loc.department },
+            { accountCode: getMappedAccountCode(sqlite, 'inventory'), debitInt: totalValInt, creditInt: 0, department: loc.department },
             { accountCode: creditAcc, debitInt: 0, creditInt: totalValInt }
           ]
         })
@@ -864,14 +870,14 @@ export function executeInventoryOperation(
       if (ownerType === 'own') {
         const totalValInt = multiplyQtyByMoney(qtyInt, item.avgCostInt)
         if (totalValInt > 0) {
-          postBalancedJournalEntry(sqlite, {
-            entryNumber: `JE-ISS-${item.id}-${Date.now()}`,
+          postSystemJournalEntry(sqlite, {
+            journalType: 'system',
             description: `صرف خامات لأمر إنتاج: ${item.name} (${issueLoc.nameAr})`,
             referenceType: 'stock_movement',
             referenceId: String(input.productionOrderId ?? item.id),
             lines: [
-              { accountCode: '1310', debitInt: totalValInt, creditInt: 0, department: issueLoc.department },
-              { accountCode: '1300', debitInt: 0, creditInt: totalValInt, department: issueLoc.department }
+              { accountCode: getMappedAccountCode(sqlite, 'wip'), debitInt: totalValInt, creditInt: 0, department: issueLoc.department },
+              { accountCode: getMappedAccountCode(sqlite, 'inventory'), debitInt: 0, creditInt: totalValInt, department: issueLoc.department }
             ]
           })
         }
@@ -902,14 +908,14 @@ export function executeInventoryOperation(
       if (ownerType === 'own') {
         const totalValInt = multiplyQtyByMoney(qtyInt, item.avgCostInt)
         if (totalValInt > 0) {
-          postBalancedJournalEntry(sqlite, {
-            entryNumber: `JE-RET-${item.id}-${Date.now()}`,
+          postSystemJournalEntry(sqlite, {
+            journalType: 'system',
             description: `مرتجع خامات من التشغيل: ${item.name} (${loc.nameAr})`,
             referenceType: 'stock_movement',
             referenceId: String(input.productionOrderId ?? item.id),
             lines: [
-              { accountCode: '1300', debitInt: totalValInt, creditInt: 0, department: loc.department },
-              { accountCode: '1310', debitInt: 0, creditInt: totalValInt, department: loc.department }
+              { accountCode: getMappedAccountCode(sqlite, 'inventory'), debitInt: totalValInt, creditInt: 0, department: loc.department },
+              { accountCode: getMappedAccountCode(sqlite, 'wip'), debitInt: 0, creditInt: totalValInt, department: loc.department }
             ]
           })
         }
@@ -963,14 +969,14 @@ export function executeInventoryOperation(
       if (ownerType === 'own') {
         const totalValInt = multiplyQtyByMoney(qtyInt, item.avgCostInt)
         if (totalValInt > 0) {
-          postBalancedJournalEntry(sqlite, {
-            entryNumber: `JE-WST-${item.id}-${Date.now()}`,
+          postSystemJournalEntry(sqlite, {
+            journalType: 'system',
             description: `هالك وتالف خامات: ${item.name} (${loc.nameAr})`,
             referenceType: 'stock_movement',
             referenceId: String(item.id),
             lines: [
-              { accountCode: '5150', debitInt: totalValInt, creditInt: 0, department: loc.department },
-              { accountCode: '1300', debitInt: 0, creditInt: totalValInt, department: loc.department }
+              { accountCode: getMappedAccountCode(sqlite, 'production_waste'), debitInt: totalValInt, creditInt: 0, department: loc.department },
+              { accountCode: getMappedAccountCode(sqlite, 'inventory'), debitInt: 0, creditInt: totalValInt, department: loc.department }
             ]
           })
         }
@@ -993,27 +999,27 @@ export function executeInventoryOperation(
       if (ownerType === 'own' && deltaInt !== 0) {
         const absValInt = multiplyQtyByMoney(Math.abs(deltaInt), item.avgCostInt)
         if (absValInt > 0) {
-          postBalancedJournalEntry(sqlite, {
-            entryNumber: `JE-ADJ-${item.id}-${Date.now()}`,
+          postSystemJournalEntry(sqlite, {
+            journalType: 'system',
             description: `تسوية جرد مخزون: ${item.name} (${loc.nameAr})`,
             referenceType: 'stock_movement',
             referenceId: String(item.id),
             lines:
               deltaInt > 0
                 ? [
-                    { accountCode: '1300', debitInt: absValInt, creditInt: 0, department: loc.department },
-                    { accountCode: '5150', debitInt: 0, creditInt: absValInt, department: loc.department }
+                    { accountCode: getMappedAccountCode(sqlite, 'inventory'), debitInt: absValInt, creditInt: 0, department: loc.department },
+                    { accountCode: getMappedAccountCode(sqlite, 'production_waste'), debitInt: 0, creditInt: absValInt, department: loc.department }
                   ]
                 : [
-                    { accountCode: '5150', debitInt: absValInt, creditInt: 0, department: loc.department },
-                    { accountCode: '1300', debitInt: 0, creditInt: absValInt, department: loc.department }
+                    { accountCode: getMappedAccountCode(sqlite, 'production_waste'), debitInt: absValInt, creditInt: 0, department: loc.department },
+                    { accountCode: getMappedAccountCode(sqlite, 'inventory'), debitInt: 0, creditInt: absValInt, department: loc.department }
                   ]
           })
         }
       }
     }
 
-    const nextOwnTotal = syncItemTotalOwnQty(sqlite, item.id)
+    const nextOwnTotal = recomputeItemOnHandQty(sqlite, item.id)
 
     const moveInfo = insertMovement.run(
       item.id,

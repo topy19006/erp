@@ -460,7 +460,10 @@ export function generateReport(
                   COALESCE(AVG(sm.unit_cost_int), i.avg_cost_int) AS avgUnitCostInt
            FROM stock_movements sm
            INNER JOIN items i ON i.id = sm.item_id
-           WHERE sm.movement_type = 'out'
+           -- 'issue_to_order' هو نوع الصرف اللي التطبيق بيسجله فعلاً، و'out' نوع قديم
+           -- لسه موجود في بيانات التنصيبات القديمة. الاعتماد على 'out' لوحده كان بيخلي
+           -- تقرير الاستهلاك فاضي على أي بيانات جديدة.
+           WHERE sm.movement_type IN ('issue_to_order', 'out')
              AND sm.created_at BETWEEN @from AND @to
            GROUP BY i.id
            ORDER BY consumedQtyInt DESC`
