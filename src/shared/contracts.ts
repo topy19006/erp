@@ -2074,6 +2074,26 @@ export const CreateLcOrderSchema = z.object({
     .min(1)
 })
 
+/**
+ * إنشاء أمر إنتاج من شاشة القسم بعد موافقة صريحة على التكلفة المعروضة.
+ * approved لازم تكون true؛ غير كده مفيش أمر بيتعمل.
+ */
+export const CreateApprovedOrderSchema = z.discriminatedUnion('department', [
+  z.object({
+    department: z.literal('silk_screen'),
+    approved: z.boolean(),
+    payload: CreateSilkOrderV2Schema
+  }),
+  z.object({ department: z.literal('dtf'), approved: z.boolean(), payload: CreateDtfOrderV2Schema }),
+  z.object({ department: z.literal('lc'), approved: z.boolean(), payload: CreateLcOrderSchema }),
+  z.object({
+    department: z.literal('sewing'),
+    approved: z.boolean(),
+    payload: CreateMatrixSewingOrderSchema
+  })
+])
+export type CreateApprovedOrderInput = z.infer<typeof CreateApprovedOrderSchema>
+
 export const TransitionLcOrderSchema = z.object({
   orderId: z.number().int().positive(),
   nextStatus: z.enum(['draft', 'approved', 'in_progress', 'completed', 'delivered', 'cancelled']),
@@ -2526,6 +2546,7 @@ export interface IpcApi {
     input: z.infer<typeof ComputeCostSchema>
   ) => Promise<CostEngineResult & { recipeId: number; recipeName: string; department: string }>
   getCostSnapshot: (refType: 'order' | 'invoice', refId: number) => Promise<CostSnapshotDto | null>
+  createApprovedDepartmentOrder: (input: CreateApprovedOrderInput) => Promise<ApprovedOrderResultDto>
 }
 
 export const ORDER_STATUS_LIST = ORDER_STATUSES
@@ -2611,6 +2632,13 @@ export interface CostSnapshotDto {
   profitEgp: number
   marginPct: number
   createdAt: string
+}
+
+export interface ApprovedOrderResultDto {
+  orderId: number
+  orderNumber: string
+  department: CostDepartmentKey
+  snapshot: CostSnapshotDto | null
 }
 
 export const SaveCostMaterialSchema = z.object({

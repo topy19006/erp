@@ -44,6 +44,7 @@ const api: IpcApi = {
   deleteCostRecipe: (id) => ipcRenderer.invoke('costing:delete-recipe', { id }),
   computeCost: (input) => ipcRenderer.invoke('costing:compute', input),
   getCostSnapshot: (refType, refId) => ipcRenderer.invoke('costing:snapshot', { refType, refId }),
+  createApprovedDepartmentOrder: (input) => ipcRenderer.invoke('costing:create-approved-order', input),
   getSilkOrderSettlementSummary: (productionOrderId) =>
     ipcRenderer.invoke('silk:settlement-summary', { productionOrderId }),
   recordSilkOrderPayment: (input) => ipcRenderer.invoke('silk:record-payment', input),

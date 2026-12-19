@@ -12,6 +12,8 @@ import { Section } from '@renderer/components/ui/Layout'
 import { PageHeader } from '@renderer/components/ui/PageHeader'
 import { Tabs } from '@renderer/components/ui/Tabs'
 import { ProfitBreakEvenCard } from '@renderer/components/shared/ProfitBreakEvenCard'
+import { CostApprovalPanel } from '@renderer/components/shared/CostApprovalPanel'
+import { localIsoDate } from '@renderer/lib/format'
 import { CostCurveChart } from './CostCurveChart'
 import {
   SilkScreenInksTab,
@@ -100,6 +102,16 @@ export function SilkScreenPage() {
     }
   ])
 
+  const customersQ = useQuery({
+    queryKey: ['parties', 'customer'],
+    queryFn: () => window.api.listParties('customer')
+  })
+  const [customerId, setCustomerId] = useState<number>(0)
+  const [productName, setProductName] = useState('تيشيرت')
+  const [designName, setDesignName] = useState('تصميم')
+  const [sizeLabel, setSizeLabel] = useState('M')
+  const [dueDate, setDueDate] = useState(localIsoDate())
+
   const [preview, setPreview] = useState<SilkCalculatorPreviewDto | null>(null)
   const [calcError, setCalcError] = useState<string | null>(null)
   const [expandedCat, setExpandedCat] = useState<string | null>(null)
@@ -161,6 +173,64 @@ export function SilkScreenPage() {
     colors,
     t
   ])
+
+  const approveSilkOrder = async (): Promise<{ orderNumber: string } | null> => {
+    const targetCustomer = customerId || customersQ.data?.[0]?.id
+    if (!targetCustomer) throw new Error(t('silkscreen.pickCustomer'))
+    if (!Number(goodQty)) throw new Error(t('silkscreen.qtyRequired'))
+    const res = await window.api.createApprovedDepartmentOrder({
+      department: 'silk_screen',
+      approved: true,
+      payload: {
+        sourceType: 'external',
+        customerId: targetCustomer,
+        productName: productName.trim() || 'منتج',
+        designName: designName.trim() || 'تصميم',
+        positionsText: 'صدر',
+        pressType,
+        fabricType,
+        priority: isRush ? 'urgent' : 'normal',
+        startDate: localIsoDate(),
+        dueDate: dueDate || localIsoDate(),
+        designImagePath: '',
+        designVersion: 'v1',
+        customerApproved: true,
+        isRush,
+        sellingPricePerPiece: Number(sellingPrice) || 0,
+        approveImmediately: true,
+        matrix: [
+          {
+            size: sizeLabel.trim() || 'M',
+            garmentColor: 'أسود',
+            qty: Math.max(1, Math.round(Number(goodQty) || 1)),
+            blanksSource,
+            blankItemId: blanksSource === 'own' && blankItemId > 0 ? blankItemId : null
+          }
+        ],
+        positions: [
+          {
+            positionType: 'front',
+            widthCm: 28,
+            heightCm: 32,
+            offsetFromCollarCm: 8,
+            offsetFromCenterCm: 0,
+            referencePoint: 'collar'
+          }
+        ],
+        colors: colors.map((c) => ({
+          colorName: c.name || 'لون',
+          isUnderbase: c.isUnderbase,
+          inkTypeId: c.recipeId > 0 ? null : c.inkTypeId || null,
+          recipeId: c.recipeId > 0 ? c.recipeId : null,
+          meshCount: Math.max(10, Number(c.meshCount) || 55),
+          areaCm2: Math.max(1, Number(c.areaCm2) || 100),
+          coveragePct: Math.min(100, Math.max(0, Number(c.coveragePct) || 0)),
+          screenMode: c.screenMode
+        }))
+      }
+    })
+    return { orderNumber: res.orderNumber }
+  }
 
   const addColor = () => {
     setColors((prev) => [
@@ -558,6 +628,65 @@ export function SilkScreenPage() {
                     })}
                   </div>
                 </Section>
+
+                <CostApprovalPanel
+                  lines={preview.detailedLines.map((line) => ({
+                    key: line.category,
+                    category: line.category,
+                    description: line.description,
+                    isFixed: line.isFixed,
+                    costInt: line.estimatedInt
+                  }))}
+                  totals={{
+                    qty: Number(goodQty) || 0,
+                    unitLabel: 'قطعة',
+                    totalCostInt: preview.estimatedCostInt,
+                    unitCostInt: preview.costPerGoodPieceInt,
+                    sellingInt: preview.sellingPriceInt,
+                    profitInt: preview.profitInt,
+                    marginPctInt: preview.profitMarginPctInt
+                  }}
+                  resetKey={JSON.stringify([goodQty, fabricType, pressType, blanksSource, blankItemId, isRush, sellingPrice, colors])}
+                  approveDisabledReason={!Number(goodQty) ? t('silkscreen.qtyRequired') : null}
+                  onApprove={approveSilkOrder}
+                  onOpenOrders={() => setTab('orders')}
+                >
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+                    <Select
+                      label={t('approval.customer')}
+                      value={customerId}
+                      onChange={(e) => setCustomerId(Number(e.target.value))}
+                    >
+                      <option value={0}>—</option>
+                      {(customersQ.data ?? []).map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </Select>
+                    <Input
+                      label={t('approval.productName')}
+                      value={productName}
+                      onChange={(e) => setProductName(e.target.value)}
+                    />
+                    <Input
+                      label={t('approval.designName')}
+                      value={designName}
+                      onChange={(e) => setDesignName(e.target.value)}
+                    />
+                    <Input
+                      label={t('approval.sizeLabel')}
+                      value={sizeLabel}
+                      onChange={(e) => setSizeLabel(e.target.value)}
+                    />
+                    <Input
+                      label={t('approval.dueDate')}
+                      type="date"
+                      value={dueDate}
+                      onChange={(e) => setDueDate(e.target.value)}
+                    />
+                  </div>
+                </CostApprovalPanel>
 
                 <Section title={t('silkscreen.costCurveTitle')}>
                   <CostCurveChart

@@ -921,7 +921,39 @@ export const ar = {
     repWipStage: 'التشغيل الجاري حسب المرحلة',
     repCustomerRec: 'تسوية أمانة العملاء',
     exportExcel: 'Excel',
-    exportPdf: 'PDF'
+    exportPdf: 'PDF',
+    approvalInCostSheet: 'الموافقة وإنشاء الأمر من ورقة التكلفة تحت جدول المصفوفة.'
+  },
+  approval: {
+    title: 'ورقة التكلفة والموافقة',
+    hint: 'كل بند تكلفة بسطره — أي تعديل في أي مدخل بيحدّث الأرقام فورًا، والأمر ما بيتعملش غير بعد موافقتك',
+    colLine: 'البند',
+    colCategory: 'النوع',
+    colType: 'ثابت/متغير',
+    colCost: 'التكلفة (ج)',
+    fixed: 'ثابت',
+    variable: 'متغير',
+    totalCost: 'إجمالي التكلفة',
+    unitCost: 'التكلفة/وحدة',
+    totalSelling: 'إجمالي البيع',
+    profit: 'الربح',
+    margin: 'الهامش',
+    review: 'مراجعة وموافقة',
+    approve: 'موافق — اعمل أمر',
+    backToEdit: 'رجوع للتعديل',
+    creating: 'بيتعمل أمر الإنتاج...',
+    confirmQuestion: 'راجع الأرقام: توافق على إنشاء أمر الإنتاج بالتكلفة دي؟',
+    approved: 'اتعمل أمر الإنتاج',
+    openOrders: 'افتح الأوامر',
+    noLines: 'املأ المدخلات عشان تظهر بنود التكلفة',
+    snapshotNote: 'الأسعار بتتجمّد على الأمر وقت الموافقة؛ تغيير أي سعر بعد كده ما بيغيّرش الأمر.',
+    orderData: 'بيانات الأمر',
+    customer: 'العميل',
+    productName: 'المنتج',
+    designName: 'التصميم',
+    sizeLabel: 'المقاس',
+    dueDate: 'تاريخ التسليم',
+    jobName: 'اسم الشغل'
   },
   costing: {
     title: 'الخامات والتكلفة',
@@ -1008,6 +1040,8 @@ export const ar = {
     healthyMarginAlert: 'هامش ربح جيد ومربح'
   },
   silkscreen: {
+    pickCustomer: 'اختر عميل للأمر',
+    qtyRequired: 'أدخل الكمية الأول',
     settleTitle: 'التسوية والتحصيل المالي — سلك سكرين',
     settleTotalDue: 'إجمالي المستحق',
     settlePaid: 'المحصل سابقاً',
@@ -1274,7 +1308,9 @@ export const ar = {
     maintTitle: 'سجل صيانة الطابعات',
     calibrationTitle: 'مقترحات معايرة استهلاك DTF',
     tabPricing: 'التسعير وعروض الأسعار',
-    tabReports: 'تقارير DTF والتحليلات'
+    tabReports: 'تقارير DTF والتحليلات',
+    pickCustomer: 'اختر عميل للأمر',
+    designRequired: 'أدخل تصميم واحد على الأقل'
   },
   lc: {
     reportsTitle: 'تقارير قسم القص والنقش',
@@ -1474,6 +1510,8 @@ export const ar = {
     colUsable: 'قابل للاستخدام',
     yes: 'نعم',
     no: 'لا',
+    pickCustomer: 'اختر عميل للأمر',
+    machineMaterialRequired: 'اختر الماكينة والخامة الأول',
   },
   accounting: {
     cashTitle: 'الخزن والحسابات البنكية',

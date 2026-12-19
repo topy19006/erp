@@ -24,7 +24,7 @@ import {
 import { rolesForPermission } from '@main/ipc/permissions'
 import { formatZodError } from '@main/ipc/validation'
 
-const TOTAL_CHANNELS = 306
+const TOTAL_CHANNELS = 307
 
 function sessionFor(role: UserRole): AppSessionInfo {
   return {

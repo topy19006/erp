@@ -3,7 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useSettings } from '@renderer/lib/settings'
 import { useTranslation } from 'react-i18next'
 import type { ColumnDef } from '@tanstack/react-table'
-import { CheckCircle2, Paperclip, Plus, Scissors, Trash2 } from 'lucide-react'
+import { Paperclip, Plus, Trash2 } from 'lucide-react'
 import {
   BOM_GROUPS,
   SKILL_LEVELS,
@@ -28,6 +28,7 @@ import { Section } from '@renderer/components/ui/Layout'
 import { Modal } from '@renderer/components/ui/Modal'
 import { PageHeader } from '@renderer/components/ui/PageHeader'
 import { ProfitBreakEvenCard } from '@renderer/components/shared/ProfitBreakEvenCard'
+import { CostApprovalPanel } from '@renderer/components/shared/CostApprovalPanel'
 import { Tabs } from '@renderer/components/ui/Tabs'
 import { useToastStore } from '@renderer/components/ui/Toast'
 import { SewingShopFloorPanel } from './SewingShopFloorPanel'
@@ -185,31 +186,43 @@ export function SewingPage() {
     sellingPrice
   ])
 
-  async function handleCreateOrder(initialStatus: 'draft' | 'confirmed') {
+  function buildSewingInput(initialStatus: 'draft' | 'confirmed') {
     const targetCustomer = customerId || customersQuery.data?.[0]?.id
-    if (!targetCustomer || !activeStyle || !activeVersion || totalMatrixQty <= 0) return
+    if (!targetCustomer || !activeStyle || !activeVersion || totalMatrixQty <= 0) return null
+    return {
+      customerId: targetCustomer,
+      styleId: activeStyle.id,
+      styleVersionId: activeVersion.id,
+      mode,
+      startDate,
+      dueDate,
+      notes,
+      matrix: matrixCells,
+      sourceOverrides,
+      serviceFeePerPiece: Number(serviceFee) || 0,
+      chargeOwnTrims,
+      sellingPricePerPiece: mode === 'own' ? Number(sellingPrice) || 0 : 0,
+      initialStatus
+    } as const
+  }
+
+  async function approveSewingOrder(): Promise<{ orderNumber: string } | null> {
+    const payload = buildSewingInput('confirmed')
+    if (!payload) return null
     try {
-      await window.api.createMatrixSewingOrder({
-        customerId: targetCustomer,
-        styleId: activeStyle.id,
-        styleVersionId: activeVersion.id,
-        mode,
-        startDate,
-        dueDate,
-        notes,
-        matrix: matrixCells,
-        sourceOverrides,
-        serviceFeePerPiece: Number(serviceFee) || 0,
-        chargeOwnTrims,
-        sellingPricePerPiece: mode === 'own' ? Number(sellingPrice) || 0 : 0,
-        initialStatus
+      const res = await window.api.createApprovedDepartmentOrder({
+        department: 'sewing',
+        approved: true,
+        payload
       })
       pushToast('success', t('sewing.createdOk'))
       setMatrixMap({})
       setPreview(null)
       await qc.invalidateQueries({ queryKey: ['production-orders'] })
+      return { orderNumber: res.orderNumber }
     } catch (err) {
       pushToast('error', err instanceof Error ? err.message : 'Error')
+      throw err
     }
   }
 
@@ -637,6 +650,54 @@ export function SewingPage() {
             )}
           </div>
 
+          {preview && (
+            <div className="xl:col-span-8">
+              <CostApprovalPanel
+                lines={[
+                  ...preview.requirements.map((req) => ({
+                    key: `${req.itemId}-${req.groupName}`,
+                    category: req.groupName,
+                    description: req.itemName,
+                    isFixed: false,
+                    costInt:
+                      req.avgCostInt === null
+                        ? null
+                        : Math.round((req.avgCostInt * req.totalWithWasteInt) / 1000)
+                  })),
+                  {
+                    key: 'labor',
+                    category: 'labor',
+                    description: t('sewing.laborCost'),
+                    isFixed: false,
+                    costInt: preview.laborCostInt
+                  },
+                  {
+                    key: 'overhead',
+                    category: 'overhead',
+                    description: t('sewing.overheadCost'),
+                    isFixed: false,
+                    costInt: preview.overheadCostInt
+                  }
+                ]}
+                totals={{
+                  qty: preview.totalQty,
+                  unitLabel: 'قطعة',
+                  totalCostInt: preview.estimatedCostInt,
+                  unitCostInt:
+                    preview.totalQty > 0 && preview.estimatedCostInt !== null
+                      ? Math.round(preview.estimatedCostInt / preview.totalQty)
+                      : null,
+                  sellingInt: preview.sellingPriceInt,
+                  profitInt: preview.profitInt,
+                  marginPctInt: preview.profitMarginPctInt
+                }}
+                resetKey={JSON.stringify([matrixCells, mode, serviceFee, sellingPrice, chargeOwnTrims, sourceOverrides, startDate, dueDate])}
+                approveDisabledReason={totalMatrixQty <= 0 ? t('sewing.matrixTitle') : null}
+                onApprove={approveSewingOrder}
+              />
+            </div>
+          )}
+
           {/* Right Column: Live Costing Summary */}
           <div className="xl:col-span-4 sys-card p-[var(--card-p)] flex flex-col gap-4 sticky top-14">
             <div className="flex items-center justify-between">
@@ -720,22 +781,8 @@ export function SewingPage() {
                   </strong>
                 </div>
 
-                <div className="flex flex-col gap-2 pt-2 border-t border-border">
-                  <Button
-                    type="button"
-                    onClick={() => void handleCreateOrder('confirmed')}
-                  >
-                    <Icon icon={CheckCircle2} size={14} />
-                    <span>{t('sewing.approveOrderBtn')}</span>
-                  </Button>
-                  <Button
-                    variant="secondary"
-                    type="button"
-                    onClick={() => void handleCreateOrder('draft')}
-                  >
-                    <Icon icon={Scissors} size={14} />
-                    <span>{t('sewing.saveDraftBtn')}</span>
-                  </Button>
+                <div className="pt-2 border-t border-border text-[11px] text-text-muted">
+                  {t('sewing.approvalInCostSheet')}
                 </div>
               </div>
             )}

@@ -11,6 +11,8 @@ import { Section } from '@renderer/components/ui/Layout'
 import { PageHeader } from '@renderer/components/ui/PageHeader'
 import { Tabs } from '@renderer/components/ui/Tabs'
 import { ProfitBreakEvenCard } from '@renderer/components/shared/ProfitBreakEvenCard'
+import { CostApprovalPanel } from '@renderer/components/shared/CostApprovalPanel'
+import { localIsoDate } from '@renderer/lib/format'
 import { DtfCostCurveChart } from './DtfCostCurveChart'
 import { DtfConsumablesTab, DtfPrintersTab, DtfRatesTab } from './DtfMasterTabs'
 import { DtfOrdersTab } from './DtfOrdersTab'
@@ -62,6 +64,14 @@ export function DtfPage() {
     }
   ])
 
+  const customersQ = useQuery({
+    queryKey: ['parties', 'customer'],
+    queryFn: () => window.api.listParties('customer')
+  })
+  const [customerId, setCustomerId] = useState<number>(0)
+  const [jobName, setJobName] = useState('شغل DTF')
+  const [dueDate, setDueDate] = useState(localIsoDate())
+
   const [preview, setPreview] = useState<DtfPreviewV2Dto | null>(null)
   const [calcError, setCalcError] = useState<string | null>(null)
   const [expandedCat, setExpandedCat] = useState<string | null>(null)
@@ -111,6 +121,45 @@ export function DtfPage() {
     printersQ.data,
     t
   ])
+
+  const approveDtfOrder = async (): Promise<{ orderNumber: string } | null> => {
+    const targetCustomer = customerId || customersQ.data?.[0]?.id
+    if (!targetCustomer) throw new Error(t('dtf.pickCustomer'))
+    if (designs.length === 0) throw new Error(t('dtf.designRequired'))
+    const res = await window.api.createApprovedDepartmentOrder({
+      department: 'dtf',
+      approved: true,
+      payload: {
+        serviceType: includePressing ? 'pressing' : 'film_only',
+        sourceType: 'external',
+        customerId: targetCustomer,
+        jobName: jobName.trim() || 'شغل DTF',
+        printerId: printersQ.data?.[0]?.id ?? null,
+        qualityMode,
+        whiteInkMode: true,
+        priority: isRush ? 'urgent' : 'normal',
+        shiftName: 'صباحي',
+        supervisorName: '',
+        startDate: localIsoDate(),
+        dueDate: dueDate || localIsoDate(),
+        isRush,
+        isSpecialFilm,
+        sellingPriceTotal: Number(sellingTotal) || 0,
+        approveImmediately: true,
+        designs: designs.map((d) => ({
+          designName: d.name || 'تصميم',
+          imagePath: '',
+          widthCm: Math.max(1, Number(d.widthCm) || 10),
+          heightCm: Math.max(1, Number(d.heightCm) || 10),
+          qty: Math.max(1, Math.round(Number(d.qty) || 1)),
+          allowRotation: d.allowRotation,
+          customerApproved: true,
+          notes: ''
+        }))
+      }
+    })
+    return { orderNumber: res.orderNumber }
+  }
 
   const addDesign = () => {
     setDesigns((p) => [
@@ -405,6 +454,55 @@ export function DtfPage() {
                     })}
                   </div>
                 </Section>
+
+                <CostApprovalPanel
+                  lines={preview.detailedLines.map((line) => ({
+                    key: line.category,
+                    category: line.category,
+                    description: line.description,
+                    isFixed: line.isFixed,
+                    costInt: line.estimatedInt
+                  }))}
+                  totals={{
+                    qty: designs.reduce((sum, d) => sum + (Number(d.qty) || 0), 0),
+                    unitLabel: 'ترانسفير',
+                    totalCostInt: preview.estimatedCostInt,
+                    unitCostInt: preview.costPerTransferInt,
+                    sellingInt: preview.sellingPriceInt,
+                    profitInt: preview.profitInt,
+                    marginPctInt: preview.profitMarginPctInt
+                  }}
+                  resetKey={JSON.stringify([designs, qualityMode, whiteCov, includePressing, blanksSource, isRush, isSpecialFilm, sellingTotal])}
+                  approveDisabledReason={designs.length === 0 ? t('dtf.designRequired') : null}
+                  onApprove={approveDtfOrder}
+                  onOpenOrders={() => setTab('orders')}
+                >
+                  <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+                    <Select
+                      label={t('approval.customer')}
+                      value={customerId}
+                      onChange={(e) => setCustomerId(Number(e.target.value))}
+                    >
+                      <option value={0}>—</option>
+                      {(customersQ.data ?? []).map((c) => (
+                        <option key={c.id} value={c.id}>
+                          {c.name}
+                        </option>
+                      ))}
+                    </Select>
+                    <Input
+                      label={t('approval.jobName')}
+                      value={jobName}
+                      onChange={(e) => setJobName(e.target.value)}
+                    />
+                    <Input
+                      label={t('approval.dueDate')}
+                      type="date"
+                      value={dueDate}
+                      onChange={(e) => setDueDate(e.target.value)}
+                    />
+                  </div>
+                </CostApprovalPanel>
 
                 <Section title={t('dtf.costCurveTitle')}>
                   <DtfCostCurveChart points={preview.costCurve} title={t('dtf.costCurveTitle')} />

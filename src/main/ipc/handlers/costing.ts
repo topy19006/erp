@@ -4,9 +4,11 @@ import { command } from '../registry'
 import {
   ComputeCostSchema,
   CostSnapshotRefSchema,
+  CreateApprovedOrderSchema,
   SaveCostMaterialSchema,
   SaveCostRecipeSchema
 } from '@shared/contracts'
+import { createApprovedOrder } from '@main/modules/costing/approval'
 import {
   computeCost,
   deleteCostMaterial,
@@ -74,6 +76,12 @@ export function costingHandlers(): IpcHandlerDef[] {
       channel: 'costing:snapshot',
       input: CostSnapshotRefSchema,
       handler: ({ ctx, input }) => getCostSnapshot(ctx.sqlite, input.refType, input.refId)
+    }),
+    command({
+      channel: 'costing:create-approved-order',
+      input: CreateApprovedOrderSchema,
+      handler: ({ ctx, session, input }) =>
+        createApprovedOrder(ctx.sqlite, session.userId, session.role, input)
     })
   ]
 }

@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { Plus, Trash2, Save, Calculator, Package, ListChecks } from 'lucide-react'
+import { Plus, Trash2, Save, Package, ListChecks } from 'lucide-react'
 import type { CostDepartmentKey, CostMaterialDto, CostRecipeDto } from '@shared/contracts'
 import {
   MATERIAL_UNITS,
@@ -16,7 +16,7 @@ import { Button } from '@renderer/components/ui/Button'
 import { Input, Select } from '@renderer/components/ui/FormControls'
 import { PageHeader } from '@renderer/components/ui/PageHeader'
 import { Section } from '@renderer/components/ui/Layout'
-import { StatCard, IconChip, StatusDot } from '@renderer/components/ui/System'
+import { StatCard } from '@renderer/components/ui/System'
 import { Icon } from '@renderer/components/ui/Icon'
 import { useToastStore } from '@renderer/components/ui/Toast'
 import { formatMoney } from '@renderer/lib/format'
@@ -49,7 +49,7 @@ const UNIT_LABELS: Record<string, string> = {
   hour: 'ساعة'
 }
 
-type TabKey = 'materials' | 'recipes' | 'calculator'
+type TabKey = 'materials' | 'recipes'
 
 export function CostingPage() {
   const { t } = useTranslation()
@@ -101,8 +101,7 @@ export function CostingPage() {
         {(
           [
             ['materials', 'costing.tabMaterials', <Package size={15} key="m" />],
-            ['recipes', 'costing.tabRecipes', <ListChecks size={15} key="r" />],
-            ['calculator', 'costing.tabCalculator', <Calculator size={15} key="c" />]
+            ['recipes', 'costing.tabRecipes', <ListChecks size={15} key="r" />]
           ] as Array<[TabKey, string, JSX.Element]>
         ).map(([key, label, icon]) => (
           <button
@@ -125,7 +124,6 @@ export function CostingPage() {
         <MaterialsTab department={allDepartments ? null : department} />
       )}
       {tab === 'recipes' && <RecipesTab department={department} />}
-      {tab === 'calculator' && <CalculatorTab department={department} />}
     </div>
   )
 }
@@ -743,176 +741,6 @@ function RecipeEditor({
         />
       </div>
     </Section>
-  )
-}
-
-function CalculatorTab({ department }: { department: CostDepartmentKey }) {
-  const { t } = useTranslation()
-  const recipesQ = useQuery({
-    queryKey: ['cost-recipes', department],
-    queryFn: () => window.api.listCostRecipes(department)
-  })
-  const materialsQ = useQuery({ queryKey: ['cost-materials'], queryFn: () => window.api.listCostMaterials() })
-  const recipes = recipesQ.data ?? []
-  const [recipeId, setRecipeId] = useState<number | null>(null)
-  const [qty, setQty] = useState('200')
-  const [manualPrice, setManualPrice] = useState('')
-  const recipe = recipes.find((r) => r.id === recipeId) ?? recipes[0] ?? null
-
-  const result = useMemo(() => {
-    if (!recipe) return null
-    const materials = (materialsQ.data ?? [])
-      .filter((m) => m.department === recipe.department)
-      .map((m) => ({
-        materialId: m.id,
-        name: m.nameAr,
-        unit: m.unit as MaterialUnit,
-        unitPriceEgp: m.unitPriceEgp
-      }))
-    return computeRecipeCost(
-      {
-        qty: Number(qty) || 1,
-        lines: recipe.lines.map((line) => ({
-          materialId: line.materialId,
-          qty: line.qty,
-          unit: line.unit as RecipeUnit,
-          scope: line.scope
-        })),
-        laborMinutesPerPiece: recipe.laborMinutesPerPiece,
-        laborRatePerHourEgp: recipe.laborRatePerHourEgp,
-        wastePct: recipe.wastePct,
-        overheadPerPieceEgp: recipe.overheadPerPieceEgp,
-        overheadPerOrderEgp: recipe.overheadPerOrderEgp,
-        marginPct: recipe.marginPct,
-        manualSellingPriceEgp: manualPrice === '' ? null : Number(manualPrice)
-      },
-      materials
-    )
-  }, [recipe, materialsQ.data, qty, manualPrice])
-
-  if (!recipe || !result) {
-    return <Section title={t('costing.tabCalculator')}>{t('costing.emptyRecipes')}</Section>
-  }
-
-  return (
-    <div className="flex flex-col gap-[var(--space-md)]">
-      <Section title={t('costing.calculatorTitle')} description={t('costing.calculatorHint')}>
-        <div className="flex flex-wrap items-end gap-3 pb-4">
-          <Field label={t('costing.recipe')}>
-            <Select
-              value={recipe.id}
-              onChange={(e) => setRecipeId(Number(e.target.value))}
-              className="w-[260px]"
-            >
-              {recipes.map((r) => (
-                <option key={r.id} value={r.id}>
-                  {r.nameAr}
-                </option>
-              ))}
-            </Select>
-          </Field>
-          <Field label={t('costing.qty')}>
-            <Input
-              type="number"
-              min="1"
-              dir="ltr"
-              value={qty}
-              onChange={(e) => setQty(e.target.value)}
-              className="w-[120px]"
-            />
-          </Field>
-          <Field label={t('costing.manualPrice')}>
-            <Input
-              type="number"
-              min="0"
-              step="0.5"
-              dir="ltr"
-              placeholder={t('costing.autoFromMargin')}
-              value={manualPrice}
-              onChange={(e) => setManualPrice(e.target.value)}
-              className="w-[150px]"
-            />
-          </Field>
-          <div className="ms-auto flex items-center gap-2 text-[12px] text-text-muted">
-            <IconChip tone={result.priceSource === 'manual' ? 'warning' : 'primary'}>
-              <Icon icon={Calculator} size={14} />
-            </IconChip>
-            {result.priceSource === 'manual' ? t('costing.priceManual') : t('costing.priceMargin')}
-          </div>
-        </div>
-
-        <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
-          <StatCard
-            label={t('costing.unitCost')}
-            value={formatMoney(Math.round(result.unitCostEgp * 10000))}
-            unit="ج"
-            caption={`${t('costing.materials')}: ${formatMoney(Math.round(result.materialPerPieceEgp * 10000))} · ${t('costing.labor')}: ${formatMoney(Math.round(result.laborPerPieceEgp * 10000))}`}
-          />
-          <StatCard
-            label={t('costing.totalCost')}
-            value={formatMoney(Math.round(result.totalCostEgp * 10000))}
-            unit="ج"
-            caption={`${result.qty} ${t('costing.pieces')}`}
-          />
-          <StatCard
-            label={t('costing.totalSelling')}
-            value={formatMoney(Math.round(result.totalSellingEgp * 10000))}
-            unit="ج"
-            tone="primary"
-          />
-          <StatCard
-            label={t('costing.totalProfit')}
-            value={formatMoney(Math.round(result.totalProfitEgp * 10000))}
-            unit="ج"
-            caption={`${t('costing.margin')} ${result.marginPct.toFixed(1)}%`}
-            tone={result.totalProfitEgp >= 0 ? 'primary' : 'danger'}
-          />
-        </div>
-
-        <div className="pt-4 overflow-x-auto">
-          <table className="w-full text-[13px]">
-            <thead>
-              <tr className="text-text-muted text-[12px] bg-surface-subtle">
-                <th className="text-start font-medium px-3 h-[34px]">{t('costing.material')}</th>
-                <th className="text-start font-medium px-3 h-[34px]">{t('costing.scope')}</th>
-                <th className="text-start font-medium px-3 h-[34px]">{t('costing.consumption')}</th>
-                <th className="text-start font-medium px-3 h-[34px]">{t('costing.unitPrice')}</th>
-                <th className="text-start font-medium px-3 h-[34px]">{t('costing.lineCost')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {result.lines.map((line) => (
-                <tr key={`${line.materialId}-${line.scope}`} className="border-t border-border h-[34px]">
-                  <td className="px-3">{line.name}</td>
-                  <td className="px-3 text-text-muted">
-                    {line.scope === 'per_piece' ? t('costing.perPiece') : t('costing.perOrder')}
-                  </td>
-                  <td className="px-3 tabular-nums" dir="ltr">
-                    {line.qty} {UNIT_LABELS[line.unit] ?? line.unit}
-                  </td>
-                  <td className="px-3 tabular-nums" dir="ltr">
-                    {line.unitPriceEgp} / {UNIT_LABELS[recipe.lines.find((l) => l.materialId === line.materialId)?.unit ?? 'kg'] ?? ''}
-                  </td>
-                  <td className="px-3 tabular-nums" dir="ltr">
-                    {formatMoney(Math.round(line.costEgp * 10000))}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-
-        {result.warnings.length > 0 && (
-          <div className="pt-3 flex flex-col gap-1">
-            {result.warnings.map((warning) => (
-              <StatusDot key={warning} tone="warning">
-                {warning}
-              </StatusDot>
-            ))}
-          </div>
-        )}
-      </Section>
-    </div>
   )
 }
 

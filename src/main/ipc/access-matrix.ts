@@ -48,6 +48,7 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'costing:delete-recipe': { kind: 'roles', roles: ['admin'] },
   'costing:compute': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
   'costing:snapshot': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'costing:create-approved-order': { kind: 'roles', roles: ['admin', 'manager'] },
 
   // الإعدادات
   'settings:list': { kind: 'roles', roles: ['admin', 'manager'] },
