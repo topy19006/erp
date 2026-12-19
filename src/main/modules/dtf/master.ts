@@ -74,9 +74,12 @@ export function listDtfPrinters(sqlite: Database.Database): DtfPrinterDto[] {
       `SELECT id, code, name, printable_width_cm AS printableWidthCm,
               speed_draft_m2_hr_x100 AS sd, speed_normal_m2_hr_x100 AS sn, speed_high_m2_hr_x100 AS sh,
               white_ink_mode AS whiteInkMode, electricity_kw_x100 AS kwX100,
-              electricity_tariff_int AS tariffInt, purchase_cost_int AS purchaseInt,
-              life_hours AS lifeHours, head_cost_int AS headInt, head_life_m2 AS headLifeM2,
-              monthly_maint_int AS maintInt, monthly_hours AS monthlyHours,
+              COALESCE((SELECT cm.unit_price_int FROM cost_material_links l JOIN cost_materials cm ON cm.id = l.material_id WHERE l.source_table = 'dtf_printers' AND l.source_id = dtf_printers.id AND l.component = 'electricity' AND cm.is_active = 1), electricity_tariff_int) AS tariffInt,
+              COALESCE((SELECT cm.unit_price_int FROM cost_material_links l JOIN cost_materials cm ON cm.id = l.material_id WHERE l.source_table = 'dtf_printers' AND l.source_id = dtf_printers.id AND l.component = 'purchase' AND cm.is_active = 1), purchase_cost_int) AS purchaseInt,
+              life_hours AS lifeHours,
+              COALESCE((SELECT cm.unit_price_int FROM cost_material_links l JOIN cost_materials cm ON cm.id = l.material_id WHERE l.source_table = 'dtf_printers' AND l.source_id = dtf_printers.id AND l.component = 'head' AND cm.is_active = 1), head_cost_int) AS headInt,
+              head_life_m2 AS headLifeM2,
+              COALESCE((SELECT cm.unit_price_int FROM cost_material_links l JOIN cost_materials cm ON cm.id = l.material_id WHERE l.source_table = 'dtf_printers' AND l.source_id = dtf_printers.id AND l.component = 'maintenance' AND cm.is_active = 1), monthly_maint_int) AS maintInt, monthly_hours AS monthlyHours,
               waste_ink_ml_per_job AS wasteMl, is_example AS isExample
        FROM dtf_printers ORDER BY id ASC`
     )
@@ -235,6 +238,7 @@ export function listDtfConsumables(sqlite: Database.Database): DtfConsumableDto[
       `SELECT c.id, c.code, c.kind, c.name, c.item_id AS itemId, i.name AS itemName,
               c.width_cm AS widthCm, c.roll_length_m AS rollLengthM,
               c.unit_volume_ml_or_g AS unitVol, c.fallback_unit_cost_int AS fallbackInt,
+              (SELECT unit_cost_int FROM v_dtf_consumable_price WHERE consumable_id = c.id) AS catalogInt,
               i.avg_cost_int AS itemCostInt, c.is_example AS isExample
        FROM dtf_consumables c
        LEFT JOIN items i ON i.id = c.item_id
@@ -251,12 +255,19 @@ export function listDtfConsumables(sqlite: Database.Database): DtfConsumableDto[
     rollLengthM: number
     unitVol: number
     fallbackInt: number
+    catalogInt: number | null
     itemCostInt: number | null
     isExample: number
   }>
 
   return rows.map((r) => {
-    const effInt = r.itemCostInt && r.itemCostInt > 0 ? r.itemCostInt : r.fallbackInt
+    // الكتالوج الموحّد هو المرجع للسعر؛ المخزون ثم السعر القديم احتياطي فقط
+    const effInt =
+      r.catalogInt && r.catalogInt > 0
+        ? r.catalogInt
+        : r.itemCostInt && r.itemCostInt > 0
+          ? r.itemCostInt
+          : r.fallbackInt
     const perUnit = r.unitVol > 0 ? Math.round(effInt / r.unitVol) : effInt
     return {
       id: r.id,

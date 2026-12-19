@@ -11,6 +11,8 @@ import { Section } from '@renderer/components/ui/Layout'
 import { PageHeader } from '@renderer/components/ui/PageHeader'
 import { Tabs } from '@renderer/components/ui/Tabs'
 import { ProfitBreakEvenCard } from '@renderer/components/shared/ProfitBreakEvenCard'
+import { CostApprovalPanel } from '@renderer/components/shared/CostApprovalPanel'
+import { localIsoDate } from '@renderer/lib/format'
 import { LcCostCurveChart } from './LcCostCurveChart'
 import {
   LcCompatibilityTab,
@@ -57,6 +59,14 @@ export function LcPage() {
   const [cutLenMm, setCutLenMm] = useState('')
   const [engCm2, setEngCm2] = useState('')
   const [pierceCnt, setPierceCnt] = useState('')
+
+  const customersQ = useQuery({
+    queryKey: ['parties', 'customer'],
+    queryFn: () => window.api.listParties('customer')
+  })
+  const [customerId, setCustomerId] = useState<number>(0)
+  const [jobName, setJobName] = useState('شغل قص')
+  const [dueDate, setDueDate] = useState(localIsoDate())
 
   const [preview, setPreview] = useState<LcPreviewDto | null>(null)
   const [calcError, setCalcError] = useState<string | null>(null)
@@ -124,6 +134,49 @@ export function LcPage() {
     pierceCnt,
     t
   ])
+
+  const lcOperation: 'cut' | 'engrave' | 'plotter_cut' =
+    processType === 'laser_engrave'
+      ? 'engrave'
+      : processType.startsWith('plotter')
+        ? 'plotter_cut'
+        : 'cut'
+
+  const approveLcOrder = async (): Promise<{ orderNumber: string } | null> => {
+    const targetCustomer = customerId || customersQ.data?.[0]?.id
+    if (!targetCustomer) throw new Error(t('lc.pickCustomer'))
+    if (!machineId || !materialId) throw new Error(t('lc.machineMaterialRequired'))
+    const res = await window.api.createApprovedDepartmentOrder({
+      department: 'lc',
+      approved: true,
+      payload: {
+        sourceType: 'external',
+        customerId: targetCustomer,
+        jobName: jobName.trim() || 'شغل قص',
+        machineId,
+        priority: isRush ? 'urgent' : 'normal',
+        dueDate: dueDate || localIsoDate(),
+        designApproved: true,
+        lines: [
+          {
+            designName: t('lc.defaultDesignName'),
+            previewImagePath: '',
+            operation: lcOperation,
+            materialId,
+            ownerType: materialSource === 'customer' ? 'customer' : materialSource === 'offcut' ? 'remnant' : 'own',
+            widthMm: Math.max(10, Math.round(Number(widthMm) || 100)),
+            heightMm: Math.max(10, Math.round(Number(heightMm) || 100)),
+            qty: Math.max(1, Math.round(Number(qty) || 1)),
+            cutLengthMm: Math.max(0, Math.round(Number(cutLenMm) || 0)),
+            engraveAreaCm2: Math.max(0, Math.round(Number(engCm2) || 0)),
+            pierceCount: Math.max(0, Math.round(Number(pierceCnt) || 0)),
+            allowRotation: true
+          }
+        ]
+      }
+    })
+    return { orderNumber: res.orderNumber }
+  }
 
   return (
     <div className="space-y-4">
@@ -335,6 +388,57 @@ export function LcPage() {
                       })}
                     </div>
                   </Section>
+
+                  <CostApprovalPanel
+                    lines={preview.detailedLines.map((line) => ({
+                      key: line.category,
+                      category: line.category,
+                      description: line.description,
+                      isFixed: line.isFixed,
+                      costInt: line.estimatedInt
+                    }))}
+                    totals={{
+                      qty: Number(qty) || 0,
+                      unitLabel: 'قطعة',
+                      totalCostInt: preview.estimatedCostInt,
+                      unitCostInt: preview.costPerPieceInt,
+                      sellingInt: preview.sellingPriceInt,
+                      profitInt: preview.profitInt,
+                      marginPctInt: preview.profitMarginPctInt
+                    }}
+                    resetKey={JSON.stringify([machineId, materialId, processType, materialSource, isRush, sellingTotal, manualMin, widthMm, heightMm, qty, cutLenMm, engCm2, pierceCnt])}
+                    approveDisabledReason={
+                      !machineId || !materialId ? t('lc.machineMaterialRequired') : null
+                    }
+                    onApprove={approveLcOrder}
+                    onOpenOrders={() => setTab('orders')}
+                  >
+                    <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+                      <Select
+                        label={t('approval.customer')}
+                        value={customerId}
+                        onChange={(e) => setCustomerId(Number(e.target.value))}
+                      >
+                        <option value={0}>—</option>
+                        {(customersQ.data ?? []).map((c) => (
+                          <option key={c.id} value={c.id}>
+                            {c.name}
+                          </option>
+                        ))}
+                      </Select>
+                      <Input
+                        label={t('approval.jobName')}
+                        value={jobName}
+                        onChange={(e) => setJobName(e.target.value)}
+                      />
+                      <Input
+                        label={t('approval.dueDate')}
+                        type="date"
+                        value={dueDate}
+                        onChange={(e) => setDueDate(e.target.value)}
+                      />
+                    </div>
+                  </CostApprovalPanel>
 
                   <Section title={t('lc.costCurveTitle')}>
                     <LcCostCurveChart points={preview.costCurve} title={t('lc.costCurveTitle')} />

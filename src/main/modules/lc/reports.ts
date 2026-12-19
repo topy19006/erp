@@ -141,7 +141,7 @@ export function getLcReportData(
         `SELECT s.sheet_number AS sheetNumber, m.name AS materialName,
                 s.packing_efficiency_pct_x100 / 100.0 AS effPct,
                 s.issued_qty_x100 / 100.0 AS issuedQty,
-                m.fallback_unit_cost_int AS unitCostInt
+                (SELECT unit_cost_int FROM v_lc_material_price WHERE material_id = m.id) AS unitCostInt
          FROM lc_sheets s
          JOIN lc_materials m ON m.id = s.material_id
          ORDER BY s.id DESC`
@@ -181,7 +181,7 @@ export function getLcReportData(
       .prepare(
         `SELECT r.id, m.sku, m.name AS materialName, r.width_mm AS widthMm, r.length_mm AS lengthMm,
                 r.owner_type AS ownerType, m.width_mm AS stockWidthMm, m.length_mm AS stockLengthMm,
-                m.format_type AS formatType, m.fallback_unit_cost_int AS unitCostInt
+                m.format_type AS formatType, (SELECT unit_cost_int FROM v_lc_material_price WHERE material_id = m.id) AS unitCostInt
          FROM lc_remnants r
          JOIN lc_materials m ON m.id = r.material_id
          WHERE r.is_usable = 1

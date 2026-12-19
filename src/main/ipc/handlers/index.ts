@@ -16,6 +16,7 @@ import { silkscreenHandlers } from './silkscreen'
 import { dtfHandlers } from './dtf'
 import { lcHandlers } from './lc'
 import { hrHandlers } from './hr'
+import { costingHandlers } from './costing'
 
 /** كل أوامر IPC في النظام، مجمّعة من ملفات النطاقات. */
 export function allIpcHandlers(): IpcHandlerDef[] {
@@ -37,5 +38,6 @@ export function allIpcHandlers(): IpcHandlerDef[] {
     ...dtfHandlers(),
     ...lcHandlers(),
     ...hrHandlers(),
+    ...costingHandlers(),
   ]
 }

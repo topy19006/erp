@@ -50,6 +50,16 @@ const api: IpcApi = {
   getCompanyBranding: () => invoke('system:branding'),
   getSewingPipelineFlow: () => invoke('sewing:pipeline-flow'),
   recordBatchFiveStages: (input) => invoke('sewing:record-batch-five-stages', input),
+  listCostMaterials: (department) =>
+    invoke('costing:materials', department ? { department } : {}),
+  saveCostMaterial: (input) => invoke('costing:save-material', input),
+  deleteCostMaterial: (id) => invoke('costing:delete-material', { id }),
+  listCostRecipes: (department) => invoke('costing:recipes', department ? { department } : {}),
+  saveCostRecipe: (input) => invoke('costing:save-recipe', input),
+  deleteCostRecipe: (id) => invoke('costing:delete-recipe', { id }),
+  computeCost: (input) => invoke('costing:compute', input),
+  getCostSnapshot: (refType, refId) => invoke('costing:snapshot', { refType, refId }),
+  createApprovedDepartmentOrder: (input) => invoke('costing:create-approved-order', input),
   getSilkOrderSettlementSummary: (productionOrderId) =>
     invoke('silk:settlement-summary', { productionOrderId }),
   recordSilkOrderPayment: (input) => invoke('silk:record-payment', input),

@@ -1,6 +1,7 @@
 import Decimal from 'decimal.js'
 import type Database from 'better-sqlite3'
 import { MONEY_SCALE, toMoneyInt } from '@shared/money'
+import { catalogKindPriceInt, catalogLinkedPriceInt } from '@main/db/costCatalogMigration'
 import { gramsToKg, minutesToHours, perHourToPerMinute } from '@shared/units'
 import {
   computeProfitAndMargin,
@@ -451,6 +452,22 @@ export interface SilkCalculatorLookupRequest {
   }>
 }
 
+/**
+ * سعر كيلو الحبر من كتالوج الخامات الموحّد (شاشة الخامات والأسعار).
+ * الكتالوج هو المرجع لسعر الحبر، ومحرك السلك سكرين بيقرأ منه بدل رقم ثابت في الكود.
+ */
+function catalogInkPricePerKg(sqlite: Database.Database, inkTypeId: number): number | null {
+  const row = sqlite
+    .prepare(
+      `SELECT cm.unit_price_int AS priceInt
+       FROM cost_material_links l
+       JOIN cost_materials cm ON cm.id = l.material_id
+       WHERE l.source_table = 'silk_ink_types' AND l.source_id = ? AND cm.is_active = 1`
+    )
+    .get(inkTypeId) as { priceInt: number } | undefined
+  return row ? new Decimal(row.priceInt).div(MONEY_SCALE).toNumber() : null
+}
+
 export function buildSilkScreenEngineInputFromDb(
   sqlite: Database.Database,
   req: SilkCalculatorLookupRequest
@@ -485,7 +502,11 @@ export function buildSilkScreenEngineInputFromDb(
   ) as SilkAmortizationMode
   const plannedReuses = Number(requireSetting(sqlite, 'silk_screen_planned_reuses'))
   const roundingPolicy = requireSetting(sqlite, 'silk_rounding_policy') as SilkRoundingPolicy
-  const laborRatePerHour = Number(requireSetting(sqlite, 'silk_labor_rate_per_hour_egp'))
+  const catalogLaborInt = catalogKindPriceInt(sqlite, 'silk_screen', 'labor')
+  const laborRatePerHour =
+    catalogLaborInt !== null && catalogLaborInt > 0
+      ? new Decimal(catalogLaborInt).div(MONEY_SCALE).toNumber()
+      : Number(requireSetting(sqlite, 'silk_labor_rate_per_hour_egp'))
 
   const overheadMethodRaw =
     (
@@ -495,7 +516,7 @@ export function buildSilkScreenEngineInputFromDb(
     )?.value ?? 'per_piece'
   const overheadMethod: SilkOverheadMethod =
     overheadMethodRaw === 'pct_of_labor' ? 'pct_of_labor' : 'per_piece'
-  const overheadRate = Number(
+  const overheadRateFromSetting = Number(
     (
       sqlite
         .prepare(
@@ -506,11 +527,17 @@ export function buildSilkScreenEngineInputFromDb(
         | undefined
     )?.value ?? '1.5'
   )
+  const catalogOverheadInt =
+    overheadMethod === 'per_piece' ? catalogKindPriceInt(sqlite, 'silk_screen', 'overhead') : null
+  const overheadRate =
+    catalogOverheadInt !== null && catalogOverheadInt > 0
+      ? new Decimal(catalogOverheadInt).div(MONEY_SCALE).toNumber()
+      : overheadRateFromSetting
 
   const colorCount = req.colors.length
   const pressRow = sqlite
     .prepare(
-      `SELECT pieces_per_hour AS piecesPerHour, setup_minutes_per_screen AS setupMinutes,
+      `SELECT id, pieces_per_hour AS piecesPerHour, setup_minutes_per_screen AS setupMinutes,
               machine_cost_per_hour_int AS machineCostInt, crew_size AS crewSize
        FROM silk_press_rates
        WHERE press_type = ?
@@ -519,6 +546,7 @@ export function buildSilkScreenEngineInputFromDb(
     )
     .get(req.pressType, colorCount) as
     | {
+        id: number
         piecesPerHour: number
         setupMinutes: number
         machineCostInt: number
@@ -532,7 +560,10 @@ export function buildSilkScreenEngineInputFromDb(
   let blankUnitCost = 0
   if (req.blanksSource === 'own' && req.blankItemId) {
     const item = sqlite
-      .prepare(`SELECT avg_cost_int AS avgCostInt FROM items WHERE id = ?`)
+      .prepare(
+        `SELECT COALESCE((SELECT cm.unit_price_int FROM cost_material_links l JOIN cost_materials cm ON cm.id = l.material_id WHERE l.source_table = 'items' AND l.source_id = items.id AND l.component = '' AND cm.is_active = 1), avg_cost_int) AS avgCostInt
+         FROM items WHERE id = ?`
+      )
       .get(req.blankItemId) as { avgCostInt: number } | undefined
     if (item) blankUnitCost = new Decimal(item.avgCostInt).div(MONEY_SCALE).toNumber()
   }
@@ -598,8 +629,12 @@ export function buildSilkScreenEngineInputFromDb(
         | undefined
       if (!ink) throw new Error(`نوع الحبر غير موجود للون (${c.name})`)
       if (!req.inkPricePerKgOverride) {
+        const catalogPrice = catalogInkPricePerKg(sqlite, c.inkTypeId)
         const priceInt = ink.itemCostInt && ink.itemCostInt > 0 ? ink.itemCostInt : ink.fallbackInt
-        inkPricePerKg = new Decimal(priceInt).div(MONEY_SCALE).toNumber()
+        inkPricePerKg =
+          catalogPrice !== null
+            ? catalogPrice
+            : new Decimal(priceInt).div(MONEY_SCALE).toNumber()
       }
       additivePct = ink.addX100 / 100
       isSpecialInk = Boolean(ink.isSpecial)
@@ -640,9 +675,16 @@ export function buildSilkScreenEngineInputFromDb(
           }
         | undefined
       if (scr) {
-        const framePerJob = scr.maxUses > 0 ? scr.frameInt / scr.maxUses : scr.frameInt
+        const priceOf = (component: string, fallbackInt: number) =>
+          catalogLinkedPriceInt(sqlite, 'silk_screens', c.screenId as number, component) ?? fallbackInt
+        const frameInt = priceOf('frame', scr.frameInt)
+        const framePerJob = scr.maxUses > 0 ? frameInt / scr.maxUses : frameInt
         screenPrepCost = new Decimal(
-          framePerJob + scr.meshInt + scr.emulInt + scr.filmInt + scr.chemInt
+          framePerJob +
+            priceOf('mesh', scr.meshInt) +
+            priceOf('emulsion', scr.emulInt) +
+            priceOf('film', scr.filmInt) +
+            priceOf('chemical', scr.chemInt)
         )
           .div(MONEY_SCALE)
           .toNumber()
@@ -672,7 +714,11 @@ export function buildSilkScreenEngineInputFromDb(
     reclaimCostPerScreen,
     setupMinutesPerScreen: pressRow.setupMinutes,
     piecesPerHour: req.piecesPerHourOverride ?? pressRow.piecesPerHour,
-    machineCostPerHour: new Decimal(pressRow.machineCostInt).div(MONEY_SCALE).toNumber(),
+    machineCostPerHour: new Decimal(
+      catalogLinkedPriceInt(sqlite, 'silk_press_rates', pressRow.id) ?? pressRow.machineCostInt
+    )
+      .div(MONEY_SCALE)
+      .toNumber(),
     crewSize: pressRow.crewSize,
     laborRatePerHour,
     finishingMinutesPerPiece,

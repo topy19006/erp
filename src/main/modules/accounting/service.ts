@@ -1,5 +1,6 @@
 import Decimal from 'decimal.js'
 import type Database from 'better-sqlite3'
+import { captureInvoiceCostSnapshot } from '@main/modules/costing/service'
 import { getMappedAccountCode } from './accountMapping'
 import { writeFile } from 'fs/promises'
 import type {
@@ -265,7 +266,8 @@ export function listInvoices(sqlite: Database.Database): InvoiceDto[] {
   return sqlite
     .prepare(
       `SELECT inv.id, inv.invoice_number AS invoiceNumber, inv.customer_id AS customerId,
-              c.name AS customerName, inv.order_id AS orderId, inv.status,
+              c.name AS customerName,
+              COALESCE(inv.production_order_id, inv.order_id) AS orderId, inv.status,
               COALESCE(tax.subtotal_amount_int, inv.total_amount_int) AS subtotalAmountInt,
               COALESCE(tax.vat_amount_int, 0) AS vatAmountInt,
               COALESCE(tax.vat_rate_pct_int, 0) AS vatRatePctInt,
@@ -448,10 +450,17 @@ export function createAndIssueInvoice(
     if (duplicate) throw new Error('رقم الفاتورة مستخدم بالفعل')
     const info = sqlite
       .prepare(
-        `INSERT INTO invoices (invoice_number, order_id, customer_id, status, total_amount_int, paid_amount_int, issued_at, due_date)
-         VALUES (?, ?, ?, 'issued', ?, 0, ?, ?)`
+        `INSERT INTO invoices (invoice_number, order_id, production_order_id, customer_id, status, total_amount_int, paid_amount_int, issued_at, due_date)
+         VALUES (?, NULL, ?, ?, 'issued', ?, 0, ?, ?)`
       )
-      .run(invoiceNumber, input.productionOrderId ?? null, input.customerId, totalAmountInt, issuedAt, input.dueDate)
+      .run(
+        invoiceNumber,
+        input.productionOrderId ?? null,
+        input.customerId,
+        totalAmountInt,
+        issuedAt,
+        input.dueDate
+      )
     const id = Number(info.lastInsertRowid)
     sqlite
       .prepare(
@@ -459,6 +468,7 @@ export function createAndIssueInvoice(
          VALUES (?, ?, ?, ?)`
       )
       .run(id, subtotalAmountInt, vatAmountInt, vatRatePctInt)
+    captureInvoiceCostSnapshot(sqlite, id, input.productionOrderId ?? null, actorUserId)
     sqlite.prepare(`UPDATE customers SET balance_int = balance_int + ? WHERE id = ?`).run(totalAmountInt, input.customerId)
     const lines: JournalLineInput[] = [
       { accountCode: getMappedAccountCode(sqlite, 'accounts_receivable'), debitInt: totalAmountInt, creditInt: 0 },

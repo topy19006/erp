@@ -36,6 +36,7 @@ import { useToastStore } from '@renderer/components/ui/Toast'
 import { AccPartATab } from './AccPartATab'
 import { AccCreditNotesTab } from './AccCreditNotesTab'
 import { AccPartBTab } from './AccPartBTab'
+import { InvoiceCostCell } from './InvoiceCostCell'
 
 type Tab =
   | 'overview'
@@ -373,6 +374,14 @@ export function AccountingPage() {
           >
             {formatMoney(row.original.remainingInt)}
           </span>
+        )
+      },
+      {
+        id: 'costSnapshot',
+        header: () => t('costing.snapshotShort'),
+        meta: { align: 'numeric' },
+        cell: ({ row }) => (
+          <InvoiceCostCell invoiceId={row.original.id} orderId={row.original.orderId} />
         )
       },
       {

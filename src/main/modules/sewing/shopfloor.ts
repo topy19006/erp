@@ -285,7 +285,7 @@ export function recordCuttingLog(
   }
 
   const item = sqlite
-    .prepare(`SELECT id, avg_cost_int AS avgCostInt FROM items WHERE id = ?`)
+    .prepare(`SELECT id, COALESCE((SELECT cm.unit_price_int FROM cost_material_links l JOIN cost_materials cm ON cm.id = l.material_id WHERE l.source_table = 'items' AND l.source_id = items.id AND l.component = '' AND cm.is_active = 1), avg_cost_int) AS avgCostInt FROM items WHERE id = ?`)
     .get(input.itemId) as { id: number; avgCostInt: number } | undefined
   if (!item) throw new Error('الصنف غير موجود')
 

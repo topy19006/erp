@@ -7,6 +7,7 @@ import {
   Bell,
   BookOpen,
   Boxes,
+  Calculator,
   Columns3,
   DatabaseBackup,
   Download,
@@ -178,7 +179,8 @@ export function AppShell({ session, license, onLogout, children }: AppShellProps
           item('/silk-screen', t('nav.silkScreen'), <Icon icon={BookOpen} size={17} />),
           item('/dtf', t('nav.dtf'), <Icon icon={Printer} size={17} />),
           item('/lc', t('nav.lc'), <Icon icon={Scissors} size={17} />),
-          item('/sewing', t('nav.sewing'), <Icon icon={Scissors} size={17} />)
+          item('/sewing', t('nav.sewing'), <Icon icon={Scissors} size={17} />),
+          item('/costing', t('nav.costing'), <Icon icon={Calculator} size={17} />)
         ]
       },
       {

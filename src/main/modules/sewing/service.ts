@@ -1,5 +1,7 @@
 import Decimal from 'decimal.js'
 import type Database from 'better-sqlite3'
+import { captureOrderCostSnapshot } from '@main/modules/costing/service'
+import { catalogKindPriceInt } from '@main/db/costCatalogMigration'
 import { z } from 'zod'
 import { canViewCostAndProfit, type BomGroup, type SkillLevel, type UserRole } from '@shared/constants'
 import type {
@@ -182,7 +184,7 @@ export function listStyles(sqlite: Database.Database, role: UserRole): StyleDto[
   const bomStmt = sqlite.prepare(
     `SELECT b.id, b.style_version_id AS styleVersionId, b.group_name AS groupName,
             b.item_id AS itemId, i.sku AS itemSku, i.name AS itemName, i.unit,
-            i.avg_cost_int AS avgCostInt, b.qty_per_piece_int AS qtyPerPieceInt,
+            COALESCE((SELECT cm.unit_price_int FROM cost_material_links l JOIN cost_materials cm ON cm.id = l.material_id WHERE l.source_table = 'items' AND l.source_id = i.id AND l.component = '' AND cm.is_active = 1), i.avg_cost_int) AS avgCostInt, b.qty_per_piece_int AS qtyPerPieceInt,
             b.size_variations_json AS sizeVariationsJson, b.waste_pct_x100 AS wastePctX100,
             b.source_default AS sourceDefault
      FROM style_bom_lines b
@@ -365,6 +367,23 @@ export function saveStyle(
   return listStyles(sqlite, role).find((s) => s.id === styleId)!
 }
 
+/** أجر الدقيقة للخياطة من كتالوج الخامات (سعر الساعة ÷ ٦٠)، وإلا الإعداد القديم. */
+function sewingSamRatePerMinute(
+  sqlite: Database.Database,
+  code: 'basic' | 'skilled' | 'master',
+  fallback: number
+): number {
+  const row = sqlite
+    .prepare(
+      `SELECT cm.unit_price_int AS priceInt FROM cost_material_links l
+       JOIN cost_materials cm ON cm.id = l.material_id
+       WHERE l.source_table = 'app_settings' AND l.source_id = 0 AND l.component = ? AND cm.is_active = 1`
+    )
+    .get('sam_' + code) as { priceInt: number } | undefined
+  if (row && row.priceInt > 0) return row.priceInt / 10000 / 60
+  return fallback
+}
+
 export function previewMatrixSewingOrder(
   sqlite: Database.Database,
   role: UserRole,
@@ -374,12 +393,17 @@ export function previewMatrixSewingOrder(
   const wasteMethod = getSetting(sqlite, 'sewing_waste_method', 'additive') as WasteMethod
   const laborMethod = getSetting(sqlite, 'sewing_labor_method', 'sam') as LaborMethod
   const samRates: Record<SkillLevel, number> = {
-    basic: Number(getSetting(sqlite, 'sewing_sam_rate_basic', '1.2')) || 1.2,
-    skilled: Number(getSetting(sqlite, 'sewing_sam_rate_skilled', '1.8')) || 1.8,
-    master: Number(getSetting(sqlite, 'sewing_sam_rate_master', '2.5')) || 2.5
+    basic: sewingSamRatePerMinute(sqlite, 'basic', Number(getSetting(sqlite, 'sewing_sam_rate_basic', '1.2')) || 1.2),
+    skilled: sewingSamRatePerMinute(sqlite, 'skilled', Number(getSetting(sqlite, 'sewing_sam_rate_skilled', '1.8')) || 1.8),
+    master: sewingSamRatePerMinute(sqlite, 'master', Number(getSetting(sqlite, 'sewing_sam_rate_master', '2.5')) || 2.5)
   }
   const overheadMethod = getSetting(sqlite, 'sewing_overhead_method', 'per_piece') as OverheadMethod
-  const overheadValue = Number(getSetting(sqlite, 'sewing_overhead_value', '8')) || 0
+  const overheadSetting = Number(getSetting(sqlite, 'sewing_overhead_value', '8')) || 0
+  const catalogOverheadInt = catalogKindPriceInt(sqlite, 'sewing', 'overhead')
+  const overheadValue =
+    catalogOverheadInt !== null && catalogOverheadInt > 0 && overheadMethod === 'per_piece'
+      ? catalogOverheadInt / 10000
+      : overheadSetting
   const vatPct = Number(getSetting(sqlite, 'sewing_vat_pct', '14')) || 0
 
   const totalQty = input.matrix.reduce((s, c) => s + c.qty, 0)
@@ -394,7 +418,7 @@ export function previewMatrixSewingOrder(
   const bomLines = sqlite
     .prepare(
       `SELECT b.id, b.group_name AS groupName, b.item_id AS itemId,
-              i.sku, i.name AS itemName, i.unit, i.avg_cost_int AS avgCostInt,
+              i.sku, i.name AS itemName, i.unit, COALESCE((SELECT cm.unit_price_int FROM cost_material_links l JOIN cost_materials cm ON cm.id = l.material_id WHERE l.source_table = 'items' AND l.source_id = i.id AND l.component = '' AND cm.is_active = 1), i.avg_cost_int) AS avgCostInt,
               b.qty_per_piece_int AS qtyPerPieceInt, b.size_variations_json AS sizeVariationsJson,
               b.waste_pct_x100 AS wastePctX100, b.source_default AS sourceDefault
        FROM style_bom_lines b
@@ -504,7 +528,7 @@ export function previewMatrixSewingOrder(
   const routingRows = sqlite
     .prepare(
       `SELECT op.sam_minutes_x100 AS samX100, op.skill_level AS skillLevel,
-              op.piece_rate_int AS pieceRateInt
+              COALESCE((SELECT cm.unit_price_int FROM cost_material_links l JOIN cost_materials cm ON cm.id = l.material_id WHERE l.source_table = 'sewing_operations' AND l.source_id = op.id AND l.component = 'piece_rate' AND cm.is_active = 1), op.piece_rate_int) AS pieceRateInt
        FROM style_routing_steps rs
        INNER JOIN sewing_operations op ON op.id = rs.operation_id
        WHERE rs.style_version_id = ?`
@@ -774,7 +798,7 @@ export function getSewingOrderFullDetail(
 
   const matRows = sqlite
     .prepare(
-      `SELECT m.item_id AS itemId, i.sku, i.name AS itemName, i.unit, i.avg_cost_int AS avgCostInt,
+      `SELECT m.item_id AS itemId, i.sku, i.name AS itemName, i.unit, COALESCE((SELECT cm.unit_price_int FROM cost_material_links l JOIN cost_materials cm ON cm.id = l.material_id WHERE l.source_table = 'items' AND l.source_id = i.id AND l.component = '' AND cm.is_active = 1), i.avg_cost_int) AS avgCostInt,
               m.group_name AS groupName, m.source, m.required_qty_int AS requiredQtyInt,
               m.waste_pct_x100 AS wastePctX100, m.total_with_waste_int AS totalWithWasteInt,
               m.issued_qty_int AS issuedQtyInt
@@ -1039,6 +1063,7 @@ export function transitionSewingOrderStatus(
     newValue: { status: input.nextStatus, reason: input.reason }
   })
 
+  captureOrderCostSnapshot(sqlite, po.id, actorUserId)
   return getSewingOrderFullDetail(sqlite, role, po.id).order
 }
 
