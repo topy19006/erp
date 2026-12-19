@@ -650,9 +650,11 @@ export function postReceipt(sqlite: Database.Database, actorUserId: number, rece
           acceptedBaseInt,
           effectiveBaseCostInt
         )
+        // items.current_qty_int is derived from stock_balances (see the triggers in client.ts);
+        // only the weighted average cost is written here.
         sqlite
-          .prepare(`UPDATE items SET current_qty_int = current_qty_int + ?, avg_cost_int = ? WHERE id = ?`)
-          .run(acceptedBaseInt, newAvg, l.itemId)
+          .prepare(`UPDATE items SET avg_cost_int = ? WHERE id = ?`)
+          .run(newAvg, l.itemId)
       }
 
       // Upsert stock_balances

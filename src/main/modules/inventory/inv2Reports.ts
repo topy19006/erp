@@ -186,14 +186,17 @@ export function getInv2ReportData(sqlite: Database.Database, role: UserRole, kin
     const deadDays = getSettingNum(sqlite, 'inv_dead_stock_days', 90)
     const rows = sqlite
       .prepare(
-        `SELECT i.code, i.name, i.current_qty_int AS qtyInt, i.avg_cost_int AS avgCostInt,
+        `SELECT i.code, i.name,
+                (SELECT COALESCE(SUM(sb.qty_int), 0) FROM stock_balances sb
+                  WHERE sb.item_id = i.id AND sb.owner_type = 'own') AS qtyInt,
+                i.avg_cost_int AS avgCostInt,
                 COALESCE(MAX(sm.created_at), i.created_at) AS lastMoveAt,
                 CAST(julianday('now') - julianday(COALESCE(MAX(sm.created_at), i.created_at)) AS INTEGER) AS daysIdle
          FROM items i
          LEFT JOIN stock_movements sm ON sm.item_id = i.id
-         WHERE i.deleted_at IS NULL AND i.is_active = 1 AND i.current_qty_int > 0
+         WHERE i.deleted_at IS NULL AND i.is_active = 1
          GROUP BY i.id
-         HAVING daysIdle >= ?`
+         HAVING qtyInt > 0 AND daysIdle >= ?`
       )
       .all(slowDays) as Array<{
       code: string
@@ -227,8 +230,14 @@ export function getInv2ReportData(sqlite: Database.Database, role: UserRole, kin
   if (kind === 'abc_by_value') {
     const items = sqlite
       .prepare(
-        `SELECT code, name, current_qty_int AS qtyInt, avg_cost_int AS avgCostInt
-         FROM items WHERE deleted_at IS NULL AND is_active = 1 AND current_qty_int > 0`
+        `SELECT i.code, i.name,
+                (SELECT COALESCE(SUM(sb.qty_int), 0) FROM stock_balances sb
+                  WHERE sb.item_id = i.id AND sb.owner_type = 'own') AS qtyInt,
+                i.avg_cost_int AS avgCostInt
+         FROM items i
+         WHERE i.deleted_at IS NULL AND i.is_active = 1
+           AND (SELECT COALESCE(SUM(sb.qty_int), 0) FROM stock_balances sb
+                 WHERE sb.item_id = i.id AND sb.owner_type = 'own') > 0`
       )
       .all() as Array<{ code: string; name: string; qtyInt: number; avgCostInt: number }>
 
