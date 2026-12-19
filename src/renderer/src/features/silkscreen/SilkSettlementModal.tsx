@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Banknote } from 'lucide-react'
 import { fromMoneyInt } from '@shared/money'
@@ -14,6 +15,7 @@ export function SilkSettlementModal({
   orderId: number | null
   onClose: () => void
 }) {
+  const { t } = useTranslation()
   const qc = useQueryClient()
   const pushToast = useToastStore((s) => s.push)
   const today = new Date().toISOString().slice(0, 10)
@@ -43,7 +45,7 @@ export function SilkSettlementModal({
     if (summaryQ.data) {
       const rem = fromMoneyInt(summaryQ.data.remainingInt).toFixed(2)
       setAmountEgp(Number(rem) > 0 ? rem : '')
-      setNotes(`تحصيل إيراد طباعة أمر #${summaryQ.data.orderNumber}`)
+      setNotes(t('silkscreen.settleNotesDefault', { number: summaryQ.data.orderNumber }))
     }
   }, [summaryQ.data])
 
@@ -58,7 +60,7 @@ export function SilkSettlementModal({
         notes
       }),
     onSuccess: () => {
-      pushToast('success', 'تم تسجيل التحصيل وترحيل القيد المحاسبي بنجاح')
+      pushToast('success', t('silkscreen.settleSaved'))
       void qc.invalidateQueries({ queryKey: ['silk-settlement', orderId] })
       void qc.invalidateQueries({ queryKey: ['acc-boxes'] })
     },
@@ -73,30 +75,30 @@ export function SilkSettlementModal({
     <Modal
       open={orderId !== null}
       onOpenChange={(o) => !o && onClose()}
-      title="التسوية والتحصيل المالي — سلك سكرين"
+      title={t('silkscreen.settleTitle')}
     >
       {s && (
         <div className="space-y-4 text-xs">
           <div className="p-3 rounded-lg bg-surface-subtle border border-border grid grid-cols-3 gap-2">
             <div>
-              <div className="text-text-muted">إجمالي المستحق</div>
-              <strong className="text-sm">{fromMoneyInt(s.totalDueInt).toFixed(2)} ج.م</strong>
+              <div className="text-text-muted">{t('silkscreen.settleTotalDue')}</div>
+              <strong className="text-sm">{fromMoneyInt(s.totalDueInt).toFixed(2)} {t('common.currencyEgp')}</strong>
             </div>
             <div>
-              <div className="text-text-muted">المحصل سابقاً</div>
+              <div className="text-text-muted">{t('silkscreen.settlePaid')}</div>
               <strong className="text-sm text-emerald-700">
-                {fromMoneyInt(s.totalPaidInt).toFixed(2)} ج.م
+                {fromMoneyInt(s.totalPaidInt).toFixed(2)} {t('common.currencyEgp')}
               </strong>
             </div>
             <div>
-              <div className="text-text-muted">المتبقي الحالي</div>
-              <strong className="text-sm text-rose-700">{remEgp.toFixed(2)} ج.م</strong>
+              <div className="text-text-muted">{t('silkscreen.settleRemaining')}</div>
+              <strong className="text-sm text-rose-700">{remEgp.toFixed(2)} {t('common.currencyEgp')}</strong>
             </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">
             <Select
-              label="الخزينة / البنك"
+              label={t('silkscreen.settleCashBox')}
               value={cashBoxId}
               onChange={(e) => setCashBoxId(Number(e.target.value))}
             >
@@ -107,34 +109,34 @@ export function SilkSettlementModal({
               ))}
             </Select>
             <Input
-              label="المبلغ المحصل (ج.م)"
+              label={t('silkscreen.settleAmount')}
               type="number"
               step="0.01"
               value={amountEgp}
               onChange={(e) => setAmountEgp(e.target.value)}
             />
             <Select
-              label="طريقة الدفع"
+              label={t('silkscreen.settleMethod')}
               value={paymentMethod}
               onChange={(e) => setPaymentMethod(e.target.value as 'cash' | 'bank' | 'transfer')}
             >
-              <option value="cash">نقدي</option>
-              <option value="bank">بنكي</option>
-              <option value="transfer">تحويل</option>
+              <option value="cash">{t('silkscreen.settleCash')}</option>
+              <option value="bank">{t('silkscreen.settleBank')}</option>
+              <option value="transfer">{t('silkscreen.settleTransfer')}</option>
             </Select>
             <Input
-              label="التاريخ"
+              label={t('silkscreen.settleDate')}
               type="date"
               value={paymentDate}
               onChange={(e) => setPaymentDate(e.target.value)}
             />
           </div>
-          <Input label="ملاحظات" value={notes} onChange={(e) => setNotes(e.target.value)} />
+          <Input label={t('silkscreen.settleNotes')} value={notes} onChange={(e) => setNotes(e.target.value)} />
 
           <div className="flex items-center justify-between p-2.5 rounded-lg bg-surface-subtle border border-border">
-            <span>المتبقي بعد الدفعة:</span>
+            <span>{t('silkscreen.settleAfterPayment')}</span>
             <strong className={postRem === 0 ? 'text-emerald-700' : 'text-amber-700'}>
-              {postRem.toFixed(2)} ج.م
+              {postRem.toFixed(2)} {t('common.currencyEgp')}
             </strong>
           </div>
 
@@ -148,13 +150,13 @@ export function SilkSettlementModal({
               disabled={!amountEgp || Number(amountEgp) <= 0 || cashBoxId <= 0}
               onClick={() => payMut.mutate()}
             >
-              <Banknote size={14} /> ترحيل التحصيل للخزينة
+              <Banknote size={14} />{t('silkscreen.settlePost')}
             </Button>
           </div>
 
           {s.payments.length > 0 && (
             <div className="border-t border-border pt-3 space-y-1.5">
-              <div className="font-bold text-text-muted">سجل الدفعات السابقة:</div>
+              <div className="font-bold text-text-muted">{t('silkscreen.settleHistory')}</div>
               {s.payments.map((p) => (
                 <div
                   key={p.id}

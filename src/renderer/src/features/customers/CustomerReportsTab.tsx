@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { useTranslation } from 'react-i18next'
 import { useQuery } from '@tanstack/react-query'
 import * as echarts from 'echarts'
 import { FileDown, FileSpreadsheet } from 'lucide-react'
@@ -6,19 +7,20 @@ import { Button } from '@renderer/components/ui/Button'
 import { Select } from '@renderer/components/ui/FormControls'
 import { Section } from '@renderer/components/ui/Layout'
 
-const REPORT_OPTIONS = [
-  { value: 'top_customers', label: 'أعلى العملاء مبيعاً وربحية' },
-  { value: 'customer_ranking_over_time', label: 'ترتيب العملاء عبر الزمن' },
-  { value: 'receivables_by_customer', label: 'المستحقات حسب العميل' },
-  { value: 'dormant_customers', label: 'العملاء الخاملون' },
-  { value: 'sales_by_department', label: 'المبيعات حسب القسم لكل عميل' },
-  { value: 'custody_held_by_customer', label: 'العهدة المحتفظ بها لكل عميل' },
-  { value: 'payment_behavior', label: 'سلوك السداد (متوسط أيام السداد)' }
+const REPORT_KINDS = [
+  'top_customers',
+  'customer_ranking_over_time',
+  'receivables_by_customer',
+  'dormant_customers',
+  'sales_by_department',
+  'custody_held_by_customer',
+  'payment_behavior',
 ] as const
 
-type ReportKind = (typeof REPORT_OPTIONS)[number]['value']
+type ReportKind = (typeof REPORT_KINDS)[number]
 
 export function CustomerReportsTab() {
+  const { t } = useTranslation()
   const [kind, setKind] = useState<ReportKind>('top_customers')
   const reportQ = useQuery({
     queryKey: ['cus-report', kind],
@@ -43,12 +45,12 @@ export function CustomerReportsTab() {
   const payload = reportQ.data
 
   return (
-    <Section title="تقارير العملاء والتحليلات">
+    <Section title={t('parties.reportsTitle')}>
       <div className="flex flex-wrap items-end gap-3 mb-4">
-        <Select label="التقرير" value={kind} onChange={(e) => setKind(e.target.value as ReportKind)}>
-          {REPORT_OPTIONS.map((o) => (
-            <option key={o.value} value={o.value}>
-              {o.label}
+        <Select label={t('parties.reportKind')} value={kind} onChange={(e) => setKind(e.target.value as ReportKind)}>
+          {REPORT_KINDS.map((k) => (
+            <option key={k} value={k}>
+              {t(`parties.reports.${k}`)}
             </option>
           ))}
         </Select>

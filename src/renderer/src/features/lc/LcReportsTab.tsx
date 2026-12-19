@@ -1,26 +1,28 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import * as echarts from 'echarts'
 import { FileDown, FileSpreadsheet } from 'lucide-react'
 import { Button } from '@renderer/components/ui/Button'
 import { Select } from '@renderer/components/ui/FormControls'
 import { Section } from '@renderer/components/ui/Layout'
 
-const REPORT_OPTIONS = [
-  { value: 'job_profitability', label: 'ربحية الأوامر (التقديري مقابل الفعلي)' },
-  { value: 'profit_per_machine_hour_customer', label: 'الربح لكل ساعة ماكينة ولكل عميل' },
-  { value: 'nesting_efficiency', label: 'كفاءة التعشيش وتكلفة الهدر' },
-  { value: 'remnant_stock_value', label: 'مخزون البواقي وقيمته' },
-  { value: 'material_consumption_sku', label: 'استهلاك الخامات حسب SKU' },
-  { value: 'spoilage_by_reason', label: 'الهالك والتالف حسب السبب' },
-  { value: 'machine_utilization_life', label: 'استغلال الماكينات والعمر المتبقي' },
-  { value: 'customer_custody_reconciliation', label: 'تسوية عهدة خامات العملاء' },
-  { value: 'internal_vs_external_revenue', label: 'الإيراد الداخلي مقابل الخارجي' }
+const REPORT_KINDS = [
+  'job_profitability',
+  'profit_per_machine_hour_customer',
+  'nesting_efficiency',
+  'remnant_stock_value',
+  'material_consumption_sku',
+  'spoilage_by_reason',
+  'machine_utilization_life',
+  'customer_custody_reconciliation',
+  'internal_vs_external_revenue',
 ] as const
 
-type ReportKind = (typeof REPORT_OPTIONS)[number]['value']
+type ReportKind = (typeof REPORT_KINDS)[number]
 
 export function LcReportsTab() {
+  const { t } = useTranslation()
   const [kind, setKind] = useState<ReportKind>('job_profitability')
   const reportQ = useQuery({
     queryKey: ['lc-report', kind],
@@ -46,20 +48,20 @@ export function LcReportsTab() {
 
   return (
     <div className="space-y-4">
-      <Section title="تقارير قسم القص والنقش">
+      <Section title={t('lc.reportsTitle')}>
         <div className="flex flex-wrap items-end gap-3 mb-4">
-          <Select label="نوع التقرير" value={kind} onChange={(e) => setKind(e.target.value as ReportKind)}>
-            {REPORT_OPTIONS.map((o) => (
-              <option key={o.value} value={o.value}>
-                {o.label}
+          <Select label={t('lc.reportKind')} value={kind} onChange={(e) => setKind(e.target.value as ReportKind)}>
+            {REPORT_KINDS.map((k) => (
+              <option key={k} value={k}>
+                {t(`lc.reports.${k}`)}
               </option>
             ))}
           </Select>
           <Button variant="secondary" onClick={() => void window.api.exportLcReport(kind, 'xlsx')}>
-            <FileSpreadsheet className="w-4 h-4 ml-1" /> تصدير Excel
+            <FileSpreadsheet className="w-4 h-4 ml-1" />{t('lc.exportExcel')}
           </Button>
           <Button variant="secondary" onClick={() => void window.api.exportLcReport(kind, 'pdf')}>
-            <FileDown className="w-4 h-4 ml-1" /> تصدير PDF
+            <FileDown className="w-4 h-4 ml-1" />{t('lc.exportPdf')}
           </Button>
         </div>
 
