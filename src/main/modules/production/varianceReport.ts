@@ -243,7 +243,7 @@ export function buildVarianceReportHtml(data: VarianceReportData): string {
       <th>تكلفة العمالة الفعلية</th><td class="num">${money(data.time.actualLaborCostInt)}</td>
     </tr>
     <tr>
-      <th>الزمن المقدّر (دقيقة)</th><td class="num">${data.time.estimatedMinutes}</td>
+      <th>الزمن المقدّر (دقيقة)</th><td class="num">${data.time.estimatedMinutes > 0 ? data.time.estimatedMinutes : '—'}</td>
       <th>الزمن الفعلي (دقيقة)</th><td class="num">${data.time.actualMinutes}</td>
     </tr>
   </table>
