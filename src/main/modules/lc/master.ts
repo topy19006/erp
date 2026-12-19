@@ -102,8 +102,9 @@ export function listLcMachines(sqlite: Database.Database): LcMachineDto[] {
               lens_interval_hours AS lensIntervalHours, COALESCE((SELECT cm.unit_price_int FROM cost_material_links l JOIN cost_materials cm ON cm.id = l.material_id WHERE l.source_table = 'lc_machines' AND l.source_id = lc_machines.id AND l.component = 'lens' AND cm.is_active = 1), lens_cost_int) AS lensCostInt,
               COALESCE((SELECT cm.unit_price_int FROM cost_material_links l JOIN cost_materials cm ON cm.id = l.material_id WHERE l.source_table = 'lc_machines' AND l.source_id = lc_machines.id AND l.component = 'blade' AND cm.is_active = 1), blade_cost_int) AS bladeCostInt, blade_life_meters AS bladeLifeMeters,
               electricity_kw_x100 AS kwX100, COALESCE((SELECT cm.unit_price_int FROM cost_material_links l JOIN cost_materials cm ON cm.id = l.material_id WHERE l.source_table = 'lc_machines' AND l.source_id = lc_machines.id AND l.component = 'electricity' AND cm.is_active = 1), electricity_tariff_int) AS tariffInt,
-              purchase_cost_int AS purchaseInt, life_hours AS lifeHours,
-              air_assist_per_hour_int AS airInt, monthly_maint_int AS maintInt,
+              COALESCE((SELECT cm.unit_price_int FROM cost_material_links l JOIN cost_materials cm ON cm.id = l.material_id WHERE l.source_table = 'lc_machines' AND l.source_id = lc_machines.id AND l.component = 'purchase' AND cm.is_active = 1), purchase_cost_int) AS purchaseInt, life_hours AS lifeHours,
+              COALESCE((SELECT cm.unit_price_int FROM cost_material_links l JOIN cost_materials cm ON cm.id = l.material_id WHERE l.source_table = 'lc_machines' AND l.source_id = lc_machines.id AND l.component = 'air' AND cm.is_active = 1), air_assist_per_hour_int) AS airInt,
+              COALESCE((SELECT cm.unit_price_int FROM cost_material_links l JOIN cost_materials cm ON cm.id = l.material_id WHERE l.source_table = 'lc_machines' AND l.source_id = lc_machines.id AND l.component = 'maintenance' AND cm.is_active = 1), monthly_maint_int) AS maintInt,
               monthly_hours AS monthlyHours, is_example AS isExample
        FROM lc_machines ORDER BY id ASC`
     )

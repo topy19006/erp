@@ -11,7 +11,7 @@ import type Database from 'better-sqlite3'
  * رسوم التشطيب في القص، ومكونات ماكينات القص.
  */
 
-export type CatalogKind = 'material' | 'prep' | 'labor' | 'finishing' | 'machine'
+export type CatalogKind = 'material' | 'prep' | 'labor' | 'finishing' | 'machine' | 'overhead'
 
 const DEPARTMENT_LABEL_AR: Record<string, string> = {
   silk_screen: 'سلك سكرين',
@@ -214,7 +214,9 @@ export function linkCostCatalog(sqlite: Database.Database): void {
   const machines = sqlite
     .prepare(
       `SELECT id, code, tube_cost_int AS tubeInt, lens_cost_int AS lensInt,
-              blade_cost_int AS bladeInt, electricity_tariff_int AS tariffInt
+              blade_cost_int AS bladeInt, electricity_tariff_int AS tariffInt,
+              air_assist_per_hour_int AS airInt, monthly_maint_int AS maintInt,
+              purchase_cost_int AS purchaseInt
        FROM lc_machines`
     )
     .all() as Array<{
@@ -224,13 +226,19 @@ export function linkCostCatalog(sqlite: Database.Database): void {
     lensInt: number
     bladeInt: number
     tariffInt: number
+    airInt: number
+    maintInt: number
+    purchaseInt: number
   }>
   for (const machine of machines) {
     const parts: Array<[string, string, string, number]> = [
       ['tube', `أنبوب ليزر ${machine.code}`, 'piece', machine.tubeInt],
       ['lens', `عدسة ماكينة ${machine.code}`, 'piece', machine.lensInt],
       ['blade', `سلاح ماكينة ${machine.code}`, 'piece', machine.bladeInt],
-      ['electricity', `كهرباء ماكينة ${machine.code}`, 'piece', machine.tariffInt]
+      ['electricity', `كهرباء ماكينة ${machine.code}`, 'piece', machine.tariffInt],
+      ['air', `هواء ماكينة ${machine.code}`, 'hour', machine.airInt],
+      ['maintenance', `صيانة ماكينة ${machine.code}`, 'hour', machine.maintInt],
+      ['purchase', `قيمة ماكينة ${machine.code}`, 'piece', machine.purchaseInt]
     ]
     for (const [component, name, unit, priceInt] of parts) {
       ensure({
@@ -310,6 +318,47 @@ export function linkCostCatalog(sqlite: Database.Database): void {
       unit: 'hour',
       priceInt: rate.priceInt,
       note: 'مرحّل من معدلات ماكينة الضغط'
+    })
+  }
+
+  // ١٠) أجر القطعة لعمليات الخياطة
+  const sewingOps = sqlite
+    .prepare(`SELECT id, code, name, piece_rate_int AS priceInt FROM sewing_operations WHERE deleted_at IS NULL`)
+    .all() as Array<{ id: number; code: string; name: string; priceInt: number }>
+  for (const op of sewingOps) {
+    ensure({
+      department: 'sewing',
+      sourceTable: 'sewing_operations',
+      sourceId: op.id,
+      component: 'piece_rate',
+      kind: 'labor',
+      name: `أجر قطعة — ${op.name}`,
+      unit: 'piece',
+      priceInt: op.priceInt,
+      note: 'مرحّل من عمليات الخياطة'
+    })
+  }
+
+  // ١١) مصاريف التشغيل الموزعة على القطعة (overhead) للسلك سكرين والخياطة
+  const overheadSettings: Array<[string, string, string]> = [
+    ['silk_screen', 'overhead_per_piece_egp', 'مصاريف تشغيل — سلك سكرين'],
+    ['sewing', 'sewing_overhead_value', 'مصاريف تشغيل — خياطة']
+  ]
+  for (const [department, settingKey, name] of overheadSettings) {
+    const row = sqlite.prepare(`SELECT value FROM app_settings WHERE key = ?`).get(settingKey) as
+      | { value: string }
+      | undefined
+    const value = row ? Number(row.value) : 0
+    ensure({
+      department,
+      sourceTable: 'app_settings',
+      sourceId: 0,
+      component: 'overhead',
+      kind: 'overhead',
+      name,
+      unit: 'piece',
+      priceInt: Number.isFinite(value) ? Math.round(value * 10000) : 0,
+      note: `مرحّل من الإعداد ${settingKey}`
     })
   }
 

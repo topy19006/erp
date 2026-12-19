@@ -516,7 +516,7 @@ export function buildSilkScreenEngineInputFromDb(
     )?.value ?? 'per_piece'
   const overheadMethod: SilkOverheadMethod =
     overheadMethodRaw === 'pct_of_labor' ? 'pct_of_labor' : 'per_piece'
-  const overheadRate = Number(
+  const overheadRateFromSetting = Number(
     (
       sqlite
         .prepare(
@@ -527,6 +527,12 @@ export function buildSilkScreenEngineInputFromDb(
         | undefined
     )?.value ?? '1.5'
   )
+  const catalogOverheadInt =
+    overheadMethod === 'per_piece' ? catalogKindPriceInt(sqlite, 'silk_screen', 'overhead') : null
+  const overheadRate =
+    catalogOverheadInt !== null && catalogOverheadInt > 0
+      ? new Decimal(catalogOverheadInt).div(MONEY_SCALE).toNumber()
+      : overheadRateFromSetting
 
   const colorCount = req.colors.length
   const pressRow = sqlite

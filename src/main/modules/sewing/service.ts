@@ -1,6 +1,7 @@
 import Decimal from 'decimal.js'
 import type Database from 'better-sqlite3'
 import { captureOrderCostSnapshot } from '@main/modules/costing/service'
+import { catalogKindPriceInt } from '@main/db/costCatalogMigration'
 import { z } from 'zod'
 import { canViewCostAndProfit, type BomGroup, type SkillLevel, type UserRole } from '@shared/constants'
 import type {
@@ -397,7 +398,12 @@ export function previewMatrixSewingOrder(
     master: sewingSamRatePerMinute(sqlite, 'master', Number(getSetting(sqlite, 'sewing_sam_rate_master', '2.5')) || 2.5)
   }
   const overheadMethod = getSetting(sqlite, 'sewing_overhead_method', 'per_piece') as OverheadMethod
-  const overheadValue = Number(getSetting(sqlite, 'sewing_overhead_value', '8')) || 0
+  const overheadSetting = Number(getSetting(sqlite, 'sewing_overhead_value', '8')) || 0
+  const catalogOverheadInt = catalogKindPriceInt(sqlite, 'sewing', 'overhead')
+  const overheadValue =
+    catalogOverheadInt !== null && catalogOverheadInt > 0 && overheadMethod === 'per_piece'
+      ? catalogOverheadInt / 10000
+      : overheadSetting
   const vatPct = Number(getSetting(sqlite, 'sewing_vat_pct', '14')) || 0
 
   const totalQty = input.matrix.reduce((s, c) => s + c.qty, 0)
@@ -522,7 +528,7 @@ export function previewMatrixSewingOrder(
   const routingRows = sqlite
     .prepare(
       `SELECT op.sam_minutes_x100 AS samX100, op.skill_level AS skillLevel,
-              op.piece_rate_int AS pieceRateInt
+              COALESCE((SELECT cm.unit_price_int FROM cost_material_links l JOIN cost_materials cm ON cm.id = l.material_id WHERE l.source_table = 'sewing_operations' AND l.source_id = op.id AND l.component = 'piece_rate' AND cm.is_active = 1), op.piece_rate_int) AS pieceRateInt
        FROM style_routing_steps rs
        INNER JOIN sewing_operations op ON op.id = rs.operation_id
        WHERE rs.style_version_id = ?`
