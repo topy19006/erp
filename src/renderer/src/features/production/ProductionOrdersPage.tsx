@@ -710,8 +710,15 @@ export function ProductionOrdersPage() {
         <DocumentPreviewModal
           open={previewOpen}
           onClose={() => setPreviewOpen(false)}
-          kind="production_order"
+          kind="job_card"
           id={details.order.id}
+          choices={[
+            { kind: 'job_card', labelKey: 'preview.docJobCard' },
+            { kind: 'packing_list', labelKey: 'preview.docPackingList' },
+            { kind: 'issue_voucher', labelKey: 'preview.docIssueVoucher' },
+            { kind: 'production_order', labelKey: 'preview.docOrder' },
+            { kind: 'quotation', labelKey: 'preview.docQuotation' }
+          ]}
         />
       )}
     </div>

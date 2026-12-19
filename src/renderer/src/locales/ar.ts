@@ -953,7 +953,14 @@ export const ar = {
     title: 'معاينة المستند',
     print: 'طباعة',
     savePdf: 'حفظ PDF',
-    saveWord: 'حفظ Word'
+    saveWord: 'حفظ Word',
+    saveExcel: 'حفظ Excel',
+    docJobCard: 'أمر تشغيل',
+    docPackingList: 'بوليصة تجهيز',
+    docIssueVoucher: 'إذن صرف',
+    docOrder: 'أمر إنتاج',
+    docQuotation: 'عرض سعر',
+    docInvoice: 'فاتورة'
   },
   export: {
     excel: 'تصدير Excel',

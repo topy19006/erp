@@ -6,10 +6,17 @@ import { createSilkOrderV2 } from '@main/modules/silkscreen/orders'
 import {
   buildCustomerStatementDocument,
   buildInvoiceDocument,
+  buildIssueVoucherDocument,
+  buildJobCardDocument,
+  buildPackingListDocument,
   buildProductionOrderDocument,
   buildQuotationDocument,
   renderDocumentDocx
 } from '@main/services/documentsExport'
+import { writeDocumentXlsx } from '@main/services/documentXlsx'
+import { existsSync, statSync } from 'fs'
+import { join } from 'path'
+import { tmpdir } from 'os'
 
 function setup() {
   const ctx = openDatabase(':memory:')
@@ -110,4 +117,68 @@ describe('تصدير المستندات (Word/PDF/Excel)', () => {
     expect(asText).toContain('w:bidi')
     data.ctx.sqlite.close()
   })
+
+describe('مستندات حل 25: أمر تشغيل، بوليصة، إذن صرف', () => {
+  it('أمر التشغيل بيطلع بالمقاسات والألوان من بيانات الأمر', () => {
+    const data = setup()
+    const doc = buildJobCardDocument(data.ctx.sqlite, data.orderId)
+    const text = textOf(doc.blocks)
+    expect(doc.title).toContain('أمر تشغيل')
+    expect(text).toContain('المقاسات وخامة القطعة')
+    expect(text).toContain('120')
+    expect(text).toContain('خامة العميل')
+    data.ctx.sqlite.close()
+  })
+
+  it('البوليصة بتفرّق المطلوب عن المصروف وتحسب الباقي', () => {
+    const data = setup()
+    const doc = buildPackingListDocument(data.ctx.sqlite, data.orderId)
+    const text = textOf(doc.blocks)
+    expect(text).toContain('بوليصة')
+    expect(text).toContain('المطلوب')
+    expect(text).toContain('المصروف')
+    expect(text).toContain('الباقي')
+    // لسه مفيش صرف مسجل، فالباقي = المطلوب
+    const rows = doc.blocks.flatMap((b) => (b.kind === 'table' ? b.rows : []))
+    const totalRow = rows.find((r) => r[0] === 'الإجمالي')
+    expect(totalRow?.[2]).toBe('120')
+    expect(totalRow?.[4]).toBe('120')
+    data.ctx.sqlite.close()
+  })
+
+  it('إذن الصرف بيطلع من حركات المخزن المسجلة على الأمر', () => {
+    const data = setup()
+    const empty = buildIssueVoucherDocument(data.ctx.sqlite, data.orderId)
+    expect(empty.title).toContain('إذن صرف')
+    expect(textOf(empty.blocks)).toContain('مفيش صرف مسجل')
+
+    const item = data.ctx.sqlite
+      .prepare(`INSERT INTO items (sku, name, unit, created_at) VALUES ('INK-1', 'حبر أسود', 'كجم', '2026-12-19')`)
+      .run()
+    data.ctx.sqlite
+      .prepare(
+        `INSERT INTO stock_movements (item_id, order_id, movement_type, qty_int, unit_cost_int, created_at)
+         VALUES (?, ?, 'issue_to_order', 3, 25000, '2026-12-19')`
+      )
+      .run(item.lastInsertRowid, data.orderId)
+
+    const doc = buildIssueVoucherDocument(data.ctx.sqlite, data.orderId)
+    const rows = doc.blocks.flatMap((b) => (b.kind === 'table' ? b.rows : []))
+    const line = rows.find((r) => r[1] === 'حبر أسود')
+    expect(line?.[3]).toBe('3')
+    const totalRow = rows.find((r) => r[0] === 'الإجمالي')
+    expect(totalRow?.[5]).toBe('7.50')
+    data.ctx.sqlite.close()
+  })
+
+  it('نفس المستند بيطلع Excel بملف حقيقي', async () => {
+    const data = setup()
+    const doc = buildJobCardDocument(data.ctx.sqlite, data.orderId)
+    const file = join(tmpdir(), `doc-${Date.now()}.xlsx`)
+    await writeDocumentXlsx(doc, file)
+    expect(existsSync(file)).toBe(true)
+    expect(statSync(file).size).toBeGreaterThan(1000)
+    data.ctx.sqlite.close()
+  })
+})
 })

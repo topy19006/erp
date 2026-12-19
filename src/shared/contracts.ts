@@ -2633,12 +2633,28 @@ export interface IpcApi {
     id?: number
   ) => Promise<{ canceled: boolean; filePath?: string; rows?: number }>
   exportDocument: (
-    kind: 'production_order' | 'invoice' | 'quotation' | 'credit_note' | 'customer_statement',
+    kind:
+      | 'production_order'
+      | 'invoice'
+      | 'quotation'
+      | 'credit_note'
+      | 'customer_statement'
+      | 'job_card'
+      | 'packing_list'
+      | 'issue_voucher',
     id: number,
-    format: 'docx' | 'pdf'
+    format: 'docx' | 'pdf' | 'xlsx'
   ) => Promise<{ canceled: boolean; filePath?: string }>
   previewDocument: (
-    kind: 'production_order' | 'invoice' | 'quotation' | 'credit_note' | 'customer_statement',
+    kind:
+      | 'production_order'
+      | 'invoice'
+      | 'quotation'
+      | 'credit_note'
+      | 'customer_statement'
+      | 'job_card'
+      | 'packing_list'
+      | 'issue_voucher',
     id: number
   ) => Promise<{ title: string; html: string }>
 }
