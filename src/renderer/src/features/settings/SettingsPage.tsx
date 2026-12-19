@@ -3,9 +3,18 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import type { ColumnDef } from '@tanstack/react-table'
 import { z } from 'zod'
-import { Building2, CheckCheck, Database, FileText, Settings as SettingsIcon, ShieldAlert } from 'lucide-react'
+import {
+  Building2,
+  CheckCheck,
+  Database,
+  FileText,
+  Settings as SettingsIcon,
+  ShieldAlert,
+  Upload
+} from 'lucide-react'
 import type { AppSettingDto, BackupLogDto } from '@shared/contracts'
 import { formatDateTime } from '@renderer/lib/format'
+import { BrandLockup } from '@renderer/components/ui/Brand'
 import { useSettings } from '@renderer/lib/settings'
 import { useErrorText } from '@renderer/lib/errors'
 import { Button } from '@renderer/components/ui/Button'
@@ -266,42 +275,51 @@ export function SettingsPage() {
             </Button>
           </div>
 
-          <div className="mt-5 pt-4 border-t border-border grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
-            <div className="space-y-2">
-              <label className="block text-xs font-semibold text-text-muted">{t('settings.logoLabel')}</label>
-              <input
-                type="file"
-                accept="image/*"
-                onChange={(e) => {
-                  const file = e.target.files?.[0]
-                  if (!file) return
-                  const reader = new FileReader()
-                  reader.onload = () => {
-                    const dataUrl = String(reader.result ?? '')
-                    void window.api
-                      .updateSetting('company_logo_data_url', dataUrl)
-                      .then(() => {
-                        pushToast('success', t('settings.logoSaved'))
-                        void qc.invalidateQueries({ queryKey: ['settings'] })
-                      })
-                      .catch((err) => pushToast('error', errorText(err)))
-                  }
-                  reader.readAsDataURL(file)
-                }}
-                className="text-xs"
-              />
+          <div className="mt-5 pt-4 border-t border-border space-y-3">
+            <div className="flex flex-wrap items-center justify-between gap-3">
+              <div>
+                <div className="text-[12.5px] font-semibold text-text">
+                  {t('settings.logoLabel')}
+                </div>
+                <p className="text-[11.5px] text-text-subtle">{t('settings.logoHint')}</p>
+              </div>
+              <label className="inline-flex items-center gap-2 h-9 px-3.5 rounded-[var(--radius-control)] border border-border bg-surface hover:bg-surface-muted cursor-pointer text-[12.5px] font-medium text-text transition-colors">
+                <Upload size={14} />
+                {t('settings.chooseLogo')}
+                <input
+                  type="file"
+                  accept="image/*"
+                  className="hidden"
+                  onChange={(e) => {
+                    const file = e.target.files?.[0]
+                    if (!file) return
+                    const reader = new FileReader()
+                    reader.onload = () => {
+                      const dataUrl = String(reader.result ?? '')
+                      void window.api
+                        .updateSetting('company_logo_data_url', dataUrl)
+                        .then(() => {
+                          pushToast('success', t('settings.logoSaved'))
+                          void qc.invalidateQueries({ queryKey: ['settings'] })
+                        })
+                        .catch((err) => pushToast('error', errorText(err)))
+                    }
+                    reader.readAsDataURL(file)
+                  }}
+                />
+              </label>
             </div>
 
-            <div className="p-4 rounded-xl border border-border bg-surface text-right space-y-2 shadow-sm">
+            <div className="p-4 rounded-[var(--radius-control)] border border-border bg-surface shadow-sm space-y-2">
               <div className="text-[11px] text-text-muted">{t('settings.previewLabel')}</div>
-              <div className="flex items-center justify-between border-b pb-2">
-                <div>
-                  <div className="font-bold text-sm">
+              <div className="flex items-start justify-between gap-4 border-b border-border pb-2.5">
+                <div className="min-w-0">
+                  <div className="font-bold text-[14px] text-text truncate">
                     {drafts['company_name'] ??
                       (settings.all ?? []).find((x) => x.key === 'company_name')?.value ??
                       t('settings.factoryNamePlaceholder')}
                   </div>
-                  <div className="text-xs text-text-muted">
+                  <div className="text-[11.5px] text-text-muted truncate">
                     {drafts['company_address'] ??
                       (settings.all ?? []).find((x) => x.key === 'company_address')?.value ??
                       ''}{' '}
@@ -311,15 +329,17 @@ export function SettingsPage() {
                       ''}
                   </div>
                 </div>
-                {((settings.all ?? []).find((x) => x.key === 'company_logo_data_url')?.value ?? '') && (
+                {((settings.all ?? []).find((x) => x.key === 'company_logo_data_url')?.value ?? '') ? (
                   <img
                     src={(settings.all ?? []).find((x) => x.key === 'company_logo_data_url')!.value}
                     alt={t('settings.logoAlt')}
-                    className="h-10 w-auto object-contain"
+                    className="h-9 w-auto object-contain shrink-0"
                   />
+                ) : (
+                  <BrandLockup tone="black" height={26} className="shrink-0" />
                 )}
               </div>
-              <div className="text-[11px] text-center text-text-muted pt-1">
+              <div className="text-[11px] text-center text-text-subtle pt-0.5">
                 {drafts['print_footer_note'] ??
                   (settings.all ?? []).find((x) => x.key === 'print_footer_note')?.value ??
                   ''}

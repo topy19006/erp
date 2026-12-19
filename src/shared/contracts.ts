@@ -1255,7 +1255,9 @@ export const SilkCalculatorPreviewSchema = z.object({
         coveragePct: z.number().min(0).max(100),
         meshCount: z.number().int().positive(),
         screenMode: z.enum(['new', 'reuse']),
-        screenId: z.number().int().positive().nullable().optional()
+        screenId: z.number().int().positive().nullable().optional(),
+        garmentColor: z.string().max(40).optional(),
+        garmentHex: z.string().max(20).optional()
       })
     )
     .min(1)
@@ -1423,7 +1425,10 @@ export const CreateSilkOrderV2Schema = z.object({
         screenId: z.number().int().positive().nullable().optional(),
         screenMode: z.enum(['new', 'reuse']),
         flashAfter: z.boolean().optional(),
-        notes: z.string().max(200).optional()
+        notes: z.string().max(200).optional(),
+        /** لون الخامة اللي اللون ده بيتطبع عليه */
+        garmentColor: z.string().max(40).optional(),
+        garmentHex: z.string().max(20).optional()
       })
     )
     .min(1)

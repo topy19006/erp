@@ -1,3 +1,4 @@
+import { PRINT_LOGO_CSS, PRINT_LOGO_HTML } from '../brand/printLogo'
 import type Database from 'better-sqlite3'
 import { writeFile } from 'fs/promises'
 import type { SilkTechnicianPrintSheetDto } from '@shared/contracts'
@@ -176,6 +177,7 @@ export function renderTechnicianPrintSheetHtml(
       return `<section class="page ${pageIdx < data.positions.length - 1 ? 'page-break' : ''}">
         <header class="hdr">
           <div class="hdr-right">
+            ${PRINT_LOGO_HTML}
             <div class="company">ALLAM Textile ERP — أمر طباعة سلك سكرين</div>
             <div class="meta-line">
               <span><strong>رقم الأمر:</strong> ${esc(data.orderNumber)}</span>
@@ -376,6 +378,7 @@ export function renderTechnicianPrintSheetHtml(
   body { font-family: Cairo, Tahoma, Arial, sans-serif; color: #000; font-size: 15px; margin: 0; }
   .page { padding: 4px; }
   .page-break { page-break-after: always; }
+  ${PRINT_LOGO_CSS}
   .hdr { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #046c4e; padding-bottom: 8px; margin-bottom: 10px; }
   .hdr-logo { height: 46px; object-fit: contain; display: block; margin-bottom: 4px; }
   .company { font-size: 24px; font-weight: 800; color: #000; margin-bottom: 6px; }

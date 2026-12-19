@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react'
+import { Calculator, ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react'
 import type { DtfPreviewV2Dto } from '@shared/contracts'
 import { fromMoneyInt } from '@shared/money'
 import { Button } from '@renderer/components/ui/Button'
@@ -367,10 +367,20 @@ export function DtfPage() {
           </div>
 
           <div className="lg:col-span-6 space-y-4">
-            {calcError && (
-              <div className="p-3 rounded-lg bg-danger/10 text-danger text-xs font-semibold">
-                {calcError}
-              </div>
+            {!preview && (
+              <Section icon={<Calculator size={15} />} title={t('sewing.summaryTitle')}>
+                {calcError ? (
+                  <div className="sys-notice sys-notice-warn">{calcError}</div>
+                ) : (
+                  <div className="sys-guide">
+                    <div className="sys-guide-icon">
+                      <Calculator size={22} />
+                    </div>
+                    <div className="sys-guide-title">{t('common.resultGuideTitle')}</div>
+                    <p className="sys-guide-hint">{t('common.resultGuideHint')}</p>
+                  </div>
+                )}
+              </Section>
             )}
 
             {preview && (

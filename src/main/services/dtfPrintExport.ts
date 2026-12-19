@@ -1,3 +1,4 @@
+import { PRINT_LOGO_CSS, PRINT_LOGO_HTML } from '../brand/printLogo'
 import type Database from 'better-sqlite3'
 import { writeFile } from 'fs/promises'
 import type { DtfTechnicianSheetDto } from '@shared/contracts'
@@ -87,6 +88,7 @@ export function renderDtfTechnicianSheetHtml(data: DtfTechnicianSheetDto): strin
   .grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
   table { width: 100%; border-collapse: collapse; font-size: 11px; }
   th, td { border: 1px solid #cbd5e1; padding: 4px 6px; text-align: right; font-variant-numeric: tabular-nums; }
+  ${PRINT_LOGO_CSS}
   th { background: #f1f5f9; font-weight: 700; }
   .swatch { display: inline-block; width: 11px; height: 11px; border-radius: 2px; border: 1px solid #475569; margin-left: 4px; vertical-align: middle; }
   .missing { background: #fffbeb; color: #92400e; font-weight: 700; text-align: center; }
@@ -95,7 +97,8 @@ export function renderDtfTechnicianSheetHtml(data: DtfTechnicianSheetDto): strin
 <body>
   <header class="hdr">
     <div>
-      <div class="company">ALLAM Textile ERP — أمر طباعة DTF</div>
+      ${PRINT_LOGO_HTML}
+      <div class="company">أمر طباعة DTF</div>
       <div class="meta-line">
         <span><strong>رقم الأمر:</strong> ${esc(data.orderNumber)}</span>
         <span><strong>العميل:</strong> ${esc(data.customerName)}</span>

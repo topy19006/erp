@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { AlertTriangle, Eye, EyeOff, Lock, ShieldCheck } from 'lucide-react'
 import { LoginSchema, type AppSessionInfo } from '@shared/contracts'
 import { Button } from '@renderer/components/ui/Button'
+import { BrandLockup } from '@renderer/components/ui/Brand'
 import { Input } from '@renderer/components/ui/FormControls'
 import { Icon } from '@renderer/components/ui/Icon'
 
@@ -46,14 +47,9 @@ export function LoginPage({ onSuccess }: { onSuccess: (session: AppSessionInfo) 
     <div className="min-h-screen bg-background grid grid-cols-1 lg:grid-cols-12" dir="rtl">
       {/* Brand Showcase Side (Banking Hero Gradient) */}
       <div className="hidden lg:flex lg:col-span-5 banking-hero p-space-xl flex-col justify-between relative overflow-hidden">
-        <div className="flex items-center gap-space-sm">
-          <div className="w-10 h-10 rounded-2xl bg-white/15 backdrop-blur-md border border-white/20 text-white font-bold flex items-center justify-center">
-            A
-          </div>
-          <div>
-            <div className="text-base font-bold">{t('app.brand')}</div>
-            <div className="text-xs text-white/70">{t('app.subtitle')}</div>
-          </div>
+        <div className="flex flex-col items-start gap-3">
+          <BrandLockup tone="white" orientation="vertical" height={124} />
+          <div className="text-xs text-white/70">{t('app.subtitle')}</div>
         </div>
 
         <div className="flex flex-col gap-space-md max-w-md">

@@ -567,3 +567,424 @@ input[type='radio'] {
     box-shadow: none !important;
   }
 }
+
+/* ==========================================================================
+   «النظام» v2 — طبقة التصميم الموحدة على كل الشاشات
+   Type scale, section heads, numeric blocks, total bars, gates.
+   كل القيم مربوطة بالتوكنز فوق، فالثيم الفاتح والغامق بيتحركوا مع بعض.
+   ========================================================================== */
+
+:root {
+  --fs-display: 26px;
+  --fs-h1: 22px;
+  --fs-h2: 14.5px;
+  --fs-h3: 13px;
+  --fs-body: 13px;
+  --fs-sm: 12px;
+  --fs-xs: 10.5px;
+  --fs-micro: 9.5px;
+  --lh-tight: 1.35;
+  --gap-section: 14px;
+  --gap-field: 10px;
+  --section-icon: 30px;
+  --total-bar-radius: 14px;
+}
+
+/* --- الصفحة: إيقاع رأسي واحد لكل الشاشات --- */
+.sys-page {
+  display: flex;
+  flex-direction: column;
+  gap: var(--gap-section);
+}
+
+.sys-section-head {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+
+.sys-section-icon {
+  width: var(--section-icon);
+  height: var(--section-icon);
+  flex: 0 0 var(--section-icon);
+  border-radius: 10px;
+  display: grid;
+  place-items: center;
+  background: var(--primary-container);
+  color: var(--primary);
+}
+
+.sys-section-titles {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  min-width: 0;
+}
+
+.sys-section-title {
+  font-size: var(--fs-h2);
+  font-weight: 600;
+  letter-spacing: -0.1px;
+  line-height: var(--lh-tight);
+  color: var(--text);
+}
+
+.sys-section-hint {
+  font-size: var(--fs-sm);
+  font-weight: 400;
+  color: var(--text-subtle);
+}
+
+.sys-section-hint b,
+.sys-section-hint strong {
+  color: var(--text-muted);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.sys-section-actions {
+  margin-inline-start: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* --- الحقول: بلوك تسمية + قيمة (شاشات الإدخال) --- */
+.sys-fields {
+  display: grid;
+  gap: var(--gap-field);
+}
+
+.sys-field {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 12px 9px;
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+  border: 1px solid transparent;
+  min-width: 0;
+  transition:
+    border-color 140ms var(--ease-spring),
+    box-shadow 140ms var(--ease-spring),
+    background-color 140ms var(--ease-spring);
+}
+
+.sys-field-label {
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-subtle);
+  white-space: nowrap;
+}
+
+.sys-field-value {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  font-size: var(--fs-body);
+  font-weight: 600;
+  color: var(--text);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sys-field-value .sys-unit {
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-subtle);
+}
+
+.sys-field[data-active='true'] {
+  background: var(--surface);
+  border-color: var(--primary);
+  box-shadow: 0 0 0 4px var(--primary-container);
+}
+
+.sys-field[data-active='true'] .sys-field-label {
+  color: var(--primary);
+}
+
+/* --- الأرقام: عمود يُقرأ بالطول --- */
+.sys-num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: 'tnum' 1;
+}
+
+.sys-num-lg {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.2px;
+}
+
+.sys-num-hero {
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.6px;
+}
+
+/* --- شريط الإجماليات --- */
+.sys-total-bar {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-top: 8px;
+  padding: 12px 16px;
+  border-radius: var(--total-bar-radius);
+  background: color-mix(in srgb, var(--primary) 7%, var(--surface));
+  border: 1px solid color-mix(in srgb, var(--primary) 18%, transparent);
+}
+
+.sys-total-label {
+  font-size: 12.5px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.sys-total-split {
+  display: flex;
+  gap: 14px;
+  font-size: 11px;
+  font-weight: 500;
+  color: var(--text-muted);
+}
+
+.sys-total-split b {
+  color: var(--text);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.sys-total-amount {
+  margin-inline-start: auto;
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.6px;
+  color: var(--primary);
+  font-variant-numeric: tabular-nums;
+  display: flex;
+  align-items: baseline;
+  gap: 5px;
+}
+
+.sys-total-amount small {
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-subtle);
+  letter-spacing: 0;
+}
+
+/* --- عمود الوزن النسبي --- */
+.sys-weight {
+  height: 4px;
+  border-radius: 3px;
+  background: var(--surface-muted);
+  overflow: hidden;
+}
+
+.sys-weight > span {
+  display: block;
+  height: 100%;
+  min-width: 4px;
+  border-radius: 3px;
+  background: var(--primary);
+  opacity: 0.75;
+}
+
+.sys-weight[data-tone='fixed'] > span {
+  background: var(--warning);
+  opacity: 0.6;
+}
+
+/* --- بطاقات KPI --- */
+.sys-kpi {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 10px 12px;
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+  border: 1px solid var(--border);
+}
+
+.sys-kpi-label {
+  font-size: var(--fs-xs);
+  font-weight: 500;
+  color: var(--text-subtle);
+}
+
+.sys-kpi-value {
+  font-size: 15px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  color: var(--text);
+}
+
+.sys-kpi[data-tone='primary'] {
+  background: color-mix(in srgb, var(--primary) 7%, var(--surface));
+  border-color: color-mix(in srgb, var(--primary) 16%, transparent);
+}
+
+.sys-kpi[data-tone='primary'] .sys-kpi-value {
+  color: var(--primary);
+}
+
+/* --- بوابة الموافقة --- */
+.sys-gate {
+  border-radius: var(--radius-control);
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  padding: 12px 14px;
+}
+
+.sys-gate-eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--primary);
+  letter-spacing: 0.01em;
+}
+
+/* --- جدول أرقام موحّد --- */
+.sys-num-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-body);
+}
+
+.sys-num-table thead th {
+  height: 30px;
+  padding: 0 10px;
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  color: var(--text-subtle);
+  text-align: start;
+  white-space: nowrap;
+  border-bottom: 1px solid var(--border);
+}
+
+.sys-num-table tbody td {
+  padding: 9px 10px;
+  border-top: 1px solid color-mix(in srgb, var(--border) 70%, transparent);
+  color: var(--text);
+  vertical-align: middle;
+}
+
+.sys-num-table tbody tr:first-child td {
+  border-top: 0;
+}
+
+.sys-num-table tbody tr:hover {
+  background: var(--surface-subtle);
+}
+
+.sys-num-table .sys-col-num {
+  text-align: end;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Guided empty state: fills a column that has nothing to show yet. */
+.sys-guide {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 260px;
+  padding: 28px 24px;
+  text-align: center;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-control);
+  background: var(--surface-subtle);
+}
+.sys-guide-icon {
+  width: 44px;
+  height: 44px;
+  border-radius: 14px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--primary);
+  background: var(--primary-container);
+}
+.sys-guide-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--text);
+}
+.sys-guide-hint {
+  font-size: 12.5px;
+  line-height: 1.7;
+  color: var(--text-muted);
+  max-width: 420px;
+}
+.sys-guide-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 6px 0 0;
+  padding: 0;
+  list-style: none;
+  width: 100%;
+  max-width: 460px;
+  text-align: start;
+}
+.sys-guide-steps li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  padding: 8px 12px;
+}
+.sys-guide-step {
+  flex: 0 0 auto;
+  width: 20px;
+  height: 20px;
+  border-radius: 999px;
+  background: var(--primary-container);
+  color: var(--primary);
+  font-size: 11.5px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* Static explainer list used beside an empty results column. */
+.sys-part-list {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.sys-part-list li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  font-size: 12.5px;
+  color: var(--text);
+  padding: 7px 0;
+  border-bottom: 1px solid var(--border);
+}
+.sys-part-list li:last-child {
+  border-bottom: 0;
+}
+.sys-part-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 999px;
+  background: var(--primary);
+  flex: 0 0 auto;
+}

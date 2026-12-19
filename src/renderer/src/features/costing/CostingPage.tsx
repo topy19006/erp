@@ -205,7 +205,7 @@ function MaterialsTab({ department }: { department: CostDepartmentKey | null }) 
       <Section title={t('costing.materialsTitle')} description={t('costing.materialsHint')}>
         <form
           onSubmit={addMaterial}
-          className="grid grid-cols-1 md:grid-cols-[1.4fr_110px_120px_1fr_auto] items-end gap-2 pb-4"
+          className="grid grid-cols-1 md:grid-cols-[1.5fr_120px_130px_1.2fr_auto] items-end gap-2.5 mb-4 p-3 rounded-[var(--radius-control)] border border-border bg-surface-subtle/60"
         >
           <label className="flex flex-col gap-1 text-[12px] text-text-muted">
             {t('costing.materialName')}
@@ -247,7 +247,7 @@ function MaterialsTab({ department }: { department: CostDepartmentKey | null }) 
               onChange={(e) => setDraft({ ...draft, supplier: e.target.value })}
             />
           </label>
-          <Button type="submit" variant="primary" className="h-[34px] whitespace-nowrap">
+          <Button type="submit" variant="primary" className="h-9 whitespace-nowrap">
             <Icon icon={Plus} size={15} />
             {t('costing.addMaterial')}
           </Button>

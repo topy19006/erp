@@ -39,6 +39,7 @@ import {
   useGlobalShortcuts
 } from '@renderer/components/ui/CommandPalette'
 import { Badge } from '@renderer/components/ui/Feedback'
+import { BrandLockup, BrandMark } from '@renderer/components/ui/Brand'
 import { Icon } from '@renderer/components/ui/Icon'
 import { Popover, Tooltip } from '@renderer/components/ui/Overlay'
 import { formatDateTime } from '@renderer/lib/format'
@@ -250,13 +251,8 @@ export function AppShell({ session, license, onLogout, children }: AppShellProps
           <div className="sys-card rounded-full h-[var(--tabbar-h)] px-2.5 flex items-center gap-2">
             {/* Brand */}
             <div className="flex items-center gap-2 pr-1.5 shrink-0">
-              <div className="w-9 h-9 rounded-xl bg-[#0f172a] text-white font-bold text-[15px] flex items-center justify-center">
-                A
-              </div>
-              <div className="hidden xl:flex flex-col leading-tight">
-                <span className="text-[13px] font-bold tracking-wide">ALLAM</span>
-                <span className="text-[11px] text-text-subtle">{t('shell.brandTagline')}</span>
-              </div>
+              <BrandLockup height={32} className="hidden sm:block" />
+              <BrandMark size={26} className="sm:hidden" />
             </div>
 
             <span className="hidden xl:block w-px h-6 bg-border shrink-0" aria-hidden="true" />

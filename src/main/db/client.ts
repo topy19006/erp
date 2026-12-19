@@ -1008,6 +1008,13 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
   if (!colCols.has('notes')) {
     sqlite.exec(`ALTER TABLE silk_order_colors ADD COLUMN notes TEXT NOT NULL DEFAULT ''`)
   }
+  // لون الخامة اللي اللون المطبوع بيتطبع عليه (ممكن يكون أكتر من لون خامة في نفس الأمر)
+  if (!colCols.has('garment_color')) {
+    sqlite.exec(`ALTER TABLE silk_order_colors ADD COLUMN garment_color TEXT NOT NULL DEFAULT ''`)
+  }
+  if (!colCols.has('garment_hex')) {
+    sqlite.exec(`ALTER TABLE silk_order_colors ADD COLUMN garment_hex TEXT NOT NULL DEFAULT '#111827'`)
+  }
 
   sqlite.exec(`
     CREATE TABLE IF NOT EXISTS silk_order_positions (

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, ChevronDown, ChevronUp, ShieldAlert } from 'lucide-react'
+import { AlertTriangle, Calculator, ChevronDown, ChevronUp, ShieldAlert } from 'lucide-react'
 import type { LcPreviewDto } from '@shared/contracts'
 import { fromMoneyInt } from '@shared/money'
 import { Input, Select } from '@renderer/components/ui/FormControls'
@@ -311,10 +311,20 @@ export function LcPage() {
             </div>
 
             <div className="lg:col-span-6 space-y-4">
-              {calcError && (
-                <div className="p-3 rounded-lg bg-danger/10 text-danger text-xs font-semibold">
-                  {calcError}
-                </div>
+              {!preview && (
+                <Section icon={<Calculator size={15} />} title={t('sewing.summaryTitle')}>
+                  {calcError ? (
+                    <div className="sys-notice sys-notice-warn">{calcError}</div>
+                  ) : (
+                    <div className="sys-guide">
+                      <div className="sys-guide-icon">
+                        <Calculator size={22} />
+                      </div>
+                      <div className="sys-guide-title">{t('common.resultGuideTitle')}</div>
+                      <p className="sys-guide-hint">{t('common.resultGuideHint')}</p>
+                    </div>
+                  )}
+                </Section>
               )}
 
               {preview && (

@@ -1,3 +1,4 @@
+import { PRINT_LOGO_HTML } from '../brand/printLogo'
 import ExcelJS from 'exceljs'
 import { writeFile } from 'fs/promises'
 import type { PayrollRunDto } from '@shared/contracts'
@@ -262,7 +263,8 @@ export async function exportHrAttendanceToPdf(
 </style></head>
 <body>
   <div class="head">
-    <div class="brand">ALLAM Textile ERP — ملخص الحضور والتأخير والسلف (${escapeHtml(month)})</div>
+    ${PRINT_LOGO_HTML}
+    <div class="brand">ملخص الحضور والتأخير والسلف (${escapeHtml(month)})</div>
     <div>${escapeHtml(new Date().toISOString().slice(0, 10))}</div>
   </div>
   <table>
@@ -359,7 +361,8 @@ export async function exportHrPayrollToPdf(
 </style></head>
 <body>
   <div class="head">
-    <div class="brand">ALLAM Textile ERP — مسيّر الرواتب (${escapeHtml(month)})</div>
+    ${PRINT_LOGO_HTML}
+    <div class="brand">مسيّر الرواتب (${escapeHtml(month)})</div>
     <div>${escapeHtml(new Date().toISOString().slice(0, 10))}</div>
   </div>
   <table>
@@ -391,7 +394,8 @@ export async function exportPaySlipToPdf(slip: PaySlipData, filePath: string): P
 <body>
   <div class="box">
     <div class="head">
-      <div class="brand">ALLAM Textile ERP — قسيمة راتب (Pay Slip)</div>
+      ${PRINT_LOGO_HTML}
+    <div class="brand">قسيمة راتب (Pay Slip)</div>
       <div>الشهر: <strong>${escapeHtml(slip.month)}</strong></div>
     </div>
     <div class="meta">
