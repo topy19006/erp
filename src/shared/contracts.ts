@@ -344,7 +344,7 @@ export const SewingReportExportSchema = z.object({
     'wip_by_stage',
     'customer_reconciliation'
   ]),
-  format: z.enum(['excel', 'pdf'])
+  format: z.enum(['excel', 'pdf', 'word'])
 })
 
 export const SewingCostingInputSchema = z.object({
@@ -2573,7 +2573,7 @@ export interface IpcApi {
   resolveScanBarcode: (code: string) => Promise<ReturnType<typeof import('@main/modules/inventory/inv2PartB').resolveScanBarcode>>
   getStockCard: (input: { itemId: number; ownerType?: 'own' | 'customer' | 'all'; fromDate?: string; toDate?: string }) => Promise<ReturnType<typeof import('@main/modules/inventory/inv2Reports').getStockCard>>
   getInv2Report: (kind: import('@main/modules/inventory/inv2Reports').Inv2ReportKind) => Promise<ReturnType<typeof import('@main/modules/inventory/inv2Reports').getInv2ReportData>>
-  exportInv2Report: (kind: import('@main/modules/inventory/inv2Reports').Inv2ReportKind, format: 'xlsx' | 'pdf') => Promise<{ canceled: boolean; filePath?: string }>
+  exportInv2Report: (kind: import('@main/modules/inventory/inv2Reports').Inv2ReportKind, format: 'xlsx' | 'pdf' | 'word') => Promise<{ canceled: boolean; filePath?: string }>
   exportBarcodeLabelsPdf: (labels: Array<{ code: string; title: string; subtitle?: string }>, layout: 'a4_grid' | 'thermal') => Promise<{ canceled: boolean; filePath?: string }>
   getInvDashboardWidgets: () => Promise<ReturnType<typeof import('@main/modules/inventory/inv2Reports').getInvDashboardWidgets>>
   listAccountTree: () => Promise<ReturnType<typeof import('@main/modules/accounting/accCore').listAccountTree>>
@@ -2602,7 +2602,7 @@ export interface IpcApi {
   reverseExpenseV2: (expenseId: number, reason: string) => Promise<void>
   getExpenseAnalytics: (fromDate: string, toDate: string) => Promise<ReturnType<typeof import('@main/modules/expenses/service').getExpenseAnalytics>>
   getUnifiedExecutiveReport: (input: { fromDate: string; toDate: string; department?: string; includeElimination?: boolean }) => Promise<ReturnType<typeof import('@main/modules/reports/unified').getUnifiedExecutiveReport>>
-  exportUnifiedReport: (input: { fromDate: string; toDate: string; department?: string; includeElimination?: boolean }, format: 'xlsx' | 'pdf') => Promise<{ canceled: boolean; filePath?: string }>
+  exportUnifiedReport: (input: { fromDate: string; toDate: string; department?: string; includeElimination?: boolean }, format: 'xlsx' | 'pdf' | 'word') => Promise<{ canceled: boolean; filePath?: string }>
   listRecurringExpenses: () => Promise<ReturnType<typeof import('@main/modules/expenses/advanced').listRecurringExpenses>>
   saveRecurringExpense: (input: Parameters<typeof import('@main/modules/expenses/advanced').saveRecurringExpense>[1]) => Promise<{ id: number }>
   generateMonthlyRecurringExpenses: (month: string) => Promise<ReturnType<typeof import('@main/modules/expenses/advanced').generateMonthlyRecurringExpenses>>

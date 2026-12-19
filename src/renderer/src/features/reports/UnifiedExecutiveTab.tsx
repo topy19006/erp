@@ -218,6 +218,17 @@ export function UnifiedExecutiveTab() {
             <FileDown size={14} /> PDF
           </Button>
           <Button
+            variant="secondary"
+            onClick={() =>
+              void window.api.exportUnifiedReport(
+                { fromDate, toDate, department: department || undefined, includeElimination: includeElim },
+                'word'
+              )
+            }
+          >
+            <FileDown size={14} /> Word
+          </Button>
+          <Button
             onClick={() =>
               void window.api.exportExecutiveExcelPack({
                 fromDate,

@@ -5,6 +5,7 @@ import type { z } from 'zod'
 import type { UserRole } from '@shared/constants'
 import type { SewingPdfPrintSchema, SewingReportExportSchema } from '@shared/contracts'
 import { fromQtyInt } from '@shared/money'
+import { buildReportDocx } from './reportDocx'
 import {
   buildWorkerOrderCardData,
   getSewingReportData,
@@ -273,6 +274,18 @@ export async function exportSewingReportToFile(
   filePath: string
 ): Promise<void> {
   const payload = getSewingReportData(sqlite, role, reportKind)
+
+  if (format === 'word') {
+    await writeFile(
+      filePath,
+      buildReportDocx({
+        title: payload.title,
+        columns: payload.columns.map((c) => ({ key: c.key, label: c.label })),
+        rows: payload.rows as Array<Record<string, unknown>>
+      })
+    )
+    return
+  }
 
   if (format === 'excel') {
     const workbook = new ExcelJS.Workbook()

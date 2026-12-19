@@ -232,12 +232,14 @@ export function sewingHandlers(): IpcHandlerDef[] {
       input: SewingReportExportSchema,
       handler: async ({ ctx, session, input }) => {
         const parsed = input
-        const ext = parsed.format === 'excel' ? 'xlsx' : 'pdf'
+        const ext = parsed.format === 'excel' ? 'xlsx' : parsed.format === 'word' ? 'docx' : 'pdf'
+        const filterName =
+          parsed.format === 'excel' ? 'Excel' : parsed.format === 'word' ? 'Word' : 'PDF'
         const win = ctx.getMainWindow()
         const res = await dialog.showSaveDialog(win!, {
           title: 'تصدير تقرير الخياطة',
           defaultPath: `sewing-report-${parsed.reportKind}.${ext}`,
-          filters: [{ name: parsed.format === 'excel' ? 'Excel' : 'PDF', extensions: [ext] }]
+          filters: [{ name: filterName, extensions: [ext] }]
         })
         if (res.canceled || !res.filePath) return { canceled: true }
         await exportSewingReportToFile(ctx.sqlite, session.role, parsed.reportKind, parsed.format, res.filePath)
