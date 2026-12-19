@@ -45,16 +45,24 @@ export function StatCard({
   className?: string
 }) {
   return (
-    <div className={`sys-card p-[var(--card-p)] flex flex-col gap-2 ${className}`}>
-      <div className="flex items-start justify-between gap-2">
-        <span className="text-[13px] text-text-muted">{label}</span>
-        {icon && <IconChip tone={tone}>{icon}</IconChip>}
+    <div
+      className={`sys-card flex flex-col gap-1.5 px-[18px] py-[15px] ${className}`}
+    >
+      <div className="flex items-center gap-2 min-w-0">
+        {icon && (
+          <IconChip tone={tone} size={24}>
+            {icon}
+          </IconChip>
+        )}
+        <span className="text-[12px] font-medium text-text-muted truncate">{label}</span>
       </div>
-      <div className="flex items-baseline gap-1">
-        <span className="text-[28px] leading-8 font-bold text-text tabular-nums">{value}</span>
-        {unit && <span className="text-[13px] text-text-muted">{unit}</span>}
+      <div className="flex items-baseline gap-1 min-w-0">
+        <span className="text-[26px] leading-[1.15] font-bold tracking-[-0.6px] text-text tabular-nums truncate">
+          {value}
+        </span>
+        {unit && <span className="text-[12px] text-text-subtle shrink-0">{unit}</span>}
       </div>
-      {caption && <div className="text-[12px] text-text-subtle">{caption}</div>}
+      {caption && <div className="text-[11.5px] text-text-subtle truncate">{caption}</div>}
     </div>
   )
 }
@@ -80,26 +88,28 @@ export function HeroCard({
   className?: string
 }) {
   return (
-    <div className={`sys-hero p-[var(--card-p)] flex flex-col gap-3 ${className}`}>
-      <div className="flex items-start justify-between gap-2">
-        <span className="sys-hero-label text-[13px]">{label}</span>
+    <div className={`sys-hero flex flex-col gap-2 px-[22px] py-[18px] ${className}`}>
+      <div className="flex items-center justify-between gap-2">
+        <span className="sys-hero-label text-[12.5px] font-medium">{label}</span>
         {children}
       </div>
-      <div className="flex items-end gap-1.5 flex-wrap">
-        <span className="text-[44px] leading-[48px] font-bold tabular-nums">{value}</span>
-        {unit && <span className="text-[14px] font-medium opacity-80 pb-1.5">{unit}</span>}
+      <div className="flex items-center gap-1.5 flex-wrap flex-1">
+        <span className="text-[40px] leading-[1.05] font-bold tracking-[-1.2px] tabular-nums">
+          {value}
+        </span>
+        {unit && <span className="text-[13px] font-medium opacity-75 pb-1">{unit}</span>}
       </div>
       {(delta || deltaLabel) && (
-        <div className="flex items-center gap-2 text-[12px]">
+        <div className="flex items-center gap-2 text-[11.5px]">
           {delta && (
-            <span className="inline-flex items-center gap-1 px-2 h-6 rounded-full bg-white/12 font-semibold">
+            <span className="inline-flex items-center gap-1 px-2 h-[22px] rounded-full bg-white/14 font-semibold">
               {delta}
             </span>
           )}
           {deltaLabel && <span className="sys-hero-label">{deltaLabel}</span>}
         </div>
       )}
-      {footer && <div className="sys-hero-divider pt-3">{footer}</div>}
+      {footer && <div className="sys-hero-divider pt-2.5 mt-auto">{footer}</div>}
     </div>
   )
 }

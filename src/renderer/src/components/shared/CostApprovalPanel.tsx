@@ -1,6 +1,9 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { useTranslation } from 'react-i18next'
-import { CheckCircle2, Loader2, ShieldCheck } from 'lucide-react'
+import { CheckCircle2, Loader2, Receipt, ShieldCheck } from 'lucide-react'
+import { Icon } from '@renderer/components/ui/Icon'
+import { Modal } from '@renderer/components/ui/Modal'
+import { GateCard, KpiTile, TotalBar, WeightBar } from '@renderer/components/ui/SystemV2'
 import { fromMoneyInt } from '@shared/money'
 import { Button } from '@renderer/components/ui/Button'
 import { Badge } from '@renderer/components/ui/Feedback'
@@ -109,149 +112,165 @@ export function CostApprovalPanel({
     }
   }
 
+  const fixedSum = lines.filter((l) => l.isFixed).reduce((sum, l) => sum + (l.costInt ?? 0), 0)
+  const variableSum = lines.filter((l) => !l.isFixed).reduce((sum, l) => sum + (l.costInt ?? 0), 0)
+  const totalCost = totals.totalCostInt
+  const sharePct = (value: number | null | undefined): number =>
+    totalCost && totalCost > 0 ? ((value ?? 0) / totalCost) * 100 : 0
+  const marginPct =
+    totals.marginPctInt === null || totals.marginPctInt === undefined
+      ? null
+      : totals.marginPctInt / 100
+
+  const summaryTiles = (
+    <>
+      <KpiTile label={t('approval.unitCost')} value={egp(totals.unitCostInt)} unit={totals.unitLabel} />
+      <KpiTile label={t('approval.totalSelling')} value={egp(totals.sellingInt)} tone="primary" />
+      <KpiTile label={t('approval.profit')} value={egp(totals.profitInt)} />
+      <KpiTile
+        label={t('approval.margin')}
+        value={marginPct === null ? '—' : `${marginPct.toFixed(1)}%`}
+      />
+    </>
+  )
+
   return (
-    <Section title={t('approval.title')} description={t('approval.hint')}>
+    <Section
+      icon={<Icon icon={Receipt} size={15} />}
+      title={t('approval.title')}
+      hint={
+        <>
+          {lines.length} · {t('approval.fixed')} <b>{egp(fixedSum)}</b> · {t('approval.variable')}{' '}
+          <b>{egp(variableSum)}</b>
+        </>
+      }
+    >
       {children}
 
       <div className="overflow-x-auto mt-3">
-        <table className="w-full text-xs">
+        <table className="sys-num-table">
           <thead>
-            <tr className="bg-surface-subtle text-text-muted">
-              <th className="text-start font-medium px-2 h-[30px]">{t('approval.colLine')}</th>
-              <th className="text-start font-medium px-2 h-[30px]">{t('approval.colCategory')}</th>
-              <th className="text-start font-medium px-2 h-[30px]">{t('approval.colType')}</th>
-              <th className="text-start font-medium px-2 h-[30px]">{t('approval.colCost')}</th>
+            <tr>
+              <th>{t('approval.colLine')}</th>
+              <th style={{ width: 92 }}>{t('approval.colType')}</th>
+              <th className="sys-col-num" style={{ width: 118 }}>
+                {t('approval.colCost')}
+              </th>
+              <th style={{ width: 84 }}>%</th>
             </tr>
           </thead>
           <tbody>
             {lines.map((line) => (
-              <tr key={line.key} className="border-t border-border/60">
-                <td className="px-2 py-1.5 font-medium">{line.description}</td>
-                <td className="px-2 py-1.5 text-text-muted">{categoryLabel(line.category)}</td>
-                <td className="px-2 py-1.5">
+              <tr key={line.key}>
+                <td>
+                  <div style={{ fontSize: 12.5, fontWeight: 600 }}>{line.description}</div>
+                  <div style={{ fontSize: 10, color: 'var(--text-subtle)' }}>
+                    {categoryLabel(line.category)}
+                  </div>
+                </td>
+                <td>
                   <Badge tone={line.isFixed ? 'info' : 'neutral'}>
                     {line.isFixed ? t('approval.fixed') : t('approval.variable')}
                   </Badge>
                 </td>
-                <td className="px-2 py-1.5 tabular-nums" dir="ltr">
+                <td className="sys-col-num" dir="ltr">
                   {egp(line.costInt)}
+                </td>
+                <td>
+                  <WeightBar pct={sharePct(line.costInt)} tone={line.isFixed ? 'fixed' : undefined} />
                 </td>
               </tr>
             ))}
             {lines.length === 0 && (
               <tr>
-                <td colSpan={4} className="px-2 py-2 text-text-subtle">
+                <td colSpan={4} style={{ color: 'var(--text-subtle)' }}>
                   {t('approval.noLines')}
                 </td>
               </tr>
             )}
           </tbody>
-          <tfoot>
-            <tr className="border-t-2 border-border font-bold">
-              <td className="px-2 py-2" colSpan={3}>
-                {t('approval.totalCost')}
-              </td>
-              <td className="px-2 py-2 tabular-nums" dir="ltr">
-                {egp(totals.totalCostInt)}
-              </td>
-            </tr>
-          </tfoot>
         </table>
       </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 mt-3">
-        <div className="p-2.5 rounded-lg bg-surface-muted text-xs">
-          <div className="text-text-muted">{t('approval.unitCost')}</div>
-          <div className="font-bold tabular-nums" dir="ltr">
-            {egp(totals.unitCostInt)}
-          </div>
-        </div>
-        <div className="p-2.5 rounded-lg bg-surface-muted text-xs">
-          <div className="text-text-muted">{t('approval.totalSelling')}</div>
-          <div className="font-bold tabular-nums text-primary" dir="ltr">
-            {egp(totals.sellingInt)}
-          </div>
-        </div>
-        <div className="p-2.5 rounded-lg bg-surface-muted text-xs">
-          <div className="text-text-muted">{t('approval.profit')}</div>
-          <div className="font-bold tabular-nums" dir="ltr">
-            {egp(totals.profitInt)}
-          </div>
-        </div>
-        <div className="p-2.5 rounded-lg bg-surface-muted text-xs">
-          <div className="text-text-muted">{t('approval.margin')}</div>
-          <div className="font-bold tabular-nums" dir="ltr">
-            {totals.marginPctInt === null ? '—' : `${(totals.marginPctInt / 100).toFixed(1)}%`}
-          </div>
-        </div>
-      </div>
+      <TotalBar
+        label={t('approval.totalCost')}
+        amount={egp(totals.totalCostInt)}
+        splits={[
+          { label: t('approval.fixed'), value: egp(fixedSum) },
+          { label: t('approval.variable'), value: egp(variableSum) }
+        ]}
+      />
 
-      <div className="mt-3 rounded-lg border border-border p-3">
-        {phase === 'edit' && (
-          <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs text-text-muted">{t('approval.snapshotNote')}</span>
-            <Button
-              type="button"
-              variant="primary"
-              className="ms-auto"
-              disabled={Boolean(blocked)}
-              onClick={() => setPhase('confirm')}
-            >
-              <ShieldCheck className="w-4 h-4 ml-1" />
-              {t('approval.review')}
-            </Button>
-          </div>
-        )}
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 mt-3">{summaryTiles}</div>
 
-        {blocked && phase === 'edit' && (
-          <div className="mt-2 text-xs text-warning">{blocked}</div>
-        )}
-
-        {phase === 'confirm' && (
-          <div className="flex flex-wrap items-center gap-2">
-            <div className="text-xs">
-              <div className="font-semibold">{t('approval.confirmQuestion')}</div>
-              <div className="text-text-muted tabular-nums mt-0.5" dir="rtl">
-                {t('approval.totalCost')}: {egp(totals.totalCostInt)} · {t('approval.totalSelling')}:{' '}
-                {egp(totals.sellingInt)} · {t('approval.profit')}: {egp(totals.profitInt)}
-              </div>
-            </div>
-            <div className="ms-auto flex items-center gap-2">
-              <Button type="button" variant="secondary" onClick={() => setPhase('edit')}>
-                {t('approval.backToEdit')}
-              </Button>
-              <Button type="button" variant="primary" disabled={Boolean(blocked)} onClick={approve}>
-                <CheckCircle2 className="w-4 h-4 ml-1" />
-                {t('approval.approve')}
+      <div className="mt-3">
+        <GateCard eyebrow={t('approval.review')} icon={<Icon icon={ShieldCheck} size={13} />}>
+          {phase === 'edit' && (
+            <div className="flex flex-wrap items-center gap-2 mt-2">
+              <span className="text-xs text-text-muted flex-1 min-w-[180px]">
+                {t('approval.snapshotNote')}
+              </span>
+              <Button
+                type="button"
+                variant="accent"
+                disabled={Boolean(blocked)}
+                onClick={() => setPhase('confirm')}
+              >
+                <Icon icon={ShieldCheck} size={15} className="ml-1" />
+                {t('approval.review')}
               </Button>
             </div>
-            {error && <div className="w-full text-xs text-danger mt-1">{error}</div>}
-          </div>
-        )}
+          )}
 
-        {phase === 'creating' && (
-          <div className="flex items-center gap-2 text-xs text-text-muted">
-            <Loader2 className="w-4 h-4 animate-spin" />
-            {t('approval.creating')}
-          </div>
-        )}
+          {blocked && phase === 'edit' && (
+            <div className="mt-2 text-xs text-warning">{blocked}</div>
+          )}
 
-        {phase === 'done' && (
-          <div className="flex flex-wrap items-center gap-2 text-xs">
-            <CheckCircle2 className="w-4 h-4 text-primary" />
-            <span className="font-semibold">
-              {t('approval.approved')}
-              {createdNumber ? `: ${createdNumber}` : ''}
-            </span>
-            <span className="text-text-muted">{t('approval.snapshotNote')}</span>
-            {onOpenOrders && (
-              <Button type="button" variant="secondary" className="ms-auto" onClick={onOpenOrders}>
-                {t('approval.openOrders')}
-              </Button>
-            )}
-          </div>
-        )}
+          {phase === 'creating' && (
+            <div className="flex items-center gap-2 text-xs text-text-muted mt-2">
+              <Loader2 className="w-4 h-4 animate-spin" />
+              {t('approval.creating')}
+            </div>
+          )}
+
+          {phase === 'done' && (
+            <div className="flex flex-wrap items-center gap-2 text-xs mt-2">
+              <CheckCircle2 className="w-4 h-4 text-primary" />
+              <span className="font-semibold">
+                {t('approval.approved')}
+                {createdNumber ? `: ${createdNumber}` : ''}
+              </span>
+              <span className="text-text-muted">{t('approval.snapshotNote')}</span>
+              {onOpenOrders && (
+                <Button type="button" variant="secondary" className="ms-auto" onClick={onOpenOrders}>
+                  {t('approval.openOrders')}
+                </Button>
+              )}
+            </div>
+          )}
+        </GateCard>
       </div>
+
+      <Modal
+        open={phase === 'confirm'}
+        onOpenChange={(open) => {
+          if (!open) setPhase('edit')
+        }}
+        title={t('approval.confirmQuestion')}
+      >
+        <div className="grid grid-cols-3 gap-2">{summaryTiles}</div>
+        <div className="sys-notice sys-notice-warn mt-3 text-xs">{t('approval.snapshotNote')}</div>
+        {error && <div className="text-xs text-danger mt-2">{error}</div>}
+        <div className="flex items-center justify-end gap-2 mt-4">
+          <Button type="button" variant="secondary" onClick={() => setPhase('edit')}>
+            {t('approval.backToEdit')}
+          </Button>
+          <Button type="button" variant="accent" disabled={Boolean(blocked)} onClick={approve}>
+            <Icon icon={CheckCircle2} size={15} className="ml-1" />
+            {t('approval.approve')}
+          </Button>
+        </div>
+      </Modal>
     </Section>
   )
 }

@@ -1050,6 +1050,8 @@ export const ar = {
     healthyMarginAlert: 'هامش ربح جيد ومربح'
   },
   silkscreen: {
+    resultEmptyTitle: 'الملخص المالي هيظهر هنا',
+    resultEmptyHint: 'املأ الكمية وسعر البيع على اليمين، وهتلاقي التكلفة والربح ونقطة التعادل هنا لحظة بلحظة.',
     pickCustomer: 'اختر عميل للأمر',
     qtyRequired: 'أدخل الكمية الأول',
     settleTitle: 'التسوية والتحصيل المالي — سلك سكرين',

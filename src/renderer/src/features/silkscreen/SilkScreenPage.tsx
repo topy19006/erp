@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ChevronDown, ChevronUp, Plus, Trash2 } from 'lucide-react'
+import { ChevronDown, ChevronUp, Calculator, Plus, Trash2 } from 'lucide-react'
 import type { SilkCalculatorPreviewDto } from '@shared/contracts'
 import { fromMoneyInt } from '@shared/money'
 import { Button } from '@renderer/components/ui/Button'
 import { readLastUsed, writeLastUsed } from '@renderer/lib/lastUsed'
 import { Input, Select } from '@renderer/components/ui/FormControls'
-import { Badge } from '@renderer/components/ui/Feedback'
+import { Badge, EmptyState } from '@renderer/components/ui/Feedback'
 import { Section } from '@renderer/components/ui/Layout'
 import { PageHeader } from '@renderer/components/ui/PageHeader'
 import { Tabs } from '@renderer/components/ui/Tabs'
@@ -530,6 +530,16 @@ export function SilkScreenPage() {
               <div className="p-3 rounded-lg bg-danger/10 text-danger text-xs font-semibold">
                 {calcError}
               </div>
+            )}
+
+            {!preview && !calcError && (
+              <Section icon={<Calculator size={15} />} title={t('sewing.summaryTitle')}>
+                <EmptyState
+                  title={t('silkscreen.resultEmptyTitle')}
+                  description={t('silkscreen.resultEmptyHint')}
+                  icon={<Calculator size={20} />}
+                />
+              </Section>
             )}
 
             {preview && (

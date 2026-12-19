@@ -17,13 +17,16 @@ export function PageHeader({
   subtitle,
   meta,
   breadcrumbs,
-  actions
+  actions,
+  badge
 }: {
   title: string
   subtitle?: string
   meta?: ReactNode
   breadcrumbs?: BreadcrumbItem[]
   actions?: ReactNode
+  /** شيب صغير جنب العنوان (رقم أمر، حالة...). */
+  badge?: ReactNode
 }) {
   const metaNode =
     meta ??
@@ -47,13 +50,20 @@ export function PageHeader({
     ) : null)
 
   return (
-    <div className="flex flex-col gap-3 pt-1">
+    <div className="flex flex-col gap-2.5 pt-0.5">
       <div className="flex flex-col gap-1 min-w-0">
-        {metaNode && <div className="text-[12px] text-text-subtle">{metaNode}</div>}
-        <h1 className="text-[30px] leading-9 font-bold tracking-tight text-text truncate">
-          {title}
-        </h1>
-        {subtitle && <p className="text-[13px] text-text-muted">{subtitle}</p>}
+        {metaNode && (
+          <div className="text-[11.5px] font-medium text-text-subtle flex items-center gap-1.5">
+            {metaNode}
+          </div>
+        )}
+        <div className="flex items-center gap-2.5 min-w-0">
+          <h1 className="text-[26px] leading-[1.25] font-bold tracking-[-0.4px] text-text truncate">
+            {title}
+          </h1>
+          {badge}
+        </div>
+        {subtitle && <p className="text-[12.5px] text-text-muted">{subtitle}</p>}
       </div>
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>

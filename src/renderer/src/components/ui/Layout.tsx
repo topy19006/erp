@@ -25,26 +25,38 @@ export function Card({
 export function Section({
   title,
   description,
+  hint,
+  icon,
   actions,
   children,
-  className = ''
+  className = '',
+  bodyClassName = ''
 }: {
   title: string
   description?: string
+  /** سطر المساعدة تحت العنوان (نفس description، اسم أوضح للاستخدام الجديد). */
+  hint?: ReactNode
+  /** أيقونة القسم — بتترسم في مربع زمردي فاتح قبل العنوان. */
+  icon?: ReactNode
   actions?: ReactNode
   children: ReactNode
   className?: string
+  bodyClassName?: string
 }) {
+  const sub = hint ?? description
   return (
     <section className={`sys-card overflow-hidden ${className}`}>
-      <div className="flex flex-wrap items-start justify-between gap-space-sm px-[var(--card-p)] pb-3 pt-[var(--card-p)]">
-        <div>
-          <h2 className="text-[15px] font-semibold text-text">{title}</h2>
-          {description && <p className="mt-0.5 text-xs text-text-muted">{description}</p>}
+      <div className="flex flex-wrap items-center justify-between gap-space-sm px-[var(--card-p)] pb-3 pt-[var(--card-p)]">
+        <div className="sys-section-head">
+          {icon ? <span className="sys-section-icon">{icon}</span> : null}
+          <div className="sys-section-titles">
+            <h2 className="sys-section-title">{title}</h2>
+            {sub ? <p className="sys-section-hint">{sub}</p> : null}
+          </div>
         </div>
-        {actions && <div className="flex items-center gap-2">{actions}</div>}
+        {actions && <div className="sys-section-actions">{actions}</div>}
       </div>
-      <div className="px-[var(--card-p)] pb-[var(--card-p)]">{children}</div>
+      <div className={`px-[var(--card-p)] pb-[var(--card-p)] ${bodyClassName}`}>{children}</div>
     </section>
   )
 }

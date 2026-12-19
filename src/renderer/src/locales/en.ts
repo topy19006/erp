@@ -662,6 +662,8 @@ export const en = {
     permissionSaved: 'Permission updated',
   },
   silkscreen: {
+    resultEmptyTitle: 'The financial summary appears here',
+    resultEmptyHint: 'Fill in quantity and selling price on the right; cost, profit and break-even show up here as you type.',
     settleTitle: 'Financial settlement and collection — silk screen',
     settleTotalDue: 'Total due',
     settlePaid: 'Collected so far',
