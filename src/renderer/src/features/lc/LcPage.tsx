@@ -450,7 +450,11 @@ export function LcPage() {
                     </div>
                   </CostApprovalPanel>
 
-                  <Section title={t('lc.costCurveTitle')}>
+                  <Section
+                    icon={<Calculator size={15} />}
+                    title={t('lc.costCurveTitle')}
+                    hint={t('silkscreen.costCurveHint')}
+                  >
                     <LcCostCurveChart points={preview.costCurve} title={t('lc.costCurveTitle')} />
                   </Section>
                 </>

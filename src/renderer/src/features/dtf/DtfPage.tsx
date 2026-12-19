@@ -514,7 +514,11 @@ export function DtfPage() {
                   </div>
                 </CostApprovalPanel>
 
-                <Section title={t('dtf.costCurveTitle')}>
+                <Section
+                  icon={<Calculator size={15} />}
+                  title={t('dtf.costCurveTitle')}
+                  hint={t('silkscreen.costCurveHint')}
+                >
                   <DtfCostCurveChart points={preview.costCurve} title={t('dtf.costCurveTitle')} />
                 </Section>
               </>

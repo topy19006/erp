@@ -16,10 +16,10 @@ export function CostCurveChart({ points, title }: Props) {
     if (!el) return
     const chart = echarts.init(el)
     const styles = getComputedStyle(document.documentElement)
-    const primary = styles.getPropertyValue('--color-primary').trim() || 'rgb(4, 108, 78)'
-    const textColor = styles.getPropertyValue('--color-text').trim() || 'rgb(15, 23, 42)'
-    const muted = styles.getPropertyValue('--color-text-muted').trim() || 'rgb(100, 116, 139)'
-    const border = styles.getPropertyValue('--color-border').trim() || 'rgb(226, 232, 240)'
+    const primary = styles.getPropertyValue('--primary').trim() || '#0b7a57'
+    const textColor = styles.getPropertyValue('--text').trim() || '#0f172a'
+    const muted = styles.getPropertyValue('--text-muted').trim() || '#6b7280'
+    const border = styles.getPropertyValue('--border').trim() || 'rgba(15,23,42,.08)'
 
     const xLabels = points.map((p) => String(p.qty))
     const totalSeries = points.map((p) =>
@@ -35,8 +35,16 @@ export function CostCurveChart({ points, title }: Props) {
         right: 8,
         textStyle: { color: textColor, fontSize: 13, fontFamily: 'Cairo, sans-serif' }
       },
+      legend: {
+        top: 0,
+        left: 8,
+        itemWidth: 10,
+        itemHeight: 10,
+        icon: 'roundRect',
+        textStyle: { color: muted, fontSize: 11, fontFamily: 'Cairo, sans-serif' }
+      },
       tooltip: { trigger: 'axis' },
-      grid: { left: 48, right: 20, top: 40, bottom: 30 },
+      grid: { left: 52, right: 20, top: 52, bottom: 30 },
       xAxis: {
         type: 'category',
         data: xLabels,

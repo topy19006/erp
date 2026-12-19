@@ -682,6 +682,7 @@ export const en = {
     garmentNamePlaceholder: 'Color name',
     printedPerGarmentTitle: 'Printed colors per garment color',
     printedPerGarmentEmpty: 'Assign a garment color to each printed color and the map shows up here.',
+    costCurveHint: 'Cost per piece against its share of the fixed cost; the more pieces, the thinner the fixed cost spreads',
     resultEmptyTitle: 'The financial summary appears here',
     resultEmptyHint: 'Fill in quantity and selling price on the right; cost, profit and break-even show up here as you type.',
     settleTitle: 'Financial settlement and collection — silk screen',
@@ -927,6 +928,13 @@ export const en = {
     no: 'No',
   },
   reports: {
+    execTitle: 'Unified executive summary',
+    execHint: 'Every department in one place, with internal eliminations and trend indicators',
+    execFrom: 'From',
+    execTo: 'To',
+    execDepartment: 'Department',
+    execAllDepartments: 'All departments',
+    execIncludeElimination: 'Include internal elimination',
     types: {
       profit_by_order: 'Profit by order',
       profit_by_department: 'Profit by department',
