@@ -8,18 +8,18 @@ import { Section } from '@renderer/components/ui/Layout'
 import { useToastStore } from '@renderer/components/ui/Toast'
 
 const REPORT_KINDS = [
-  ['order_profit', 'ربحية الأوامر (تقديري مقابل فعلي)'],
-  ['profit_per_meter_customer', 'الربح لكل متر ولكل عميل'],
-  ['packing_efficiency', 'كفاءة التعشيش وتكلفة الفيلم المفقود'],
-  ['ink_powder_consumption', 'استهلاك الحبر والبودرة'],
-  ['spoiled_by_reason', 'الأمتار التالفة حسب السبب'],
-  ['printer_cost_trend', 'أداء وتكلفة الطابعة عبر الزمن'],
-  ['film_roll_usage', 'رصيد واستخدام رولات الفيلم'],
-  ['customer_garment_reconciliation', 'تسوية أمانة تيشيرتات العملاء'],
-  ['internal_vs_external_revenue', 'الإيراد الداخلي مقابل الخارجي (مع المقاصة)']
+  'order_profit',
+  'profit_per_meter_customer',
+  'packing_efficiency',
+  'ink_powder_consumption',
+  'spoiled_by_reason',
+  'printer_cost_trend',
+  'film_roll_usage',
+  'customer_garment_reconciliation',
+  'internal_vs_external_revenue'
 ] as const
 
-type Kind = (typeof REPORT_KINDS)[number][0]
+type Kind = (typeof REPORT_KINDS)[number]
 
 export function DtfReportsTab() {
   const { t } = useTranslation()
@@ -55,9 +55,11 @@ export function DtfReportsTab() {
       }
     >
       <div className="mb-4 max-w-sm">
-        <Select label="اختر التقرير" value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
-          {REPORT_KINDS.map(([k, lbl]) => (
-            <option key={k} value={k}>{lbl}</option>
+        <Select label={t('dtf.chooseReport')} value={kind} onChange={(e) => setKind(e.target.value as Kind)}>
+          {REPORT_KINDS.map((k) => (
+            <option key={k} value={k}>
+              {t(`dtf.reports.${k}`)}
+            </option>
           ))}
         </Select>
       </div>

@@ -1,5 +1,6 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import { Barcode, ClipboardCheck, FileDown, FileSpreadsheet, QrCode, Search } from 'lucide-react'
 import { Button } from '@renderer/components/ui/Button'
 import { Input, Select } from '@renderer/components/ui/FormControls'
@@ -7,6 +8,7 @@ import { Section } from '@renderer/components/ui/Layout'
 import { useToastStore } from '@renderer/components/ui/Toast'
 
 export function Inv2PartBTab() {
+  const { t } = useTranslation()
   const qc = useQueryClient()
   const pushToast = useToastStore((s) => s.push)
 
@@ -56,7 +58,7 @@ export function Inv2PartBTab() {
     mutationFn: () => window.api.saveInvBin({ locationCode: binLoc, binCode }),
     onSuccess: () => {
       setBinCode('')
-      pushToast('success', 'تم إضافة الرف')
+      pushToast('success', t('inventory.inv2BinAdded'))
       void qc.invalidateQueries({ queryKey: ['inv2-bins'] })
     }
   })
@@ -65,21 +67,21 @@ export function Inv2PartBTab() {
     <div className="space-y-4">
       {widgetsQ.data && (
         <div className="grid grid-cols-2 md:grid-cols-6 gap-2 text-xs">
-          <div className="p-3 bg-white border rounded-lg">نواقص: <strong>{widgetsQ.data.lowStockCount}</strong></div>
-          <div className="p-3 bg-white border rounded-lg">إعادة طلب: <strong>{widgetsQ.data.itemsToReorder}</strong></div>
-          <div className="p-3 bg-white border rounded-lg">جرد مفتوح: <strong>{widgetsQ.data.pendingCounts}</strong></div>
-          <div className="p-3 bg-white border rounded-lg">مرفوضات/حجر: <strong>{widgetsQ.data.quarantineItems}</strong></div>
-          <div className="p-3 bg-white border rounded-lg">لوطات تنتهي: <strong>{widgetsQ.data.expiringLots}</strong></div>
+          <div className="p-3 bg-white border rounded-lg">{t('inventory.inv2WidgetLowStock')} <strong>{widgetsQ.data.lowStockCount}</strong></div>
+          <div className="p-3 bg-white border rounded-lg">{t('inventory.inv2WidgetReorder')} <strong>{widgetsQ.data.itemsToReorder}</strong></div>
+          <div className="p-3 bg-white border rounded-lg">{t('inventory.inv2WidgetOpenCounts')} <strong>{widgetsQ.data.pendingCounts}</strong></div>
+          <div className="p-3 bg-white border rounded-lg">{t('inventory.inv2WidgetQuarantine')} <strong>{widgetsQ.data.quarantineItems}</strong></div>
+          <div className="p-3 bg-white border rounded-lg">{t('inventory.inv2WidgetExpiring')} <strong>{widgetsQ.data.expiringLots}</strong></div>
           <div className="p-3 bg-white border rounded-lg">
-            التقييم: <strong>{widgetsQ.data.valuationTotalEgp === null ? '—' : `${widgetsQ.data.valuationTotalEgp} ج.م`}</strong>
+            {t('inventory.inv2WidgetValuation')} <strong>{widgetsQ.data.valuationTotalEgp === null ? '—' : `${widgetsQ.data.valuationTotalEgp} ${t('common.currencyEgp')}`}</strong>
           </div>
         </div>
       )}
 
-      <Section title="الماسح الضوئي (USB Barcode) وطباعة ملصقات Code128">
+      <Section title={t('inventory.inv2ScannerTitle')}>
         <div className="flex flex-wrap items-end gap-3">
           <Input
-            label="امسح باركود (صنف / لوط / رول / رف)"
+            label={t('inventory.inv2ScanPlaceholder')}
             value={scanInput}
             onChange={(e) => setScanInput(e.target.value)}
             onKeyDown={async (e) => {
@@ -93,7 +95,7 @@ export function Inv2PartBTab() {
             variant="secondary"
             onClick={async () => setScanRes(await window.api.resolveScanBarcode(scanInput))}
           >
-            <Search className="w-4 h-4 ml-1" /> بحث بالكود
+            <Search className="w-4 h-4 ml-1" />{t('inventory.inv2SearchByCode')}
           </Button>
           <Button
             onClick={() => {
@@ -105,7 +107,7 @@ export function Inv2PartBTab() {
               if (labels.length > 0) void window.api.exportBarcodeLabelsPdf(labels, 'a4_grid')
             }}
           >
-            <Barcode className="w-4 h-4 ml-1" /> طباعة ملصقات A4
+            <Barcode className="w-4 h-4 ml-1" />{t('inventory.inv2PrintA4')}
           </Button>
           <Button
             variant="outline"
@@ -117,28 +119,28 @@ export function Inv2PartBTab() {
               if (labels.length > 0) void window.api.exportBarcodeLabelsPdf(labels, 'thermal')
             }}
           >
-            <QrCode className="w-4 h-4 ml-1" /> ملصق حراري
+            <QrCode className="w-4 h-4 ml-1" />{t('inventory.inv2ThermalLabel')}
           </Button>
         </div>
         {scanRes && (
           <div className="mt-2 p-2 bg-emerald-50 border border-emerald-200 rounded text-xs">
-            نتيجة المسح: <strong>{scanRes.kind}</strong> — {JSON.stringify(scanRes)}
+            {t('inventory.inv2ScanResult')} <strong>{scanRes.kind}</strong> — {JSON.stringify(scanRes)}
           </div>
         )}
       </Section>
 
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-        <Section title="الأرفف داخل المخازن (Bins)">
+        <Section title={t('inventory.inv2BinsTitle')}>
           <div className="flex gap-2 items-end mb-3">
-            <Select label="المخزن" value={binLoc} onChange={(e) => setBinLoc(e.target.value)}>
-              <option value="MAIN">المخزن الرئيسي</option>
-              <option value="SEWING">الخياطة</option>
-              <option value="SILKSCREEN">السلك سكرين</option>
+            <Select label={t('inventory.inv2Location')} value={binLoc} onChange={(e) => setBinLoc(e.target.value)}>
+              <option value="MAIN">{t('inventory.inv2LocMain')}</option>
+              <option value="SEWING">{t('inventory.inv2LocSewing')}</option>
+              <option value="SILKSCREEN">{t('inventory.inv2LocSilk')}</option>
               <option value="DTF">DTF</option>
-              <option value="LC">القص والنقش</option>
+              <option value="LC">{t('inventory.inv2LocLc')}</option>
             </Select>
-            <Input label="كود الرف (مثال A-03-2)" value={binCode} onChange={(e) => setBinCode(e.target.value)} />
-            <Button onClick={() => binMut.mutate()} disabled={!binCode.trim()}>إضافة رف</Button>
+            <Input label={t('inventory.inv2BinCode')} value={binCode} onChange={(e) => setBinCode(e.target.value)} />
+            <Button onClick={() => binMut.mutate()} disabled={!binCode.trim()}>{t('inventory.inv2AddBin')}</Button>
           </div>
           <div className="text-xs space-y-1">
             {(binsQ.data ?? []).map((b) => {
@@ -153,37 +155,37 @@ export function Inv2PartBTab() {
           </div>
         </Section>
 
-        <Section title="الجرد المخزني (أعمى / اعتيادي)">
+        <Section title={t('inventory.inv2CountTitle')}>
           <div className="flex flex-wrap gap-2 items-end mb-3">
-            <Select label="المخزن" value={countLoc} onChange={(e) => setCountLoc(e.target.value)}>
-              <option value="MAIN">المخزن الرئيسي</option>
-              <option value="SEWING">الخياطة</option>
+            <Select label={t('inventory.inv2Location')} value={countLoc} onChange={(e) => setCountLoc(e.target.value)}>
+              <option value="MAIN">{t('inventory.inv2LocMain')}</option>
+              <option value="SEWING">{t('inventory.inv2LocSewing')}</option>
               <option value="DTF">DTF</option>
-              <option value="LC">القص والنقش</option>
+              <option value="LC">{t('inventory.inv2LocLc')}</option>
             </Select>
             <label className="flex items-center gap-1 text-sm pb-2">
               <input type="checkbox" checked={isBlind} onChange={(e) => setIsBlind(e.target.checked)} />
-              جرد أعمى
+              {t('inventory.inv2BlindCount')}
             </label>
             <Button
               onClick={async () => {
                 const res = await window.api.createCountSession({ locationCode: countLoc, isBlind })
                 setSessionId(res.sessionId)
-                pushToast('success', `تم فتح جلسة الجرد ${res.sessionNumber}`)
+                pushToast('success', t('inventory.inv2CountOpened', { number: res.sessionNumber }))
               }}
             >
-              <ClipboardCheck className="w-4 h-4 ml-1" /> بدء جلسة جرد
+              <ClipboardCheck className="w-4 h-4 ml-1" />{t('inventory.inv2StartCount')}
             </Button>
             {countQ.data && countQ.data.status === 'open' && (
               <Button
                 variant="secondary"
                 onClick={async () => {
                   await window.api.approveCountSession(countQ.data!.id)
-                  pushToast('success', 'تم اعتماد الجرد وترحيل التسويات')
+                  pushToast('success', t('inventory.inv2CountApproved'))
                   void qc.invalidateQueries({ queryKey: ['inv2-count', sessionId] })
                 }}
               >
-                اعتماد المدير
+                {t('inventory.inv2ManagerApprove')}
               </Button>
             )}
           </div>
@@ -192,14 +194,14 @@ export function Inv2PartBTab() {
               {countQ.data.lines.map((l) => (
                 <div key={l.id} className="p-2 border rounded flex items-center justify-between gap-2">
                   <span>{l.itemName}</span>
-                  <span>النظام: {l.systemQtyInt === null ? 'مخفي (أعمى)' : l.systemQtyInt / 1000}</span>
+                  <span>{t('inventory.inv2SystemQty')} {l.systemQtyInt === null ? t('inventory.inv2HiddenBlind') : l.systemQtyInt / 1000}</span>
                   <input
                     type="number"
                     className="w-20 border rounded px-1 py-0.5"
-                    placeholder="العد"
+                    placeholder={t('inventory.inv2CountPlaceholder')}
                     onBlur={async (e) => {
                       if (e.target.value !== '') {
-                        await window.api.recordCountEntry(countQ.data!.id, l.itemId, Number(e.target.value), 'جرد دوري')
+                        await window.api.recordCountEntry(countQ.data!.id, l.itemId, Number(e.target.value), t('inventory.inv2CountPeriodic'))
                         void qc.invalidateQueries({ queryKey: ['inv2-count', sessionId] })
                       }
                     }}
@@ -211,10 +213,10 @@ export function Inv2PartBTab() {
         </Section>
       </div>
 
-      <Section title="كارت الصنف (Stock Card)">
+      <Section title={t('inventory.inv2StockCardTitle')}>
         <div className="flex gap-3 items-end mb-3">
-          <Select label="الصنف" value={cardItemId} onChange={(e) => setCardItemId(Number(e.target.value))}>
-            <option value={0}>— اختر صنفاً —</option>
+          <Select label={t('inventory.itmItem')} value={cardItemId} onChange={(e) => setCardItemId(Number(e.target.value))}>
+            <option value={0}>{t('inventory.itmSelectItem')}</option>
             {(itemsQ.data ?? []).map((it) => (
               <option key={String(it.id)} value={Number(it.id)}>
                 {String(it.code)} — {String(it.name)}
@@ -223,7 +225,7 @@ export function Inv2PartBTab() {
           </Select>
           {cardQ.data && (
             <div className="text-sm pb-2">
-              الرصيد الختامي: <strong>{cardQ.data.closingQty} {cardQ.data.item.unit}</strong>
+              {t('inventory.inv2ClosingQty')} <strong>{cardQ.data.closingQty} {cardQ.data.item.unit}</strong>
             </div>
           )}
         </div>
@@ -231,12 +233,12 @@ export function Inv2PartBTab() {
           <table className="w-full text-xs text-right border-collapse">
             <thead>
               <tr className="border-b text-slate-600">
-                <th className="p-2">التاريخ</th>
-                <th className="p-2">الحركة</th>
-                <th className="p-2">المستند</th>
-                <th className="p-2">وارد</th>
-                <th className="p-2">منصرف</th>
-                <th className="p-2">الرصيد</th>
+                <th className="p-2">{t('inventory.inv2ColDate')}</th>
+                <th className="p-2">{t('inventory.inv2ColMovement')}</th>
+                <th className="p-2">{t('inventory.inv2ColDocument')}</th>
+                <th className="p-2">{t('inventory.inv2ColIn')}</th>
+                <th className="p-2">{t('inventory.inv2ColOut')}</th>
+                <th className="p-2">{t('inventory.itmBalanceCol')}</th>
               </tr>
             </thead>
             <tbody>
@@ -255,16 +257,16 @@ export function Inv2PartBTab() {
         )}
       </Section>
 
-      <Section title="تقارير المخازن (INV-2)">
+      <Section title={t('inventory.inv2ReportsTitle')}>
         <div className="flex flex-wrap gap-3 items-end mb-3">
-          <Select label="التقرير" value={repKind} onChange={(e) => setRepKind(e.target.value as typeof repKind)}>
-            <option value="valuation_vs_ledger">التقييم ومطابقة الأستاذ</option>
-            <option value="stock_by_location_owner">الأرصدة حسب المخزن والملكية</option>
-            <option value="low_stock_reorder">النواقص وإعادة الطلب</option>
-            <option value="slow_dead_stock">المخزون البطيء والراكد</option>
-            <option value="abc_by_value">تصنيف ABC بالقيمة</option>
-            <option value="expiring_lots">اللوطات قريبة الانتهاء</option>
-            <option value="quarantine_rejected">المرفوضات ومرتجعات الموردين</option>
+          <Select label={t('inventory.inv2ReportKind')} value={repKind} onChange={(e) => setRepKind(e.target.value as typeof repKind)}>
+            <option value="valuation_vs_ledger">{t('inventory.inv2RepValuation')}</option>
+            <option value="stock_by_location_owner">{t('inventory.inv2RepByLocation')}</option>
+            <option value="low_stock_reorder">{t('inventory.inv2RepLowStock')}</option>
+            <option value="slow_dead_stock">{t('inventory.inv2RepSlow')}</option>
+            <option value="abc_by_value">{t('inventory.inv2RepAbc')}</option>
+            <option value="expiring_lots">{t('inventory.inv2RepExpiring')}</option>
+            <option value="quarantine_rejected">{t('inventory.inv2RepQuarantine')}</option>
           </Select>
           <Button variant="secondary" onClick={() => void window.api.exportInv2Report(repKind, 'xlsx')}>
             <FileSpreadsheet className="w-4 h-4 ml-1" /> Excel

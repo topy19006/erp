@@ -97,7 +97,7 @@ export function DtfShopFloorTab() {
           <EmptyState title={t('common.noData')} />
         ) : (
           <form onSubmit={handleLog} className="grid grid-cols-2 md:grid-cols-5 gap-3 items-end">
-            <Select label="الشيت" value={sheetId} onChange={(e) => setSheetId(Number(e.target.value))}>
+            <Select label={t('dtf.sheetLabel')} value={sheetId} onChange={(e) => setSheetId(Number(e.target.value))}>
               {(sheetsQ.data ?? []).map((s) => (
                 <option key={s.id} value={s.id}>{s.sheetNumber} ({s.status})</option>
               ))}
@@ -105,13 +105,13 @@ export function DtfShopFloorTab() {
             <Select label={t('sewing.workerLabel')} value={employeeId} onChange={(e) => setEmployeeId(Number(e.target.value))}>
               {(employeesQ.data ?? []).map((emp) => <option key={emp.id} value={emp.id}>{emp.fullName}</option>)}
             </Select>
-            <Input label="أمتار مطبوعة" type="number" step="0.1" value={metersPrinted} onChange={(e) => setMetersPrinted(e.target.value)} />
-            <Input label="أمتار هالك" type="number" step="0.1" value={metersSpoiled} onChange={(e) => setMetersSpoiled(e.target.value)} />
-            <Input label="CMYK مل" type="number" value={cmykMl} onChange={(e) => setCmykMl(e.target.value)} />
-            <Input label="أبيض مل" type="number" value={whiteMl} onChange={(e) => setWhiteMl(e.target.value)} />
-            <Input label="بودرة مصروفة جم" type="number" value={powderOutG} onChange={(e) => setPowderOutG(e.target.value)} />
-            <Input label="بودرة مرتجعة جم" type="number" value={powderRetG} onChange={(e) => setPowderRetG(e.target.value)} />
-            <Input label="دقائق تجفيف" type="number" value={curingMin} onChange={(e) => setCuringMin(e.target.value)} />
+            <Input label={t('dtf.metersPrinted')} type="number" step="0.1" value={metersPrinted} onChange={(e) => setMetersPrinted(e.target.value)} />
+            <Input label={t('dtf.metersSpoiled')} type="number" step="0.1" value={metersSpoiled} onChange={(e) => setMetersSpoiled(e.target.value)} />
+            <Input label={t('dtf.cmykMlShort')} type="number" value={cmykMl} onChange={(e) => setCmykMl(e.target.value)} />
+            <Input label={t('dtf.whiteMlShort')} type="number" value={whiteMl} onChange={(e) => setWhiteMl(e.target.value)} />
+            <Input label={t('dtf.powderOut')} type="number" value={powderOutG} onChange={(e) => setPowderOutG(e.target.value)} />
+            <Input label={t('dtf.powderReturned')} type="number" value={powderRetG} onChange={(e) => setPowderRetG(e.target.value)} />
+            <Input label={t('dtf.curingMinutes')} type="number" value={curingMin} onChange={(e) => setCuringMin(e.target.value)} />
             <Button type="submit" size="sm">{t('common.save')}</Button>
           </form>
         )}
@@ -119,22 +119,22 @@ export function DtfShopFloorTab() {
 
       <Section title={t('dtf.maintTitle')}>
         <form onSubmit={handleMaint} className="grid grid-cols-3 gap-3 items-end mb-4">
-          <Select label="نوع الصيانة" value={maintType} onChange={(e) => setMaintType(e.target.value as 'head_clean' | 'head_replace' | 'white_ink_maint')}>
-            <option value="head_clean">تنظيف هيد</option>
-            <option value="head_replace">تغيير هيد</option>
-            <option value="white_ink_maint">صيانة الحبر الأبيض</option>
+          <Select label={t('dtf.maintenanceType')} value={maintType} onChange={(e) => setMaintType(e.target.value as 'head_clean' | 'head_replace' | 'white_ink_maint')}>
+            <option value="head_clean">{t('dtf.maintHeadClean')}</option>
+            <option value="head_replace">{t('dtf.maintHeadReplace')}</option>
+            <option value="white_ink_maint">{t('dtf.maintWhiteInk')}</option>
           </Select>
-          <Input label="التكلفة (ج.م)" type="number" value={maintCost} onChange={(e) => setMaintCost(e.target.value)} />
+          <Input label={t('dtf.costEgp')} type="number" value={maintCost} onChange={(e) => setMaintCost(e.target.value)} />
           <Button type="submit" size="sm">{t('common.save')}</Button>
         </form>
         <div className="overflow-x-auto text-xs">
           <table className="w-full text-right border-collapse">
             <thead>
               <tr className="border-b border-border text-text-muted">
-                <th className="py-2 px-3">الطابعة</th>
-                <th className="py-2 px-3">النوع</th>
+                <th className="py-2 px-3">{t('dtf.colPrinter')}</th>
+                <th className="py-2 px-3">{t('dtf.colType')}</th>
                 <th className="py-2 px-3">{t('common.date')}</th>
-                <th className="py-2 px-3">التكلفة</th>
+                <th className="py-2 px-3">{t('dtf.colCost')}</th>
               </tr>
             </thead>
             <tbody>
@@ -169,12 +169,12 @@ export function DtfCalibrationTab() {
           <table className="w-full text-right border-collapse">
             <thead>
               <tr className="border-b border-border text-text-muted">
-                <th className="py-2 px-3">الجودة</th>
-                <th className="py-2 px-3">CMYK مل/م²</th>
-                <th className="py-2 px-3">أبيض مل/م²</th>
-                <th className="py-2 px-3">بودرة جم/م²</th>
-                <th className="py-2 px-3">السرعة م²/س</th>
-                <th className="py-2 px-3">العينة</th>
+                <th className="py-2 px-3">{t('dtf.colQuality')}</th>
+                <th className="py-2 px-3">{t('dtf.cmykMl')}</th>
+                <th className="py-2 px-3">{t('dtf.whiteMl')}</th>
+                <th className="py-2 px-3">{t('dtf.powderG')}</th>
+                <th className="py-2 px-3">{t('dtf.speedLabel')}</th>
+                <th className="py-2 px-3">{t('dtf.colSample')}</th>
                 <th className="py-2 px-3" />
               </tr>
             </thead>

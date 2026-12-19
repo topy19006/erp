@@ -81,7 +81,7 @@ export function UsersPage() {
     if (!editTarget) return
     try {
       await window.api.updateUser({ id: editTarget.id, fullName: editFullName, role: editRole })
-      pushToast('success', 'تم تحديث بيانات المستخدم')
+      pushToast('success', t('users.updatedOk'))
       setEditTarget(null)
       await qc.invalidateQueries({ queryKey: ['users'] })
     } catch (err) {
@@ -94,7 +94,7 @@ export function UsersPage() {
     if (!resetTarget) return
     try {
       await window.api.resetUserPassword(resetTarget.id, resetPwd)
-      pushToast('success', 'تمت إعادة تعيين كلمة المرور')
+      pushToast('success', t('users.passwordResetOk'))
       setResetTarget(null)
       setResetPwd('')
       await qc.invalidateQueries({ queryKey: ['users'] })
@@ -106,7 +106,7 @@ export function UsersPage() {
   async function handleUnlock(id: number) {
     try {
       await window.api.unlockUserAccount(id)
-      pushToast('success', 'تم فك قفل الحساب')
+      pushToast('success', t('users.unlockedOk'))
       await qc.invalidateQueries({ queryKey: ['users'] })
     } catch (err) {
       pushToast('error', err instanceof Error ? err.message : 'Error')
@@ -157,7 +157,7 @@ export function UsersPage() {
                 setEditFullName(row.original.fullName)
                 setEditRole(row.original.role)
               }}
-              title="تعديل"
+              title={t('users.editTitle')}
             >
               <Pencil size={13} />
             </Button>
@@ -169,7 +169,7 @@ export function UsersPage() {
                 setResetTarget(row.original)
                 setResetPwd('')
               }}
-              title="إعادة تعيين كلمة المرور"
+              title={t('users.resetTitle')}
             >
               <KeyRound size={13} />
             </Button>
@@ -179,7 +179,7 @@ export function UsersPage() {
                 size="sm"
                 type="button"
                 onClick={() => void handleUnlock(row.original.id)}
-                title="فك القفل"
+                title={t('users.unlockTitle')}
               >
                 <Unlock size={13} />
               </Button>
@@ -272,7 +272,7 @@ export function UsersPage() {
         }}
       />
 
-      <Modal open={editTarget !== null} onOpenChange={(o) => !o && setEditTarget(null)} title="تعديل بيانات المستخدم">
+      <Modal open={editTarget !== null} onOpenChange={(o) => !o && setEditTarget(null)} title={t('users.editModalTitle')}>
         <form onSubmit={handleUpdateUser} className="flex flex-col gap-4">
           <Input label={t('users.fullName')} value={editFullName} onChange={(e) => setEditFullName(e.target.value)} required />
           <Select label={t('users.role')} value={editRole} onChange={(e) => setEditRole(e.target.value as UserRole)}>
@@ -291,10 +291,10 @@ export function UsersPage() {
         </form>
       </Modal>
 
-      <Modal open={resetTarget !== null} onOpenChange={(o) => !o && setResetTarget(null)} title="إعادة تعيين كلمة المرور">
+      <Modal open={resetTarget !== null} onOpenChange={(o) => !o && setResetTarget(null)} title={t('users.resetTitle')}>
         <form onSubmit={handleResetPassword} className="flex flex-col gap-4">
           <Input
-            label="كلمة المرور الجديدة"
+            label={t('users.newPassword')}
             type="password"
             value={resetPwd}
             onChange={(e) => setResetPwd(e.target.value)}
@@ -309,9 +309,9 @@ export function UsersPage() {
         </form>
       </Modal>
 
-      <Section title="مصفوفة الأدوار والصلاحيات التفصيلية">
+      <Section title={t('users.permissionsMatrix')}>
         <div className="mb-3 w-52">
-          <Select label="اختر الدور" value={permRole} onChange={(e) => setPermRole(e.target.value as UserRole)}>
+          <Select label={t('users.selectRole')} value={permRole} onChange={(e) => setPermRole(e.target.value as UserRole)}>
             {ROLES.map((r) => (
               <option key={r} value={r}>
                 {t(`roles.${r}`)}
@@ -323,13 +323,13 @@ export function UsersPage() {
           <table className="w-full text-xs text-right border-collapse">
             <thead>
               <tr className="border-b text-text-muted">
-                <th className="p-2">القسم</th>
-                <th className="p-2">عرض</th>
-                <th className="p-2">إنشاء</th>
-                <th className="p-2">تعديل</th>
-                <th className="p-2">حذف</th>
-                <th className="p-2">اعتماد</th>
-                <th className="p-2">تصدير</th>
+                <th className="p-2">{t('users.colSection')}</th>
+                <th className="p-2">{t('users.permView')}</th>
+                <th className="p-2">{t('users.permCreate')}</th>
+                <th className="p-2">{t('users.editTitle')}</th>
+                <th className="p-2">{t('users.permDelete')}</th>
+                <th className="p-2">{t('users.permApprove')}</th>
+                <th className="p-2">{t('users.permExport')}</th>
               </tr>
             </thead>
             <tbody>
@@ -348,7 +348,7 @@ export function UsersPage() {
                       [field]: !p[field]
                     })
                     .then(() => {
-                      pushToast('success', 'تم تحديث الصلاحية')
+                      pushToast('success', t('users.permissionSaved'))
                       void qc.invalidateQueries({ queryKey: ['role-permissions', permRole] })
                     })
                     .catch((err) => pushToast('error', err instanceof Error ? err.message : String(err)))
@@ -369,13 +369,13 @@ export function UsersPage() {
         </div>
       </Section>
 
-      <Section title="ملخص الأدوار الأساسية">
+      <Section title={t('users.rolesSummary')}>
         <table className="w-full text-xs text-right border-collapse">
           <thead>
             <tr className="border-b text-text-muted">
-              <th className="p-2">الدور</th>
-              <th className="p-2">المسمى العربي</th>
-              <th className="p-2">عرض التكاليف والأرباح والرواتب</th>
+              <th className="p-2">{t('users.colRole')}</th>
+              <th className="p-2">{t('users.colArabicName')}</th>
+              <th className="p-2">{t('users.canViewCostCol')}</th>
             </tr>
           </thead>
           <tbody>
@@ -385,7 +385,7 @@ export function UsersPage() {
                 <td className="p-2 font-semibold">{r.labelAr}</td>
                 <td className="p-2">
                   <StatusBadge tone={r.canViewCost ? 'success' : 'neutral'}>
-                    {r.canViewCost ? 'مسموح' : 'محجوب'}
+                    {r.canViewCost ? t('users.allowed') : t('users.blocked')}
                   </StatusBadge>
                 </td>
               </tr>
@@ -394,14 +394,14 @@ export function UsersPage() {
         </table>
       </Section>
 
-      <Section title="سجل الدخول والأمان">
+      <Section title={t('users.loginHistoryTitle')}>
         <div className="overflow-x-auto">
           <table className="w-full text-xs text-right border-collapse">
             <thead>
               <tr className="border-b text-text-muted">
-                <th className="p-2">التاريخ</th>
-                <th className="p-2">المستخدم</th>
-                <th className="p-2">الحدث</th>
+                <th className="p-2">{t('users.colDate')}</th>
+                <th className="p-2">{t('users.colUser')}</th>
+                <th className="p-2">{t('users.colEvent')}</th>
               </tr>
             </thead>
             <tbody>

@@ -53,8 +53,8 @@ export function DtfOrdersTab() {
         qualityMode: 'normal',
         whiteInkMode: true,
         priority: 'normal',
-        shiftName: 'صباحي',
-        supervisorName: 'المشرف',
+        shiftName: t('dtf.defaultShift'),
+        supervisorName: t('dtf.defaultSupervisor'),
         startDate: today,
         dueDate: today,
         isRush: false,
@@ -77,10 +77,10 @@ export function DtfOrdersTab() {
           ? {
               garments: [
                 {
-                  garmentType: 'تيشيرت قطن',
+                  garmentType: t('dtf.defaultGarmentType'),
                   fabricType: 'cotton',
                   size: 'L',
-                  garmentColor: 'أسود',
+                  garmentColor: t('dtf.defaultGarmentColor'),
                   qty: Number(qty) || 20,
                   blanksSource: 'customer'
                 }
@@ -101,12 +101,12 @@ export function DtfOrdersTab() {
       .filter((o) => o.status === 'approved')
       .map((o) => o.id)
     if (approvedIds.length === 0) {
-      pushToast('warning', 'لا توجد أوامر معتمدة لإنشاء الشيت')
+      pushToast('warning', t('dtf.noApprovedOrders'))
       return
     }
     try {
       const sh = await window.api.createDtfSheet({ orderIds: approvedIds, qualityMode: 'normal' })
-      pushToast('success', `تم إنشاء الشيت ${sh.sheetNumber} (${sh.plannedLengthM.toFixed(2)} م)`)
+      pushToast('success', t('dtf.sheetCreated', { number: sh.sheetNumber, meters: sh.plannedLengthM.toFixed(2) }))
       await qc.invalidateQueries({ queryKey: ['dtf-sheets'] })
     } catch (err) {
       pushToast('error', err instanceof Error ? err.message : t('common.error'))
@@ -128,7 +128,7 @@ export function DtfOrdersTab() {
     <div className="space-y-4">
       <Section title={t('dtf.createBtn')}>
         <form onSubmit={handleCreate} className="grid grid-cols-2 md:grid-cols-4 gap-3 items-end">
-          <Select label="نوع الخدمة" value={serviceType} onChange={(e) => setServiceType(e.target.value as 'film_only' | 'pressing')}>
+          <Select label={t('dtf.serviceTypeLabel')} value={serviceType} onChange={(e) => setServiceType(e.target.value as 'film_only' | 'pressing')}>
             <option value="film_only">{t('dtf.serviceFilmOnly')}</option>
             <option value="pressing">{t('dtf.servicePressing')}</option>
           </Select>
@@ -149,7 +149,7 @@ export function DtfOrdersTab() {
           <div className="col-span-full mt-2">
             <ProfitBreakEvenCard
               qty={Math.max(1, Number(qty) || 1)}
-              unitLabel="تحويلة"
+              unitLabel={t('dtf.unitTransfer')}
               materialCostTotalEgp={matCost}
               onMaterialCostChange={setMatCost}
               fixedSetupCostEgp={0}
@@ -171,8 +171,8 @@ export function DtfOrdersTab() {
                 <th className="py-2 px-3">{t('sewing.customer')}</th>
                 <th className="py-2 px-3">{t('dtf.jobName')}</th>
                 <th className="py-2 px-3">{t('dtf.qty')}</th>
-                <th className="py-2 px-3">التقديري</th>
-                <th className="py-2 px-3">الفعلي</th>
+                <th className="py-2 px-3">{t('dtf.colEstimated')}</th>
+                <th className="py-2 px-3">{t('dtf.colActual')}</th>
                 <th className="py-2 px-3">{t('common.status')}</th>
                 <th className="py-2 px-3" />
               </tr>
@@ -198,7 +198,7 @@ export function DtfOrdersTab() {
                   <td className="py-2 px-3">
                     <Button size="sm" variant="ghost" onClick={() => void openPreview(o.id)}>
                       <Printer className="w-3.5 h-3.5 ml-1" />
-                      ورقة الفني
+                      {t('dtf.techSheet')}
                     </Button>
                   </td>
                 </tr>
@@ -208,7 +208,7 @@ export function DtfOrdersTab() {
         </div>
       </Section>
 
-      <Modal open={previewOpen} onOpenChange={setPreviewOpen} title="معاينة أمر الطباعة DTF" wide>
+      <Modal open={previewOpen} onOpenChange={setPreviewOpen} title={t('dtf.previewTitle')} wide>
         <div className="space-y-3">
           {previewData && previewData.missingWarnings.length > 0 && (
             <div className="flex flex-wrap gap-1.5">

@@ -5,6 +5,7 @@ import { AlertTriangle, ChevronDown, ChevronUp, ShieldAlert } from 'lucide-react
 import type { LcPreviewDto } from '@shared/contracts'
 import { fromMoneyInt } from '@shared/money'
 import { Input, Select } from '@renderer/components/ui/FormControls'
+import { useRememberedId } from '@renderer/lib/lastUsed'
 import { Badge } from '@renderer/components/ui/Feedback'
 import { Section } from '@renderer/components/ui/Layout'
 import { PageHeader } from '@renderer/components/ui/PageHeader'
@@ -32,8 +33,9 @@ export function LcPage() {
   const materialsQ = useQuery({ queryKey: ['lc-materials'], queryFn: () => window.api.listLcMaterials() })
   const compatQ = useQuery({ queryKey: ['lc-compatibility'], queryFn: () => window.api.listLcCompatibility() })
 
-  const [machineId, setMachineId] = useState(1)
-  const [materialId, setMaterialId] = useState(1)
+  // بدون افتراضي: آخر ماكينة/خامة صالحة فقط، وإلا يبقى 0 لحد ما يختار المستخدم
+  const [machineId, setMachineId] = useRememberedId('lc.calc.machineId', machinesQ.data ?? [])
+  const [materialId, setMaterialId] = useRememberedId('lc.calc.materialId', materialsQ.data ?? [])
   const [processType, setProcessType] = useState<
     'laser_cut' | 'laser_engrave' | 'laser_cut_engrave' | 'plotter_cut' | 'plotter_cut_weed_tape' | 'htv_press'
   >('laser_cut')
@@ -70,6 +72,7 @@ export function LcPage() {
 
   useEffect(() => {
     const timer = setTimeout(() => {
+      if (!machineId || !materialId) return
       void window.api
         .previewLcCost({
           machineId,
@@ -84,7 +87,7 @@ export function LcPage() {
           designs: [
             {
               orderRef: 'LC-CALC',
-              name: 'تصميم 1',
+              name: t('lc.defaultDesignName'),
               widthMm: Math.max(10, Number(widthMm) || 100),
               heightMm: Math.max(10, Number(heightMm) || 100),
               qty: Math.max(1, Number(qty) || 1),
@@ -182,41 +185,43 @@ export function LcPage() {
               <Section title={t('lc.tabCalculator')}>
                 <div className="grid grid-cols-2 gap-3">
                   <Select label={t('lc.machineLabel')} value={machineId} onChange={(e) => setMachineId(Number(e.target.value))}>
+                    <option value={0}>{t('common.selectPlaceholder')}</option>
                     {(machinesQ.data ?? []).map((m) => (
                       <option key={m.id} value={m.id}>{m.name}</option>
                     ))}
                   </Select>
                   <Select label={t('lc.materialLabel')} value={materialId} onChange={(e) => setMaterialId(Number(e.target.value))}>
+                    <option value={0}>{t('common.selectPlaceholder')}</option>
                     {(materialsQ.data ?? []).map((m) => (
                       <option key={m.id} value={m.id}>{m.name}</option>
                     ))}
                   </Select>
                   <Select label={t('lc.processLabel')} value={processType} onChange={(e) => setProcessType(e.target.value as typeof processType)}>
-                    <option value="laser_cut">قص ليزر</option>
-                    <option value="laser_engrave">نقش ليزر</option>
-                    <option value="laser_cut_engrave">قص + نقش ليزر</option>
-                    <option value="plotter_cut">قص بلوتر</option>
-                    <option value="plotter_cut_weed_tape">بلوتر + تفريغ + تيب نقل</option>
-                    <option value="htv_press">كبس فينيل حراري HTV</option>
+                    <option value="laser_cut">{t('lc.processLaserCut')}</option>
+                    <option value="laser_engrave">{t('lc.processLaserEngrave')}</option>
+                    <option value="laser_cut_engrave">{t('lc.processLaserCutEngrave')}</option>
+                    <option value="plotter_cut">{t('lc.processPlotterCut')}</option>
+                    <option value="plotter_cut_weed_tape">{t('lc.processPlotterWeed')}</option>
+                    <option value="htv_press">{t('lc.processHtv')}</option>
                   </Select>
                   <Select label={t('lc.sourceLabel')} value={materialSource} onChange={(e) => setMaterialSource(e.target.value as 'own' | 'customer' | 'offcut')}>
                     <option value="own">{t('lc.sourceOwn')}</option>
                     <option value="customer">{t('lc.sourceCustomer')}</option>
                     <option value="offcut">{t('lc.sourceOffcut')}</option>
                   </Select>
-                  <Input label="العرض (مم)" type="number" value={widthMm} onChange={(e) => setWidthMm(e.target.value)} />
-                  <Input label="الارتفاع (مم)" type="number" value={heightMm} onChange={(e) => setHeightMm(e.target.value)} />
+                  <Input label={t('lc.widthLabel')} type="number" value={widthMm} onChange={(e) => setWidthMm(e.target.value)} />
+                  <Input label={t('lc.heightLabel')} type="number" value={heightMm} onChange={(e) => setHeightMm(e.target.value)} />
                   <Input label={t('sewing.qty')} type="number" value={qty} onChange={(e) => setQty(e.target.value)} />
-                  <Input label="طول القص للقطعة (مم)" type="number" value={cutLenMm} onChange={(e) => setCutLenMm(e.target.value)} />
-                  <Input label="مساحة النقش (سم²)" type="number" value={engCm2} onChange={(e) => setEngCm2(e.target.value)} />
-                  <Input label="عدد النقاط (Pierces)" type="number" value={pierceCnt} onChange={(e) => setPierceCnt(e.target.value)} />
-                  <Input label={t('lc.manualMinLabel')} type="number" step="0.5" placeholder="تلقائي" value={manualMin} onChange={(e) => setManualMin(e.target.value)} />
+                  <Input label={t('lc.cutLenPerPiece')} type="number" value={cutLenMm} onChange={(e) => setCutLenMm(e.target.value)} />
+                  <Input label={t('lc.engraveArea')} type="number" value={engCm2} onChange={(e) => setEngCm2(e.target.value)} />
+                  <Input label={t('lc.pierces')} type="number" value={pierceCnt} onChange={(e) => setPierceCnt(e.target.value)} />
+                  <Input label={t('lc.manualMinLabel')} type="number" step="0.5" placeholder={t('lc.autoPlaceholder')} value={manualMin} onChange={(e) => setManualMin(e.target.value)} />
                   <Input label={t('dtf.sellingTotal')} type="number" value={sellingTotal} onChange={(e) => setSellingTotal(e.target.value)} />
                 </div>
                 <div className="mt-3">
                   <ProfitBreakEvenCard
                     qty={Math.max(1, Number(qty) || 1)}
-                    unitLabel="قطعة"
+                    unitLabel={t('lc.unitPiece')}
                     materialCostTotalEgp={
                       manualMaterialCost ??
                       (preview?.estimatedCostInt !== null &&
@@ -282,8 +287,8 @@ export function LcPage() {
                         </div>
                       </div>
                       <div className="p-2.5 rounded-lg bg-surface-muted">
-                        <div className="text-text-muted">وقت الماكينة ({preview.timeSource})</div>
-                        <div className="font-bold text-sm tabular-nums">{preview.totalMachineMinutes} دقيقة</div>
+                        <div className="text-text-muted">{t('lc.machineTimeLabel', { source: preview.timeSource })}</div>
+                        <div className="font-bold text-sm tabular-nums">{preview.totalMachineMinutes} {t('lc.minutesSuffix')}</div>
                       </div>
                       <div className="p-2.5 rounded-lg bg-surface-muted">
                         <div className="text-text-muted">{t('lc.remnantCreditLabel')}</div>
@@ -292,7 +297,7 @@ export function LcPage() {
                         </div>
                       </div>
                       <div className="p-2.5 rounded-lg bg-surface-muted">
-                        <div className="text-text-muted">الإجمالي / الربح</div>
+                        <div className="text-text-muted">{t('lc.totalProfitLabel')}</div>
                         <div className="font-bold text-sm tabular-nums">
                           {preview.estimatedCostInt !== null
                             ? `${fromMoneyInt(preview.estimatedCostInt).toFixed(2)} / ${fromMoneyInt(preview.profitInt ?? 0).toFixed(2)}`
@@ -314,7 +319,7 @@ export function LcPage() {
                               <div className="flex items-center gap-2">
                                 {isOpen ? <ChevronUp className="w-3.5 h-3.5 text-text-muted" /> : <ChevronDown className="w-3.5 h-3.5 text-text-muted" />}
                                 <span className="font-semibold">{line.description}</span>
-                                <Badge tone={line.isFixed ? 'info' : 'neutral'}>{line.isFixed ? 'ثابت' : 'متغير'}</Badge>
+                                <Badge tone={line.isFixed ? 'info' : 'neutral'}>{line.isFixed ? t('lc.fixedLabel') : t('lc.variableLabel')}</Badge>
                               </div>
                               <span className="font-bold tabular-nums">
                                 {line.estimatedInt !== null ? fromMoneyInt(line.estimatedInt).toFixed(2) : '—'}
