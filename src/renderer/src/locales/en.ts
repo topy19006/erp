@@ -763,6 +763,7 @@ export const en = {
     reportKind: 'Report type',
     exportExcel: 'Export Excel',
     exportPdf: 'Export PDF',
+    exportWord: 'Export Word',
     reports: {
       job_profitability: 'Order profitability (estimated vs actual)',
       profit_per_machine_hour_customer: 'Profit per machine hour and per customer',

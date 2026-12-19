@@ -31,7 +31,7 @@ export function DtfReportsTab() {
     queryFn: () => window.api.getDtfReportData(kind)
   })
 
-  const handleExport = async (format: 'excel' | 'pdf') => {
+  const handleExport = async (format: 'excel' | 'pdf' | 'word') => {
     try {
       const res = await window.api.exportDtfReport(kind, format)
       if (!res.canceled) pushToast('success', t('common.exportedOk'))
@@ -50,6 +50,9 @@ export function DtfReportsTab() {
           </Button>
           <Button size="sm" variant="secondary" onClick={() => void handleExport('pdf')}>
             <FileDown className="w-3.5 h-3.5 ml-1" /> PDF
+          </Button>
+          <Button size="sm" variant="secondary" onClick={() => void handleExport('word')}>
+            <FileDown className="w-3.5 h-3.5 ml-1" /> Word
           </Button>
         </div>
       }

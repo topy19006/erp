@@ -104,6 +104,14 @@ export function buildZip(entries: ZipEntry[]): Buffer {
   return Buffer.concat([...chunks, centralBuf, end])
 }
 
+/**
+ * تاريخ 2026-12-19 جوه فقرة عربية بيتقلب (بيطلع 19-12-2026) لأن الأجزاء
+ * بتتقري كأرقام منفصلة. بنعزله بـLRE…PDF عشان يفضل بترتيبه.
+ */
+function isolateDates(text: string): string {
+  return text.replace(/(\d{4}-\d{2}-\d{2})/g, '\u202A$1\u202C')
+}
+
 function esc(raw: string): string {
   return String(raw ?? '')
     .replace(/&/g, '&amp;')
@@ -117,7 +125,7 @@ function paragraph(text: string, opts: { bold?: boolean; size?: number; note?: b
   const size = opts.size ?? (opts.note ? 18 : 22)
   const bold = opts.bold ? '<w:b/>' : ''
   const color = opts.note ? '<w:color w:val="555555"/>' : ''
-  return `<w:p><w:pPr><w:bidi/><w:jc w:val="right"/></w:pPr><w:r><w:rPr><w:rtl/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/>${bold}${color}<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/></w:rPr><w:t xml:space="preserve">${esc(text)}</w:t></w:r></w:p>`
+  return `<w:p><w:pPr><w:bidi/><w:jc w:val="right"/></w:pPr><w:r><w:rPr><w:rtl/><w:sz w:val="${size}"/><w:szCs w:val="${size}"/>${bold}${color}<w:rFonts w:ascii="Arial" w:hAnsi="Arial" w:cs="Arial"/></w:rPr><w:t xml:space="preserve">${esc(isolateDates(text))}</w:t></w:r></w:p>`
 }
 
 function table(rows: string[][], widths?: number[]): string {

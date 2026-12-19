@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3'
 import { writeFile } from 'fs/promises'
 import type { DocxBlock, DocxDocument } from './documentsExport'
 import { getCompanyBranding } from '@main/modules/system/service'
+import { printTable, renderPrintShell, printText } from './printShell'
 
 function esc(raw: string): string {
   return String(raw ?? '')
@@ -11,65 +12,36 @@ function esc(raw: string): string {
     .replace(/"/g, '&quot;')
 }
 
-/** HTML للمستند: نفس محتوى Word لكن بتنسيق الطباعة (ترويسة الشركة + تذييل). */
-export function renderDocumentHtml(sqlite: Database.Database, doc: DocxDocument): string {
-  const branding = getCompanyBranding(sqlite)
-
-  const blocks = doc.blocks
-    .map((block: DocxBlock) => {
-      if (block.kind === 'table') {
-        const rows = block.rows
-          .map(
-            (row, rowIndex) =>
-              `<tr>${row
-                .map((cell) =>
-                  rowIndex === 0 ? `<th>${esc(cell)}</th>` : `<td>${esc(cell)}</td>`
-                )
-                .join('')}</tr>`
-          )
-          .join('')
-        return `<table><tbody>${rows}</tbody></table>`
-      }
-      if (block.kind === 'heading') return `<h2>${esc(block.text)}</h2>`
-      if (block.kind === 'note') return `<p class="note">${esc(block.text)}</p>`
-      return `<p>${esc(block.text)}</p>`
+/** جسم المستند من البلوكات: جداول الطباعة + العناوين + الملاحظات. */
+function renderBlocksHtml(blocks: DocxBlock[]): string {
+  return blocks
+    .map((block) => {
+      if (block.kind === 'table') return printTable(block.rows)
+      if (block.kind === 'heading') return `<h2>${printText(block.text)}</h2>`
+      if (block.kind === 'note') return `<p class="note">${printText(block.text)}</p>`
+      return `<p>${printText(block.text)}</p>`
     })
     .join('')
+}
 
-  const logo = branding.logoDataUrl
-    ? `<img src="${branding.logoDataUrl}" alt="logo" class="logo" />`
-    : ''
-
-  return `<!doctype html>
-<html lang="ar" dir="rtl"><head><meta charset="utf-8" />
-<style>
-  @page { size: A4; margin: 14mm; }
-  body { font-family: Cairo, Tahoma, Arial, sans-serif; color: #111; font-size: 13px; }
-  header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #111; padding-bottom: 8px; margin-bottom: 14px; }
-  .logo { height: 54px; object-fit: contain;  }
-  .brand { font-size: 18px; font-weight: 800; }
-  .brand small { display: block; font-size: 11px; font-weight: 400; color: #444; margin-top: 2px; }
-  h2 { font-size: 16px; margin: 14px 0 8px; }
-  table { width: 100%; border-collapse: collapse; margin-bottom: 10px; }
-  th, td { border: 1px solid #94a3b8; padding: 6px 8px; text-align: right; font-variant-numeric: tabular-nums; }
-  th { background: #e2e8f0; font-weight: 700; }
-  p { margin: 6px 0; line-height: 1.7; }
-  .note { color: #444; font-size: 11px; }
-  footer { margin-top: 16px; border-top: 1px solid #94a3b8; padding-top: 6px; font-size: 10px; color: #444; display: flex; justify-content: space-between; }
-</style></head>
-<body>
-  <header>
-    <div class="brand">${esc(branding.companyName || 'ALLAM Textile ERP')}
-      <small>${esc(branding.companyAddress || '')} ${branding.companyPhone ? `— ${esc(branding.companyPhone)}` : ''}</small>
-    </div>
-    ${logo}
-  </header>
-  ${blocks}
-  <footer>
-    <span>${esc(branding.printFooterNote || '')}</span>
-    <span>${new Date().toLocaleDateString('ar-EG')}</span>
-  </footer>
-</body></html>`
+/**
+ * HTML المستند للطباعة والمعاينة — بيعدي على ورقة A4 الموحّدة (حل 27):
+ * هوامش، رأس الشركة، تذييل، RTL، أرقام عربية-هندية، ومفيش صفوف مقطوعة.
+ */
+export function renderDocumentHtml(sqlite: Database.Database, doc: DocxDocument): string {
+  const branding = getCompanyBranding(sqlite)
+  return renderPrintShell({
+    title: doc.title,
+    bodyHtml: renderBlocksHtml(doc.blocks),
+    company: {
+      name: branding.companyName || 'ALLAM Textile ERP',
+      address: branding.companyAddress || '',
+      phone: branding.companyPhone || '',
+      footerNote: branding.printFooterNote || '',
+      logoDataUrl: branding.logoDataUrl
+    },
+    docCode: 'A4'
+  })
 }
 
 export async function printDocumentToPdf(
@@ -88,10 +60,11 @@ export async function printDocumentToPdf(
     const pdf = await win.webContents.printToPDF({
       pageSize: 'A4',
       printBackground: true,
+      margins: { top: 0.47, bottom: 0.7, left: 0.47, right: 0.47 },
       displayHeaderFooter: true,
       headerTemplate: '<div></div>',
-      footerTemplate: `<div style="width:100%;font-size:8px;color:#444;padding:0 14mm;display:flex;justify-content:space-between;direction:rtl;font-family:Tahoma,Arial,sans-serif;">
-        <span>${doc.title}</span>
+      footerTemplate: `<div style="width:100%;font-size:8px;color:#4b5563;padding:0 12mm;display:flex;justify-content:space-between;direction:rtl;font-family:Tahoma,Arial,sans-serif;">
+        <span>${esc(doc.title)}</span>
         <span>صفحة <span class="pageNumber"></span> من <span class="totalPages"></span></span>
       </div>`
     })

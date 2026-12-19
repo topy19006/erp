@@ -2,6 +2,14 @@
 <html lang="ar" dir="rtl">
 <head><meta charset="utf-8" />
 <style>
+  @page { size: A4; margin: 12mm; }
+  body { direction: rtl; }
+  thead { display: table-header-group; }
+  tfoot { display: table-footer-group; }
+  tr { break-inside: avoid; page-break-inside: avoid; }
+  h1, h2, h3 { break-after: avoid; page-break-after: avoid; }
+  td, th { vertical-align: top; font-variant-numeric: tabular-nums; }
+
   @page { size: A4; margin: 10mm; }
   * { box-sizing: border-box; }
   body { font-family: Cairo, Tahoma, Arial, sans-serif; color: #0f172a; font-size: 12px; margin: 0; }

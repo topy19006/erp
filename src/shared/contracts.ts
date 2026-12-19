@@ -2447,7 +2447,7 @@ export interface IpcApi {
   convertDtfQuotation: (quotationId: number) => Promise<ReturnType<typeof import('@main/modules/dtf/orders').getDtfOrderDetailV2>>
   printDtfQuotationPdf: (quotationId: number) => Promise<ExportResult>
   getDtfReportData: (kind: z.infer<typeof DtfReportKindSchema>) => Promise<import('@main/modules/dtf/reports').DtfReportPayload>
-  exportDtfReport: (kind: z.infer<typeof DtfReportKindSchema>, format: 'excel' | 'pdf') => Promise<ExportResult>
+  exportDtfReport: (kind: z.infer<typeof DtfReportKindSchema>, format: 'excel' | 'pdf' | 'word') => Promise<ExportResult>
   listLcMachines: () => Promise<import('@main/modules/lc/master').LcMachineDto[]>
   listLcMaterials: () => Promise<import('@main/modules/lc/master').LcMaterialDto[]>
   listLcCompatibility: () => Promise<import('@main/modules/lc/master').LcCompatibilityDto[]>
@@ -2480,7 +2480,7 @@ export interface IpcApi {
   convertLcQuotationToOrder: (quotationId: number) => Promise<{ orderId: number; orderNumber: string }>
   exportLcQuotationPdf: (quotationId: number) => Promise<{ canceled: boolean; filePath?: string }>
   getLcReport: (kind: z.infer<typeof LcReportKindSchema>) => Promise<import('@main/modules/lc/reports').LcReportPayload>
-  exportLcReport: (kind: z.infer<typeof LcReportKindSchema>, format: 'xlsx' | 'pdf') => Promise<{ canceled: boolean; filePath?: string }>
+  exportLcReport: (kind: z.infer<typeof LcReportKindSchema>, format: 'xlsx' | 'pdf' | 'word') => Promise<{ canceled: boolean; filePath?: string }>
   listAccounts: () => Promise<AccountDto[]>
   listInvoices: () => Promise<InvoiceDto[]>
   createAndIssueInvoice: (input: z.infer<typeof CreateInvoiceSchema>) => Promise<InvoiceDto>
@@ -2664,12 +2664,28 @@ export interface IpcApi {
     id?: number
   ) => Promise<{ canceled: boolean; filePath?: string; rows?: number }>
   exportDocument: (
-    kind: 'production_order' | 'invoice' | 'quotation' | 'credit_note' | 'customer_statement',
+    kind:
+      | 'production_order'
+      | 'invoice'
+      | 'quotation'
+      | 'credit_note'
+      | 'customer_statement'
+      | 'job_card'
+      | 'packing_list'
+      | 'issue_voucher',
     id: number,
-    format: 'docx' | 'pdf'
+    format: 'docx' | 'pdf' | 'xlsx'
   ) => Promise<{ canceled: boolean; filePath?: string }>
   previewDocument: (
-    kind: 'production_order' | 'invoice' | 'quotation' | 'credit_note' | 'customer_statement',
+    kind:
+      | 'production_order'
+      | 'invoice'
+      | 'quotation'
+      | 'credit_note'
+      | 'customer_statement'
+      | 'job_card'
+      | 'packing_list'
+      | 'issue_voucher',
     id: number
   ) => Promise<{ title: string; html: string }>
 }

@@ -4,6 +4,7 @@ import { writeFile } from 'fs/promises'
 import type { UserRole } from '@shared/constants'
 import { fromMoneyInt } from '@shared/money'
 import { getLcReportData, type LcReportKind } from '@main/modules/lc/reports'
+import { buildReportDocx } from './reportDocx'
 
 function esc(raw: string): string {
   return String(raw)
@@ -136,10 +137,21 @@ export async function exportLcReportToFile(
   sqlite: Database.Database,
   role: UserRole,
   kind: LcReportKind,
-  format: 'xlsx' | 'pdf',
+  format: 'xlsx' | 'pdf' | 'word',
   filePath: string
 ) {
   const payload = getLcReportData(sqlite, role, kind)
+  if (format === 'word') {
+    await writeFile(
+      filePath,
+      buildReportDocx({
+        title: payload.title,
+        columns: payload.columns.map((c) => ({ key: c.key, label: c.label })),
+        rows: payload.rows
+      })
+    )
+    return
+  }
   if (format === 'xlsx') {
     const wb = new ExcelJS.Workbook()
     const ws = wb.addWorksheet('تقرير القص والنقش')

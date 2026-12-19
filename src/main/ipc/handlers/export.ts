@@ -7,16 +7,28 @@ import { writeAuditLog } from '@main/services/audit'
 import { exportTableToXlsx } from '@main/services/tablesExport'
 import { buildDocument, renderDocumentDocx } from '@main/services/documentsExport'
 import { renderDocumentHtml, printDocumentToPdf } from '@main/services/documentPdf'
+import { writeDocumentXlsx } from '@main/services/documentXlsx'
 
 const ExportTableInput = z.object({
   kind: z.enum(['invoices', 'production_orders', 'cost_materials', 'customers', 'cost_sheet']),
   id: z.number().int().positive().optional()
 })
 
+const DOCUMENT_KINDS = [
+  'production_order',
+  'invoice',
+  'quotation',
+  'credit_note',
+  'customer_statement',
+  'job_card',
+  'packing_list',
+  'issue_voucher'
+] as const
+
 const ExportDocumentInput = z.object({
-  kind: z.enum(['production_order', 'invoice', 'quotation', 'credit_note', 'customer_statement']),
+  kind: z.enum(DOCUMENT_KINDS),
   id: z.number().int().positive(),
-  format: z.enum(['docx', 'pdf'])
+  format: z.enum(['docx', 'pdf', 'xlsx'])
 })
 
 const FILE_LABELS: Record<string, string> = {
@@ -60,26 +72,39 @@ export function exportHandlers(): IpcHandlerDef[] {
       handler: async ({ ctx, session, input }) => {
         const doc = buildDocument(ctx.sqlite, input.kind, input.id)
         const win = ctx.getMainWindow()
+        const FORMAT_TITLES: Record<string, string> = {
+          docx: 'تصدير Word',
+          pdf: 'تصدير PDF',
+          xlsx: 'تصدير Excel'
+        }
+        const FORMAT_FILTERS: Record<string, { name: string; extensions: string[] }> = {
+          docx: { name: 'Word', extensions: ['docx'] },
+          pdf: { name: 'PDF', extensions: ['pdf'] },
+          xlsx: { name: 'Excel', extensions: ['xlsx'] }
+        }
         const res = await dialog.showSaveDialog(win!, {
-          title: input.format === 'docx' ? 'تصدير Word' : 'تصدير PDF',
+          title: FORMAT_TITLES[input.format] ?? 'تصدير',
           defaultPath: `${doc.title.replace(/[\\/:*?"<>|]/g, '-')}.${input.format}`,
-          filters: [
-            input.format === 'docx'
-              ? { name: 'Word', extensions: ['docx'] }
-              : { name: 'PDF', extensions: ['pdf'] }
-          ]
+          filters: [FORMAT_FILTERS[input.format]!]
         })
         if (res.canceled || !res.filePath) return { canceled: true }
 
         if (input.format === 'docx') {
           await writeFile(res.filePath, renderDocumentDocx(ctx.sqlite, input.kind, input.id))
+        } else if (input.format === 'xlsx') {
+          await writeDocumentXlsx(doc, res.filePath)
         } else {
           await printDocumentToPdf(ctx.sqlite, doc, res.filePath)
         }
 
         writeAuditLog(ctx.sqlite, {
           userId: session.userId,
-          action: input.format === 'docx' ? 'EXPORT_DOCX' : 'EXPORT_PDF',
+          action:
+            input.format === 'docx'
+              ? 'EXPORT_DOCX'
+              : input.format === 'xlsx'
+                ? 'EXPORT_XLSX'
+                : 'EXPORT_PDF',
           tableName: input.kind,
           recordId: String(input.id),
           newValue: { filePath: res.filePath }
@@ -90,7 +115,7 @@ export function exportHandlers(): IpcHandlerDef[] {
     command({
       channel: 'export:document-preview',
       input: z.object({
-        kind: z.enum(['production_order', 'invoice', 'quotation', 'credit_note', 'customer_statement']),
+        kind: z.enum(DOCUMENT_KINDS),
         id: z.number().int().positive()
       }),
       handler: ({ ctx, input }) => {

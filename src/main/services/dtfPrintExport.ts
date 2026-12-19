@@ -1,3 +1,4 @@
+import { PRINT_PAGE_CSS } from './printShell'
 import { PRINT_LOGO_CSS, PRINT_LOGO_HTML } from '../brand/printLogo'
 import type Database from 'better-sqlite3'
 import { writeFile } from 'fs/promises'
@@ -75,7 +76,7 @@ export function renderDtfTechnicianSheetHtml(data: DtfTechnicianSheetDto): strin
   return `<!doctype html>
 <html lang="ar" dir="rtl">
 <head><meta charset="utf-8" />
-<style>
+<style>${PRINT_PAGE_CSS}
   @page { size: A4; margin: 10mm; }
   * { box-sizing: border-box; }
   body { font-family: Cairo, Tahoma, Arial, sans-serif; color: #0f172a; font-size: 12px; margin: 0; }

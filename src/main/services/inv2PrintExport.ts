@@ -1,3 +1,4 @@
+import { PRINT_PAGE_CSS } from './printShell'
 import ExcelJS from 'exceljs'
 import type Database from 'better-sqlite3'
 import { writeFile } from 'fs/promises'
@@ -70,7 +71,7 @@ export async function exportBarcodeLabelsPdf(
     .join('')
 
   const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8" />
-    <style>
+    <style>${PRINT_PAGE_CSS}
       body{font-family:'Cairo','Segoe UI',sans-serif;margin:8px}
       .grid{display:flex;flex-wrap:wrap;gap:6px}
       .lbl{border:1px solid #cbd5e1;padding:4px;text-align:center;width:${layout === 'thermal' ? `${wMm}mm` : '62mm'};min-height:${layout === 'thermal' ? `${hMm}mm` : '28mm'}}
