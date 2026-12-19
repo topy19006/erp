@@ -3,7 +3,10 @@
  *
  * كل مستند بيطلع من البرنامج — أمر تشغيل، بوليصة، عرض سعر، فاتورة، إذن صرف،
  * تقرير قسم — بيعدي من هنا، فالنتيجة واحدة: هوامش A4 ثابتة، رأس الشركة،
- * تذييل فيه رقم الصفحة، اتجاه RTL، وأرقام عربية-هندية.
+ * تذييل فيه رقم الصفحة، اتجاه RTL.
+ *
+ * الأرقام على الورق غربية (1234.50) زي الشاشة بالظبط — البرنامج كله بيستخدم
+ * formatMoney بأرقام لاتينية، والورق لازم يطابق الشاشة.
  *
  * قواعد الطباعة المهمة:
  * - `thead` بيتكرر في أول كل صفحة، فمفيش جدول بيكمل من غير رأس.
@@ -33,14 +36,6 @@ export interface PrintShellInput {
   docCode?: string
 }
 
-const ARABIC_DIGITS = ['٠', '١', '٢', '٣', '٤', '٥', '٦', '٧', '٨', '٩']
-
-/** 1234.50 → ١٢٣٤.٥٠ — الأرقام العربية-الهندية زي ما بتتطبع في الدفاتر. */
-export function toArabicDigits(raw: string | number | null | undefined): string {
-  if (raw === null || raw === undefined) return ''
-  return String(raw).replace(/[0-9]/g, (d) => ARABIC_DIGITS[Number(d)]!)
-}
-
 export function escapeHtml(raw: string | null | undefined): string {
   return String(raw ?? '')
     .replace(/&/g, '&amp;')
@@ -50,18 +45,16 @@ export function escapeHtml(raw: string | null | undefined): string {
 }
 
 /**
- * نص آمن للطباعة: تهريب HTML ثم أرقام عربية-هندية.
- * الأكواد اللي فيها حروف لاتينية (WO-2026-0142، INV-0007) بتفضل بأرقامها
- * اللاتينية وبتتحط في <bdi> عشان اتجاهها ما يتقلبش وسط العربي.
+ * نص آمن للطباعة: تهريب HTML، والأرقام تفضل غربية زي الشاشة.
+ * الأكواد والتواريخ (WO-2026-0142، 2026-12-19) بتتحط في <bdi> عشان اتجاهها
+ * ما يتقلبش وسط العربي — من غير ما نغيّر أرقامها.
  */
 export function printText(raw: string | number | null | undefined): string {
   const text = escapeHtml(String(raw ?? ''))
-  // أكواد لاتينية وتواريخ: بتفضل بأرقامها اللاتينية معزولة LTR، عشان الأجزاء
-  // ما تتقلبش وسط العربي (٢٠٢٦-١٢-١٩ كانت بتطلع ١٩-١٢-٢٠٢٦).
   if (/[A-Za-z]/.test(text) || /\d{4}-\d{2}-\d{2}/.test(text)) {
     return `<bdi dir="ltr">${text}</bdi>`
   }
-  return toArabicDigits(text)
+  return text
 }
 
 export const PRINT_CSS = `
@@ -109,7 +102,7 @@ export const PRINT_CSS = `
     font-size: 13px;
     font-variant-numeric: tabular-nums;
   }
-  /* الأرقام والمبالغ: خط أكبر وأثقل — ٥ و٠ في العربي-هندي بيتلخبطوا في الحجم الصغير */
+  /* الأرقام والمبالغ: خط أكبر وأثقل عشان تتقري بسرعة على الورق */
   td.num { font-size: 13.5px; font-weight: 700; }
   th { background: #e2e8f0; font-weight: 700; }
   tbody tr:nth-child(even) td { background: #f8fafc; }
