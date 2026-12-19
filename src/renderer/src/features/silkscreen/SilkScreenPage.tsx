@@ -3,6 +3,15 @@ import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, ChevronUp, Calculator, Plus, Trash2 } from 'lucide-react'
 import type { SilkCalculatorPreviewDto } from '@shared/contracts'
+import {
+  ALL_SIZES,
+  DEFAULT_SIZE_PRESET,
+  applyDistribution,
+  pctsFromQtys,
+  setRowPct,
+  totalPct,
+  type SizeDistributionRow
+} from '@shared/sizeDistribution'
 import { fromMoneyInt } from '@shared/money'
 import { Button } from '@renderer/components/ui/Button'
 import { readLastUsed, writeLastUsed } from '@renderer/lib/lastUsed'
@@ -114,6 +123,10 @@ export function SilkScreenPage() {
   const [productName, setProductName] = useState('تيشيرت')
   const [designName, setDesignName] = useState('تصميم')
   const [sizeLabel, setSizeLabel] = useState('M')
+  // مصفوفة المقاسات بنسبة توزيع: كل صف مقاس ونسبته والكمية المحسوبة منه
+  const [sizeRows, setSizeRows] = useState<SizeDistributionRow[]>(
+    DEFAULT_SIZE_PRESET.map((r) => ({ ...r, qty: 0 }))
+  )
   const [dueDate, setDueDate] = useState(localIsoDate())
 
   const [preview, setPreview] = useState<SilkCalculatorPreviewDto | null>(null)
@@ -202,16 +215,27 @@ export function SilkScreenPage() {
         isRush,
         sellingPricePerPiece: Number(sellingPrice) || 0,
         approveImmediately: true,
-        matrix: [
-          {
-            size: sizeLabel.trim() || 'M',
-            garmentColor: garmentColors[0]?.name || 'أسود',
-            garmentHex: garmentColors[0]?.hex || '#111827',
-            qty: Math.max(1, Math.round(Number(goodQty) || 1)),
-            blanksSource,
-            blankItemId: blanksSource === 'own' && blankItemId > 0 ? blankItemId : null
-          }
-        ],
+        matrix: (sizeRows.some((r) => r.qty > 0)
+          ? sizeRows
+              .filter((r) => r.qty > 0)
+              .map((r) => ({
+                size: r.size,
+                garmentColor: garmentColors[0]?.name || 'أسود',
+                garmentHex: garmentColors[0]?.hex || '#111827',
+                qty: Math.max(1, r.qty),
+                blanksSource,
+                blankItemId: blanksSource === 'own' && blankItemId > 0 ? blankItemId : null
+              }))
+          : [
+              {
+                size: sizeLabel.trim() || 'M',
+                garmentColor: garmentColors[0]?.name || 'أسود',
+                garmentHex: garmentColors[0]?.hex || '#111827',
+                qty: Math.max(1, Math.round(Number(goodQty) || 1)),
+                blanksSource,
+                blankItemId: blanksSource === 'own' && blankItemId > 0 ? blankItemId : null
+              }
+            ]),
         positions: [
           {
             positionType: 'front',
@@ -297,7 +321,13 @@ export function SilkScreenPage() {
                   label={t('silkscreen.goodQtyLabel')}
                   type="number"
                   value={goodQty}
-                  onChange={(e) => setGoodQty(e.target.value)}
+                  onChange={(e) => {
+                    const next = e.target.value
+                    setGoodQty(next)
+                    setSizeRows((rows) =>
+                      applyDistribution(Number(next) || 0, rows.map((r) => ({ size: r.size, pct: r.pct })))
+                    )
+                  }}
                 />
                 <Input
                   label={t('silkscreen.sellingPrice')}
@@ -306,6 +336,90 @@ export function SilkScreenPage() {
                   value={sellingPrice}
                   onChange={(e) => setSellingPrice(e.target.value)}
                 />
+                <div className="col-span-2 rounded-lg border border-border p-2.5">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[12px] font-semibold">{t('silkscreen.sizeMatrixTitle')}</span>
+                    <span className="text-[11.5px] text-text-muted tabular-nums">
+                      {t('silkscreen.distTotal')} <b>{totalPct(sizeRows)}%</b> ·{' '}
+                      {sizeRows.reduce((sum, r) => sum + r.qty, 0)} {t('silkscreen.pieces')}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5 text-[11px] text-text-muted mb-1">
+                    <span>{t('silkscreen.sizeCol')}</span>
+                    <span>{t('silkscreen.distPctCol')}</span>
+                    <span>{t('silkscreen.distQtyCol')}</span>
+                    <span />
+                  </div>
+                  {sizeRows.map((row, idx) => (
+                    <div key={`${row.size}-${idx}`} className="grid grid-cols-4 gap-1.5 items-center mb-1">
+                      <Select
+                        value={row.size}
+                        onChange={(e) =>
+                          setSizeRows((rows) =>
+                            rows.map((r, i) => (i === idx ? { ...r, size: e.target.value } : r))
+                          )
+                        }
+                      >
+                        {ALL_SIZES.map((sz) => (
+                          <option key={sz} value={sz}>
+                            {sz}
+                          </option>
+                        ))}
+                      </Select>
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={row.pct}
+                        onChange={(e) =>
+                          setSizeRows((rows) =>
+                            setRowPct(
+                              Number(goodQty) || 0,
+                              rows.map((r) => ({ size: r.size, pct: r.pct })),
+                              idx,
+                              Number(e.target.value) || 0
+                            )
+                          )
+                        }
+                        className="h-[var(--control-h)] w-full px-2 rounded-lg bg-surface border border-border-strong text-sm text-text tabular-nums"
+                      />
+                      <input
+                        type="number"
+                        min={0}
+                        value={row.qty}
+                        onChange={(e) => {
+                          const qty = Number(e.target.value) || 0
+                          setSizeRows((rows) =>
+                            pctsFromQtys(
+                              rows.map((r, i) => ({ size: r.size, qty: i === idx ? qty : r.qty }))
+                            )
+                          )
+                        }}
+                        className="h-[var(--control-h)] w-full px-2 rounded-lg bg-surface border border-border-strong text-sm text-text tabular-nums"
+                      />
+                      <button
+                        type="button"
+                        className="text-[11.5px] text-danger"
+                        onClick={() => setSizeRows((rows) => rows.filter((_, i) => i !== idx))}
+                      >
+                        {t('common.delete')}
+                      </button>
+                    </div>
+                  ))}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() =>
+                      setSizeRows((rows) => [
+                        ...rows,
+                        { size: ALL_SIZES.find((s) => !rows.some((r) => r.size === s)) ?? '2XL', pct: 0, qty: 0 }
+                      ])
+                    }
+                  >
+                    {t('silkscreen.addSizeRow')}
+                  </Button>
+                </div>
                 <Select
                   label={t('silkscreen.fabricTypeLabel')}
                   value={fabricType}
