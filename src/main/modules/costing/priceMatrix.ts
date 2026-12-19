@@ -32,6 +32,21 @@ export interface PriceMatrixViewDto extends PriceMatrixResult {
   setupPerColorEgp: number
   operationsPerPieceEgp: number
   operationsPerOrderEgp: number
+  /** تفصيل تكلفة القطعة المتغيرة — مجموعها لازم يساوي perPieceCostEgp. */
+  perPieceBreakdown: {
+    materialsEgp: number
+    laborEgp: number
+    wasteEgp: number
+    overheadEgp: number
+    operationsEgp: number
+  }
+  /** تفصيل ثابت الأمر — مجموعه لازم يساوي fixedPerOrderEgp. */
+  perOrderBreakdown: {
+    materialsEgp: number
+    wasteEgp: number
+    overheadEgp: number
+    operationsEgp: number
+  }
   warnings: string[]
 }
 
@@ -95,6 +110,19 @@ export function buildPriceMatrix(
     setupPerColorEgp: input.setupPerColorEgp,
     operationsPerPieceEgp: ops.perPieceEgp,
     operationsPerOrderEgp: ops.perOrderEgp,
+    perPieceBreakdown: {
+      materialsEgp: cost.materialPerPieceEgp,
+      laborEgp: cost.laborPerPieceEgp,
+      wasteEgp: cost.wastePerPieceEgp,
+      overheadEgp: cost.overheadPerPieceEgp,
+      operationsEgp: ops.perPieceEgp
+    },
+    perOrderBreakdown: {
+      materialsEgp: cost.materialPerOrderEgp,
+      wasteEgp: cost.wastePerOrderEgp,
+      overheadEgp: cost.overheadPerOrderEgp,
+      operationsEgp: ops.perOrderEgp
+    },
     warnings
   }
 }

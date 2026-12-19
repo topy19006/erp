@@ -27,10 +27,10 @@ export interface RecipeOperationDto {
   minutesPerOrder: number
   /** سعر ساعة المركز وقت العرض. */
   hourlyRateEgp: number
-  /** تكلفة العملية بزمنها الأصلي (لكل قطعة أو لكل أمر). */
-  costEgp: number
-  /** التكلفة اللي بتدخل في تكلفة القطعة عند الكمية المعروضة. */
-  perPieceShareEgp: number
+  /** نصيب القطعة الواحدة من العملية عند الكمية المعروضة (زمن القطعة + نصيبها من زمن الأمر). */
+  costPerPieceEgp: number
+  /** تكلفة العملية للأمر كله عند الكمية المعروضة = نصيب القطعة × الكمية. */
+  orderCostEgp: number
   formula: string
 }
 
@@ -128,18 +128,9 @@ export function listRecipeOperations(
     const rate = center?.hourlyRateEgp ?? 0
     const perPiece = row.perPieceX1000 / 1000
     const perOrder = row.perOrderX1000 / 1000
-    const cost = computed.lines.reduce((sum, line, index) => {
-      const meta = owner[index]
-      return meta && meta.rowIndex === rows.indexOf(row) ? sum + line.costEgp : sum
-    }, 0)
-    const perPieceCost = computed.lines.reduce((sum, line, index) => {
-      const meta = owner[index]
-      return meta && meta.rowIndex === rows.indexOf(row) && meta.scope === 'per_piece' ? sum + line.costEgp : sum
-    }, 0)
-    const perOrderCost = computed.lines.reduce((sum, line, index) => {
-      const meta = owner[index]
-      return meta && meta.rowIndex === rows.indexOf(row) && meta.scope === 'per_order' ? sum + line.costEgp : sum
-    }, 0)
+    // نصيب القطعة = (زمن القطعة + نصيبها من زمن الأمر) ÷ ٦٠ × سعر الساعة.
+    const costPerPiece = (perPiece + perOrder / quantity) / 60 * rate
+    const orderCost = costPerPiece * quantity
     return {
       id: row.id,
       recipeId: row.recipeId,
@@ -150,11 +141,12 @@ export function listRecipeOperations(
       minutesPerPiece: perPiece,
       minutesPerOrder: perOrder,
       hourlyRateEgp: rate,
-      costEgp: round4(cost),
-      perPieceShareEgp: round4(perPieceCost + perOrderCost / quantity),
-      formula: `${perPiece > 0 ? `${perPiece} د/قطعة` : ''}${perPiece > 0 && perOrder > 0 ? ' + ' : ''}${
-        perOrder > 0 ? `${perOrder} د/أمر` : ''
-      } × (${rate.toFixed(4)} ÷ 60)`
+      costPerPieceEgp: round4(costPerPiece),
+      orderCostEgp: round4(orderCost),
+      formula:
+        perOrder > 0
+          ? `((${perPiece} × ${quantity}) + ${perOrder}) ÷ 60 × ${rate.toFixed(4)}`
+          : `(${perPiece} × ${quantity}) ÷ 60 × ${rate.toFixed(4)}`
     }
   })
 

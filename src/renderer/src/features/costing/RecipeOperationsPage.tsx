@@ -2,7 +2,6 @@ import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Plus, Save, Trash2 } from 'lucide-react'
-import { computeOperationsCost, type RecipeOperationInput } from '@shared/recipeOperations'
 import { Button } from '@renderer/components/ui/Button'
 import { Input, Select } from '@renderer/components/ui/FormControls'
 import { Section } from '@renderer/components/ui/Layout'
@@ -33,17 +32,12 @@ function rowPreview(draft: RowDraft, rate: number, qty: number) {
   const perPiece = Number(draft.minutesPerPiece) || 0
   const perOrder = Number(draft.minutesPerOrder) || 0
   if (perPiece <= 0 && perOrder <= 0) return null
-  const inputs: RecipeOperationInput[] = []
-  if (perPiece > 0) inputs.push({ name: draft.name || '—', hourlyRateEgp: rate, minutes: perPiece, scope: 'per_piece' })
-  if (perOrder > 0) inputs.push({ name: draft.name || '—', hourlyRateEgp: rate, minutes: perOrder, scope: 'per_order' })
-  try {
-    const res = computeOperationsCost(inputs, qty)
-    return {
-      costEgp: Number((res.perPieceEgp + res.perOrderEgp).toFixed(4)),
-      perPieceShareEgp: res.totalPerPieceEgp
-    }
-  } catch {
-    return null
+  // نصيب القطعة = (زمن القطعة + نصيبها من زمن الأمر) ÷ ٦٠ × سعر الساعة،
+  // وتكلفة العملية للأمر = نصيب القطعة × الكمية. الاتنين من نفس المعادلة.
+  const costPerPiece = ((perPiece + perOrder / qty) / 60) * rate
+  return {
+    perPieceShareEgp: Number(costPerPiece.toFixed(4)),
+    orderCostEgp: Number((costPerPiece * qty).toFixed(4))
   }
 }
 
@@ -129,7 +123,7 @@ function OperationRow({
       <div className="md:col-span-2 text-left">
         <div className="text-[11px] text-text-muted">{t('recipeOps.lineCost')}</div>
         <div className="text-[13px] font-semibold text-text tabular-nums">
-          {preview ? `${preview.costEgp.toFixed(4)} ج` : '—'}
+          {preview ? `${preview.orderCostEgp.toFixed(4)} ج` : '—'}
         </div>
         {preview && (
           <div className="text-[10.5px] text-text-subtle tabular-nums">

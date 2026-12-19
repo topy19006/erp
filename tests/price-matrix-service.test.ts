@@ -71,6 +71,24 @@ describe('مصفوفة السعر مبنية على محرك التكلفة', ()
     ctx.sqlite.close()
   })
 
+  it('تفصيل تكلفة القطعة بيتجمع على الإجمالي بالظبط', () => {
+    const { ctx, recipeId } = setup()
+    const view = buildPriceMatrix(ctx.sqlite, {
+      recipeId,
+      marginPct: 30,
+      quantities: [500],
+      colorCounts: [1],
+      setupPerColorEgp: 50
+    })
+    const b = view.perPieceBreakdown
+    const sum = b.materialsEgp + b.laborEgp + b.wasteEgp + b.overheadEgp + b.operationsEgp
+    expect(sum).toBeCloseTo(view.perPieceCostEgp, 3)
+    const o = view.perOrderBreakdown
+    const orderSum = o.materialsEgp + o.wasteEgp + o.overheadEgp + o.operationsEgp
+    expect(orderSum).toBeCloseTo(view.fixedPerOrderEgp, 3)
+    ctx.sqlite.close()
+  })
+
   it('بيعلّم الخلية اللي تحت الحد ويحذّر لو تجهيز اللون صفر', () => {
     const { ctx, recipeId } = setup()
     const view = buildPriceMatrix(ctx.sqlite, {
