@@ -8,6 +8,7 @@
  */
 export const en = {
   common: {
+    loading: 'Loading...',
     resultGuideTitle: 'The summary appears here',
     resultGuideHint: 'Fill in the fields on the other side and cost, profit and break-even show up here as you type.',
     code: 'Code',
@@ -1047,5 +1048,33 @@ export const en = {
     newOrder: 'New production order',
     newOrderHint: 'Pick the department the order belongs to. Each department has its own screen and a create action in its orders tab.',
     openDepartment: 'Open'
+  },
+  workCenters: {
+    title: 'Work centers & rates',
+    subtitle: 'The hourly rate is computed from the center monthly costs and billable hours, not typed.',
+    addCenter: 'New work center',
+    code: 'Center code',
+    name: 'Center name',
+    department: 'Department',
+    labor: 'Direct labor / month',
+    depreciation: 'Depreciation / month',
+    maintenance: 'Maintenance / month',
+    consumables: 'Consumables / month',
+    space: 'Space / month',
+    billableHours: 'Billable hours / month',
+    hourlyRate: 'Hourly rate',
+    formula: 'Formula',
+    needCosts: 'No costs yet: enter at least one cost to compute the hourly rate.',
+    saved: 'Saved. The hourly rate was updated and recorded in history.',
+    rateChanged: 'Rate changed from {{from}} to {{to}} EGP/hour.',
+    empty: 'No work centers yet. Start by adding the press or the sewing machine.',
+    departments: {
+      silk_screen: 'Silk screen',
+      dtf: 'DTF',
+      lc: 'Laser / cutter',
+      sewing: 'Sewing',
+      embroidery: 'Embroidery',
+      finishing: 'Finishing'
+    }
   },
 }
