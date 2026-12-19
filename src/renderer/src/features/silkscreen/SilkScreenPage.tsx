@@ -110,6 +110,7 @@ export function SilkScreenPage() {
   const [productName, setProductName] = useState('تيشيرت')
   const [designName, setDesignName] = useState('تصميم')
   const [sizeLabel, setSizeLabel] = useState('M')
+  const [colorLabel, setColorLabel] = useState('أسود')
   const [dueDate, setDueDate] = useState(localIsoDate())
 
   const [preview, setPreview] = useState<SilkCalculatorPreviewDto | null>(null)
@@ -201,7 +202,7 @@ export function SilkScreenPage() {
         matrix: [
           {
             size: sizeLabel.trim() || 'M',
-            garmentColor: 'أسود',
+            garmentColor: colorLabel.trim() || 'أسود',
             qty: Math.max(1, Math.round(Number(goodQty) || 1)),
             blanksSource,
             blankItemId: blanksSource === 'own' && blankItemId > 0 ? blankItemId : null
@@ -678,6 +679,11 @@ export function SilkScreenPage() {
                       label={t('approval.sizeLabel')}
                       value={sizeLabel}
                       onChange={(e) => setSizeLabel(e.target.value)}
+                    />
+                    <Input
+                      label={t('approval.garmentColor')}
+                      value={colorLabel}
+                      onChange={(e) => setColorLabel(e.target.value)}
                     />
                     <Input
                       label={t('approval.dueDate')}

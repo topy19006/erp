@@ -2338,9 +2338,14 @@ export interface IpcApi {
   getSilkCalibrationSuggestions: () => Promise<SilkCalibrationSuggestionDto[]>
   applySilkCalibration: (input: z.infer<typeof ApplySilkCalibrationSchema>) => Promise<void>
   previewSilkTechSheet: (
-    orderId: number
+    orderId: number,
+    includeTechnical?: boolean
   ) => Promise<{ data: SilkTechnicianPrintSheetDto; html: string }>
-  printSilkTechSheetPdf: (orderId: number, copies?: number) => Promise<ExportResult>
+  printSilkTechSheetPdf: (
+    orderId: number,
+    copies?: number,
+    includeTechnical?: boolean
+  ) => Promise<ExportResult>
   pickSilkDesignImage: () => Promise<string | null>
   previewDtfCost: (input: DtfCostingInput) => Promise<CostingPreviewDto>
   createDtfOrder: (input: z.infer<typeof CreateDtfOrderSchema>) => Promise<ProductionOrderDto>

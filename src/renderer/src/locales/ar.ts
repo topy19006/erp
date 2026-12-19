@@ -903,6 +903,7 @@ export const ar = {
     packingTitle: 'قائمة التعبئة (الكراتين)',
     cartonNoLabel: 'رقم الكرتونة',
     sizeLabel: 'المقاس',
+
     colorLabel: 'اللون',
     netWeightLabel: 'الوزن الصافي (كجم)',
     addCartonBtn: 'إضافة كرتونة',
@@ -962,6 +963,7 @@ export const ar = {
     productName: 'المنتج',
     designName: 'التصميم',
     sizeLabel: 'المقاس',
+    garmentColor: 'لون الخامة (التيشيرت)',
     dueDate: 'تاريخ التسليم',
     jobName: 'اسم الشغل'
   },

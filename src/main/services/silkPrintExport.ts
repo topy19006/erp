@@ -26,7 +26,15 @@ const PRIORITY_BADGES: Record<string, { label: string; bg: string; color: string
   critical: { label: 'حرج', bg: '#fee2e2', color: '#991b1b' }
 }
 
-export function renderTechnicianPrintSheetHtml(data: SilkTechnicianPrintSheetDto): string {
+export interface TechnicianSheetOptions {
+  /** صفحة التفاصيل الفنية الطويلة (إيمولشن/سكويجي/خلط حبر/فحص جودة) — اختيارية. */
+  includeTechnical?: boolean
+}
+
+export function renderTechnicianPrintSheetHtml(
+  data: SilkTechnicianPrintSheetDto,
+  options: TechnicianSheetOptions = {}
+): string {
   const prio = PRIORITY_BADGES[data.priority] ?? PRIORITY_BADGES.normal!
 
   // Build Size x Garment-Color Matrix with row/col totals
@@ -121,6 +129,26 @@ export function renderTechnicianPrintSheetHtml(data: SilkTechnicianPrintSheetDto
           </tbody>
         </table>`
 
+  const printOrder = data.colors.map((c) => c.colorName)
+  const hasUnderbase = data.colors.some((c) => c.isUnderbase)
+  const garmentColors = Array.from(new Set(data.matrix.map((m) => m.garmentColor)))
+  const garmentRowsHtml =
+    garmentColors.length === 0
+      ? `<tr><td colspan="4">لون الخامة غير مسجل</td></tr>`
+      : garmentColors
+          .map((color) => {
+            const qty = data.matrix
+              .filter((m) => m.garmentColor === color)
+              .reduce((sum, m) => sum + m.qty, 0)
+            return `<tr>
+              <td><strong>${esc(color)}</strong></td>
+              <td>${qty}</td>
+              <td>${printOrder.length > 0 ? printOrder.map((n, i) => `${i + 1}. ${esc(n)}`).join(' → ') : '—'}</td>
+              <td>${hasUnderbase ? 'نعم — أندر بيس أبيض أول' : 'لا'}</td>
+            </tr>`
+          })
+          .join('')
+
   const pagesHtml = data.positions
     .map((pos, pageIdx) => {
       const perSizeKeys = Object.keys(pos.perSizeOverrides)
@@ -196,6 +224,18 @@ export function renderTechnicianPrintSheetHtml(data: SilkTechnicianPrintSheetDto
           </div>
         </div>
 
+        <div class="card">
+          <div class="sec-title">ألوان الخامات والطباعة</div>
+          <table>
+            <thead>
+              <tr><th>لون التيشيرت</th><th>الكمية</th><th>الألوان المطلوب طباعتها بالترتيب</th><th>أندر بيس أبيض؟</th></tr>
+            </thead>
+            <tbody>
+              ${garmentRowsHtml}
+            </tbody>
+          </table>
+        </div>
+
         <div class="qty-garment-row">
           <div class="card">
             <div class="sec-title">الكميات — طباعة <strong>${data.grossQty}</strong> لتسليم <strong>${data.goodQty}</strong> سليمة</div>
@@ -217,7 +257,24 @@ export function renderTechnicianPrintSheetHtml(data: SilkTechnicianPrintSheetDto
           ${colorsHtml}
         </div>
 
-        <div class="grid-two">
+        <div class="shopfloor-boxes">
+          <div class="card">
+            <div class="sec-title">اعتماد القطعة الأولى & ملاحظات الفني</div>
+            <div class="write-line">اسم المشرف: .................... التوقيع: ............ الوقت: ........</div>
+            <div class="write-line">ملاحظات الريجستريشن: ${esc(data.technicianNotes.join(' | ') || '........................................')}</div>
+          </div>
+          <div class="card">
+            <div class="sec-title">تسجيل الإنتاج والأحبار بالورشة</div>
+            <div class="write-line">سليم: ........ | معيب: ........ | هالك تيشيرتات: ........</div>
+            <div class="write-line">حبر مصروف / مرتجع: ........................................</div>
+            <div class="write-line">توقيع الفني: .................... توقيع المشرف: ....................</div>
+          </div>
+        </div>
+      </section>`
+    })
+    .join('')
+
+  const technicalInner = `        <div class="grid-two">
           <div class="card">
             <div class="sec-title">ضبط الشبلونات على الأذرع والسكويجي</div>
             <table>
@@ -291,22 +348,19 @@ export function renderTechnicianPrintSheetHtml(data: SilkTechnicianPrintSheetDto
           <div class="write-line">توقيع الفني: .................... &nbsp; توقيع المشرف: .................... &nbsp; التاريخ: ....................</div>
         </div>
 
-        <div class="shopfloor-boxes">
-          <div class="card">
-            <div class="sec-title">اعتماد القطعة الأولى & ملاحظات الفني</div>
-            <div class="write-line">اسم المشرف: .................... التوقيع: ............ الوقت: ........</div>
-            <div class="write-line">ملاحظات الريجستريشن: ${esc(data.technicianNotes.join(' | ') || '........................................')}</div>
+`
+
+  const technicalPageHtml = options.includeTechnical
+    ? `<section class="page page-break">
+        <header class="hdr">
+          <div class="hdr-right">
+            <div class="company">ALLAM Textile ERP — تفاصيل فنية لأمر ${esc(data.orderNumber)}</div>
+            <div class="meta-line"><span>صفحة اختيارية للفني — مش جزء من الكارت الأساسي</span></div>
           </div>
-          <div class="card">
-            <div class="sec-title">تسجيل الإنتاج والأحبار بالورشة</div>
-            <div class="write-line">سليم: ........ | معيب: ........ | هالك تيشيرتات: ........</div>
-            <div class="write-line">حبر مصروف / مرتجع: ........................................</div>
-            <div class="write-line">توقيع الفني: .................... توقيع المشرف: ....................</div>
-          </div>
-        </div>
+        </header>
+        ${technicalInner}
       </section>`
-    })
-    .join('')
+    : ''
 
   return `<!doctype html>
 <html lang="ar" dir="rtl">
@@ -314,11 +368,11 @@ export function renderTechnicianPrintSheetHtml(data: SilkTechnicianPrintSheetDto
 <style>
   @page { size: A4; margin: 10mm; }
   * { box-sizing: border-box; }
-  body { font-family: Cairo, Tahoma, Arial, sans-serif; color: #0f172a; font-size: 12px; margin: 0; }
+  body { font-family: Cairo, Tahoma, Arial, sans-serif; color: #000; font-size: 15px; margin: 0; }
   .page { padding: 4px; }
   .page-break { page-break-after: always; }
   .hdr { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #046c4e; padding-bottom: 8px; margin-bottom: 10px; }
-  .company { font-size: 16px; font-weight: 800; color: #046c4e; margin-bottom: 4px; }
+  .company { font-size: 24px; font-weight: 800; color: #000; margin-bottom: 6px; }
   .meta-line { display: flex; flex-wrap: wrap; gap: 12px; font-size: 11px; margin-top: 2px; }
   .prio { padding: 1px 8px; border-radius: 999px; font-weight: 700; }
   .grid-top { display: grid; grid-template-columns: 1.1fr 1fr; gap: 10px; margin-bottom: 10px; }
@@ -329,25 +383,25 @@ export function renderTechnicianPrintSheetHtml(data: SilkTechnicianPrintSheetDto
   .approved-ok { color: #046c4e; font-weight: 700; }
   .missing-inline { color: #b45309; font-weight: 700; }
   .placement-box, .card { border: 1px solid #cbd5e1; border-radius: 8px; padding: 8px; background: #fff; }
-  .sec-title { font-size: 12px; font-weight: 800; color: #046c4e; margin-bottom: 6px; border-bottom: 1px solid #e2e8f0; padding-bottom: 3px; }
+  .sec-title { font-size: 18px; font-weight: 800; color: #000; margin-bottom: 8px; border-bottom: 2px solid #000; padding-bottom: 4px; }
   .placement-flex { display: flex; gap: 8px; align-items: center; }
-  .dims-list { font-size: 11px; line-height: 1.7; }
+  .dims-list { font-size: 18px; line-height: 1.9; }
   .qty-garment-row { display: grid; grid-template-columns: 1.3fr 1fr; gap: 10px; margin-bottom: 10px; }
-  .kv { display: flex; justify-content: space-between; font-size: 11px; padding: 2px 0; border-bottom: 1px dashed #e2e8f0; }
-  table { width: 100%; border-collapse: collapse; font-size: 11px; margin-top: 4px; }
-  th, td { border: 1px solid #cbd5e1; padding: 4px 6px; text-align: right; font-variant-numeric: tabular-nums; }
+  .kv { display: flex; justify-content: space-between; font-size: 15px; padding: 4px 0; border-bottom: 1px dashed #94a3b8; }
+  table { width: 100%; border-collapse: collapse; font-size: 16px; margin-top: 6px; }
+  th, td { border: 1px solid #000; padding: 8px 10px; text-align: right; font-variant-numeric: tabular-nums; }
   th { background: #f1f5f9; font-weight: 700; }
   .total-row { background: #ecfdf5; font-weight: 700; }
   .swatch { display: inline-block; width: 11px; height: 11px; border-radius: 2px; border: 1px solid #475569; margin-left: 4px; vertical-align: middle; }
   .ub { background: #0f172a; color: #fff; font-size: 9px; padding: 1px 4px; border-radius: 4px; margin-right: 3px; }
   .shopfloor-boxes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
-  .write-line { font-size: 11px; padding: 5px 0; color: #334155; }
+  .write-line { font-size: 15px; padding: 8px 0; color: #000; }
   .grid-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
   .check-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; font-size: 11px; padding: 4px 0; }
   .check { padding: 2px 0; }
   .missing-box { border: 2px dashed #d97706; background: #fffbeb; color: #92400e; padding: 8px; border-radius: 6px; font-weight: 700; text-align: center; }
 </style></head>
-<body>${pagesHtml}</body></html>`
+<body>${pagesHtml}${technicalPageHtml}</body></html>`
 }
 
 export async function printTechnicianSheetToPdf(
@@ -355,10 +409,11 @@ export async function printTechnicianSheetToPdf(
   actorUserId: number,
   orderId: number,
   filePath: string,
-  copies = 1
+  copies = 1,
+  options: TechnicianSheetOptions = {}
 ): Promise<SilkTechnicianPrintSheetDto> {
   const data = await buildTechnicianPrintSheetData(sqlite, orderId)
-  const html = renderTechnicianPrintSheetHtml(data)
+  const html = renderTechnicianPrintSheetHtml(data, options)
 
   const { BrowserWindow } = await import('electron')
   const win = new BrowserWindow({

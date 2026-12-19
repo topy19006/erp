@@ -145,10 +145,14 @@ const api: IpcApi = {
   closeSilkInkBatch: (input) => invoke('silkscreen:close-ink-batch', input),
   getSilkCalibrationSuggestions: () => invoke('silkscreen:get-calibration'),
   applySilkCalibration: (input) => invoke('silkscreen:apply-calibration', input),
-  previewSilkTechSheet: (orderId) =>
-    invoke('silkscreen:preview-tech-sheet', { orderId }),
-  printSilkTechSheetPdf: (orderId, copies) =>
-    invoke('silkscreen:print-tech-sheet', { orderId, copies }),
+  previewSilkTechSheet: (orderId, includeTechnical) =>
+    invoke('silkscreen:preview-tech-sheet', { orderId, includeTechnical: includeTechnical === true }),
+  printSilkTechSheetPdf: (orderId, copies, includeTechnical) =>
+    invoke('silkscreen:print-tech-sheet', {
+      orderId,
+      copies,
+      includeTechnical: includeTechnical === true
+    }),
   pickSilkDesignImage: () => invoke('silkscreen:pick-design-image'),
   previewDtfCost: (input) => invoke('dtf:preview-cost', input),
   createDtfOrder: (input) => invoke('dtf:create-order', input),

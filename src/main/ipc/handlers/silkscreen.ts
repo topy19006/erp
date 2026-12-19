@@ -31,13 +31,17 @@ const SilkscreenGetVarianceInput = z.object({ orderId: z.number().int().positive
 const SilkscreenGetShopfloorInput = z.object({ orderId: z.number().int().positive() })
 
 /** مخطط تحقق لأمر SilkscreenPreviewTechSheetInput */
-const SilkscreenPreviewTechSheetInput = z.object({ orderId: z.number().int().positive() })
+const SilkscreenPreviewTechSheetInput = z.object({
+  orderId: z.number().int().positive(),
+  includeTechnical: z.boolean().optional()
+})
 
 /** مخطط تحقق لأمر SilkscreenPrintTechSheetInput */
 const SilkscreenPrintTechSheetInput =   z
   .object({
   orderId: z.number().int().positive(),
-  copies: z.number().int().min(1).max(20).optional()
+  copies: z.number().int().min(1).max(20).optional(),
+  includeTechnical: z.boolean().optional()
   })
 
 /** مخطط تحقق لأمر SilkSettlementSummaryInput */
@@ -302,7 +306,9 @@ export function silkscreenHandlers(): IpcHandlerDef[] {
       handler: async ({ ctx, input }) => {
         const parsed = input
         const data = await buildTechnicianPrintSheetData(ctx.sqlite, parsed.orderId)
-        const html = renderTechnicianPrintSheetHtml(data)
+        const html = renderTechnicianPrintSheetHtml(data, {
+          includeTechnical: parsed.includeTechnical === true
+        })
         return { data, html }
       }
     }),
@@ -323,7 +329,8 @@ export function silkscreenHandlers(): IpcHandlerDef[] {
           session.userId,
           parsed.orderId,
           res.filePath,
-          parsed.copies ?? 1
+          parsed.copies ?? 1,
+          { includeTechnical: parsed.includeTechnical === true }
         )
         return { canceled: false, filePath: res.filePath }
       }
