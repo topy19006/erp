@@ -31,6 +31,7 @@ import {
 } from '@renderer/components/ui/System'
 import { Icon } from '@renderer/components/ui/Icon'
 import { PageHeader } from '@renderer/components/ui/PageHeader'
+import { arabicCount } from '@renderer/lib/plural'
 import { useUiPrefsStore } from '@renderer/stores/uiPrefsStore'
 
 function orderStatusTone(status: string) {
@@ -404,7 +405,12 @@ export function DashboardPage() {
             className="h-full"
             label={t('dashboard.lowStock')}
             value={data.kpis.lowStockCount.toLocaleString('en-US')}
-            unit={t('dashboard.criticalItemsUnit')}
+            unit={arabicCount(data.kpis.lowStockCount, {
+              one: t('dashboard.criticalItemsUnitOne'),
+              two: t('dashboard.criticalItemsUnitTwo'),
+              few: t('dashboard.criticalItemsUnitFew'),
+              many: t('dashboard.criticalItemsUnitMany')
+            })}
             caption={t('dashboard.lowStockSub')}
             icon={<Icon icon={AlertTriangle} size={14} />}
             tone={data.kpis.lowStockCount > 0 ? 'warning' : 'neutral'}
@@ -442,7 +448,13 @@ export function DashboardPage() {
               {t('dashboard.lowStockAlertTitle')}
             </h2>
             <CountChip tone={data.lowStockAlerts.length > 0 ? 'warning' : 'neutral'}>
-              {data.lowStockAlerts.length} {t('dashboard.criticalItemsUnit')}
+              {data.lowStockAlerts.length}{' '}
+              {arabicCount(data.lowStockAlerts.length, {
+                one: t('dashboard.criticalItemsUnitOne'),
+                two: t('dashboard.criticalItemsUnitTwo'),
+                few: t('dashboard.criticalItemsUnitFew'),
+                many: t('dashboard.criticalItemsUnitMany')
+              })}
             </CountChip>
           </div>
           {data.lowStockAlerts.length === 0 ? (
@@ -482,7 +494,13 @@ export function DashboardPage() {
           <div className="mt-auto pt-3 border-t border-border flex items-center justify-between text-[13px]">
             <span className="text-text-muted">{t('dashboard.lowStock')}</span>
             <span className="font-bold tabular-nums text-text">
-              {data.kpis.lowStockCount} {t('dashboard.criticalItemsUnit')}
+              {data.kpis.lowStockCount}{' '}
+              {arabicCount(data.kpis.lowStockCount, {
+                one: t('dashboard.criticalItemsUnitOne'),
+                two: t('dashboard.criticalItemsUnitTwo'),
+                few: t('dashboard.criticalItemsUnitFew'),
+                many: t('dashboard.criticalItemsUnitMany')
+              })}
             </span>
           </div>
         </div>
