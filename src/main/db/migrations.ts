@@ -110,6 +110,50 @@ export const STARTUP_MIGRATIONS: StartupMigration[] = [
     }
   },
   {
+    // مستويات التسعير (حل 8): كل مستوى له هامشه، والعميل بيتحط على مستوى.
+    // جدول جديد + عمود جديد على parties بقيمة NULL (يعني «من غير مستوى» لحد
+    // ما المستخدم يحدده) — مفيش صف قديم بيتغير.
+    id: '006_price_levels',
+    apply: (sqlite) => {
+      sqlite.exec(`
+        CREATE TABLE IF NOT EXISTS price_levels (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          code TEXT NOT NULL UNIQUE,
+          name_ar TEXT NOT NULL,
+          margin_pct_x100 INTEGER NOT NULL DEFAULT 0,
+          is_default INTEGER NOT NULL DEFAULT 0,
+          sort_order INTEGER NOT NULL DEFAULT 0
+        );
+      `)
+      const partyCols = sqlite.prepare(`PRAGMA table_info(parties)`).all() as Array<{ name: string }>
+      if (!partyCols.some((c) => c.name === 'price_level_id')) {
+        sqlite.exec(`ALTER TABLE parties ADD COLUMN price_level_id INTEGER REFERENCES price_levels(id)`)
+      }
+      // مستويين بس للبداية زي ما الورقة نصحت (جملة/تجزئة)، والهامش صفر لحد
+      // ما المستخدم يحدده بنفسه — مفيش رقم تسعير مزروع في قاعدة البيانات.
+      sqlite.exec(`
+        INSERT OR IGNORE INTO price_levels (code, name_ar, margin_pct_x100, is_default, sort_order)
+        VALUES ('wholesale', 'جملة', 0, 1, 1), ('retail', 'تجزئة', 0, 0, 2);
+      `)
+    }
+  },
+  {
+    // إعدادات التسعير (حل 9 + 10): معاملات مدة التسليم وصالحية العرض.
+    // كلها صفوف app_settings قابلة للتعديل من شاشة الإعدادات، مش أرقام في الكود.
+    id: '007_pricing_settings',
+    apply: (sqlite) => {
+      const seed = sqlite.prepare(
+        `INSERT OR IGNORE INTO app_settings (key, value, unit, min, max, is_example)
+         VALUES (?, ?, ?, ?, ?, 0)`
+      )
+      seed.run('pricing_urgency_normal_pct', '0', '%', '0', '100')
+      seed.run('pricing_urgency_fast_pct', '15', '%', '0', '100')
+      seed.run('pricing_urgency_urgent_pct', '30', '%', '0', '200')
+      seed.run('pricing_quote_validity_days', '14', 'يوم', '1', '180')
+      seed.run('pricing_quote_followup_days', '3', 'يوم', '1', '60')
+    }
+  },
+  {
     // أرض الورشة (حل 19): سجل انتقالات حالة أمر التشغيل — مين حرّك الأمر وامتى وليه.
     // جدول جديد بس، مفيش أي تغيير على بيانات موجودة.
     id: '020_production_status_events',

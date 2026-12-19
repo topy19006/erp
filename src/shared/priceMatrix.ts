@@ -29,6 +29,12 @@ export interface PriceMatrixInput {
   marginPct: number
   /** أقل هامش مسموح: أي خلية تحته بتتعلم كـ«تحت الحد». */
   minMarginPct?: number
+  /**
+   * معامل سعر على السعر النهائي (حل 9 — مدة التسليم): 1 = عادي، 1.15 = سريع،
+   * 1.30 = عاجل. بيضرب السعر بعد الهامش، والهامش الفعلي بيتحسب من جديد لأن
+   * زيادة السعر بترفع الهامش الحقيقي.
+   */
+  priceFactor?: number
 }
 
 export interface PriceCell {
@@ -98,6 +104,8 @@ export function computePriceMatrix(input: PriceMatrixInput): PriceMatrixResult {
   }
   const margin = new Decimal(input.marginPct).div(100)
   const divisor = new Decimal(1).minus(margin)
+  const factor = input.priceFactor === undefined ? new Decimal(1) : new Decimal(input.priceFactor)
+  if (!factor.isFinite() || factor.lessThanOrEqualTo(0)) throw new Error('معامل السعر لازم يكون أكبر من صفر')
   const minMargin = input.minMarginPct ?? null
 
   const quantities = [...new Set(input.quantities)].sort((a, b) => a - b)
@@ -117,7 +125,7 @@ export function computePriceMatrix(input: PriceMatrixInput): PriceMatrixResult {
       const setupTotal = fixed.plus(perColor.times(colorCount))
       const setupPerPiece = setupTotal.div(qty)
       const costPerPiece = perPiece.plus(setupPerPiece)
-      const sellingPrice = costPerPiece.div(divisor)
+      const sellingPrice = costPerPiece.div(divisor).times(factor)
       const profitPerPiece = sellingPrice.minus(costPerPiece)
       const effectiveMargin = sellingPrice.isZero()
         ? new Decimal(0)
