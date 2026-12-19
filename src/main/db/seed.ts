@@ -176,10 +176,10 @@ export function seedDatabaseIfEmpty(sqlite: Database.Database): void {
     const insertInvoice = sqlite.prepare(
       `INSERT INTO invoices (invoice_number, order_id, customer_id, status, total_amount_int, paid_amount_int, issued_at, due_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
     )
-    insertInvoice.run('INV-2026-001', o1, c1, 'issued', toMoneyInt(48000), toMoneyInt(20000), isoDate(2), isoDate(-15))
-    insertInvoice.run('INV-2026-002', o2, c2, 'issued', toMoneyInt(22500), toMoneyInt(3600), isoDate(5), isoDate(-10))
-    insertInvoice.run('INV-2026-003', o3, c3, 'issued', toMoneyInt(67000), toMoneyInt(57500), isoDate(12), isoDate(-5))
-    insertInvoice.run('INV-2026-004', o4, c1, 'issued', toMoneyInt(31000), toMoneyInt(16500), isoDate(35), isoDate(5))
+    insertInvoice.run('INV-2026-0001', o1, c1, 'issued', toMoneyInt(48000), toMoneyInt(20000), isoDate(2), isoDate(-15))
+    insertInvoice.run('INV-2026-0002', o2, c2, 'issued', toMoneyInt(22500), toMoneyInt(3600), isoDate(5), isoDate(-10))
+    insertInvoice.run('INV-2026-0003', o3, c3, 'issued', toMoneyInt(67000), toMoneyInt(57500), isoDate(12), isoDate(-5))
+    insertInvoice.run('INV-2026-0004', o4, c1, 'issued', toMoneyInt(31000), toMoneyInt(16500), isoDate(35), isoDate(5))
 
     // 6. حركات المخزون: كلها بتتولد عبر executeInventoryOperation (توريد افتتاحي ← تحويل
     //    للمخزن الفرعي ← صرف لأمر إنتاج) عشان تمر على فحص الرصيد وتحدّث stock_balances
