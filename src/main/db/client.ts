@@ -2486,6 +2486,44 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
     );
   `)
 
+  // Document numbering + standalone credit notes (batch 2: items 5 & 11)
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS doc_sequences (
+      doc_type TEXT NOT NULL,
+      year INTEGER NOT NULL,
+      last_seq INTEGER NOT NULL DEFAULT 0,
+      PRIMARY KEY (doc_type, year)
+    );
+
+    CREATE TABLE IF NOT EXISTS credit_notes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      note_number TEXT NOT NULL UNIQUE,
+      invoice_id INTEGER NOT NULL REFERENCES invoices(id),
+      customer_id INTEGER NOT NULL REFERENCES customers(id),
+      issue_date TEXT NOT NULL,
+      reason TEXT NOT NULL DEFAULT '',
+      subtotal_int INTEGER NOT NULL DEFAULT 0,
+      vat_int INTEGER NOT NULL DEFAULT 0,
+      total_int INTEGER NOT NULL DEFAULT 0,
+      status TEXT NOT NULL DEFAULT 'issued',
+      journal_entry_id INTEGER,
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_credit_notes_invoice ON credit_notes(invoice_id);
+    CREATE INDEX IF NOT EXISTS idx_credit_notes_customer ON credit_notes(customer_id);
+
+    CREATE TABLE IF NOT EXISTS credit_note_lines (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      credit_note_id INTEGER NOT NULL REFERENCES credit_notes(id),
+      description TEXT NOT NULL DEFAULT '',
+      amount_int INTEGER NOT NULL DEFAULT 0
+    );
+  `)
+  insMap.run('finished_goods', '1320', 'إنتاج تام الصنع')
+  insMap.run('production_waste', '5150', 'خسائر هالك وتالف المخزون')
+  insMap.run('other_revenue', '4200', 'إيرادات أخرى')
+
   insAcc.run('3200', 'الأرباح المحتجزة / نتائج سنوات سابقة', 'equity', 'credit')
   insMap.run('retained_earnings', '3200', 'الأرباح المحتجزة')
   insMap.run('overhead_variance', '5160', 'انحراف المصاريف الصناعية غير المباشرة')

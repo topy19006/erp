@@ -1,9 +1,10 @@
 import Decimal from 'decimal.js'
 import type Database from 'better-sqlite3'
+import { getMappedAccountCode } from '@main/modules/accounting/accountMapping'
 import type { UserRole } from '@shared/constants'
 import { fromMoneyInt, fromQtyInt, MONEY_SCALE, toQtyInt } from '@shared/money'
 import { writeAuditLog } from '@main/services/audit'
-import { postBalancedJournalEntry } from '@main/modules/accounting/service'
+import { postSystemJournalEntry } from '@main/modules/accounting/service'
 
 function getSettingNum(sqlite: Database.Database, key: string, fallback: number): number {
   const row = sqlite.prepare(`SELECT value FROM app_settings WHERE key = ?`).get(key) as
@@ -313,20 +314,20 @@ export function approveCountSession(
 
     if (s.ownerType === 'own' && netAdjValueInt !== 0) {
       const absVal = Math.abs(netAdjValueInt)
-      postBalancedJournalEntry(sqlite, {
-        entryNumber: `JE-CNT-${sessionId}-${Date.now()}`,
+      postSystemJournalEntry(sqlite, {
+        journalType: 'system',
         description: `تسوية فروقات جرد ${s.sessionNumber}`,
         referenceType: 'inv_count',
         referenceId: String(sessionId),
         lines:
           netAdjValueInt > 0
             ? [
-                { accountCode: '1300', debitInt: absVal, creditInt: 0 },
-                { accountCode: '5150', debitInt: 0, creditInt: absVal }
+                { accountCode: getMappedAccountCode(sqlite, 'inventory'), debitInt: absVal, creditInt: 0 },
+                { accountCode: getMappedAccountCode(sqlite, 'production_waste'), debitInt: 0, creditInt: absVal }
               ]
             : [
-                { accountCode: '5150', debitInt: absVal, creditInt: 0 },
-                { accountCode: '1300', debitInt: 0, creditInt: absVal }
+                { accountCode: getMappedAccountCode(sqlite, 'production_waste'), debitInt: absVal, creditInt: 0 },
+                { accountCode: getMappedAccountCode(sqlite, 'inventory'), debitInt: 0, creditInt: absVal }
               ]
       })
     }
