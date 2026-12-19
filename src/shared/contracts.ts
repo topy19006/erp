@@ -2575,6 +2575,9 @@ export interface IpcApi {
     workDate: string
     entries: import('@main/modules/sewing/shopfloor').BatchFiveStageEntryInput[]
   }) => Promise<import('@main/modules/sewing/shopfloor').BatchSheetResult>
+  getSewingWorkerCards: (
+    workDate: string
+  ) => Promise<import('@main/modules/sewing/shopfloor').SewingWorkerCardDto[]>
   listEmployeeStageRates: () => Promise<import('@main/modules/sewing/stageRates').EmployeeStageRateDto[]>
   saveEmployeeStageRate: (input: {
     employeeId: number

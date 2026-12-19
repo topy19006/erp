@@ -216,6 +216,7 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'sewing:export-report': { kind: 'permission', module: 'production', action: 'export' },
   'sewing:pipeline-flow': { kind: 'permission', module: 'production', action: 'view' },
   'sewing:employee-stage-rates': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'sewing:worker-cards': { kind: 'roles', roles: ['admin', 'manager', 'accountant', 'operator'] },
   'sewing:save-employee-stage-rate': { kind: 'roles', roles: ['admin', 'manager'] },
   'sewing:record-batch-five-stages': { kind: 'permission', module: 'production', action: 'create' },
 

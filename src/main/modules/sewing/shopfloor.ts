@@ -1253,3 +1253,44 @@ export function recordBatchFiveStages(
 
   return { insertedCount, totalWageInt, skipped }
 }
+
+export interface SewingWorkerCardDto {
+  employeeId: number
+  employeeName: string
+  payType: string
+  pieceRateInt: number
+  /** قطع اليوم وأجر اليوم (من سجلات الإنتاج). */
+  todayPieces: number
+  todayWageInt: number
+  /** قطع الشهر وأجر الشهر. */
+  monthPieces: number
+  monthWageInt: number
+}
+
+/**
+ * بطاقة العامل: إنتاج وأجر اليوم والشهر — بتظهر جوه نافذة/كشف التسجيل
+ * عشان اللي بيكتب الكشف يشوف العامل قبل ما يسجّل له.
+ */
+export function getSewingWorkerCards(
+  sqlite: Database.Database,
+  workDate: string
+): SewingWorkerCardDto[] {
+  const month = workDate.slice(0, 7)
+  const rows = sqlite
+    .prepare(
+      `SELECT e.id AS employeeId, e.full_name AS employeeName, e.pay_type AS payType,
+              COALESCE(e.base_salary_or_rate_int, 0) AS pieceRateInt,
+              COALESCE(SUM(CASE WHEN l.work_date = @workDate THEN l.qty_good ELSE 0 END), 0) AS todayPieces,
+              COALESCE(SUM(CASE WHEN l.work_date = @workDate THEN l.wage_int ELSE 0 END), 0) AS todayWageInt,
+              COALESCE(SUM(l.qty_good), 0) AS monthPieces,
+              COALESCE(SUM(l.wage_int), 0) AS monthWageInt
+       FROM employees e
+       LEFT JOIN sewing_operation_logs l
+         ON l.employee_id = e.id AND substr(l.work_date, 1, 7) = @month
+       WHERE e.deleted_at IS NULL AND e.status != 'terminated'
+       GROUP BY e.id
+       ORDER BY e.full_name ASC`
+    )
+    .all({ workDate, month }) as SewingWorkerCardDto[]
+  return rows
+}

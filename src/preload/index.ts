@@ -50,6 +50,7 @@ const api: IpcApi = {
   getCompanyBranding: () => invoke('system:branding'),
   getSewingPipelineFlow: () => invoke('sewing:pipeline-flow'),
   recordBatchFiveStages: (input) => invoke('sewing:record-batch-five-stages', input),
+  getSewingWorkerCards: (workDate) => invoke('sewing:worker-cards', { workDate }),
   listEmployeeStageRates: () => invoke('sewing:employee-stage-rates'),
   saveEmployeeStageRate: (input) => invoke('sewing:save-employee-stage-rate', input),
   listCostMaterials: (department) =>
