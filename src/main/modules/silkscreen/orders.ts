@@ -327,7 +327,11 @@ export function listSilkOrdersV2(sqlite: Database.Database, role: UserRole) {
               po.profit_int AS profitInt,
               po.profit_margin_pct_int AS profitMarginPctInt,
               sod.design_name AS designName, sod.source_type AS sourceType,
-              sod.priority, sod.has_actual_data AS hasActualData
+              sod.priority, sod.has_actual_data AS hasActualData,
+              (SELECT COALESCE(SUM(p.amount_int), 0) FROM silk_order_payments p
+                WHERE p.production_order_id = po.id) AS paidInt,
+              (SELECT COALESCE(SUM(sl.good_qty), 0) FROM silk_stage_logs sl
+                WHERE sl.production_order_id = po.id) AS printedQty
        FROM production_orders po
        JOIN customers c ON c.id = po.customer_id
        JOIN silkscreen_order_details sod ON sod.production_order_id = po.id
@@ -352,17 +356,32 @@ export function listSilkOrdersV2(sqlite: Database.Database, role: UserRole) {
     sourceType: 'internal_sewing' | 'external'
     priority: 'normal' | 'urgent' | 'critical'
     hasActualData: number
+    paidInt: number
+    printedQty: number
   }>
 
-  return rows.map((r) => ({
+  return rows.map((r) => {
+    // الفوترة على الكمية المنتجة فعلًا، وحالة السداد الثلاثية
+    const billableQty = r.printedQty > 0 ? r.printedQty : r.qty
+    const unitPriceInt = r.qty > 0 ? Math.round(r.sellingPriceInt / r.qty) : r.sellingPriceInt
+    const totalDueInt = unitPriceInt * billableQty
+    const remainingInt = Math.max(0, totalDueInt - r.paidInt)
+    const paymentStatus: 'unpaid' | 'partial' | 'paid' =
+      r.paidInt <= 0 ? 'unpaid' : totalDueInt > 0 && r.paidInt >= totalDueInt ? 'paid' : 'partial'
+    return {
     ...r,
+    billableQty,
+    totalDueInt,
+    remainingInt,
+    paymentStatus,
     hasActualData: Boolean(r.hasActualData),
     estimatedCostInt: showCost ? r.estimatedCostInt : null,
     actualCostInt: showCost && r.hasActualData ? r.actualCostInt : null,
     sellingPriceInt: showCost ? r.sellingPriceInt : null,
     profitInt: showCost ? r.profitInt : null,
     profitMarginPctInt: showCost ? r.profitMarginPctInt : null
-  }))
+    }
+  })
 }
 
 export function getSilkOrderDetailV2(

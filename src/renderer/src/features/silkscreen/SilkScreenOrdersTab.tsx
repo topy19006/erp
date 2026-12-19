@@ -217,6 +217,7 @@ export function SilkScreenOrdersTab() {
                 <th className="py-2 px-3">{t('sewing.qty')}</th>
                 <th className="py-2 px-3">التقديري</th>
                 <th className="py-2 px-3">الفعلي</th>
+                <th className="py-2 px-3">{t('silkscreen.paymentStatusCol')}</th>
                 <th className="py-2 px-3">{t('common.status')}</th>
               </tr>
             </thead>
@@ -236,6 +237,30 @@ export function SilkScreenOrdersTab() {
                   </td>
                   <td className="py-2 px-3 tabular-nums">
                     {o.actualCostInt !== null ? fromMoneyInt(o.actualCostInt).toFixed(2) : '—'}
+                  </td>
+                  <td className="py-2 px-3">
+                    <div className="flex flex-col gap-0.5">
+                      <Badge
+                        tone={
+                          o.paymentStatus === 'paid'
+                            ? 'success'
+                            : o.paymentStatus === 'partial'
+                              ? 'warning'
+                              : 'danger'
+                        }
+                      >
+                        {o.paymentStatus === 'paid'
+                          ? t('silkscreen.payPaid')
+                          : o.paymentStatus === 'partial'
+                            ? t('silkscreen.payPartial')
+                            : t('silkscreen.payUnpaid')}
+                      </Badge>
+                      {(o.remainingInt ?? 0) > 0 && (
+                        <span className="text-[10.5px] text-text-muted tabular-nums">
+                          {t('silkscreen.remainingLabel')} {fromMoneyInt(o.remainingInt ?? 0).toFixed(2)} ج
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td className="py-2 px-3">
                     <Badge tone="info">{o.status}</Badge>

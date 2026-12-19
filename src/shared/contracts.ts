@@ -1511,6 +1511,13 @@ export interface SilkOrderSummaryDto {
   sourceType: 'internal_sewing' | 'external'
   priority: 'normal' | 'urgent' | 'critical'
   hasActualData: boolean
+  /** الكمية اللي بتتحاسب عليها الفاتورة (المطبوع لو > 0 وإلا المطلوب). */
+  billableQty?: number
+  totalDueInt?: number
+  paidInt?: number
+  remainingInt?: number
+  /** حالة السداد الثلاثية على أمر الطباعة. */
+  paymentStatus?: 'unpaid' | 'partial' | 'paid'
 }
 
 export interface SilkOrderDetailV2Dto extends SilkOrderSummaryDto {
