@@ -1,6 +1,11 @@
 import Decimal from 'decimal.js'
 import type Database from 'better-sqlite3'
 import { captureOrderCostSnapshot } from '@main/modules/costing/service'
+import {
+  computePaymentTermLines,
+  getPaymentTerms,
+  parsePaymentTermsSetting
+} from './paymentTerms'
 import { writeFile } from 'fs/promises'
 import { canViewCostAndProfit, type Department, type UserRole } from '@shared/constants'
 import type {
@@ -180,6 +185,20 @@ export function createProductionOrderWithStrategy<Input>(
       )
 
     const id = Number(info.lastInsertRowid)
+
+    // شروط الدفع الافتراضية من الإعدادات (30/40/30) على كل أمر جديد
+    const termsSetting = (
+      sqlite.prepare(`SELECT value FROM app_settings WHERE key = 'payment_terms_default'`).get() as
+        | { value: string }
+        | undefined
+    )?.value
+    const defaultTerms = parsePaymentTermsSetting(termsSetting)
+    sqlite
+      .prepare(
+        `UPDATE production_orders SET deposit_pct_int = ?, mid_pct_int = ?, final_pct_int = ? WHERE id = ?`
+      )
+      .run(defaultTerms.depositPctInt, defaultTerms.midPctInt, defaultTerms.finalPctInt, id)
+
     const insertLine = sqlite.prepare(
       `INSERT INTO order_cost_lines (production_order_id, category, description, estimated_int, actual_int)
        VALUES (?, ?, ?, ?, ?)`
@@ -461,6 +480,22 @@ export async function printProductionJobCardPdf(
     lc: 'قسم القص والنقش'
   }
 
+  // شروط الدفع وشرط فحص الجودة بيتطبعوا على كارت التشغيل كمان (الكارت نفسه بدون أسعار)
+  const sellingTotalInt =
+    (sqlite
+      .prepare(`SELECT selling_price_int AS v FROM production_orders WHERE id = ?`)
+      .get(orderId) as { v: number } | undefined)?.v ?? 0
+  const terms = getPaymentTerms(sqlite, orderId)
+  const termsRows = computePaymentTermLines(sellingTotalInt, terms)
+    .map((l) => `<tr><th>${l.label}</th><td>${(l.pctInt / 10000).toFixed(0)}%</td></tr>`)
+    .join('')
+  const termsBlock = `<table>
+    <tr><th colspan="2">شروط الدفع المرحلية</th><th colspan="2">شرط الاستلام</th></tr>
+    ${termsRows}
+    <tr><th colspan="2">مجموع النسب</th><td colspan="2">${(terms.totalPctInt / 10000).toFixed(0)}%</td></tr>
+    <tr><td colspan="4"><strong>شرط فحص الجودة:</strong> ${terms.qualityClause}</td></tr>
+  </table>`
+
   const html = `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -495,6 +530,7 @@ export async function printProductionJobCardPdf(
     <tr><th>تاريخ البدء</th><td>${row.startDate}</td><th>الحالة</th><td>${row.status}</td></tr>
     ${specRows}
   </table>
+  ${termsBlock}
   <div class="sign-box">
     <div class="sign">مسؤول القص / التجهيز</div>
     <div class="sign">مشرف خط الإنتاج / الطباعة</div>

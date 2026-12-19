@@ -457,6 +457,12 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
   ensureColumn('items', 'category', `TEXT NOT NULL DEFAULT 'general'`)
   ensureColumn('items', 'tracked_by_roll', `INTEGER NOT NULL DEFAULT 0`)
 
+  // شروط الدفع المرحلية وشرط فحص الجودة على أمر الإنتاج (بتتطبع على عرض السعر وكارت التشغيل)
+  ensureColumn('production_orders', 'deposit_pct_int', `INTEGER NOT NULL DEFAULT 300000`)
+  ensureColumn('production_orders', 'mid_pct_int', `INTEGER NOT NULL DEFAULT 400000`)
+  ensureColumn('production_orders', 'final_pct_int', `INTEGER NOT NULL DEFAULT 300000`)
+  ensureColumn('production_orders', 'quality_clause', `TEXT NOT NULL DEFAULT ''`)
+
   ensureColumn('stock_movements', 'production_order_id', `INTEGER`)
   // الفواتير بترتبط بأمر إنتاج حقيقي: order_id القديم بيفضل للجدول القديم orders
   ensureColumn('invoices', 'production_order_id', `INTEGER REFERENCES production_orders(id)`)

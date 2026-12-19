@@ -4,6 +4,7 @@ import { buildDocxDocument, type DocxBlock } from './docxWriter'
 
 export type { DocxBlock } from './docxWriter'
 import { getCostSnapshot } from '@main/modules/costing/service'
+import { computePaymentTermLines, getPaymentTerms } from '@main/modules/production/paymentTerms'
 
 export type DocumentKind =
   | 'production_order'
@@ -294,6 +295,21 @@ export function buildQuotationDocument(sqlite: Database.Database, orderId: numbe
       ]
     })
   }
+
+  // شروط الدفع المرحلية + شرط فحص الجودة — بتتطبع مع عرض السعر عشان تمنع نزاع الدفع
+  const sellingTotalInt = snapshot
+    ? Math.round(snapshot.totalSellingEgp * 10000)
+    : (order.sellingPriceInt ?? 0)
+  const terms = getPaymentTerms(sqlite, orderId)
+  const termLines = computePaymentTermLines(sellingTotalInt, terms)
+  blocks.push({
+    kind: 'table',
+    rows: [
+      ['شروط الدفع', 'النسبة'],
+      ...termLines.map((l) => [l.label, `${(l.pctInt / 10000).toFixed(0)}% — ${money(l.amountInt)} ج`]),
+      ['شرط فحص الجودة', terms.qualityClause]
+    ]
+  })
 
   return { title: `عرض سعر ${order.orderNumber}`, blocks }
 }
