@@ -136,6 +136,10 @@ export interface SilkSettlementSummaryDto {
   totalDueInt: number
   totalPaidInt: number
   remainingInt: number
+  /** حالة السداد الثلاثية: غير مدفوع / جزئي / كامل. */
+  paymentStatus: 'unpaid' | 'partial' | 'paid'
+  /** اتسدد بالكامل (مدفوع ≥ المستحق والمستحق أكبر من صفر). */
+  isSettled: boolean
   payments: SilkSettlementPaymentDto[]
 }
 
@@ -195,6 +199,9 @@ export function getSilkOrderSettlementSummary(
   const totalPaidInt = payments.reduce((s, p) => s + p.amountInt, 0)
   const remainingInt = Math.max(0, totalDueInt - totalPaidInt)
 
+  const paymentStatus: 'unpaid' | 'partial' | 'paid' =
+    totalPaidInt <= 0 ? 'unpaid' : totalDueInt > 0 && totalPaidInt >= totalDueInt ? 'paid' : 'partial'
+
   return {
     ...row,
     printedQty,
@@ -203,6 +210,8 @@ export function getSilkOrderSettlementSummary(
     totalDueInt,
     totalPaidInt,
     remainingInt,
+    paymentStatus,
+    isSettled: totalDueInt > 0 && totalPaidInt >= totalDueInt,
     payments
   }
 }

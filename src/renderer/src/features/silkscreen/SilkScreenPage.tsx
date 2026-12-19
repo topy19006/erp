@@ -818,6 +818,9 @@ export function SilkScreenPage() {
                   approveDisabledReason={!Number(goodQty) ? t('silkscreen.qtyRequired') : null}
                   onApprove={approveSilkOrder}
                   onOpenOrders={() => setTab('orders')}
+                  onApplyMarginPrice={(_total, perUnit) => {
+                    if (perUnit !== null) setSellingPrice(perUnit.toFixed(2))
+                  }}
                 >
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
                     <Select
