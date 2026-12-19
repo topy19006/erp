@@ -16,6 +16,10 @@ files:
 asarUnpack:
   - "**/*.node"
   - "node_modules/better-sqlite3/**"
+  # sharp وbinaries بتاعتها (@img) لازم تفضل بره الـasar: بتتحمّل من مسار
+  # حقيقي على القرص، وN-API binaries مش بتشتغل من جوه أرشيف.
+  - "node_modules/sharp/**"
+  - "node_modules/@img/**"
 win:
   target:
     - target: nsis

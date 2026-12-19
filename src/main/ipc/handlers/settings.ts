@@ -1,8 +1,9 @@
 import type { IpcHandlerDef } from '../registry'
 import { command, query } from '../registry'
 import { dialog } from 'electron'
-import { UpdateSettingSchema } from '@shared/contracts'
+import { SetCompanyLogoSchema, UpdateSettingSchema } from '@shared/contracts'
 import { listSettings, markAllSettingsReviewed, updateSetting } from '@main/modules/settings/service'
+import { optimizeImageDataUrl } from '@main/services/imageOptimize'
 
 /** أوامر settings. الصلاحية والتحقق مفروضان مركزياً من السجل. */
 export function settingsHandlers(): IpcHandlerDef[] {
@@ -19,6 +20,23 @@ export function settingsHandlers(): IpcHandlerDef[] {
       handler: ({ ctx, session, input }) => {
         const parsed = input
         return updateSetting(ctx.sqlite, session.userId, parsed.key, parsed.value)
+      }
+    }),
+    command({
+      channel: 'settings:set-logo',
+      input: SetCompanyLogoSchema,
+      handler: async ({ ctx, session, input }) => {
+        // التحسين قبل التخزين: الشعار بيتحفظ مرة واحدة وبيتطبع في كل مستند،
+        // فميجيش معقول نخزّن صورة موبايل 3 ميجا.
+        const optimized = await optimizeImageDataUrl(input.dataUrl)
+        updateSetting(ctx.sqlite, session.userId, 'company_logo_data_url', optimized.dataUrl)
+        return {
+          bytesBefore: optimized.bytesBefore,
+          bytesAfter: optimized.bytesAfter,
+          width: optimized.width,
+          height: optimized.height,
+          changed: optimized.changed
+        }
       }
     }),
     query({
