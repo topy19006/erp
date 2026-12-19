@@ -10,6 +10,7 @@ import { getMonthEndCloseChecklist, lockPeriodWithChecklist, runYearEndClose } f
 import { getAccountingControlsReport, getBalanceSheet, getFullTrialBalance, getIncomeStatement, runAccountingIntegrityCheck } from '@main/modules/accounting/accStatements'
 import { exportFinancialStatementsPdf } from '@main/services/accPrintExport'
 import { createCreditNote, listCreditNotes, printCreditNoteToPdf } from '@main/modules/accounting/creditNotes'
+import { getCompanyBranding } from '@main/modules/system/service'
 import { createAndIssueInvoice, createManualJournal, getAccountLedger, getAccountingSummary, getTrialBalance, listAccounts, listInvoices, listJournalEntryLines, listJournalEntries, printInvoiceToPdf, recordInvoicePayment, reverseInvoice } from '@main/modules/accounting/service'
 import { AccCreateChequeInputSchema, AccCreateVoucherInputSchema, AccRegisterAssetInputSchema, AccTransitionChequeInputSchema } from '../schemas/legacy'
 
@@ -327,7 +328,7 @@ export function accountingHandlers(): IpcHandlerDef[] {
           filters: [{ name: 'PDF Document', extensions: ['pdf'] }]
         })
         if (saveRes.canceled || !saveRes.filePath) return { canceled: true }
-        await printInvoiceToPdf(inv, saveRes.filePath)
+        await printInvoiceToPdf(inv, saveRes.filePath, getCompanyBranding(ctx.sqlite))
         return { canceled: false, filePath: saveRes.filePath }
       }
     }),
@@ -357,7 +358,7 @@ export function accountingHandlers(): IpcHandlerDef[] {
           filters: [{ name: 'PDF Document', extensions: ['pdf'] }]
         })
         if (saveRes.canceled || !saveRes.filePath) return { canceled: true }
-        await printCreditNoteToPdf(note, saveRes.filePath)
+        await printCreditNoteToPdf(note, saveRes.filePath, getCompanyBranding(ctx.sqlite))
         return { canceled: false, filePath: saveRes.filePath }
       }
     }),

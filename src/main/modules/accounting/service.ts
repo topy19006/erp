@@ -605,19 +605,29 @@ function escapeHtml(value: string): string {
   return value.replace(/[&<>'"]/g, (char) => entities[char] ?? char)
 }
 
-export async function printInvoiceToPdf(invoice: InvoiceDto, filePath: string): Promise<void> {
+export async function printInvoiceToPdf(
+  invoice: InvoiceDto,
+  filePath: string,
+  branding?: { logoDataUrl?: string; companyName?: string; companyAddress?: string; companyPhone?: string; printFooterNote?: string }
+): Promise<void> {
   const { BrowserWindow } = await import('electron')
   const status = invoice.status === 'reversed' ? 'معكوسة / إشعار دائن' : 'مصدرة'
   const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8" />
 <style>@page { size:A4; margin:16mm; } body { font-family:'Cairo','Tahoma',Arial,sans-serif;color:#14213d;direction:rtl;font-size:13px; } .head { display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #1e40af;padding-bottom:12px;margin-bottom:20px; } .brand { font-size:22px;font-weight:800;color:#1e3a8a; } .muted { color:#64748b;margin-top:4px; } .status { display:inline-block;padding:4px 9px;border-radius:999px;background:#e0e7ff;color:#1e3a8a;font-weight:700; } table { width:100%;border-collapse:collapse;margin-top:18px; } th,td { border:1px solid #cbd5e1;padding:9px;text-align:right;font-variant-numeric:tabular-nums; } th { background:#eff6ff;color:#1e3a8a; } .total td { font-weight:800;background:#f8fafc; }</style></head><body>
-<div class="head"><div><div class="brand">ALLAM Textile ERP</div><div class="muted">فاتورة مبيعات ضريبية</div></div><div><div>رقم الفاتورة: <strong>${escapeHtml(invoice.invoiceNumber)}</strong></div><div class="muted">الإصدار: ${escapeHtml(invoice.issuedAt)} · الاستحقاق: ${escapeHtml(invoice.dueDate)}</div></div></div>
+<div class="head"><div><div class="brand">${escapeHtml(branding?.companyName || 'ALLAM Textile ERP')}</div><div class="muted">فاتورة مبيعات ضريبية${branding?.companyPhone ? ` · ${escapeHtml(branding.companyPhone)}` : ''}</div></div>${branding?.logoDataUrl ? `<img src="${branding.logoDataUrl}" style="height:52px;" alt="logo" />` : ''}<div>رقم الفاتورة: <strong>${escapeHtml(invoice.invoiceNumber)}</strong></div><div class="muted">الإصدار: ${escapeHtml(invoice.issuedAt)} · الاستحقاق: ${escapeHtml(invoice.dueDate)}</div></div></div>
 <p>العميل: <strong>${escapeHtml(invoice.customerName)}</strong> &nbsp; <span class="status">${status}</span></p><table><thead><tr><th>البيان</th><th>القيمة (ج.م)</th></tr></thead><tbody>
 <tr><td>قيمة المبيعات قبل الضريبة</td><td>${formatMoney(invoice.subtotalAmountInt)}</td></tr><tr><td>ضريبة القيمة المضافة (${formatMoney(invoice.vatRatePctInt)}%)</td><td>${formatMoney(invoice.vatAmountInt)}</td></tr><tr class="total"><td>إجمالي الفاتورة</td><td>${formatMoney(invoice.totalAmountInt)}</td></tr><tr><td>إجمالي المحصل</td><td>${formatMoney(invoice.paidAmountInt)}</td></tr><tr class="total"><td>الرصيد المتبقي</td><td>${formatMoney(invoice.remainingInt)}</td></tr>
 </tbody></table></body></html>`
   const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } })
   try {
     await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
-    const pdf = await win.webContents.printToPDF({ pageSize: 'A4', printBackground: true })
+    const pdf = await win.webContents.printToPDF({
+      pageSize: 'A4',
+      printBackground: true,
+      displayHeaderFooter: true,
+      headerTemplate: '<div></div>',
+      footerTemplate: `<div style="width:100%;font-size:8px;color:#444;padding:0 16mm;display:flex;justify-content:space-between;direction:rtl;font-family:Tahoma,Arial,sans-serif;"><span>${escapeHtml(branding?.printFooterNote || '')}</span><span>صفحة <span class="pageNumber"></span> من <span class="totalPages"></span></span></div>`
+    })
     await writeFile(filePath, pdf)
   } finally {
     win.destroy()

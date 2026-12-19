@@ -120,7 +120,7 @@ export function CostApprovalPanel({
   const marginPct =
     totals.marginPctInt === null || totals.marginPctInt === undefined
       ? null
-      : totals.marginPctInt / 100
+      : totals.marginPctInt / 10000
 
   const summaryTiles = (
     <>

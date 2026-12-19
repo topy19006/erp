@@ -31,6 +31,7 @@ import { Icon } from '@renderer/components/ui/Icon'
 import { Section } from '@renderer/components/ui/Layout'
 import { ConfirmDialog, Drawer, Modal, useUnsavedChangesGuard } from '@renderer/components/ui/Modal'
 import { PageHeader } from '@renderer/components/ui/PageHeader'
+import { ExcelExportButton } from '@renderer/components/shared/ExcelExportButton'
 import { Tabs } from '@renderer/components/ui/Tabs'
 import { useToastStore } from '@renderer/components/ui/Toast'
 import { AccPartATab } from './AccPartATab'
@@ -606,6 +607,7 @@ export function AccountingPage() {
         subtitle={t('accounting.subtitle')}
         actions={
           <>
+            <ExcelExportButton kind="invoices" />
             <Button
               variant="secondary"
               size="sm"

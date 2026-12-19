@@ -1,3 +1,4 @@
+import { DEFAULT_COMPANY_LOGO_DATA_URL } from './brandingLogo'
 import Database from 'better-sqlite3'
 import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3'
 import { toMoneyInt, toQtyInt } from '@shared/money'
@@ -2702,7 +2703,14 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
   seedSetting.run('company_tax_id', '', 'نص', null, null)
   seedSetting.run('company_commercial_reg', '', 'نص', null, null)
   seedSetting.run('print_footer_note', 'شكراً لتعاملكم معنا', 'نص', null, null)
-  seedSetting.run('company_logo_data_url', '', 'نص', null, null)
+  seedSetting.run('company_logo_data_url', DEFAULT_COMPANY_LOGO_DATA_URL, 'نص', null, null)
+  // قواعد موجودة قبل كده: نحط اللوجو الافتراضي لو الخانة فاضية
+  sqlite
+    .prepare(
+      `UPDATE app_settings SET value = ?
+       WHERE key = 'company_logo_data_url' AND (value IS NULL OR value = '')`
+    )
+    .run(DEFAULT_COMPANY_LOGO_DATA_URL)
   seedSetting.run('auth_min_password_length', '6', 'حرف', '4', '32')
   seedSetting.run('auth_max_failed_attempts', '5', 'محاولة', '3', '20')
   seedSetting.run('auth_lockout_minutes', '5', 'دقيقة', '1', '1440')

@@ -15,6 +15,7 @@ import {
 import { Button } from '@renderer/components/ui/Button'
 import { Input, Select } from '@renderer/components/ui/FormControls'
 import { PageHeader } from '@renderer/components/ui/PageHeader'
+import { ExcelExportButton } from '@renderer/components/shared/ExcelExportButton'
 import { Section } from '@renderer/components/ui/Layout'
 import { StatCard } from '@renderer/components/ui/System'
 import { Icon } from '@renderer/components/ui/Icon'
@@ -62,6 +63,7 @@ export function CostingPage() {
       <PageHeader
         title={t('costing.title')}
         subtitle={t('costing.subtitle')}
+        actions={<ExcelExportButton kind="cost_materials" />}
       />
 
       <div className="flex flex-wrap items-center gap-2">
