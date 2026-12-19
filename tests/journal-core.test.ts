@@ -48,6 +48,16 @@ describe('ترقيم القيود الموحّد وقفل الفترات وال�
 
   it('يولّد أرقام قيود متسلسلة بصيغة JE-YYYY-NNNN داخل السنة المالية', () => {
     const year = Number(today().slice(0, 4))
+    // البذرة بتولّد قيود مخزون بأرقام JE-YYYY-NNNN، فالتسلسل بيكمل بعدها
+    const startSeq = (
+      sqlite
+        .prepare(
+          `SELECT COALESCE(MAX(CAST(substr(entry_number, 9) AS INTEGER)), 0) AS mx
+           FROM journal_entries WHERE entry_number LIKE ?`
+        )
+        .get(`JE-${year}-%`) as { mx: number }
+    ).mx
+    const expected = (offset: number): string => `JE-${year}-${String(startSeq + offset).padStart(4, '0')}`
     const first = postSystemJournalEntry(sqlite, {
       entryDate: today(),
       description: 'قيد اختبار أول',
@@ -68,12 +78,12 @@ describe('ترقيم القيود الموحّد وقفل الفترات وال�
         { accountCode: '4100', debitInt: 0, creditInt: 500 }
       ]
     })
-    expect(first.entryNumber).toBe(`JE-${year}-0001`)
-    expect(second.entryNumber).toBe(`JE-${year}-0002`)
+    expect(first.entryNumber).toBe(expected(1))
+    expect(second.entryNumber).toBe(expected(2))
     expect(second.entryId).toBeGreaterThan(first.entryId)
     const numbers = listJournalEntries(sqlite).map((entry) => entry.entryNumber)
-    expect(numbers).toContain(`JE-${year}-0001`)
-    expect(numbers).toContain(`JE-${year}-0002`)
+    expect(numbers).toContain(expected(1))
+    expect(numbers).toContain(expected(2))
   })
 
   it('يرفض الترحيل في فترة مالية مقفولة', () => {

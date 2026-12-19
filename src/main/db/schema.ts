@@ -2,7 +2,8 @@ import {
   sqliteTable,
   integer,
   text,
-  index
+  index,
+  primaryKey
 } from 'drizzle-orm/sqlite-core'
 
 export const appSettings = sqliteTable('app_settings', {
@@ -2135,3 +2136,56 @@ export const hrDailyAttendance = sqliteTable(
     empDateIdx: index('idx_hr_daily_emp_date').on(table.employeeId, table.workDate)
   })
 )
+
+// ---------------------------------------------------------------------------
+// Document numbering + standalone credit notes (accounting batch 2).
+// Created by the raw SQL bootstrap in client.ts; defined here additively so
+// schema.ts stays the single source of truth for the database shape.
+// ---------------------------------------------------------------------------
+export const docSequences = sqliteTable(
+  'doc_sequences',
+  {
+    docType: text('doc_type').notNull(),
+    year: integer('year').notNull(),
+    lastSeq: integer('last_seq').notNull().default(0)
+  },
+  (table) => ({
+    pk: primaryKey({ columns: [table.docType, table.year] })
+  })
+)
+
+export const creditNotes = sqliteTable(
+  'credit_notes',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    noteNumber: text('note_number').notNull().unique(),
+    invoiceId: integer('invoice_id')
+      .notNull()
+      .references(() => invoices.id),
+    customerId: integer('customer_id')
+      .notNull()
+      .references(() => customers.id),
+    issueDate: text('issue_date').notNull(),
+    reason: text('reason').notNull().default(''),
+    subtotalInt: integer('subtotal_int').notNull().default(0),
+    vatInt: integer('vat_int').notNull().default(0),
+    totalInt: integer('total_int').notNull().default(0),
+    status: text('status').notNull().default('issued'),
+    journalEntryId: integer('journal_entry_id'),
+    createdBy: integer('created_by').references(() => users.id),
+    createdAt: text('created_at').notNull()
+  },
+  (table) => ({
+    invoiceIdx: index('idx_credit_notes_invoice').on(table.invoiceId),
+    customerIdx: index('idx_credit_notes_customer').on(table.customerId)
+  })
+)
+
+export const creditNoteLines = sqliteTable('credit_note_lines', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  creditNoteId: integer('credit_note_id')
+    .notNull()
+    .references(() => creditNotes.id),
+  description: text('description').notNull().default(''),
+  amountInt: integer('amount_int').notNull().default(0)
+})
