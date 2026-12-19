@@ -60,6 +60,12 @@ export function updateSetting(
     }
   }
 
+  if (key === 'cogs_mode') {
+    const allowed = ['estimated', 'actual', 'hybrid']
+    if (!allowed.includes(value.trim().toLowerCase())) {
+      throw new Error('وضع تكلفة البضاعة لازم يكون: estimated أو actual أو hybrid')
+    }
+  }
   if (key === 'payroll_absence_basis') {
     const allowed = ['26', '30', 'month', 'work']
     if (!allowed.includes(value.trim().toLowerCase())) {
@@ -69,7 +75,10 @@ export function updateSetting(
 
   sqlite
     .prepare(`UPDATE app_settings SET value = ?, is_example = 0 WHERE key = ?`)
-    .run(key === 'payroll_absence_basis' ? value.trim().toLowerCase() : value, key)
+    .run(
+      key === 'payroll_absence_basis' || key === 'cogs_mode' ? value.trim().toLowerCase() : value,
+      key
+    )
 
   writeAuditLog(sqlite, {
     userId: actorUserId,

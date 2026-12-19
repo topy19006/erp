@@ -1,5 +1,6 @@
 import Decimal from 'decimal.js'
 import type Database from 'better-sqlite3'
+import { buildCogsReport } from './cogs'
 import { canViewCostAndProfit, type UserRole } from '@shared/constants'
 import type { ReportCellValue, ReportColumn, ReportRequest, ReportResult } from '@shared/contracts'
 import { MONEY_SCALE, fromMoneyInt, multiplyQtyByMoney, sumScaled } from '@shared/money'
@@ -221,6 +222,9 @@ export function generateReport(
       }
     }
 
+    case 'cogs_summary': {
+      return buildCogsReport(sqlite, role, req.from, req.to, req.department)
+    }
     case 'financial_summary': {
       const invSummary = sqlite
         .prepare(

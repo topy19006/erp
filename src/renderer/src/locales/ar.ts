@@ -1978,6 +1978,7 @@ export const ar = {
       profit_by_order: 'الربحية لكل أمر',
       profit_by_department: 'الربحية حسب القسم',
       production_profitability: 'ربحية أوامر الإنتاج المفصل',
+      cogs_summary: 'تكلفة البضاعة المبيعة (تقديري/فعلي/هجين)',
       financial_summary: 'التقرير المالي الشامل',
       top_customers: 'كبار العملاء والربحية',
       monthly_sales: 'المبيعات والأرباح الشهرية',
@@ -1991,6 +1992,10 @@ export const ar = {
       custody_reconciliation: 'تسوية عهدة خامات العملاء'
     },
     col: {
+      estimatedCost: 'التكلفة التقديرية',
+      actualCost: 'التكلفة الفعلية',
+      cogs: 'تكلفة البضاعة المبيعة',
+      costSource: 'مصدر التكلفة',
       orderNumber: 'رقم الأمر',
       customer: 'العميل',
       department: 'القسم',

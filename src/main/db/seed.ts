@@ -60,7 +60,8 @@ export function seedDatabaseIfEmpty(sqlite: Database.Database): void {
       ['low_stock_alert_days', '7', 'يوم', '1', '90'],
       ['payroll_absence_basis', '30', '26 | 30 | month | work', null, null],
       ['payment_terms_default', '30/40/30', 'نسب الدفع المرحلية', null, null],
-      ['quality_clause_text', '', 'شرط فحص الجودة', null, null]
+      ['quality_clause_text', '', 'شرط فحص الجودة', null, null],
+      ['cogs_mode', 'hybrid', 'estimated | actual | hybrid', null, null]
     ]
     for (const [k, v, u, min, max] of exampleSettings) {
       insertSetting.run(k, v, u, min, max)
