@@ -5,6 +5,7 @@ import { tmpdir } from 'os'
 import { openDatabase, ensureSchemaAndIndexes } from '@main/db/client'
 import { seedDatabaseIfEmpty, hashPassword } from '@main/db/seed'
 import { runStartupMigrations } from '@main/db/migrations'
+import { STARTUP_MIGRATIONS } from '@main/db/migrations'
 
 describe('ترحيل فرض تغيير كلمة السر على قاعدة موجودة', () => {
   let tempDir: string
@@ -35,7 +36,7 @@ describe('ترحيل فرض تغيير كلمة السر على قاعدة مو�
       .run(hashPassword('MyOwnPassword!2026'))
 
     const applied = await runStartupMigrations(sqlite, backupDir)
-    expect(applied).toBe(2)
+    expect(applied).toBe(STARTUP_MIGRATIONS.length)
 
     const rows = sqlite
       .prepare(`SELECT username, must_change_password AS flag FROM users ORDER BY username`)

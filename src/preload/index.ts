@@ -35,6 +35,9 @@ const api: IpcApi = {
   updateSetting: (key: string, value: string) =>
     invoke('settings:update', { key, value }),
   setCompanyLogo: (input) => invoke('settings:set-logo', input),
+  listWorkCenters: () => invoke('work-centers:list'),
+  saveWorkCenter: (input) => invoke('work-centers:save', input),
+  workCenterRateHistory: (input) => invoke('work-centers:rate-history', input),
   markAllSettingsReviewed: () => invoke('settings:mark-reviewed'),
   pickBackupFolder: () => invoke('settings:pick-backup-folder'),
   listBackups: () => invoke('backup:list'),

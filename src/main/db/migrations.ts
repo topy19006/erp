@@ -41,6 +41,39 @@ export const STARTUP_MIGRATIONS: StartupMigration[] = [
         }
       }
     }
+  },
+  {
+    // مراكز العمل: جداول جديدة بس، مفيش أي تعديل على جداول موجودة،
+    // فالبيانات القديمة بتفضل زي ما هي والتنصيب القديم ياخد التحديث بأمان.
+    id: '003_work_centers',
+    sql: `
+      CREATE TABLE IF NOT EXISTS work_centers (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        code TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        department TEXT NOT NULL,
+        monthly_direct_labor_int INTEGER NOT NULL DEFAULT 0,
+        monthly_depreciation_int INTEGER NOT NULL DEFAULT 0,
+        monthly_maintenance_int INTEGER NOT NULL DEFAULT 0,
+        monthly_consumables_int INTEGER NOT NULL DEFAULT 0,
+        monthly_space_int INTEGER NOT NULL DEFAULT 0,
+        billable_hours_per_month INTEGER NOT NULL DEFAULT 0,
+        notes TEXT NOT NULL DEFAULT '',
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS work_center_rates (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        work_center_id INTEGER NOT NULL REFERENCES work_centers(id),
+        hourly_rate_int INTEGER NOT NULL,
+        total_monthly_cost_int INTEGER NOT NULL,
+        billable_hours INTEGER NOT NULL,
+        inputs_json TEXT NOT NULL DEFAULT '{}',
+        computed_at TEXT NOT NULL,
+        computed_by_user_id INTEGER
+      );
+    `
   }
 ]
 
