@@ -9,6 +9,7 @@ import { getPeriodTaxSummary, registerFixedAsset, runMonthlyDepreciation } from 
 import { getMonthEndCloseChecklist, lockPeriodWithChecklist, runYearEndClose } from '@main/modules/accounting/accClosing'
 import { getAccountingControlsReport, getBalanceSheet, getFullTrialBalance, getIncomeStatement, runAccountingIntegrityCheck } from '@main/modules/accounting/accStatements'
 import { exportFinancialStatementsPdf } from '@main/services/accPrintExport'
+import { createCreditNote, listCreditNotes, printCreditNoteToPdf } from '@main/modules/accounting/creditNotes'
 import { createAndIssueInvoice, createManualJournal, getAccountLedger, getAccountingSummary, getTrialBalance, listAccounts, listInvoices, listJournalEntryLines, listJournalEntries, printInvoiceToPdf, recordInvoicePayment, reverseInvoice } from '@main/modules/accounting/service'
 import { AccCreateChequeInputSchema, AccCreateVoucherInputSchema, AccRegisterAssetInputSchema, AccTransitionChequeInputSchema } from '../schemas/legacy'
 
@@ -65,6 +66,13 @@ const AccountingReverseInvoiceInput = z.object({ invoiceId: z.number().int().pos
 
 /** مخطط تحقق لأمر AccountingPrintInvoiceInput */
 const AccountingPrintInvoiceInput = z.object({ invoiceId: z.number().int().positive() })
+const AccountingCreateCreditNoteInput = z.object({
+  invoiceId: z.number().int().positive(),
+  issueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  reason: z.string().trim().min(3),
+  amount: z.number().positive().optional()
+})
+const AccountingPrintCreditNoteInput = z.object({ creditNoteId: z.number().int().positive() })
 
 /** مخطط تحقق لأمر AccountingListJournalLinesInput */
 const AccountingListJournalLinesInput = z.object({ journalEntryId: z.number().int().positive() })
@@ -320,6 +328,36 @@ export function accountingHandlers(): IpcHandlerDef[] {
         })
         if (saveRes.canceled || !saveRes.filePath) return { canceled: true }
         await printInvoiceToPdf(inv, saveRes.filePath)
+        return { canceled: false, filePath: saveRes.filePath }
+      }
+    }),
+    query({
+      channel: 'accounting:list-credit-notes',
+      handler: ({ ctx }) => listCreditNotes(ctx.sqlite)
+    }),
+    command({
+      channel: 'accounting:create-credit-note',
+      input: AccountingCreateCreditNoteInput,
+      handler: ({ ctx, session, input }) => {
+        const parsed = input
+        return createCreditNote(ctx.sqlite, session.userId, parsed)
+      }
+    }),
+    command({
+      channel: 'accounting:print-credit-note',
+      input: AccountingPrintCreditNoteInput,
+      handler: async ({ ctx, input }) => {
+        const parsed = input
+        const note = listCreditNotes(ctx.sqlite).find((row) => row.id === parsed.creditNoteId)
+        if (!note) throw new Error('إشعار الدائن غير موجود')
+        const win = ctx.getMainWindow()
+        const saveRes = await dialog.showSaveDialog(win ?? undefined!, {
+          title: 'حفظ إشعار الدائن PDF',
+          defaultPath: `${note.noteNumber}.pdf`,
+          filters: [{ name: 'PDF Document', extensions: ['pdf'] }]
+        })
+        if (saveRes.canceled || !saveRes.filePath) return { canceled: true }
+        await printCreditNoteToPdf(note, saveRes.filePath)
         return { canceled: false, filePath: saveRes.filePath }
       }
     }),

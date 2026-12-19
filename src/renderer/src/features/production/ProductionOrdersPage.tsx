@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import type { ColumnDef } from '@tanstack/react-table'
-import { LayoutGrid, List, Printer, Receipt, XCircle } from 'lucide-react'
+import { LayoutGrid, List, Plus, Printer, Receipt, XCircle } from 'lucide-react'
 import { DEPARTMENTS, type Department } from '@shared/constants'
 import {
   PRODUCTION_STATUSES,
@@ -17,7 +18,7 @@ import { Input, Select } from '@renderer/components/ui/FormControls'
 import { DataTable } from '@renderer/components/ui/DataTable'
 import { KpiCard } from '@renderer/components/ui/Feedback'
 import { StatusDot } from '@renderer/components/ui/System'
-import { ConfirmDialog, Drawer } from '@renderer/components/ui/Modal'
+import { ConfirmDialog, Drawer, Modal } from '@renderer/components/ui/Modal'
 import { PageHeader } from '@renderer/components/ui/PageHeader'
 import { useToastStore } from '@renderer/components/ui/Toast'
 
@@ -34,6 +35,7 @@ const NEXT_STATUS: Partial<Record<ProductionStatus, ProductionStatus>> = {
 
 export function ProductionOrdersPage() {
   const { t } = useTranslation()
+  const navigate = useNavigate()
   const qc = useQueryClient()
   const pushToast = useToastStore((s) => s.push)
 
@@ -44,6 +46,7 @@ export function ProductionOrdersPage() {
   const [cancelOrderId, setCancelOrderId] = useState<number | null>(null)
   const [details, setDetails] = useState<ProductionOrderDetailsDto | null>(null)
   const [actualCostInput, setActualCostInput] = useState('')
+  const [newOrderOpen, setNewOrderOpen] = useState(false)
 
   const { data = [], isLoading, isError, refetch } = useQuery({
     queryKey: ['production-orders'],
@@ -221,7 +224,7 @@ export function ProductionOrdersPage() {
                 : st === 'cancelled'
                   ? ('danger' as const)
                   : ('neutral' as const)
-          return <StatusDot tone={tone}>{t(`productionStatus.${st}`)}</StatusDot>
+          return <StatusDot tone={tone}>{t(`productionStatus.${st}`, { defaultValue: st })}</StatusDot>
         }
       },
       {
@@ -240,7 +243,7 @@ export function ProductionOrdersPage() {
                   type="button"
                   onClick={() => void handleTransition(order.id, next)}
                 >
-                  {t(`productionStatus.${next}`)}
+                  {t(`productionStatus.${next}`, { defaultValue: next })}
                 </Button>
               )}
               <Button
@@ -301,7 +304,7 @@ export function ProductionOrdersPage() {
         { value: '' as const, label: t('production.allStatuses') },
         ...PRODUCTION_STATUSES.map((st) => ({
           value: st,
-          label: t(`productionStatus.${st}`)
+          label: t(`productionStatus.${st}`, { defaultValue: st })
         }))
       ].map((tab) => (
         <button
@@ -347,7 +350,12 @@ export function ProductionOrdersPage() {
         title={t('production.title')}
         subtitle={t('production.subtitle')}
         actions={
-          <div className="flex items-center gap-1 bg-surface border border-border rounded-lg p-0.5">
+          <div className="flex items-center gap-2">
+            <Button variant="primary" size="sm" type="button" onClick={() => setNewOrderOpen(true)}>
+              <Plus size={14} />
+              <span>{t('production.newOrder')}</span>
+            </Button>
+            <div className="flex items-center gap-1 bg-surface border border-border rounded-lg p-0.5">
             <Button
               variant={viewMode === 'table' ? 'primary' : 'ghost'}
               size="sm"
@@ -366,9 +374,41 @@ export function ProductionOrdersPage() {
               <LayoutGrid size={14} />
               <span>{t('production.cardsView')}</span>
             </Button>
+            </div>
           </div>
         }
       />
+
+      <Modal
+        open={newOrderOpen}
+        onOpenChange={setNewOrderOpen}
+        title={t('production.newOrder')}
+        description={t('production.newOrderHint')}
+      >
+        <div className="flex flex-col gap-2">
+          {(
+            [
+              ['/silk-screen', t('nav.silkScreen')],
+              ['/dtf', t('nav.dtf')],
+              ['/lc', t('nav.lc')],
+              ['/sewing', t('nav.sewing')]
+            ] as [string, string][]
+          ).map(([route, label]) => (
+            <button
+              key={route}
+              type="button"
+              onClick={() => {
+                setNewOrderOpen(false)
+                navigate(route)
+              }}
+              className="flex items-center justify-between h-11 px-3 rounded-xl border border-border bg-surface hover:bg-surface-subtle text-sm font-semibold text-text transition-colors"
+            >
+              <span>{label}</span>
+              <span className="text-xs text-text-subtle">{t('production.openDepartment')}</span>
+            </button>
+          ))}
+        </div>
+      </Modal>
 
       {/* KPI row */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
@@ -448,7 +488,7 @@ export function ProductionOrdersPage() {
                               : 'neutral'
                       }
                     >
-                      {t(`productionStatus.${order.status}`)}
+                      {t(`productionStatus.${order.status}`, { defaultValue: order.status })}
                     </StatusDot>
                   </div>
                   <div className="text-sm text-text-muted">
@@ -484,7 +524,7 @@ export function ProductionOrdersPage() {
                         type="button"
                         onClick={() => void handleTransition(order.id, next)}
                       >
-                        {t(`productionStatus.${next}`)}
+                        {t(`productionStatus.${next}`, { defaultValue: next })}
                       </Button>
                     )}
                     <Button
