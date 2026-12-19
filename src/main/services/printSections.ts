@@ -1,33 +1,16 @@
 import type Database from 'better-sqlite3'
+import {
+  DOCUMENT_SECTIONS,
+  parseHiddenSections,
+  type DocumentKey
+} from '@shared/documentSections'
 
 /**
  * أقسام مستندات الطباعة القابلة للإظهار/الإخفاء + إضافات كارت الورشة
  * (جدول سقوط المقاسات، معايير الفرن والاختبارات، والتوقيعات الأربعة).
  */
-export type DocumentKey = 'silk_workshop_card' | 'quotation' | 'job_card' | 'payment_receipt'
-
-export const DOCUMENT_SECTIONS: Record<DocumentKey, Array<{ key: string; label: string }>> = {
-  silk_workshop_card: [
-    { key: 'size_drop', label: 'جدول سقوط الطباعة للمقاسات' },
-    { key: 'oven', label: 'معايير الفرن والاختبارات' },
-    { key: 'screens', label: 'جدول الشبلونات' },
-    { key: 'matrix', label: 'مصفوفة المقاسات والألوان' },
-    { key: 'technical', label: 'الصفحة الفنية' },
-    { key: 'signatures', label: 'التوقيعات' }
-  ],
-  quotation: [
-    { key: 'terms', label: 'شروط الدفع المرحلية' },
-    { key: 'quality', label: 'شرط فحص الجودة' }
-  ],
-  job_card: [
-    { key: 'terms', label: 'شروط الدفع المرحلية' },
-    { key: 'quality', label: 'شرط فحص الجودة' }
-  ],
-  payment_receipt: [
-    { key: 'words', label: 'المبلغ بالحروف (تفقيط)' },
-    { key: 'signatures', label: 'التوقيعات' }
-  ]
-}
+export { DOCUMENT_KEYS, DOCUMENT_LABELS, DOCUMENT_SECTIONS } from '@shared/documentSections'
+export type { DocumentKey } from '@shared/documentSections'
 
 export const DEFAULT_SIZE_DROP: Array<[string, string]> = [
   ['S', '6.5'],
@@ -90,15 +73,8 @@ export function getOvenCriteria(sqlite: Database.Database): OvenCriteria {
 
 /** أقسام مخفية للمستند من إعداد document_hidden_sections (JSON). */
 export function getHiddenSections(sqlite: Database.Database, doc: DocumentKey): string[] {
-  const raw = setting(sqlite, 'document_hidden_sections')
-  if (!raw || !raw.trim().startsWith('{')) return []
-  try {
-    const parsed = JSON.parse(raw) as Record<string, unknown>
-    const list = parsed[doc]
-    return Array.isArray(list) ? list.filter((x): x is string => typeof x === 'string') : []
-  } catch {
-    return []
-  }
+  const map = parseHiddenSections(setting(sqlite, 'document_hidden_sections'))
+  return map[doc] ?? []
 }
 
 export function saveHiddenSections(
@@ -108,15 +84,7 @@ export function saveHiddenSections(
 ): string[] {
   const allowed = new Set((DOCUMENT_SECTIONS[doc] ?? []).map((s) => s.key))
   const clean = Array.from(new Set(hidden.filter((h) => allowed.has(h))))
-  const raw = setting(sqlite, 'document_hidden_sections')
-  let map: Record<string, unknown> = {}
-  if (raw && raw.trim().startsWith('{')) {
-    try {
-      map = JSON.parse(raw) as Record<string, unknown>
-    } catch {
-      map = {}
-    }
-  }
+  const map = parseHiddenSections(setting(sqlite, 'document_hidden_sections'))
   map[doc] = clean
   sqlite
     .prepare(`UPDATE app_settings SET value = ?, is_example = 0 WHERE key = 'document_hidden_sections'`)

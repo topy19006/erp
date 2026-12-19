@@ -16,6 +16,14 @@ import type { AppSettingDto, BackupLogDto } from '@shared/contracts'
 import { formatDateTime } from '@renderer/lib/format'
 import { BrandLockup } from '@renderer/components/ui/Brand'
 import { useSettings } from '@renderer/lib/settings'
+import {
+  DOCUMENT_KEYS,
+  DOCUMENT_LABELS,
+  DOCUMENT_SECTIONS,
+  buildHiddenSectionsJson,
+  parseHiddenSections,
+  type DocumentKey
+} from '@shared/documentSections'
 import { useErrorText } from '@renderer/lib/errors'
 import { Button } from '@renderer/components/ui/Button'
 import { Input, Select } from '@renderer/components/ui/FormControls'
@@ -106,6 +114,24 @@ export function SettingsPage() {
     },
     [drafts, errorText, pushToast, qc, t]
   )
+
+  const documentSectionsValue =
+    (settings.all ?? []).find((x) => x.key === 'document_hidden_sections')?.value ?? '{}'
+  const hiddenMap = useMemo(() => parseHiddenSections(documentSectionsValue), [documentSectionsValue])
+
+  async function toggleDocumentSection(doc: DocumentKey, sectionKey: string): Promise<void> {
+    const current = new Set(hiddenMap[doc] ?? [])
+    if (current.has(sectionKey)) current.delete(sectionKey)
+    else current.add(sectionKey)
+    const next = { ...hiddenMap, [doc]: Array.from(current) }
+    try {
+      await window.api.updateSetting('document_hidden_sections', buildHiddenSectionsJson(next))
+      pushToast('success', t('settings.savedOk'))
+      await qc.invalidateQueries({ queryKey: ['settings'] })
+    } catch (err) {
+      pushToast('error', errorText(err))
+    }
+  }
 
   async function handleSaveCompany() {
     const changed = COMPANY_KEYS.map(({ key }) =>
@@ -346,6 +372,40 @@ export function SettingsPage() {
               </div>
             </div>
           </div>
+        </Section>
+      )}
+
+      {tab === 'settings' && (
+        <Section
+          title={t('settings.documentsTitle')}
+          description={t('settings.documentsDesc')}
+        >
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            {DOCUMENT_KEYS.map((doc) => (
+              <div key={doc} className="rounded-lg border border-border p-3">
+                <div className="text-[12.5px] font-semibold mb-2">{DOCUMENT_LABELS[doc]}</div>
+                <div className="flex flex-col gap-1.5">
+                  {DOCUMENT_SECTIONS[doc].map((sec) => {
+                    const visible = !(hiddenMap[doc] ?? []).includes(sec.key)
+                    return (
+                      <label
+                        key={sec.key}
+                        className="flex items-center gap-2 text-[12px] cursor-pointer"
+                      >
+                        <input
+                          type="checkbox"
+                          checked={visible}
+                          onChange={() => void toggleDocumentSection(doc, sec.key)}
+                        />
+                        <span>{sec.label}</span>
+                      </label>
+                    )
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+          <p className="text-[11px] text-text-subtle mt-2">{t('settings.documentsHint')}</p>
         </Section>
       )}
 
