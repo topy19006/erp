@@ -183,7 +183,7 @@ export function listStyles(sqlite: Database.Database, role: UserRole): StyleDto[
   const bomStmt = sqlite.prepare(
     `SELECT b.id, b.style_version_id AS styleVersionId, b.group_name AS groupName,
             b.item_id AS itemId, i.sku AS itemSku, i.name AS itemName, i.unit,
-            i.avg_cost_int AS avgCostInt, b.qty_per_piece_int AS qtyPerPieceInt,
+            COALESCE((SELECT cm.unit_price_int FROM cost_material_links l JOIN cost_materials cm ON cm.id = l.material_id WHERE l.source_table = 'items' AND l.source_id = i.id AND l.component = '' AND cm.is_active = 1), i.avg_cost_int) AS avgCostInt, b.qty_per_piece_int AS qtyPerPieceInt,
             b.size_variations_json AS sizeVariationsJson, b.waste_pct_x100 AS wastePctX100,
             b.source_default AS sourceDefault
      FROM style_bom_lines b
@@ -395,7 +395,7 @@ export function previewMatrixSewingOrder(
   const bomLines = sqlite
     .prepare(
       `SELECT b.id, b.group_name AS groupName, b.item_id AS itemId,
-              i.sku, i.name AS itemName, i.unit, i.avg_cost_int AS avgCostInt,
+              i.sku, i.name AS itemName, i.unit, COALESCE((SELECT cm.unit_price_int FROM cost_material_links l JOIN cost_materials cm ON cm.id = l.material_id WHERE l.source_table = 'items' AND l.source_id = i.id AND l.component = '' AND cm.is_active = 1), i.avg_cost_int) AS avgCostInt,
               b.qty_per_piece_int AS qtyPerPieceInt, b.size_variations_json AS sizeVariationsJson,
               b.waste_pct_x100 AS wastePctX100, b.source_default AS sourceDefault
        FROM style_bom_lines b
@@ -775,7 +775,7 @@ export function getSewingOrderFullDetail(
 
   const matRows = sqlite
     .prepare(
-      `SELECT m.item_id AS itemId, i.sku, i.name AS itemName, i.unit, i.avg_cost_int AS avgCostInt,
+      `SELECT m.item_id AS itemId, i.sku, i.name AS itemName, i.unit, COALESCE((SELECT cm.unit_price_int FROM cost_material_links l JOIN cost_materials cm ON cm.id = l.material_id WHERE l.source_table = 'items' AND l.source_id = i.id AND l.component = '' AND cm.is_active = 1), i.avg_cost_int) AS avgCostInt,
               m.group_name AS groupName, m.source, m.required_qty_int AS requiredQtyInt,
               m.waste_pct_x100 AS wastePctX100, m.total_with_waste_int AS totalWithWasteInt,
               m.issued_qty_int AS issuedQtyInt

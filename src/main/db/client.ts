@@ -2806,8 +2806,9 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
       source_table TEXT NOT NULL,
       source_id INTEGER NOT NULL,
       material_id INTEGER NOT NULL REFERENCES cost_materials(id),
+      component TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL,
-      UNIQUE(source_table, source_id)
+      UNIQUE(source_table, source_id, component)
     );
 
     CREATE VIEW IF NOT EXISTS v_lc_material_price AS
@@ -2829,6 +2830,8 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
   `)
 
   seedCostCatalog(sqlite)
+  ensureColumn('cost_materials', 'kind', `TEXT NOT NULL DEFAULT 'material'`)
+  ensureColumn('cost_material_links', 'component', `TEXT NOT NULL DEFAULT ''`)
   linkCostCatalog(sqlite)
 
   const rpCount = (sqlite.prepare(`SELECT COUNT(*) AS cnt FROM role_permissions`).get() as { cnt: number }).cnt

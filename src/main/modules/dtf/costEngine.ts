@@ -1,6 +1,7 @@
 import Decimal from 'decimal.js'
 import type Database from 'better-sqlite3'
 import { MONEY_SCALE } from '@shared/money'
+import { catalogKindPriceInt } from '@main/db/costCatalogMigration'
 import { m2ToCm2, minutesToHours, perHourToPerMinute, secondsToMinutes } from '@shared/units'
 import {
   computeProfitAndMargin,
@@ -493,7 +494,11 @@ export function buildDtfEngineInputFromDb(
   const defectRatePct = Number(requireSetting(sqlite, 'dtf_defect_rate_pct'))
   const handlingMinPerSheet = Number(requireSetting(sqlite, 'dtf_handling_min_per_sheet'))
   const handlingMinPerPiece = Number(requireSetting(sqlite, 'dtf_handling_min_per_piece'))
-  const laborRatePerHour = Number(requireSetting(sqlite, 'dtf_labor_rate_per_hour_egp'))
+  const catalogLaborInt = catalogKindPriceInt(sqlite, 'dtf', 'labor')
+  const laborRatePerHour =
+    catalogLaborInt !== null && catalogLaborInt > 0
+      ? new Decimal(catalogLaborInt).div(MONEY_SCALE).toNumber()
+      : Number(requireSetting(sqlite, 'dtf_labor_rate_per_hour_egp'))
   const rushSurchargePct = Number(requireSetting(sqlite, 'dtf_rush_surcharge_pct'))
   const specialFilmSurchargePct = Number(requireSetting(sqlite, 'dtf_special_film_surcharge_pct'))
   const customerBlankTolerancePct = Number(

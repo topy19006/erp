@@ -1,6 +1,7 @@
 import Decimal from 'decimal.js'
 import type Database from 'better-sqlite3'
 import { MONEY_SCALE, toMoneyInt } from '@shared/money'
+import { catalogKindPriceInt, catalogLinkedPriceInt } from '@main/db/costCatalogMigration'
 import { gramsToKg, minutesToHours, perHourToPerMinute } from '@shared/units'
 import {
   computeProfitAndMargin,
@@ -501,7 +502,11 @@ export function buildSilkScreenEngineInputFromDb(
   ) as SilkAmortizationMode
   const plannedReuses = Number(requireSetting(sqlite, 'silk_screen_planned_reuses'))
   const roundingPolicy = requireSetting(sqlite, 'silk_rounding_policy') as SilkRoundingPolicy
-  const laborRatePerHour = Number(requireSetting(sqlite, 'silk_labor_rate_per_hour_egp'))
+  const catalogLaborInt = catalogKindPriceInt(sqlite, 'silk_screen', 'labor')
+  const laborRatePerHour =
+    catalogLaborInt !== null && catalogLaborInt > 0
+      ? new Decimal(catalogLaborInt).div(MONEY_SCALE).toNumber()
+      : Number(requireSetting(sqlite, 'silk_labor_rate_per_hour_egp'))
 
   const overheadMethodRaw =
     (
@@ -660,9 +665,16 @@ export function buildSilkScreenEngineInputFromDb(
           }
         | undefined
       if (scr) {
-        const framePerJob = scr.maxUses > 0 ? scr.frameInt / scr.maxUses : scr.frameInt
+        const priceOf = (component: string, fallbackInt: number) =>
+          catalogLinkedPriceInt(sqlite, 'silk_screens', c.screenId as number, component) ?? fallbackInt
+        const frameInt = priceOf('frame', scr.frameInt)
+        const framePerJob = scr.maxUses > 0 ? frameInt / scr.maxUses : frameInt
         screenPrepCost = new Decimal(
-          framePerJob + scr.meshInt + scr.emulInt + scr.filmInt + scr.chemInt
+          framePerJob +
+            priceOf('mesh', scr.meshInt) +
+            priceOf('emulsion', scr.emulInt) +
+            priceOf('film', scr.filmInt) +
+            priceOf('chemical', scr.chemInt)
         )
           .div(MONEY_SCALE)
           .toNumber()

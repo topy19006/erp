@@ -2618,7 +2618,7 @@ export const SaveCostMaterialSchema = z.object({
   department: z.enum(['silk_screen', 'dtf', 'lc', 'sewing']),
   nameAr: z.string().trim().min(1).max(120),
   nameEn: z.string().trim().max(120).default(''),
-  unit: z.enum(['kg', 'g', 'l', 'ml', 'm', 'm2', 'piece', 'sheet']),
+  unit: z.enum(['kg', 'g', 'l', 'ml', 'm', 'm2', 'piece', 'sheet', 'hour']),
   unitPriceEgp: z.number().min(0).max(10_000_000),
   supplier: z.string().trim().max(120).default(''),
   note: z.string().trim().max(300).default(''),
@@ -2629,7 +2629,7 @@ export const CostRecipeLineSchema = z.object({
   materialId: z.number().int().positive(),
   scope: z.enum(['per_piece', 'per_order']),
   qty: z.number().min(0).max(1_000_000),
-  unit: z.enum(['g', 'kg', 'ml', 'l', 'cm', 'm', 'cm2', 'm2', 'piece', 'sheet']),
+  unit: z.enum(['g', 'kg', 'ml', 'l', 'cm', 'm', 'cm2', 'm2', 'piece', 'sheet', 'hour']),
   note: z.string().trim().max(200).default('')
 })
 

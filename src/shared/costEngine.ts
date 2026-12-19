@@ -13,11 +13,11 @@ export const COST_DEPARTMENTS = ['silk_screen', 'dtf', 'lc', 'sewing'] as const
 export type CostDepartment = (typeof COST_DEPARTMENTS)[number]
 
 /** وحدة شراء الخامة: السعر يُدخل لكل وحدة منها. */
-export const MATERIAL_UNITS = ['kg', 'g', 'l', 'ml', 'm', 'm2', 'piece', 'sheet'] as const
+export const MATERIAL_UNITS = ['kg', 'g', 'l', 'ml', 'm', 'm2', 'piece', 'sheet', 'hour'] as const
 export type MaterialUnit = (typeof MATERIAL_UNITS)[number]
 
 /** الوحدة التي تُكتب بها كمية الاستهلاك في الوصفة، وكلها أجزاء من وحدة الشراء. */
-export const RECIPE_UNITS = ['g', 'kg', 'ml', 'l', 'cm', 'm', 'cm2', 'm2', 'piece', 'sheet'] as const
+export const RECIPE_UNITS = ['g', 'kg', 'ml', 'l', 'cm', 'm', 'cm2', 'm2', 'piece', 'sheet', 'hour'] as const
 export type RecipeUnit = (typeof RECIPE_UNITS)[number]
 
 export type RecipeLineScope = 'per_piece' | 'per_order'
@@ -31,7 +31,8 @@ const UNIT_TO_MATERIAL: Record<MaterialUnit, Partial<Record<RecipeUnit, string>>
   m: { cm: '0.01', m: '1' },
   m2: { cm2: '0.0001', m2: '1' },
   piece: { piece: '1' },
-  sheet: { sheet: '1', piece: '1' }
+  sheet: { sheet: '1', piece: '1' },
+  hour: { hour: '1' }
 }
 
 /** هل يمكن كتابة كمية الوصفة بهذه الوحدة لخامة وحدة شرائها `materialUnit`؟ */

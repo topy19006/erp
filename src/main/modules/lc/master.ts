@@ -98,10 +98,10 @@ export function listLcMachines(sqlite: Database.Database): LcMachineDto[] {
     .prepare(
       `SELECT id, code, machine_type AS machineType, name, work_width_mm AS workWidthMm,
               work_height_mm AS workHeightMm, laser_power_w AS laserPowerW,
-              tube_life_hours AS tubeLifeHours, tube_cost_int AS tubeCostInt,
-              lens_interval_hours AS lensIntervalHours, lens_cost_int AS lensCostInt,
-              blade_cost_int AS bladeCostInt, blade_life_meters AS bladeLifeMeters,
-              electricity_kw_x100 AS kwX100, electricity_tariff_int AS tariffInt,
+              tube_life_hours AS tubeLifeHours, COALESCE((SELECT cm.unit_price_int FROM cost_material_links l JOIN cost_materials cm ON cm.id = l.material_id WHERE l.source_table = 'lc_machines' AND l.source_id = lc_machines.id AND l.component = 'tube' AND cm.is_active = 1), tube_cost_int) AS tubeCostInt,
+              lens_interval_hours AS lensIntervalHours, COALESCE((SELECT cm.unit_price_int FROM cost_material_links l JOIN cost_materials cm ON cm.id = l.material_id WHERE l.source_table = 'lc_machines' AND l.source_id = lc_machines.id AND l.component = 'lens' AND cm.is_active = 1), lens_cost_int) AS lensCostInt,
+              COALESCE((SELECT cm.unit_price_int FROM cost_material_links l JOIN cost_materials cm ON cm.id = l.material_id WHERE l.source_table = 'lc_machines' AND l.source_id = lc_machines.id AND l.component = 'blade' AND cm.is_active = 1), blade_cost_int) AS bladeCostInt, blade_life_meters AS bladeLifeMeters,
+              electricity_kw_x100 AS kwX100, COALESCE((SELECT cm.unit_price_int FROM cost_material_links l JOIN cost_materials cm ON cm.id = l.material_id WHERE l.source_table = 'lc_machines' AND l.source_id = lc_machines.id AND l.component = 'electricity' AND cm.is_active = 1), electricity_tariff_int) AS tariffInt,
               purchase_cost_int AS purchaseInt, life_hours AS lifeHours,
               air_assist_per_hour_int AS airInt, monthly_maint_int AS maintInt,
               monthly_hours AS monthlyHours, is_example AS isExample
@@ -407,7 +407,8 @@ export function listLcFinishingRates(sqlite: Database.Database): LcFinishingRate
   const rows = sqlite
     .prepare(
       `SELECT id, step_code AS stepCode, name_ar AS nameAr, basis,
-              minutes_per_unit_x100 AS minX100, consumable_cost_per_unit_int AS consumableCostPerUnitInt
+              minutes_per_unit_x100 AS minX100,
+              COALESCE((SELECT cm.unit_price_int FROM cost_material_links l JOIN cost_materials cm ON cm.id = l.material_id WHERE l.source_table = 'lc_finishing_rates' AND l.source_id = lc_finishing_rates.id AND cm.is_active = 1), consumable_cost_per_unit_int) AS consumableCostPerUnitInt
        FROM lc_finishing_rates ORDER BY id ASC`
     )
     .all() as Array<{

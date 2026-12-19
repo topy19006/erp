@@ -1,6 +1,7 @@
 import Decimal from 'decimal.js'
 import type Database from 'better-sqlite3'
 import { MONEY_SCALE } from '@shared/money'
+import { catalogKindPriceInt } from '@main/db/costCatalogMigration'
 import {
   minutesToHours,
   mmToMeters,
@@ -629,7 +630,11 @@ export function buildLcEngineInputFromDb(
 
   const defectRatePct = Number(requireSetting(sqlite, 'lc_defect_rate_pct'))
   const setupMinutes = Number(requireSetting(sqlite, 'lc_setup_minutes'))
-  const laborRatePerHour = Number(requireSetting(sqlite, 'lc_labor_rate_per_hour_egp'))
+  const catalogLaborInt = catalogKindPriceInt(sqlite, 'lc', 'labor')
+  const laborRatePerHour =
+    catalogLaborInt !== null && catalogLaborInt > 0
+      ? new Decimal(catalogLaborInt).div(MONEY_SCALE).toNumber()
+      : Number(requireSetting(sqlite, 'lc_labor_rate_per_hour_egp'))
   const plotterTravelFactor = Number(requireSetting(sqlite, 'lc_plotter_travel_factor'))
   const remnantCreditPct = Number(requireSetting(sqlite, 'lc_remnant_credit_pct'))
   const minRemnantCm2 = Number(requireSetting(sqlite, 'lc_min_remnant_cm2'))

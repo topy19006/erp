@@ -38,7 +38,8 @@ const UNIT_LABELS: Record<string, string> = {
   cm: 'سم',
   cm2: 'سم مربع',
   piece: 'قطعة',
-  sheet: 'ورقة'
+  sheet: 'ورقة',
+  hour: 'ساعة'
 }
 
 type TabKey = 'materials' | 'recipes' | 'calculator'
