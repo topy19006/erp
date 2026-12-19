@@ -36,6 +36,8 @@ type SilkTab =
 
 interface ColorRowState {
   name: string
+  /** لون الخامة اللي اللون المطبوع ده بيتم عليه (فاضي = كل ألوان الخامة). */
+  garmentColor: string
   isUnderbase: boolean
   inkTypeId: number
   recipeId: number
@@ -82,6 +84,7 @@ export function SilkScreenPage() {
   const [colors, setColors] = useState<ColorRowState[]>([
     {
       name: '',
+      garmentColor: '',
       isUnderbase: true,
       inkTypeId: 0,
       recipeId: 0,
@@ -92,6 +95,7 @@ export function SilkScreenPage() {
     },
     {
       name: 'أحمر أساسي',
+      garmentColor: '',
       isUnderbase: false,
       inkTypeId: 0,
       recipeId: 0,
@@ -201,7 +205,8 @@ export function SilkScreenPage() {
         matrix: [
           {
             size: sizeLabel.trim() || 'M',
-            garmentColor: 'أسود',
+            garmentColor: garmentColors[0]?.name || 'أسود',
+            garmentHex: garmentColors[0]?.hex || '#111827',
             qty: Math.max(1, Math.round(Number(goodQty) || 1)),
             blanksSource,
             blankItemId: blanksSource === 'own' && blankItemId > 0 ? blankItemId : null
@@ -219,6 +224,8 @@ export function SilkScreenPage() {
         ],
         colors: colors.map((c) => ({
           colorName: c.name || 'لون',
+          garmentColor: c.garmentColor || '',
+          garmentHex: garmentColors.find((g) => g.name === c.garmentColor)?.hex ?? '#111827',
           isUnderbase: c.isUnderbase,
           inkTypeId: c.recipeId > 0 ? null : c.inkTypeId || null,
           recipeId: c.recipeId > 0 ? c.recipeId : null,
@@ -232,11 +239,24 @@ export function SilkScreenPage() {
     return { orderNumber: res.orderNumber }
   }
 
+  // ألوان الخامة: كل لون مطبوع بيتحدد بيتم على أنهي لون خامة
+  const [garmentColors, setGarmentColors] = useState<{ name: string; hex: string }[]>([
+    { name: 'أبيض', hex: '#ffffff' },
+    { name: 'أسود', hex: '#111827' }
+  ])
+  const addGarmentColor = () => {
+    setGarmentColors((prev) => [...prev, { name: `لون ${prev.length + 1}`, hex: '#0b7a57' }])
+  }
+  const patchGarmentColor = (idx: number, patch: Partial<{ name: string; hex: string }>) => {
+    setGarmentColors((prev) => prev.map((g, i) => (i === idx ? { ...g, ...patch } : g)))
+  }
+
   const addColor = () => {
     setColors((prev) => [
       ...prev,
       {
         name: `لون ${prev.length + 1}`,
+        garmentColor: '',
         isUnderbase: false,
         inkTypeId: rememberedInkId,
         recipeId: 0,
@@ -371,6 +391,58 @@ export function SilkScreenPage() {
               }
             >
               {calcError && <div className="sys-notice sys-notice-warn mb-3">{calcError}</div>}
+
+              <div className="mb-3">
+                <div className="flex items-start justify-between gap-2 mb-2">
+                  <div>
+                    <div className="text-[12.5px] font-semibold text-text">
+                      {t('silkscreen.garmentColorsTitle')}
+                    </div>
+                    <p className="text-[11.5px] text-text-subtle">
+                      {t('silkscreen.garmentColorsHint')}
+                    </p>
+                  </div>
+                  <Button size="sm" variant="secondary" type="button" onClick={addGarmentColor}>
+                    <Plus className="w-3.5 h-3.5 ml-1" />
+                    {t('silkscreen.addGarmentColor')}
+                  </Button>
+                </div>
+                <div className="flex flex-wrap gap-2">
+                  {garmentColors.map((g, gi) => (
+                    <div
+                      key={gi}
+                      className="flex items-center gap-1.5 pl-1 pr-2 h-9 rounded-full border border-border bg-surface"
+                    >
+                      <input
+                        type="color"
+                        value={g.hex}
+                        onChange={(e) => patchGarmentColor(gi, { hex: e.target.value })}
+                        className="w-6 h-6 rounded-full border border-border cursor-pointer bg-transparent"
+                        aria-label={t('silkscreen.garmentColorLabel')}
+                      />
+                      <input
+                        value={g.name}
+                        onChange={(e) => patchGarmentColor(gi, { name: e.target.value })}
+                        placeholder={t('silkscreen.garmentNamePlaceholder')}
+                        className="w-24 bg-transparent text-[12.5px] text-text outline-none"
+                      />
+                      {garmentColors.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setGarmentColors((prev) => prev.filter((_, i) => i !== gi))
+                          }
+                          className="text-text-subtle hover:text-danger"
+                          aria-label={t('common.delete')}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                </div>
+              </div>
+
               <div className="space-y-3">
                 {colors.map((c, idx) => (
                   <div key={idx} className="p-3 rounded-lg border border-border/60 space-y-2 text-xs">
@@ -398,6 +470,24 @@ export function SilkScreenPage() {
                         />
                         <span>{t('silkscreen.underbaseLabel')}</span>
                       </label>
+                    </div>
+                    <Select
+                      label={t('silkscreen.garmentColorLabel')}
+                      value={c.garmentColor}
+                      onChange={(e) =>
+                        setColors((p) =>
+                          p.map((x, i) => (i === idx ? { ...x, garmentColor: e.target.value } : x))
+                        )
+                      }
+                    >
+                      <option value="">{t('silkscreen.garmentAllColors')}</option>
+                      {garmentColors.map((g) => (
+                        <option key={g.name} value={g.name}>
+                          {g.name}
+                        </option>
+                      ))}
+                    </Select>
+                    <div className="flex items-center gap-2">
                       {colors.length > 1 && (
                         <Button
                           size="sm"
@@ -546,6 +636,52 @@ export function SilkScreenPage() {
                 </div>
               </Section>
             )}
+
+            <Section
+              icon={<Calculator size={15} />}
+              title={t('silkscreen.printedPerGarmentTitle')}
+              hint={t('silkscreen.garmentColorsHint')}
+            >
+              {colors.filter((c) => c.name.trim()).length === 0 ? (
+                <p className="text-[12.5px] text-text-subtle">
+                  {t('silkscreen.printedPerGarmentEmpty')}
+                </p>
+              ) : (
+                <div className="flex flex-col gap-2">
+                  {[...garmentColors.map((g) => g.name), ''].map((gc) => {
+                    const list = colors.filter((c) =>
+                      gc === '' ? !c.garmentColor : c.garmentColor === gc
+                    )
+                    if (list.length === 0) return null
+                    const gcHex = garmentColors.find((g) => g.name === gc)?.hex
+                    return (
+                      <div key={gc || 'all'} className="flex items-start gap-2.5 py-1.5">
+                        <span
+                          className="w-3.5 h-3.5 rounded-full border border-border shrink-0 mt-1"
+                          style={{ background: gcHex ?? 'transparent' }}
+                        />
+                        <div className="min-w-0">
+                          <div className="text-[12px] font-semibold text-text">
+                            {gc || t('silkscreen.garmentAllColors')}
+                          </div>
+                          <div className="flex flex-wrap gap-1.5 mt-1">
+                            {list.map((c, i) => (
+                              <span
+                                key={`${c.name}-${i}`}
+                                className="px-2 h-[22px] inline-flex items-center rounded-full bg-surface-muted text-[11.5px] text-text"
+                              >
+                                {c.name}
+                                {c.isUnderbase ? ` · ${t('silkscreen.underbaseLabel')}` : ''}
+                              </span>
+                            ))}
+                          </div>
+                        </div>
+                      </div>
+                    )
+                  })}
+                </div>
+              )}
+            </Section>
 
             {!preview && (
               <Section

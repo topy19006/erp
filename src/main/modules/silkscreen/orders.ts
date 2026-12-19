@@ -105,6 +105,8 @@ export interface CreateSilkOrderV2Input {
     screenMode: 'new' | 'reuse'
     flashAfter?: boolean
     notes?: string
+    garmentColor?: string
+    garmentHex?: string
   }>
 }
 
@@ -259,8 +261,8 @@ export function createSilkOrderV2(
       `INSERT INTO silk_order_colors
        (production_order_id, position_id, sort_order, color_name, hex_code, pantone_code,
         is_underbase, ink_type_id, recipe_id, mesh_count, area_cm2, coverage_pct,
-        screen_id, screen_mode, flash_after, notes, planned_ink_g)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        screen_id, screen_mode, flash_after, notes, planned_ink_g, garment_color, garment_hex)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     const inkLossFactor = 1 + engineInput.inkLossPct / 100
     sortedColors.forEach((c, idx) => {
@@ -290,7 +292,9 @@ export function createSilkOrderV2(
         c.screenMode,
         c.flashAfter ? 1 : 0,
         c.notes ?? '',
-        plannedG
+        plannedG,
+        c.garmentColor ?? '',
+        c.garmentHex ?? '#111827'
       )
     })
 
@@ -446,7 +450,8 @@ export function getSilkOrderDetailV2(
       `SELECT id, sort_order AS sortOrder, color_name AS colorName, is_underbase AS isUnderbase,
               ink_type_id AS inkTypeId, recipe_id AS recipeId, mesh_count AS meshCount,
               area_cm2 AS areaCm2, coverage_pct AS coveragePct, screen_id AS screenId,
-              screen_mode AS screenMode, planned_ink_g AS plannedInkG
+              screen_mode AS screenMode, planned_ink_g AS plannedInkG,
+              garment_color AS garmentColor, garment_hex AS garmentHex
        FROM silk_order_colors WHERE production_order_id = ? ORDER BY sort_order ASC`
     )
     .all(orderId) as Array<{
@@ -462,6 +467,8 @@ export function getSilkOrderDetailV2(
     screenId: number | null
     screenMode: string
     plannedInkG: number
+    garmentColor: string
+    garmentHex: string
   }>
 
   const notes = sqlite

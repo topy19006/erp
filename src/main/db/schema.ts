@@ -871,6 +871,9 @@ export const silkOrderColors = sqliteTable('silk_order_colors', {
   colorName: text('color_name').notNull(),
   hexCode: text('hex_code').notNull().default('#000000'),
   pantoneCode: text('pantone_code').notNull().default(''),
+  /** لون الخامة اللي اللون المطبوع بيتم عليه (فاضي = كل ألوان الخامة). */
+  garmentColor: text('garment_color').notNull().default(''),
+  garmentHex: text('garment_hex').notNull().default('#111827'),
   isUnderbase: integer('is_underbase', { mode: 'boolean' }).notNull().default(false),
   inkTypeId: integer('ink_type_id').references(() => silkInkTypes.id),
   recipeId: integer('recipe_id').references(() => silkColorRecipes.id),
