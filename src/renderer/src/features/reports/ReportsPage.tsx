@@ -104,8 +104,18 @@ export function ReportsPage() {
     (data?.rows.length ?? 0) > 0 &&
     !data?.redactedCostFields
 
+  // محور 0..1 من غير أعمدة (كل القيم صفر) بيبان كأن البرنامج بايظ — رسالة بدل المحور
+  const hasProfitChartData =
+    showProfitChart &&
+    (data?.rows ?? []).some((row) => {
+      const r = row as Record<string, unknown>
+      return [r.revenueInt, r.costInt, r.profitInt].some(
+        (v) => typeof v === 'number' && v !== 0
+      )
+    })
+
   useEffect(() => {
-    if (!showProfitChart || !chartRef.current || !data) return
+    if (!hasProfitChartData || !chartRef.current || !data) return
 
     const primaryColor = cssVar('--primary')
     const textMuted = cssVar('--text-muted')
@@ -317,7 +327,13 @@ export function ReportsPage() {
 
       {showProfitChart && (
         <div className="sys-card p-4 shadow-sm">
-          <div ref={chartRef} className="w-full h-64" />
+          {hasProfitChartData ? (
+            <div ref={chartRef} className="w-full h-64" />
+          ) : (
+            <div className="h-64 flex items-center justify-center text-[13px] text-text-subtle">
+              {t('reports.noChartData')}
+            </div>
+          )}
         </div>
       )}
 

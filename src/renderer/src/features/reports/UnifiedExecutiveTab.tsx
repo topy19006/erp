@@ -171,6 +171,13 @@ export function UnifiedExecutiveTab({ reportActions }: { reportActions?: ExportA
   }, [repQ.data])
 
   const rep = repQ.data
+  // الرسم بمحور 0..1 من غير أعمدة بيبان كأن البرنامج بايظ — بنعرض رسالة بدل المحور
+  const hasDeptData = (rep?.departments ?? []).some(
+    (d) => d.revenueEgp !== 0 || d.profitEgp !== 0
+  )
+  const hasTrendData = (rep?.monthlyTrend ?? []).some(
+    (m) => m.revenueEgp !== 0 || m.expensesEgp !== 0 || (m.netEgp ?? 0) !== 0
+  )
 
   return (
     <Section
@@ -300,10 +307,11 @@ export function UnifiedExecutiveTab({ reportActions }: { reportActions?: ExportA
               <h2 className="text-[16px] font-semibold text-text">الإيراد والربح حسب القسم</h2>
               <p className="text-[12px] text-text-subtle">مقارنة مباشرة بين إيراد كل قسم وربحه</p>
               <div className="relative">
-                <div ref={chartRef} className="w-full h-64" />
-                {rep.departments.length === 0 && (
-                  <div className="absolute inset-0 flex items-center justify-center text-[13px] text-text-subtle">
-                    لا توجد بيانات في هذه الفترة
+                {hasDeptData ? (
+                  <div ref={chartRef} className="w-full h-64" />
+                ) : (
+                  <div className="h-64 flex items-center justify-center text-[13px] text-text-subtle">
+                    {t('reports.noChartData')}
                   </div>
                 )}
               </div>
@@ -312,10 +320,11 @@ export function UnifiedExecutiveTab({ reportActions }: { reportActions?: ExportA
               <h2 className="text-[16px] font-semibold text-text">الاتجاه الشهري</h2>
               <p className="text-[12px] text-text-subtle">الإيراد والمصروفات والصافي على مدى الأشهر</p>
               <div className="relative">
-                <div ref={trendChartRef} className="w-full h-64" />
-                {(rep.monthlyTrend ?? []).length === 0 && (
-                  <div className="absolute inset-0 flex items-center justify-center text-[13px] text-text-subtle">
-                    لا توجد بيانات في هذه الفترة
+                {hasTrendData ? (
+                  <div ref={trendChartRef} className="w-full h-64" />
+                ) : (
+                  <div className="h-64 flex items-center justify-center text-[13px] text-text-subtle">
+                    {t('reports.noChartData')}
                   </div>
                 )}
               </div>

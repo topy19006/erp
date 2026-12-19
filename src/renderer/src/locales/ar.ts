@@ -2021,6 +2021,7 @@ export const ar = {
     needsReorderTrend: 'تحت الحد الأدنى'
   },
   reports: {
+    noChartData: 'مفيش بيانات في الفترة دي',
     execTitle: 'الملخص التنفيذي الموحّد',
     execHint: 'أرقام كل الأقسام في مكان واحد، مع المقاصة الداخلية ومؤشرات الاتجاه',
     execFrom: 'من',
