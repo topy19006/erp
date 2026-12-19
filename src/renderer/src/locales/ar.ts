@@ -435,6 +435,7 @@ export const ar = {
     matched: 'مطابق',
     flaggedDiff: 'فرق يتجاوز السماح',
     exportStockLocation: 'تقرير المخزون حسب الموقع',
+    exportStockByLocationPdf: 'تصدير المخزون حسب الموقع PDF',
     exportValuation: 'تقييم المخزون (ملك المصنع)',
     exportCustodyRecon: 'تسوية عهدة العملاء',
     exportedOk: 'تم التصدير بنجاح: {{path}}',

@@ -48,15 +48,9 @@ export function LcReportsTab() {
 
   return (
     <div className="space-y-4">
-      <Section title={t('lc.reportsTitle')}>
-        <div className="flex flex-wrap items-end gap-3 mb-4">
-          <Select label={t('lc.reportKind')} value={kind} onChange={(e) => setKind(e.target.value as ReportKind)}>
-            {REPORT_KINDS.map((k) => (
-              <option key={k} value={k}>
-                {t(`lc.reports.${k}`)}
-              </option>
-            ))}
-          </Select>
+      <Section
+        title={t('lc.reportsTitle')}
+        actions={
           <SectionExportBar
             actions={[
               {
@@ -79,6 +73,16 @@ export function LcReportsTab() {
               }
             ]}
           />
+        }
+      >
+        <div className="flex flex-wrap items-end gap-3 mb-4">
+          <Select label={t('lc.reportKind')} value={kind} onChange={(e) => setKind(e.target.value as ReportKind)}>
+            {REPORT_KINDS.map((k) => (
+              <option key={k} value={k}>
+                {t(`lc.reports.${k}`)}
+              </option>
+            ))}
+          </Select>
         </div>
 
         {(payload?.chartSeries?.length ?? 0) > 0 && (

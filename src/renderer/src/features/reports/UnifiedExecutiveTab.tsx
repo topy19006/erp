@@ -175,29 +175,7 @@ export function UnifiedExecutiveTab() {
       title={t('reports.execTitle')}
       hint={t('reports.execHint')}
       bodyClassName="flex flex-col gap-4"
-    >
-      <div className="flex flex-wrap items-end gap-3">
-        <Input label={t('reports.execFrom')} type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
-        <Input label={t('reports.execTo')} type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
-        <Select label={t('reports.execDepartment')} value={department} onChange={(e) => setDepartment(e.target.value)}>
-          <option value="">{t('reports.execAllDepartments')}</option>
-          <option value="sewing">{t('departments.sewing_own')}</option>
-          <option value="silkscreen">{t('departments.silk_screen')}</option>
-          <option value="dtf">{t('departments.dtf')}</option>
-          <option value="lc">{t('departments.lc')}</option>
-        </Select>
-        <label className="flex items-center gap-2 text-[13px] pb-2 text-text-muted">
-          <input
-            type="checkbox"
-            checked={includeElim}
-            onChange={(e) => setIncludeElim(e.target.checked)}
-            className="w-4 h-4 rounded accent-primary"
-          />
-          {t('reports.execIncludeElimination')}
-        </label>
-        <div className="pb-0.5">
-          <SectionExportBar
-            actions={[
+      actions={<SectionExportBar actions={[
               {
                 key: 'excel',
                 label: t('export.excel'),
@@ -215,7 +193,7 @@ export function UnifiedExecutiveTab() {
               },
               {
                 key: 'pdf',
-                label: 'PDF',
+                label: t('export.pdf'),
                 icon: <FileDown size={14} />,
                 onClick: () =>
                   void window.api.exportUnifiedReport(
@@ -256,9 +234,27 @@ export function UnifiedExecutiveTab() {
                     includeElimination: includeElim
                   })
               }
-            ]}
+            ]} />}
+    >
+      <div className="flex flex-wrap items-end gap-3">
+        <Input label={t('reports.execFrom')} type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+        <Input label={t('reports.execTo')} type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
+        <Select label={t('reports.execDepartment')} value={department} onChange={(e) => setDepartment(e.target.value)}>
+          <option value="">{t('reports.execAllDepartments')}</option>
+          <option value="sewing">{t('departments.sewing_own')}</option>
+          <option value="silkscreen">{t('departments.silk_screen')}</option>
+          <option value="dtf">{t('departments.dtf')}</option>
+          <option value="lc">{t('departments.lc')}</option>
+        </Select>
+        <label className="flex items-center gap-2 text-[13px] pb-2 text-text-muted">
+          <input
+            type="checkbox"
+            checked={includeElim}
+            onChange={(e) => setIncludeElim(e.target.checked)}
+            className="w-4 h-4 rounded accent-primary"
           />
-        </div>
+          {t('reports.execIncludeElimination')}
+        </label>
       </div>
 
       {rep && (

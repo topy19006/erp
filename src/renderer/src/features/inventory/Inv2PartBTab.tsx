@@ -8,7 +8,14 @@ import { Input, Select } from '@renderer/components/ui/FormControls'
 import { Section } from '@renderer/components/ui/Layout'
 import { useToastStore } from '@renderer/components/ui/Toast'
 
-export function Inv2PartBTab() {
+export function Inv2PartBTab({
+  onExportValuation,
+  onExportStockByLocationPdf
+}: {
+  /** تصدير تقييم المخزون (كان في هيدر صفحة المخزن) — الشريط بقى مكان التصدير الوحيد. */
+  onExportValuation?: () => void
+  onExportStockByLocationPdf?: () => void
+} = {}) {
   const { t } = useTranslation()
   const qc = useQueryClient()
   const pushToast = useToastStore((s) => s.push)
@@ -258,17 +265,9 @@ export function Inv2PartBTab() {
         )}
       </Section>
 
-      <Section title={t('inventory.inv2ReportsTitle')}>
-        <div className="flex flex-wrap gap-3 items-end mb-3">
-          <Select label={t('inventory.inv2ReportKind')} value={repKind} onChange={(e) => setRepKind(e.target.value as typeof repKind)}>
-            <option value="valuation_vs_ledger">{t('inventory.inv2RepValuation')}</option>
-            <option value="stock_by_location_owner">{t('inventory.inv2RepByLocation')}</option>
-            <option value="low_stock_reorder">{t('inventory.inv2RepLowStock')}</option>
-            <option value="slow_dead_stock">{t('inventory.inv2RepSlow')}</option>
-            <option value="abc_by_value">{t('inventory.inv2RepAbc')}</option>
-            <option value="expiring_lots">{t('inventory.inv2RepExpiring')}</option>
-            <option value="quarantine_rejected">{t('inventory.inv2RepQuarantine')}</option>
-          </Select>
+      <Section
+        title={t('inventory.inv2ReportsTitle')}
+        actions={
           <SectionExportBar
             actions={[
               {
@@ -279,7 +278,7 @@ export function Inv2PartBTab() {
               },
               {
                 key: 'pdf',
-                label: 'PDF',
+                label: t('export.pdf'),
                 icon: <FileDown className="w-4 h-4 ml-1" />,
                 onClick: () => void window.api.exportInv2Report(repKind, 'pdf')
               },
@@ -288,9 +287,41 @@ export function Inv2PartBTab() {
                 label: t('export.word'),
                 icon: <FileDown className="w-4 h-4 ml-1" />,
                 onClick: () => void window.api.exportInv2Report(repKind, 'word')
-              }
+              },
+              ...(onExportValuation
+                ? [
+                    {
+                      key: 'valuation',
+                      label: t('inventory.exportValuation'),
+                      icon: <FileSpreadsheet className="w-4 h-4 ml-1" />,
+                      onClick: onExportValuation
+                    }
+                  ]
+                : []),
+              ...(onExportStockByLocationPdf
+                ? [
+                    {
+                      key: 'stock-by-location',
+                      label: t('inventory.exportStockByLocationPdf'),
+                      icon: <FileDown className="w-4 h-4 ml-1" />,
+                      onClick: onExportStockByLocationPdf
+                    }
+                  ]
+                : [])
             ]}
           />
+        }
+      >
+        <div className="flex flex-wrap gap-3 items-end mb-3">
+          <Select label={t('inventory.inv2ReportKind')} value={repKind} onChange={(e) => setRepKind(e.target.value as typeof repKind)}>
+            <option value="valuation_vs_ledger">{t('inventory.inv2RepValuation')}</option>
+            <option value="stock_by_location_owner">{t('inventory.inv2RepByLocation')}</option>
+            <option value="low_stock_reorder">{t('inventory.inv2RepLowStock')}</option>
+            <option value="slow_dead_stock">{t('inventory.inv2RepSlow')}</option>
+            <option value="abc_by_value">{t('inventory.inv2RepAbc')}</option>
+            <option value="expiring_lots">{t('inventory.inv2RepExpiring')}</option>
+            <option value="quarantine_rejected">{t('inventory.inv2RepQuarantine')}</option>
+          </Select>
         </div>
         {repQ.data && (
           <table className="w-full text-xs text-right border-collapse">
