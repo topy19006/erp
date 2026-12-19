@@ -27,6 +27,7 @@ import { Button } from '@renderer/components/ui/Button'
 import { DataTable } from '@renderer/components/ui/DataTable'
 import { Input, Select } from '@renderer/components/ui/FormControls'
 import { KpiCard, PageSkeleton, StatusBadge } from '@renderer/components/ui/Feedback'
+import { HeroCard } from '@renderer/components/ui/System'
 import { Icon } from '@renderer/components/ui/Icon'
 import { Section } from '@renderer/components/ui/Layout'
 import { ConfirmDialog, Drawer, Modal, useUnsavedChangesGuard } from '@renderer/components/ui/Modal'
@@ -627,23 +628,14 @@ export function AccountingPage() {
 
       {/* KPI Row (Banking Liquidity Hero Card + Metrics) */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="banking-hero rounded-2xl p-[var(--card-p)] flex flex-col justify-between gap-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-white/75 truncate">
-              {t('accounting.financialCenter')}
-            </span>
-            <span className="w-8 h-8 rounded-xl bg-white/15 backdrop-blur-md flex items-center justify-center shrink-0">
-              <Icon icon={Landmark} size={18} />
-            </span>
-          </div>
-          <h3 className="text-sm font-semibold text-white/90">{t('accounting.cashAndBank')}</h3>
-          <div className="mt-0.5 flex items-baseline gap-1.5 tabular-nums">
-            <span className="text-xl font-bold tracking-tight">
-              {formatMoney(summaryQuery.data?.cashAndBankInt ?? 0)}
-            </span>
-            <span className="text-xs font-semibold text-white/75">{t('app.currency')}</span>
-          </div>
-        </div>
+        <HeroCard
+          label={t('accounting.cashAndBank')}
+          value={formatMoney(summaryQuery.data?.cashAndBankInt ?? 0)}
+          unit={t('app.currency')}
+          footer={<span className="text-[11.5px]">{t('accounting.financialCenter')}</span>}
+        >
+          <Icon icon={Landmark} size={18} />
+        </HeroCard>
         <KpiCard
           subtitle={t('accounting.invoicesTab')}
           title={t('accounting.receivables')}

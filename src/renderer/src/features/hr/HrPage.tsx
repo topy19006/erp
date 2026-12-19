@@ -36,6 +36,7 @@ import {
 import { fromMoneyInt, sumScaled } from '@shared/money'
 import { formatMoney, localIsoDate } from '@renderer/lib/format'
 import { Button } from '@renderer/components/ui/Button'
+import { HeroCard } from '@renderer/components/ui/System'
 import { Input, Select } from '@renderer/components/ui/FormControls'
 import { DataTable } from '@renderer/components/ui/DataTable'
 import {
@@ -831,25 +832,18 @@ export function HrPage() {
 
       {/* HR KPI Summary Row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-        <div className="banking-hero rounded-2xl p-[var(--card-p)] flex flex-col justify-between gap-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-white/75 truncate">{month}</span>
-            <span className="w-8 h-8 rounded-xl bg-white/15 backdrop-blur-md flex items-center justify-center shrink-0">
-              <Icon icon={Wallet} size={18} />
-            </span>
-          </div>
-          <h3 className="text-sm font-semibold text-white/90">{t('hr.monthlyPayrollTotal')}</h3>
-          <div className="mt-0.5 flex items-baseline gap-1.5 tabular-nums">
-            <span className="text-xl font-bold tracking-tight">
-              {kpiStats.netTotalInt === null
-                ? t('dashboard.hiddenByRole')
-                : formatMoney(kpiStats.netTotalInt)}
-            </span>
-            {kpiStats.netTotalInt !== null && (
-              <span className="text-xs font-semibold text-white/75">{t('app.currency')}</span>
-            )}
-          </div>
-        </div>
+        <HeroCard
+          label={t('hr.monthlyPayrollTotal')}
+          value={
+            kpiStats.netTotalInt === null
+              ? t('dashboard.hiddenByRole')
+              : formatMoney(kpiStats.netTotalInt)
+          }
+          unit={kpiStats.netTotalInt === null ? undefined : t('app.currency')}
+          footer={<span className="text-[11.5px]">{month}</span>}
+        >
+          <Icon icon={Wallet} size={18} />
+        </HeroCard>
 
         <KpiCard
           subtitle={t('hr.employeesTab')}
