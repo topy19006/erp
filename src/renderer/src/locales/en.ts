@@ -1264,6 +1264,8 @@ export const en = {
       notClosed: 'Still open',
       closed: 'Order closed with its actual cost',
       print: 'Print PDF report',
+      exportXlsx: 'Export Excel',
+      exported: 'Spreadsheet saved',
       printed: 'Report saved as PDF'
     }
   },

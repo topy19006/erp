@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, CheckCircle2, ClipboardList, Clock, Factory, FileText, Layers, PackageMinus, Scale } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, ClipboardList, Clock, Factory, FileText, Layers, PackageMinus, Scale, Table as TableIcon } from 'lucide-react'
 import type {
   FloorBoardDto,
   FloorOrderRowDto,
@@ -982,6 +982,14 @@ function VarianceTab({
     onError: (err) => pushToast('error', errorMessage(err))
   })
 
+  const exportMut = useMutation({
+    mutationFn: () => window.api.exportFloorVarianceXlsx(orderId as number),
+    onSuccess: (res) => {
+      if (!res.canceled) pushToast('success', t('floor.variance.exported'))
+    },
+    onError: (err) => pushToast('error', errorMessage(err))
+  })
+
   const variance = varianceQ.data
   return (
     <Section
@@ -1011,6 +1019,9 @@ function VarianceTab({
               )}
               <Button variant="secondary" onClick={() => printMut.mutate()} disabled={printMut.isPending}>
                 <FileText size={14} /> {t('floor.variance.print')}
+              </Button>
+              <Button variant="secondary" onClick={() => exportMut.mutate()} disabled={exportMut.isPending}>
+                <TableIcon size={14} /> {t('floor.variance.exportXlsx')}
               </Button>
             </span>
           </div>

@@ -20,7 +20,7 @@ import {
 } from '@main/modules/production/materials'
 import { createTimeTicket, deleteTimeTicket, listTimeTickets } from '@main/modules/production/timeTickets'
 import { closeOrder, computeOrderVariance } from '@main/modules/production/variance'
-import { printOrderVariancePdf } from '@main/modules/production/varianceReport'
+import { exportOrderVarianceXlsx, printOrderVariancePdf } from '@main/modules/production/varianceReport'
 import {
   getOrderFloorDetail,
   getProductionBoard,
@@ -138,6 +138,21 @@ export function productionFloorHandlers(): IpcHandlerDef[] {
         })
         if (saveRes.canceled || !saveRes.filePath) return { canceled: true }
         await printOrderVariancePdf(ctx.sqlite, session.role, input.orderId, saveRes.filePath)
+        return { canceled: false, filePath: saveRes.filePath }
+      }
+    }),
+    command({
+      channel: 'production-floor:export-variance-xlsx',
+      input: ProductionOrderIdInput,
+      handler: async ({ ctx, session, input }) => {
+        const win = ctx.getMainWindow()
+        const saveRes = await dialog.showSaveDialog(win ?? undefined!, {
+          title: 'حفظ جدول الفعلي مقابل المقدّر Excel',
+          defaultPath: `variance-report-${input.orderId}.xlsx`,
+          filters: [{ name: 'Excel Workbook', extensions: ['xlsx'] }]
+        })
+        if (saveRes.canceled || !saveRes.filePath) return { canceled: true }
+        await exportOrderVarianceXlsx(ctx.sqlite, session.role, input.orderId, saveRes.filePath)
         return { canceled: false, filePath: saveRes.filePath }
       }
     }),

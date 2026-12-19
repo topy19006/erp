@@ -7,6 +7,7 @@ interface OverdueOrderRow {
   orderNumber: string
   dueDate: string
   customerName: string
+  daysLate: number
 }
 
 interface LowStockRow {
@@ -28,12 +29,24 @@ interface OverdueInvoiceRow {
  * Queries real-time operational alerts (overdue production orders, low-stock items,
  * and overdue unpaid invoices) using indexed SQLite queries.
  */
+/** حد التأخير اللي بعده بيطلع تنبيه تصعيدي (من الإعدادات، افتراضي 7 أيام). */
+export const CRITICAL_OVERDUE_DEFAULT_DAYS = 7
+
+function readCriticalOverdueDays(sqlite: Database.Database): number {
+  const row = sqlite
+    .prepare(`SELECT value FROM app_settings WHERE key = 'overdue_critical_days'`)
+    .get() as { value: string } | undefined
+  const parsed = Number(row?.value)
+  return Number.isFinite(parsed) && parsed > 0 ? parsed : CRITICAL_OVERDUE_DEFAULT_DAYS
+}
+
 export function getSmartAlerts(sqlite: Database.Database): SmartAlertDto[] {
   const alerts: SmartAlertDto[] = []
 
   const overdueOrders = sqlite
     .prepare(
-      `SELECT po.id, po.order_number AS orderNumber, po.due_date AS dueDate, c.name AS customerName
+      `SELECT po.id, po.order_number AS orderNumber, po.due_date AS dueDate, c.name AS customerName,
+              CAST(julianday(date('now', 'localtime')) - julianday(po.due_date) AS INTEGER) AS daysLate
        FROM production_orders po
        JOIN customers c ON c.id = po.customer_id
        WHERE po.deleted_at IS NULL
@@ -50,7 +63,31 @@ export function getSmartAlerts(sqlite: Database.Database): SmartAlertDto[] {
       type: 'overdue_order',
       severity: 'danger',
       title: row.orderNumber,
-      subtitle: `${row.customerName} • ${row.dueDate}`,
+      subtitle: `${row.customerName} • ${row.dueDate} · متأخر ${row.daysLate} يوم`,
+      route: '/workshop-floor'
+    })
+  }
+
+  // تنبيه تصعيدي: أمر عدّى حد التأخير المسموح (من الإعدادات، افتراضي 7 أيام)
+  const criticalDays = readCriticalOverdueDays(sqlite)
+  const critical = sqlite
+    .prepare(
+      `SELECT COUNT(*) AS cnt,
+              COALESCE(MAX(CAST(julianday(date('now', 'localtime')) - julianday(po.due_date) AS INTEGER)), 0) AS maxDays
+       FROM production_orders po
+       WHERE po.deleted_at IS NULL
+         AND po.status NOT IN ('delivered', 'cancelled')
+         AND CAST(julianday(date('now', 'localtime')) - julianday(po.due_date) AS INTEGER) >= ?`
+    )
+    .get(criticalDays) as { cnt: number; maxDays: number }
+
+  if (critical.cnt > 0) {
+    alerts.unshift({
+      id: 'overdue-critical-summary',
+      type: 'overdue_order',
+      severity: 'danger',
+      title: `${critical.cnt} أمر متأخر أكتر من ${criticalDays} أيام`,
+      subtitle: `أطول تأخير ${critical.maxDays} يوم — راجع أرض الورشة`,
       route: '/workshop-floor'
     })
   }

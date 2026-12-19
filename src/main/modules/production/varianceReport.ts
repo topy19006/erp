@@ -2,7 +2,7 @@ import type Database from 'better-sqlite3'
 import { writeFile } from 'fs/promises'
 import type { UserRole } from '@shared/constants'
 import { canViewCostAndProfit } from '@shared/constants'
-import { formatMoneyDisplay } from '@shared/money'
+import { formatMoneyDisplay, fromMoneyInt } from '@shared/money'
 import type { MaterialIssueDto, OrderVarianceDto, TimeSummaryDto } from '@shared/productionFloorContracts'
 import { canonicalFloorStatus } from '@shared/productionWorkflow'
 import { getMaterialSummary, listMaterialIssues } from './materials'
@@ -371,4 +371,91 @@ export async function printOrderVariancePdf(
   } finally {
     win.destroy()
   }
+}
+
+/** صفوف ورقة Excel لجدول الفعلي مقابل المقدّر (نقية عشان تتختبر). */
+export function buildVarianceWorkbookRows(data: VarianceReportData): Array<Array<string | number>> {
+  const rows: Array<Array<string | number>> = []
+  rows.push(['تقرير التكلفة الفعلية مقابل المقدّرة'])
+  rows.push(['أمر التشغيل', data.order.orderNumber])
+  rows.push(['العميل', data.order.customerName])
+  rows.push(['القسم', DEPARTMENT_LABELS[data.order.departmentLabel] ?? data.order.departmentLabel])
+  rows.push(['الكمية', data.order.qty])
+  rows.push(['الحالة', STATUS_LABELS[canonicalFloorStatus(data.order.status)] ?? data.order.status])
+  rows.push(['تاريخ البدء', data.order.startDate])
+  rows.push(['تاريخ التسليم', data.order.dueDate])
+  rows.push(['حالة الإغلاق', data.variance.closedAt ? 'مقفول' : 'مفتوح'])
+  rows.push(['تاريخ التقرير', data.generatedAt.slice(0, 10)])
+  rows.push([])
+  rows.push(['البند', 'المقدّر (ج.م)', 'الفعلي (ج.م)', 'الفرق (ج.م)', 'النسبة %'])
+  for (const line of data.variance.lines) {
+    rows.push([
+      CATEGORY_LABELS[line.category] ?? line.category,
+      Number(fromMoneyInt(line.estimatedInt).toFixed(2)),
+      Number(fromMoneyInt(line.actualInt).toFixed(2)),
+      Number(fromMoneyInt(line.varianceInt).toFixed(2)),
+      Number((line.variancePctInt / 100).toFixed(2))
+    ])
+  }
+  rows.push([
+    'الإجمالي',
+    data.variance.estimatedInt === null ? '—' : Number(fromMoneyInt(data.variance.estimatedInt).toFixed(2)),
+    data.variance.actualInt === null ? '—' : Number(fromMoneyInt(data.variance.actualInt).toFixed(2)),
+    data.variance.varianceInt === null ? '—' : Number(fromMoneyInt(data.variance.varianceInt).toFixed(2)),
+    data.variance.variancePctInt === null ? '—' : Number((data.variance.variancePctInt / 100).toFixed(2))
+  ])
+  rows.push([])
+  rows.push(['المواد المقدّرة (ج.م)', data.material.estimatedInt === null ? '—' : Number(fromMoneyInt(data.material.estimatedInt).toFixed(2))])
+  rows.push(['المواد المصروفة (ج.م)', data.material.issuedInt === null ? '—' : Number(fromMoneyInt(data.material.issuedInt).toFixed(2))])
+  rows.push(['نسبة الصرف %', Number((data.material.issuedPctInt / 100).toFixed(2))])
+  rows.push(['تكلفة العمالة الفعلية (ج.م)', data.time.actualLaborCostInt === null ? '—' : Number(fromMoneyInt(data.time.actualLaborCostInt).toFixed(2))])
+  rows.push(['الزمن المقدّر (دقيقة)', data.time.estimatedMinutes])
+  rows.push(['الزمن الفعلي (دقيقة)', data.time.actualMinutes])
+  rows.push([])
+  rows.push(['أذون صرف المواد'])
+  rows.push(['الإذن', 'التاريخ', 'الحالة', 'عدد البنود', 'التكلفة الفعلية (ج.م)'])
+  for (const issue of data.issues) {
+    rows.push([
+      issue.issueNumber,
+      issue.issueDate,
+      ISSUE_STATUS_LABELS[issue.status] ?? issue.status,
+      issue.lines.length,
+      issue.totalActualInt === null ? '—' : Number(fromMoneyInt(issue.totalActualInt).toFixed(2))
+    ])
+  }
+  rows.push([])
+  rows.push(['تذاكر وقت العمالة'])
+  rows.push(['العامل', 'المرحلة', 'التاريخ', 'الدقائق', 'القطع', 'تكلفة العمالة (ج.م)'])
+  for (const ticket of data.tickets) {
+    rows.push([
+      ticket.workerName,
+      ticket.stage,
+      ticket.workDate,
+      ticket.minutes,
+      ticket.pieces,
+      ticket.laborCostInt === null ? '—' : Number(fromMoneyInt(ticket.laborCostInt).toFixed(2))
+    ])
+  }
+  return rows
+}
+
+/** تصدير نفس جدول المقارنة لملف Excel بترتيب RTL. */
+export async function exportOrderVarianceXlsx(
+  sqlite: Database.Database,
+  role: UserRole,
+  orderId: number,
+  filePath: string
+): Promise<void> {
+  const ExcelJS = (await import('exceljs')).default
+  const data = collectVarianceReportData(sqlite, role, orderId)
+  const workbook = new ExcelJS.Workbook()
+  const sheet = workbook.addWorksheet('الفعلي مقابل المقدّر', { views: [{ rightToLeft: true }] })
+  for (const row of buildVarianceWorkbookRows(data)) {
+    sheet.addRow(row)
+  }
+  sheet.getRow(1).font = { bold: true, size: 14 }
+  sheet.columns.forEach((column) => {
+    column.width = 24
+  })
+  await workbook.xlsx.writeFile(filePath)
 }

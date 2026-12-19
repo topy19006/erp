@@ -22,7 +22,7 @@ import {
 } from '@main/modules/production/materials'
 import { createTimeTicket, getTimeSummary } from '@main/modules/production/timeTickets'
 import { closeOrder, computeOrderVariance } from '@main/modules/production/variance'
-import { buildVarianceReportHtml, collectVarianceReportData, escapeHtml, type VarianceReportData } from '@main/modules/production/varianceReport'
+import { buildVarianceReportHtml, buildVarianceWorkbookRows, collectVarianceReportData, escapeHtml, exportOrderVarianceXlsx, type VarianceReportData } from '@main/modules/production/varianceReport'
 
 function setup() {
   const ctx = openDatabase(':memory:')
@@ -674,5 +674,128 @@ describe('تقرير PDF — تماسك عدد البنود مع التكلفة 
     expect(html).toContain('MI-')
     expect(html).toContain('1,800.00')
     expect(withoutDataUrls(html)).not.toContain('NaN')
+  })
+})
+
+
+describe('تصدير Excel — جدول الفعلي مقابل المقدّر', () => {
+  it('٥) الصفوف فيها بيانات الأمر والبنود والإجمالي بأرقام مش نصوص منسّقة', () => {
+    const data: VarianceReportData = {
+      order: {
+        orderNumber: 'PO-2026-0202',
+        customerName: 'مصنع الدلتا',
+        departmentLabel: 'dtf',
+        status: 'completed',
+        qty: 500,
+        startDate: '2026-12-01',
+        dueDate: '2026-12-08'
+      },
+      variance: {
+        orderId: 202,
+        orderNumber: 'PO-2026-0202',
+        status: 'finishing',
+        rawStatus: 'completed',
+        estimatedInt: toMoneyInt(1000),
+        actualInt: toMoneyInt(1200),
+        varianceInt: toMoneyInt(200),
+        variancePctInt: 2000,
+        overBudget: true,
+        lines: [
+          {
+            category: 'materials',
+            estimatedInt: toMoneyInt(600),
+            actualInt: toMoneyInt(700),
+            varianceInt: toMoneyInt(100),
+            variancePctInt: 1667,
+            over: true
+          }
+        ],
+        closedAt: null,
+        materialIssueCount: 1,
+        ticketCount: 0
+      },
+      material: { estimatedInt: toMoneyInt(600), issuedInt: toMoneyInt(700), issuedPctInt: 11667 },
+      time: { estimatedMinutes: 120, actualMinutes: 90, actualVsEstimatedPctInt: 7500, actualLaborCostInt: toMoneyInt(300) },
+      issues: [
+        {
+          id: 5,
+          issueNumber: 'MI-2026-0005',
+          issueDate: '2026-12-02',
+          status: 'posted',
+          notes: '',
+          postedAt: null,
+          totalEstimatedInt: toMoneyInt(600),
+          totalActualInt: toMoneyInt(700),
+          lines: []
+        }
+      ],
+      tickets: [],
+      branding: { companyName: 'مطبعة علام', companyPhone: '', companyAddress: '', logoDataUrl: '', footerNote: '' },
+      generatedAt: '2026-12-19T21:00:00.000Z'
+    }
+
+    const rows = buildVarianceWorkbookRows(data)
+    const flat = rows.map((row) => row.join('|'))
+    expect(flat).toContain('أمر التشغيل|PO-2026-0202')
+    expect(flat).toContain('العميل|مصنع الدلتا')
+    expect(flat).toContain('القسم|طباعة DTF')
+
+    const headerIndex = rows.findIndex((row) => row[0] === 'البند')
+    expect(headerIndex).toBeGreaterThan(0)
+    expect(rows[headerIndex]).toEqual(['البند', 'المقدّر (ج.م)', 'الفعلي (ج.م)', 'الفرق (ج.م)', 'النسبة %'])
+    expect(rows[headerIndex + 1]).toEqual(['مواد', 600, 700, 100, 16.67])
+    expect(rows[headerIndex + 2]).toEqual(['الإجمالي', 1000, 1200, 200, 20])
+
+    // الأرقام بتطلع أرقام مش نصوص، ومفيش NaN
+    const numericCells = rows.flat().filter((cell) => typeof cell === 'number')
+    expect(numericCells.length).toBeGreaterThan(5)
+    expect(rows.flat().join('|')).not.toContain('NaN')
+
+    const issueRow = rows.find((row) => row[0] === 'MI-2026-0005')
+    expect(issueRow).toEqual(['MI-2026-0005', '2026-12-02', 'مُرحّل', 0, 700])
+  })
+})
+
+
+describe('تصدير Excel — الملف نفسه', () => {
+  it('٦) بيكتب ملف xlsx حقيقي بورقة RTL وصفوف مطابقة للبيانات', async () => {
+    const { sqlite, customerId, adminId, itemId } = setup()
+    const orderId = createOrder(sqlite, { customerId, status: 'completed' })
+    addCostLines(sqlite, orderId, [['ink', 400]])
+    const issue = createMaterialIssue(sqlite, adminId, 'storekeeper', {
+      orderId,
+      issueDate: '2026-12-19',
+      notes: '',
+      lines: [{ itemId, qty: 1, ownerType: 'own', locationCode: 'MAIN', note: '' }]
+    })
+    postMaterialIssue(sqlite, adminId, 'admin', issue.id) // 1 × 300 = 300
+
+    const { tmpdir } = await import('os')
+    const { join } = await import('path')
+    const filePath = join(tmpdir(), `variance-${Date.now()}.xlsx`)
+    await exportOrderVarianceXlsx(sqlite, 'admin', orderId, filePath)
+
+    const ExcelJS = (await import('exceljs')).default
+    const workbook = new ExcelJS.Workbook()
+    await workbook.xlsx.readFile(filePath)
+    const sheet = workbook.getWorksheet('الفعلي مقابل المقدّر')
+    expect(sheet).toBeTruthy()
+    expect(sheet!.views[0]?.rightToLeft).toBe(true)
+    const values: string[] = []
+    sheet!.eachRow((row) => {
+      const cells = row.values as unknown[]
+      values.push(
+        cells
+          .slice(1)
+          .map((cell) => String(cell ?? ''))
+          .join('|')
+      )
+    })
+    expect(values.some((line) => line.includes('أمر التشغيل'))).toBe(true)
+    expect(values.some((line) => line.startsWith('مواد|'))).toBe(true)
+    expect(values.some((line) => line.includes('الإجمالي'))).toBe(true)
+    const { unlinkSync } = await import('fs')
+    unlinkSync(filePath)
+    sqlite.close()
   })
 })
