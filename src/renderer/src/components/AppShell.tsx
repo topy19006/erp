@@ -13,6 +13,7 @@ import {
   Factory,
   KeyRound,
   Keyboard,
+  Calculator,
   LayoutDashboard,
   LogOut,
   Minus,
@@ -156,6 +157,7 @@ export function AppShell({ session, license, onLogout, children }: AppShellProps
       secondary: [
         { to: '/customers', label: t('nav.customers'), icon: <Icon icon={Users} size={16} /> },
         { to: '/sewing', label: t('nav.sewing'), icon: <Icon icon={Scissors} size={16} /> },
+        { to: '/costing', label: t('nav.costing'), icon: <Icon icon={Calculator} size={16} /> },
         { to: '/silk-screen', label: t('nav.silkScreen'), icon: <Icon icon={BookOpen} size={16} /> },
         { to: '/dtf', label: t('nav.dtf'), icon: <Icon icon={Printer} size={16} /> },
         { to: '/lc', label: t('nav.lc'), icon: <Icon icon={Scissors} size={16} /> },

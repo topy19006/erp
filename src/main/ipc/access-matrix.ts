@@ -39,6 +39,16 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   // الأدوار
   'roles:list': { kind: 'roles', roles: ['admin', 'manager'] },
 
+  // محرك التكلفة: الخامات والوصفات والنسخ المجمّدة
+  'costing:materials': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'costing:save-material': { kind: 'roles', roles: ['admin', 'manager'] },
+  'costing:delete-material': { kind: 'roles', roles: ['admin'] },
+  'costing:recipes': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'costing:save-recipe': { kind: 'roles', roles: ['admin', 'manager'] },
+  'costing:delete-recipe': { kind: 'roles', roles: ['admin'] },
+  'costing:compute': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'costing:snapshot': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+
   // الإعدادات
   'settings:list': { kind: 'roles', roles: ['admin', 'manager'] },
   'settings:update': { kind: 'roles', roles: ['admin'] },

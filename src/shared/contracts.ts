@@ -2516,6 +2516,16 @@ export interface IpcApi {
   }) => Promise<{ insertedCount: number; totalWageInt: number }>
   getSilkOrderSettlementSummary: (productionOrderId: number) => Promise<import('@main/modules/silkscreen/postings').SilkSettlementSummaryDto>
   recordSilkOrderPayment: (input: Parameters<typeof import('@main/modules/silkscreen/postings').recordSilkOrderPayment>[3]) => Promise<import('@main/modules/silkscreen/postings').SilkSettlementSummaryDto>
+  listCostMaterials: (department?: CostDepartmentKey) => Promise<CostMaterialDto[]>
+  saveCostMaterial: (input: z.infer<typeof SaveCostMaterialSchema>) => Promise<CostMaterialDto>
+  deleteCostMaterial: (id: number) => Promise<{ ok: boolean }>
+  listCostRecipes: (department?: CostDepartmentKey) => Promise<CostRecipeDto[]>
+  saveCostRecipe: (input: z.infer<typeof SaveCostRecipeSchema>) => Promise<CostRecipeDto>
+  deleteCostRecipe: (id: number) => Promise<{ ok: boolean }>
+  computeCost: (
+    input: z.infer<typeof ComputeCostSchema>
+  ) => Promise<CostEngineResult & { recipeId: number; recipeName: string; department: string }>
+  getCostSnapshot: (refType: 'order' | 'invoice', refId: number) => Promise<CostSnapshotDto | null>
 }
 
 export const ORDER_STATUS_LIST = ORDER_STATUSES
@@ -2528,3 +2538,125 @@ export type {
   UserRole
 }
 
+
+// ============================================================================
+// محرك التكلفة: خامات وأسعار + وصفات استهلاك + نسخ مجمّدة (snapshots)
+// ============================================================================
+
+import type { CostEngineResult } from './costEngine'
+
+export type CostDepartmentKey = 'silk_screen' | 'dtf' | 'lc' | 'sewing'
+
+export interface CostMaterialDto {
+  id: number
+  department: CostDepartmentKey
+  nameAr: string
+  nameEn: string
+  unit: string
+  unitPriceEgp: number
+  supplier: string
+  note: string
+  isActive: boolean
+  updatedAt: string
+}
+
+export interface CostRecipeLineDto {
+  id: number
+  materialId: number
+  materialName: string
+  materialUnit: string
+  scope: 'per_piece' | 'per_order'
+  qty: number
+  unit: string
+  note: string
+  /** تكلفة السطر بالجنيه لكل قطعة أو لكل أمر حسب النطاق. */
+  costEgp: number
+}
+
+export interface CostRecipeDto {
+  id: number
+  department: CostDepartmentKey
+  nameAr: string
+  nameEn: string
+  laborMinutesPerPiece: number
+  laborRatePerHourEgp: number
+  wastePct: number
+  overheadPerPieceEgp: number
+  overheadPerOrderEgp: number
+  marginPct: number
+  manualSellingPriceEgp: number | null
+  isDefault: boolean
+  isActive: boolean
+  note: string
+  updatedAt: string
+  lines: CostRecipeLineDto[]
+}
+
+export interface CostSnapshotDto {
+  id: number
+  refType: 'order' | 'invoice'
+  refId: number
+  department: string
+  recipeId: number | null
+  recipeName: string
+  qty: number
+  materialCostEgp: number
+  laborCostEgp: number
+  wasteCostEgp: number
+  overheadCostEgp: number
+  unitCostEgp: number
+  totalCostEgp: number
+  unitSellingEgp: number
+  totalSellingEgp: number
+  profitEgp: number
+  marginPct: number
+  createdAt: string
+}
+
+export const SaveCostMaterialSchema = z.object({
+  id: z.number().int().positive().optional(),
+  department: z.enum(['silk_screen', 'dtf', 'lc', 'sewing']),
+  nameAr: z.string().trim().min(1).max(120),
+  nameEn: z.string().trim().max(120).default(''),
+  unit: z.enum(['kg', 'g', 'l', 'ml', 'm', 'm2', 'piece', 'sheet']),
+  unitPriceEgp: z.number().min(0).max(10_000_000),
+  supplier: z.string().trim().max(120).default(''),
+  note: z.string().trim().max(300).default(''),
+  isActive: z.boolean().default(true)
+})
+
+export const CostRecipeLineSchema = z.object({
+  materialId: z.number().int().positive(),
+  scope: z.enum(['per_piece', 'per_order']),
+  qty: z.number().min(0).max(1_000_000),
+  unit: z.enum(['g', 'kg', 'ml', 'l', 'cm', 'm', 'cm2', 'm2', 'piece', 'sheet']),
+  note: z.string().trim().max(200).default('')
+})
+
+export const SaveCostRecipeSchema = z.object({
+  id: z.number().int().positive().optional(),
+  department: z.enum(['silk_screen', 'dtf', 'lc', 'sewing']),
+  nameAr: z.string().trim().min(1).max(120),
+  nameEn: z.string().trim().max(120).default(''),
+  laborMinutesPerPiece: z.number().min(0).max(100_000),
+  laborRatePerHourEgp: z.number().min(0).max(1_000_000),
+  wastePct: z.number().min(0).max(100),
+  overheadPerPieceEgp: z.number().min(0).max(1_000_000),
+  overheadPerOrderEgp: z.number().min(0).max(10_000_000),
+  marginPct: z.number().min(0).max(1000),
+  manualSellingPriceEgp: z.number().min(0).max(1_000_000).nullable().default(null),
+  isDefault: z.boolean().default(false),
+  note: z.string().trim().max(300).default(''),
+  lines: z.array(CostRecipeLineSchema).max(100)
+})
+
+export const ComputeCostSchema = z.object({
+  recipeId: z.number().int().positive(),
+  qty: z.number().int().min(1).max(1_000_000),
+  manualSellingPriceEgp: z.number().min(0).max(1_000_000).nullable().optional()
+})
+
+export const CostSnapshotRefSchema = z.object({
+  refType: z.enum(['order', 'invoice']),
+  refId: z.number().int().positive()
+})

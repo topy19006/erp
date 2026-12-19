@@ -1,5 +1,6 @@
 import Decimal from 'decimal.js'
 import type Database from 'better-sqlite3'
+import { captureOrderCostSnapshot } from '@main/modules/costing/service'
 import { z } from 'zod'
 import { canViewCostAndProfit, type BomGroup, type SkillLevel, type UserRole } from '@shared/constants'
 import type {
@@ -1039,6 +1040,7 @@ export function transitionSewingOrderStatus(
     newValue: { status: input.nextStatus, reason: input.reason }
   })
 
+  captureOrderCostSnapshot(sqlite, po.id, actorUserId)
   return getSewingOrderFullDetail(sqlite, role, po.id).order
 }
 

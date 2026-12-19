@@ -1,5 +1,6 @@
 import Decimal from 'decimal.js'
 import type Database from 'better-sqlite3'
+import { captureOrderCostSnapshot } from '@main/modules/costing/service'
 import { canViewCostAndProfit, type UserRole } from '@shared/constants'
 import { MONEY_SCALE, multiplyQtyByMoney, toMoneyInt, toQtyInt } from '@shared/money'
 import { writeAuditLog } from '@main/services/audit'
@@ -233,6 +234,8 @@ export function createDtfOrderV2(
       recordId: String(orderId),
       newValue: { orderNumber, status, totalQty }
     })
+
+    captureOrderCostSnapshot(sqlite, orderId, actorUserId)
 
     return getDtfOrderDetailV2(sqlite, role, orderId)
   })

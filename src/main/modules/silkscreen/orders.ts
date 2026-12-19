@@ -1,7 +1,8 @@
 import Decimal from 'decimal.js'
 import type Database from 'better-sqlite3'
+import { captureOrderCostSnapshot } from '@main/modules/costing/service'
 import { canViewCostAndProfit, type UserRole } from '@shared/constants'
-import { MONEY_SCALE, multiplyQtyByMoney, toMoneyInt, toQtyInt } from '@shared/money'
+import { MONEY_SCALE, multiplyQtyByMoney, toQtyInt } from '@shared/money'
 import { writeAuditLog } from '@main/services/audit'
 import { executeInventoryOperation } from '@main/modules/inventory/service'
 import {
@@ -193,7 +194,7 @@ export function createSilkOrderV2(
         orderId,
         input.designName,
         sortedColors.length,
-        toMoneyInt(engineInput.defectRatePct),
+        Math.round(engineInput.defectRatePct * 100),
         input.sourceType,
         input.sewingOrderId ?? null,
         input.productName,
@@ -300,6 +301,8 @@ export function createSilkOrderV2(
       recordId: String(orderId),
       newValue: { orderNumber, status, totalQty }
     })
+
+    captureOrderCostSnapshot(sqlite, orderId, actorUserId)
 
     return getSilkOrderDetailV2(sqlite, role, orderId)
   })

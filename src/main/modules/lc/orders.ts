@@ -1,5 +1,6 @@
 import Decimal from 'decimal.js'
 import type Database from 'better-sqlite3'
+import { captureOrderCostSnapshot } from '@main/modules/costing/service'
 import { canViewCostAndProfit, type UserRole } from '@shared/constants'
 import { toMoneyInt } from '@shared/money'
 import { writeAuditLog } from '@main/services/audit'
@@ -245,6 +246,8 @@ export function createLcOrder(
       recordId: String(orderId),
       newValue: { orderNumber, totalEstCostInt, lineCount: input.lines.length }
     })
+
+    captureOrderCostSnapshot(sqlite, orderId, actorUserId)
 
     return { orderId, orderNumber }
   })

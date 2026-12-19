@@ -1,5 +1,6 @@
 import Database from 'better-sqlite3'
 import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3'
+import { toMoneyInt, toQtyInt } from '@shared/money'
 import * as schema from './schema'
 
 export type AppDb = BetterSQLite3Database<typeof schema>
@@ -2726,6 +2727,81 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_silk_pay_order ON silk_order_payments(production_order_id);
   `)
 
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS cost_materials (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      department TEXT NOT NULL,
+      name_ar TEXT NOT NULL,
+      name_en TEXT NOT NULL DEFAULT '',
+      unit TEXT NOT NULL,
+      unit_price_int INTEGER NOT NULL DEFAULT 0,
+      supplier TEXT NOT NULL DEFAULT '',
+      note TEXT NOT NULL DEFAULT '',
+      is_active INTEGER NOT NULL DEFAULT 1,
+      updated_at TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_cost_materials_dept ON cost_materials(department, is_active);
+
+    CREATE TABLE IF NOT EXISTS cost_recipes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      department TEXT NOT NULL,
+      name_ar TEXT NOT NULL,
+      name_en TEXT NOT NULL DEFAULT '',
+      labor_minutes_per_piece_x1000 INTEGER NOT NULL DEFAULT 0,
+      labor_rate_per_hour_int INTEGER NOT NULL DEFAULT 0,
+      waste_pct_x100 INTEGER NOT NULL DEFAULT 0,
+      overhead_per_piece_int INTEGER NOT NULL DEFAULT 0,
+      overhead_per_order_int INTEGER NOT NULL DEFAULT 0,
+      margin_pct_x100 INTEGER NOT NULL DEFAULT 0,
+      manual_selling_price_int INTEGER,
+      is_default INTEGER NOT NULL DEFAULT 0,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      note TEXT NOT NULL DEFAULT '',
+      updated_at TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_cost_recipes_dept ON cost_recipes(department, is_active);
+
+    CREATE TABLE IF NOT EXISTS cost_recipe_lines (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      recipe_id INTEGER NOT NULL REFERENCES cost_recipes(id) ON DELETE CASCADE,
+      material_id INTEGER NOT NULL REFERENCES cost_materials(id),
+      scope TEXT NOT NULL DEFAULT 'per_piece',
+      qty_x1000 INTEGER NOT NULL DEFAULT 0,
+      unit TEXT NOT NULL,
+      note TEXT NOT NULL DEFAULT '',
+      sort_order INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS idx_cost_recipe_lines_recipe ON cost_recipe_lines(recipe_id);
+
+    CREATE TABLE IF NOT EXISTS cost_snapshots (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      ref_type TEXT NOT NULL,
+      ref_id INTEGER NOT NULL,
+      department TEXT NOT NULL,
+      recipe_id INTEGER,
+      recipe_name TEXT NOT NULL DEFAULT '',
+      qty INTEGER NOT NULL,
+      material_cost_int INTEGER NOT NULL DEFAULT 0,
+      labor_cost_int INTEGER NOT NULL DEFAULT 0,
+      waste_cost_int INTEGER NOT NULL DEFAULT 0,
+      overhead_cost_int INTEGER NOT NULL DEFAULT 0,
+      unit_cost_int INTEGER NOT NULL DEFAULT 0,
+      total_cost_int INTEGER NOT NULL DEFAULT 0,
+      unit_selling_int INTEGER NOT NULL DEFAULT 0,
+      total_selling_int INTEGER NOT NULL DEFAULT 0,
+      profit_int INTEGER NOT NULL DEFAULT 0,
+      margin_pct_int INTEGER NOT NULL DEFAULT 0,
+      payload_json TEXT NOT NULL DEFAULT '{}',
+      created_at TEXT NOT NULL,
+      created_by INTEGER
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_cost_snapshots_ref ON cost_snapshots(ref_type, ref_id);
+  `)
+
+  seedCostCatalog(sqlite)
+
   const rpCount = (sqlite.prepare(`SELECT COUNT(*) AS cnt FROM role_permissions`).get() as { cnt: number }).cnt
   if (rpCount === 0) {
     const insRp = sqlite.prepare(
@@ -2747,5 +2823,168 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
         insRp.run(rName, mod, isSys ? 0 : v, isSys ? 0 : c, isSys ? 0 : e, isSys ? 0 : d, isSys ? 0 : a, isSys ? 0 : ex)
       }
     }
+  }
+}
+
+/**
+ * بذرة كتالوج التكلفة: خامات ووصفات افتراضية لكل قسم.
+ * كل الأسعار مبدئية وقابلة للتعديل من شاشة «الخامات والأسعار»، وما فيهاش أي رقم مثبت في الكود
+ * بعد أول تعديل من المستخدم.
+ */
+function seedCostCatalog(sqlite: Database.Database): void {
+  const count = (sqlite.prepare(`SELECT COUNT(*) AS cnt FROM cost_materials`).get() as { cnt: number }).cnt
+  if (count > 0) return
+  const nowIso = new Date().toISOString()
+  const insMaterial = sqlite.prepare(
+    `INSERT INTO cost_materials (department, name_ar, name_en, unit, unit_price_int, supplier, note, is_active, updated_at, created_at)
+     VALUES (?, ?, ?, ?, ?, '', ?, 1, ?, ?)`
+  )
+  const materials: Array<[string, string, string, string, number, string]> = [
+    ['silk_screen', 'حبر بلاستيزول', 'Plastisol ink', 'kg', 320, 'سعر مبدئي — عدّله'],
+    ['silk_screen', 'حبر أبيض', 'White ink', 'kg', 340, 'سعر مبدئي — عدّله'],
+    ['silk_screen', 'إيمولشن / حساس', 'Emulsion', 'kg', 450, 'سعر مبدئي — عدّله'],
+    ['silk_screen', 'مزيل إيمولشن', 'Emulsion remover', 'l', 90, 'سعر مبدئي — عدّله'],
+    ['silk_screen', 'منظف شاشات', 'Screen wash', 'l', 70, 'سعر مبدئي — عدّله'],
+    ['silk_screen', 'مخفف', 'Reducer', 'l', 60, 'سعر مبدئي — عدّله'],
+    ['silk_screen', 'مانع هجرة', 'Anti-migration blocker', 'kg', 280, 'للبوليستر'],
+    ['silk_screen', 'حرير / شبك', 'Mesh fabric', 'm', 85, 'سعر مبدئي — عدّله'],
+    ['silk_screen', 'فيلم', 'Film', 'sheet', 12, 'سعر مبدئي — عدّله'],
+    ['silk_screen', 'شبلونة', 'Screen frame', 'piece', 200, 'سعر مبدئي — عدّله'],
+    ['silk_screen', 'لاصق', 'Tape / adhesive', 'l', 45, 'سعر مبدئي — عدّله'],
+    ['silk_screen', 'تنر / بنزين', 'Thinner / benzine', 'l', 35, 'سعر مبدئي — عدّله'],
+    ['dtf', 'فيلم DTF', 'DTF film', 'm', 65, 'سعر مبدئي — عدّله'],
+    ['dtf', 'حبر CMYK', 'CMYK ink', 'l', 1200, 'سعر مبدئي — عدّله'],
+    ['dtf', 'حبر أبيض DTF', 'DTF white ink', 'l', 1500, 'سعر مبدئي — عدّله'],
+    ['dtf', 'بودرة / بادر', 'DTF powder', 'kg', 400, 'سعر مبدئي — عدّله'],
+    ['dtf', 'ورق سيلوفان', 'Transfer paper', 'm', 8, 'سعر مبدئي — عدّله'],
+    ['lc', 'فينيل', 'Vinyl', 'm2', 40, 'سعر مبدئي — عدّله'],
+    ['lc', 'أكريليك', 'Acrylic sheet', 'sheet', 120, 'سعر مبدئي — عدّله'],
+    ['lc', 'لاصق فينيل', 'Vinyl adhesive', 'm', 25, 'سعر مبدئي — عدّله'],
+    ['lc', 'شفرة / سلاح', 'Blade', 'piece', 15, 'سعر مبدئي — عدّله'],
+    ['sewing', 'خيوط', 'Thread spool', 'piece', 18, 'سعر مبدئي — عدّله'],
+    ['sewing', 'أزرار', 'Buttons', 'piece', 1.5, 'سعر مبدئي — عدّله'],
+    ['sewing', 'سحابات', 'Zippers', 'piece', 4, 'سعر مبدئي — عدّله'],
+    ['sewing', 'تغليف', 'Packaging', 'piece', 0.75, 'سعر مبدئي — عدّله']
+  ]
+  const idByName = new Map<string, number>()
+  for (const [dept, nameAr, nameEn, unit, price, note] of materials) {
+    const info = insMaterial.run(dept, nameAr, nameEn, unit, toMoneyInt(price), note, nowIso, nowIso)
+    idByName.set(`${dept}:${nameAr}`, Number(info.lastInsertRowid))
+  }
+
+  const insRecipe = sqlite.prepare(
+    `INSERT INTO cost_recipes (department, name_ar, name_en, labor_minutes_per_piece_x1000, labor_rate_per_hour_int,
+      waste_pct_x100, overhead_per_piece_int, overhead_per_order_int, margin_pct_x100, manual_selling_price_int,
+      is_default, is_active, note, updated_at, created_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NULL, 1, 1, ?, ?, ?)`
+  )
+  const insLine = sqlite.prepare(
+    `INSERT INTO cost_recipe_lines (recipe_id, material_id, scope, qty_x1000, unit, note, sort_order)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`
+  )
+
+  const recipes: Array<{
+    dept: string
+    nameAr: string
+    nameEn: string
+    laborMin: number
+    rate: number
+    wastePct: number
+    ohPiece: number
+    ohOrder: number
+    marginPct: number
+    note: string
+    lines: Array<[string, 'per_piece' | 'per_order', number, string, string]>
+  }> = [
+    {
+      dept: 'silk_screen',
+      nameAr: 'سلك سكرين — قطن لون واحد',
+      nameEn: 'Silk screen — one colour on cotton',
+      laborMin: 0.6,
+      rate: 45,
+      wastePct: 5,
+      ohPiece: 0.5,
+      ohOrder: 150,
+      marginPct: 30,
+      note: '٤ جرام حبر للقطعة، شبلونة وفيلم على الأمر',
+      lines: [
+        ['حبر بلاستيزول', 'per_piece', 4, 'g', 'حبر اللون'],
+        ['إيمولشن / حساس', 'per_order', 40, 'g', 'تحضير الشبلونة'],
+        ['فيلم', 'per_order', 1, 'sheet', 'فيلم التصميم'],
+        ['مخفف', 'per_piece', 0.5, 'ml', 'تخفيف الحبر']
+      ]
+    },
+    {
+      dept: 'dtf',
+      nameAr: 'DTF — طبعة A4',
+      nameEn: 'DTF — A4 transfer',
+      laborMin: 0.4,
+      rate: 45,
+      wastePct: 8,
+      ohPiece: 0.4,
+      ohOrder: 0,
+      marginPct: 30,
+      note: 'فيلم وحبر وبودرة للطبعة',
+      lines: [
+        ['فيلم DTF', 'per_piece', 30, 'cm', 'طول الطبعة'],
+        ['حبر CMYK', 'per_piece', 1.2, 'ml', 'حبر ملون'],
+        ['بودرة / بادر', 'per_piece', 2, 'g', 'بودرة التثبيت']
+      ]
+    },
+    {
+      dept: 'lc',
+      nameAr: 'قص ونقش — فينيل',
+      nameEn: 'Laser / cutter — vinyl',
+      laborMin: 1.5,
+      rate: 45,
+      wastePct: 5,
+      ohPiece: 0.3,
+      ohOrder: 0,
+      marginPct: 30,
+      note: 'مساحة الفينيل للقطعة',
+      lines: [
+        ['فينيل', 'per_piece', 300, 'cm2', 'مساحة القص'],
+        ['شفرة / سلاح', 'per_order', 0.1, 'piece', 'استهلاك السلاح']
+      ]
+    },
+    {
+      dept: 'sewing',
+      nameAr: 'خياطة — تيشيرت',
+      nameEn: 'Sewing — t-shirt',
+      laborMin: 6,
+      rate: 45,
+      wastePct: 3,
+      ohPiece: 1,
+      ohOrder: 0,
+      marginPct: 25,
+      note: 'خيوط وأزرار وتغليف + وقت الخياطة',
+      lines: [
+        ['خيوط', 'per_piece', 0.05, 'piece', 'بكرة لكل ٢٠ قطعة'],
+        ['تغليف', 'per_piece', 1, 'piece', 'كيس تغليف']
+      ]
+    }
+  ]
+
+  for (const r of recipes) {
+    const info = insRecipe.run(
+      r.dept,
+      r.nameAr,
+      r.nameEn,
+      toQtyInt(r.laborMin),
+      toMoneyInt(r.rate),
+      Math.round(r.wastePct * 100),
+      toMoneyInt(r.ohPiece),
+      toMoneyInt(r.ohOrder),
+      Math.round(r.marginPct * 100),
+      r.note,
+      nowIso,
+      nowIso
+    )
+    const recipeId = Number(info.lastInsertRowid)
+    r.lines.forEach(([materialName, scope, qty, unit, note], index) => {
+      const materialId = idByName.get(`${r.dept}:${materialName}`)
+      if (!materialId) return
+      insLine.run(recipeId, materialId, scope, toQtyInt(qty), unit, note, index)
+    })
   }
 }

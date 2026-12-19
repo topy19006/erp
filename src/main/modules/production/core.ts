@@ -1,5 +1,6 @@
 import Decimal from 'decimal.js'
 import type Database from 'better-sqlite3'
+import { captureOrderCostSnapshot } from '@main/modules/costing/service'
 import { writeFile } from 'fs/promises'
 import { canViewCostAndProfit, type Department, type UserRole } from '@shared/constants'
 import type {
@@ -188,6 +189,8 @@ export function createProductionOrderWithStrategy<Input>(
     }
 
     params.insertDetails(id)
+
+    captureOrderCostSnapshot(sqlite, id, actorUserId)
 
     writeAuditLog(sqlite, {
       userId: actorUserId,

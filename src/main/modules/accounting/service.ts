@@ -1,5 +1,6 @@
 import Decimal from 'decimal.js'
 import type Database from 'better-sqlite3'
+import { captureInvoiceCostSnapshot } from '@main/modules/costing/service'
 import { getMappedAccountCode } from './accountMapping'
 import { writeFile } from 'fs/promises'
 import type {
@@ -459,6 +460,7 @@ export function createAndIssueInvoice(
          VALUES (?, ?, ?, ?)`
       )
       .run(id, subtotalAmountInt, vatAmountInt, vatRatePctInt)
+    captureInvoiceCostSnapshot(sqlite, id, input.productionOrderId ?? null, actorUserId)
     sqlite.prepare(`UPDATE customers SET balance_int = balance_int + ? WHERE id = ?`).run(totalAmountInt, input.customerId)
     const lines: JournalLineInput[] = [
       { accountCode: getMappedAccountCode(sqlite, 'accounts_receivable'), debitInt: totalAmountInt, creditInt: 0 },

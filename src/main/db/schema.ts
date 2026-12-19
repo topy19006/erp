@@ -2189,3 +2189,101 @@ export const creditNoteLines = sqliteTable('credit_note_lines', {
   description: text('description').notNull().default(''),
   amountInt: integer('amount_int').notNull().default(0)
 })
+
+/** كتالوج الخامات وأسعارها لكل قسم (محرك التكلفة). */
+export const costMaterials = sqliteTable(
+  'cost_materials',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    department: text('department').notNull(),
+    nameAr: text('name_ar').notNull(),
+    nameEn: text('name_en').notNull().default(''),
+    unit: text('unit').notNull(),
+    unitPriceInt: integer('unit_price_int').notNull().default(0),
+    supplier: text('supplier').notNull().default(''),
+    note: text('note').notNull().default(''),
+    isActive: integer('is_active').notNull().default(1),
+    updatedAt: text('updated_at').notNull(),
+    createdAt: text('created_at').notNull()
+  },
+  (table) => ({
+    deptIdx: index('idx_cost_materials_dept').on(table.department, table.isActive)
+  })
+)
+
+/** وصفة الاستهلاك لكل نوع شغل: بنود الخامات + العمالة + الهالك + الثابت. */
+export const costRecipes = sqliteTable(
+  'cost_recipes',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    department: text('department').notNull(),
+    nameAr: text('name_ar').notNull(),
+    nameEn: text('name_en').notNull().default(''),
+    laborMinutesPerPieceX1000: integer('labor_minutes_per_piece_x1000').notNull().default(0),
+    laborRatePerHourInt: integer('labor_rate_per_hour_int').notNull().default(0),
+    wastePctX100: integer('waste_pct_x100').notNull().default(0),
+    overheadPerPieceInt: integer('overhead_per_piece_int').notNull().default(0),
+    overheadPerOrderInt: integer('overhead_per_order_int').notNull().default(0),
+    marginPctX100: integer('margin_pct_x100').notNull().default(0),
+    manualSellingPriceInt: integer('manual_selling_price_int'),
+    isDefault: integer('is_default').notNull().default(0),
+    isActive: integer('is_active').notNull().default(1),
+    note: text('note').notNull().default(''),
+    updatedAt: text('updated_at').notNull(),
+    createdAt: text('created_at').notNull()
+  },
+  (table) => ({
+    deptIdx: index('idx_cost_recipes_dept').on(table.department, table.isActive)
+  })
+)
+
+export const costRecipeLines = sqliteTable(
+  'cost_recipe_lines',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    recipeId: integer('recipe_id')
+      .notNull()
+      .references(() => costRecipes.id),
+    materialId: integer('material_id')
+      .notNull()
+      .references(() => costMaterials.id),
+    scope: text('scope').notNull().default('per_piece'),
+    qtyX1000: integer('qty_x1000').notNull().default(0),
+    unit: text('unit').notNull(),
+    note: text('note').notNull().default(''),
+    sortOrder: integer('sort_order').notNull().default(0)
+  },
+  (table) => ({
+    recipeIdx: index('idx_cost_recipe_lines_recipe').on(table.recipeId)
+  })
+)
+
+/** نسخة مجمّدة من تكلفة أمر/فاتورة وقت الإنشاء — التقارير القديمة ما تتغيرش. */
+export const costSnapshots = sqliteTable(
+  'cost_snapshots',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    refType: text('ref_type').notNull(),
+    refId: integer('ref_id').notNull(),
+    department: text('department').notNull(),
+    recipeId: integer('recipe_id'),
+    recipeName: text('recipe_name').notNull().default(''),
+    qty: integer('qty').notNull(),
+    materialCostInt: integer('material_cost_int').notNull().default(0),
+    laborCostInt: integer('labor_cost_int').notNull().default(0),
+    wasteCostInt: integer('waste_cost_int').notNull().default(0),
+    overheadCostInt: integer('overhead_cost_int').notNull().default(0),
+    unitCostInt: integer('unit_cost_int').notNull().default(0),
+    totalCostInt: integer('total_cost_int').notNull().default(0),
+    unitSellingInt: integer('unit_selling_int').notNull().default(0),
+    totalSellingInt: integer('total_selling_int').notNull().default(0),
+    profitInt: integer('profit_int').notNull().default(0),
+    marginPctInt: integer('margin_pct_int').notNull().default(0),
+    payloadJson: text('payload_json').notNull().default('{}'),
+    createdAt: text('created_at').notNull(),
+    createdBy: integer('created_by')
+  },
+  (table) => ({
+    refIdx: index('idx_cost_snapshots_ref').on(table.refType, table.refId)
+  })
+)
