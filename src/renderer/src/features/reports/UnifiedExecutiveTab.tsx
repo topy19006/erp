@@ -1,10 +1,13 @@
 import { useEffect, useRef, useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
+import { useTranslation } from 'react-i18next'
 import * as echarts from 'echarts'
 import { FileDown, FileSpreadsheet, Layers } from 'lucide-react'
 import { Button } from '@renderer/components/ui/Button'
 import { Input, Select } from '@renderer/components/ui/FormControls'
 import { KpiCard } from '@renderer/components/ui/Feedback'
+import { Icon } from '@renderer/components/ui/Icon'
+import { Section } from '@renderer/components/ui/Layout'
 import { localIsoDate } from '@renderer/lib/format'
 
 const DEPT_LABELS: Record<string, string> = {
@@ -21,6 +24,7 @@ function cssVar(name: string, fallback = '#0b7a57') {
 }
 
 export function UnifiedExecutiveTab() {
+  const { t } = useTranslation()
   const today = localIsoDate()
   const [fromDate, setFromDate] = useState(`${today.slice(0, 4)}-01-01`)
   const [toDate, setToDate] = useState(today)
@@ -165,16 +169,21 @@ export function UnifiedExecutiveTab() {
   const rep = repQ.data
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="sys-card p-[var(--card-p)] flex flex-wrap items-end gap-3">
-        <Input label="من" type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
-        <Input label="إلى" type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
-        <Select label="القسم" value={department} onChange={(e) => setDepartment(e.target.value)}>
-          <option value="">كل الأقسام</option>
-          <option value="sewing">الخياطة</option>
-          <option value="silkscreen">السلك سكرين</option>
-          <option value="dtf">DTF</option>
-          <option value="lc">القص والنقش</option>
+    <Section
+      icon={<Icon icon={Layers} size={15} />}
+      title={t('reports.execTitle')}
+      hint={t('reports.execHint')}
+      bodyClassName="flex flex-col gap-4"
+    >
+      <div className="flex flex-wrap items-end gap-3">
+        <Input label={t('reports.execFrom')} type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+        <Input label={t('reports.execTo')} type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
+        <Select label={t('reports.execDepartment')} value={department} onChange={(e) => setDepartment(e.target.value)}>
+          <option value="">{t('reports.execAllDepartments')}</option>
+          <option value="sewing">{t('departments.sewing_own')}</option>
+          <option value="silkscreen">{t('departments.silk_screen')}</option>
+          <option value="dtf">{t('departments.dtf')}</option>
+          <option value="lc">{t('departments.lc')}</option>
         </Select>
         <label className="flex items-center gap-2 text-[13px] pb-2 text-text-muted">
           <input
@@ -183,7 +192,7 @@ export function UnifiedExecutiveTab() {
             onChange={(e) => setIncludeElim(e.target.checked)}
             className="w-4 h-4 rounded accent-primary"
           />
-          تضمين المقاصة الداخلية
+          {t('reports.execIncludeElimination')}
         </label>
         <div className="flex items-center gap-2 pb-0.5">
           <Button
@@ -354,6 +363,6 @@ export function UnifiedExecutiveTab() {
           )}
         </div>
       )}
-    </div>
+    </Section>
   )
 }

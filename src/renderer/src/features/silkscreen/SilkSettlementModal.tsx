@@ -6,6 +6,7 @@ import { fromMoneyInt } from '@shared/money'
 import { Button } from '@renderer/components/ui/Button'
 import { Input, Select } from '@renderer/components/ui/FormControls'
 import { Modal } from '@renderer/components/ui/Modal'
+import { KpiTile, TotalBar } from '@renderer/components/ui/SystemV2'
 import { useToastStore } from '@renderer/components/ui/Toast'
 import { localIsoDate } from '@renderer/lib/format'
 
@@ -80,21 +81,18 @@ export function SilkSettlementModal({
     >
       {s && (
         <div className="space-y-4 text-xs">
-          <div className="p-3 rounded-lg bg-surface-subtle border border-border grid grid-cols-3 gap-2">
-            <div>
-              <div className="text-text-muted">{t('silkscreen.settleTotalDue')}</div>
-              <strong className="text-sm">{fromMoneyInt(s.totalDueInt).toFixed(2)} {t('common.currencyEgp')}</strong>
-            </div>
-            <div>
-              <div className="text-text-muted">{t('silkscreen.settlePaid')}</div>
-              <strong className="text-sm text-emerald-700">
-                {fromMoneyInt(s.totalPaidInt).toFixed(2)} {t('common.currencyEgp')}
-              </strong>
-            </div>
-            <div>
-              <div className="text-text-muted">{t('silkscreen.settleRemaining')}</div>
-              <strong className="text-sm text-rose-700">{remEgp.toFixed(2)} {t('common.currencyEgp')}</strong>
-            </div>
+          <TotalBar
+            label={t('silkscreen.settleRemaining')}
+            amount={remEgp.toFixed(2)}
+            currency={t('common.currencyEgp')}
+            splits={[
+              { label: t('silkscreen.settleTotalDue'), value: fromMoneyInt(s.totalDueInt).toFixed(2) },
+              { label: t('silkscreen.settlePaid'), value: fromMoneyInt(s.totalPaidInt).toFixed(2) }
+            ]}
+          />
+          <div className="grid grid-cols-2 gap-2.5">
+            <KpiTile label={t('silkscreen.settleTotalDue')} value={fromMoneyInt(s.totalDueInt).toFixed(2)} unit={t('common.currencyEgp')} />
+            <KpiTile label={t('silkscreen.settlePaid')} value={fromMoneyInt(s.totalPaidInt).toFixed(2)} unit={t('common.currencyEgp')} tone="primary" />
           </div>
 
           <div className="grid grid-cols-2 gap-3">
@@ -134,16 +132,16 @@ export function SilkSettlementModal({
           </div>
           <Input label={t('silkscreen.settleNotes')} value={notes} onChange={(e) => setNotes(e.target.value)} />
 
-          <div className="flex items-center justify-between p-2.5 rounded-lg bg-surface-subtle border border-border">
+          <div className="sys-notice">
             <span>{t('silkscreen.settleAfterPayment')}</span>
-            <strong className={postRem === 0 ? 'text-emerald-700' : 'text-amber-700'}>
+            <b className="tabular-nums" style={{ color: postRem === 0 ? 'var(--primary)' : 'var(--warning)' }}>
               {postRem.toFixed(2)} {t('common.currencyEgp')}
-            </strong>
+            </b>
           </div>
 
           <div className="flex justify-end gap-2">
             <Button variant="ghost" type="button" onClick={onClose}>
-              إغلاق
+              {t('common.close')}
             </Button>
             <Button
               type="button"
@@ -161,14 +159,14 @@ export function SilkSettlementModal({
               {s.payments.map((p) => (
                 <div
                   key={p.id}
-                  className="flex items-center justify-between p-2 rounded bg-surface-subtle border border-border"
+                  className="flex items-center justify-between px-3 h-9 rounded-[var(--radius-control)] bg-surface border border-border text-[12.5px]"
                 >
-                  <span>
+                  <span className="text-text-muted">
                     {p.paymentDate} — {p.cashBoxName} ({p.paymentMethod})
                   </span>
-                  <strong className="text-emerald-700">
-                    {fromMoneyInt(p.amountInt).toFixed(2)} ج.م
-                  </strong>
+                  <b className="tabular-nums" style={{ color: 'var(--primary)' }}>
+                    {fromMoneyInt(p.amountInt).toFixed(2)} {t('common.currencyEgp')}
+                  </b>
                 </div>
               ))}
             </div>

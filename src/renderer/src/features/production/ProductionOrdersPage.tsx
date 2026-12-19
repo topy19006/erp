@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import type { ColumnDef } from '@tanstack/react-table'
-import { LayoutGrid, List, Plus, Printer, Receipt, XCircle } from 'lucide-react'
+import { Factory, LayoutGrid, List, Plus, Printer, Receipt, XCircle } from 'lucide-react'
 import { DEPARTMENTS, type Department } from '@shared/constants'
 import {
   PRODUCTION_STATUSES,
@@ -14,6 +14,8 @@ import {
 import { fromMoneyInt } from '@shared/money'
 import { formatMoney } from '@renderer/lib/format'
 import { Button } from '@renderer/components/ui/Button'
+import { Icon } from '@renderer/components/ui/Icon'
+import { Section } from '@renderer/components/ui/Layout'
 import { Input, Select } from '@renderer/components/ui/FormControls'
 import { DataTable } from '@renderer/components/ui/DataTable'
 import { KpiCard } from '@renderer/components/ui/Feedback'
@@ -469,20 +471,23 @@ export function ProductionOrdersPage() {
 
       {/* Table or Cards view */}
       {viewMode === 'table' ? (
-        <>
-          <div className="flex flex-wrap items-center justify-between gap-2">{statusTabs}</div>
-          <div className="sys-card overflow-hidden">
-            <DataTable
-              data={filtered}
-              columns={columns}
-              searchPlaceholder={t('production.searchPlaceholder')}
-              toolbarSlot={toolbar}
-              loading={isLoading}
-              error={isError ? t('common.loadError') : null}
-              onRetry={() => void refetch()}
-            />
-          </div>
-        </>
+        <Section
+          icon={<Icon icon={Factory} size={15} />}
+          title={t('production.title')}
+          hint={t('production.subtitle')}
+          actions={<div className="flex flex-wrap items-center gap-2">{statusTabs}</div>}
+          bodyClassName="px-0 pb-0"
+        >
+          <DataTable
+            data={filtered}
+            columns={columns}
+            searchPlaceholder={t('production.searchPlaceholder')}
+            toolbarSlot={toolbar}
+            loading={isLoading}
+            error={isError ? t('common.loadError') : null}
+            onRetry={() => void refetch()}
+          />
+        </Section>
       ) : (
         <>
           {/* Search + filter bar for cards view */}

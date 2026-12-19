@@ -856,7 +856,11 @@ export function SilkScreenPage() {
                   </div>
                 </CostApprovalPanel>
 
-                <Section title={t('silkscreen.costCurveTitle')}>
+                <Section
+                  icon={<Calculator size={15} />}
+                  title={t('silkscreen.costCurveTitle')}
+                  hint={t('silkscreen.costCurveHint')}
+                >
                   <CostCurveChart
                     points={preview.costCurve}
                     title={t('silkscreen.costCurveTitle')}

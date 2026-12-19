@@ -3,12 +3,14 @@ import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import * as echarts from 'echarts'
 import type { ColumnDef } from '@tanstack/react-table'
-import { Download, FileSpreadsheet } from 'lucide-react'
+import { BarChart3, Download, FileSpreadsheet } from 'lucide-react'
 import { DEPARTMENTS, REPORT_TYPES, type Department, type ReportType } from '@shared/constants'
 import type { ReportCellValue, ReportColumn } from '@shared/contracts'
 import { fromMoneyInt } from '@shared/money'
 import { formatMoney, formatPercent, formatQty, localIsoDate } from '@renderer/lib/format'
 import { Button } from '@renderer/components/ui/Button'
+import { Icon } from '@renderer/components/ui/Icon'
+import { Section } from '@renderer/components/ui/Layout'
 import { DataTable } from '@renderer/components/ui/DataTable'
 import { Input, Select } from '@renderer/components/ui/FormControls'
 import { KpiCard } from '@renderer/components/ui/Feedback'
@@ -293,7 +295,7 @@ export function ReportsPage() {
           ))}
         </Select>
         {exportMsg && (
-          <div className="mr-auto text-xs text-primary font-semibold truncate max-w-md">
+          <div className="me-auto text-xs text-primary font-semibold truncate max-w-md">
             {exportMsg}
           </div>
         )}
@@ -325,13 +327,20 @@ export function ReportsPage() {
         </div>
       )}
 
-      <DataTable
-        data={data?.rows ?? []}
-        columns={columns}
-        loading={isLoading}
-        error={isError ? (error instanceof Error ? error.message : t('common.loadError')) : null}
-        onRetry={() => void refetch()}
-      />
+      <Section
+        icon={<Icon icon={BarChart3} size={15} />}
+        title={t('reports.title')}
+        hint={t('reports.subtitle')}
+        bodyClassName="px-0 pb-0"
+      >
+        <DataTable
+          data={data?.rows ?? []}
+          columns={columns}
+          loading={isLoading}
+          error={isError ? (error instanceof Error ? error.message : t('common.loadError')) : null}
+          onRetry={() => void refetch()}
+        />
+      </Section>
     </div>
   )
 }

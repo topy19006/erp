@@ -23,11 +23,21 @@ export function InvoiceCostCell({
   if (!snapshot) return <span className="text-text-subtle">—</span>
   return (
     <span
-      className="tabular-nums text-text-muted"
+      className="inline-flex items-center gap-1.5 tabular-nums"
       title={`${t('costing.unitCost')}: ${formatMoney(Math.round(snapshot.unitCostEgp * 10000))} · ${t('costing.totalCost')}: ${formatMoney(Math.round(snapshot.totalCostEgp * 10000))}`}
     >
-      <strong className="text-text">{formatMoney(Math.round(snapshot.unitCostEgp * 10000))}</strong>
-      <span className="ms-1 text-[11px] text-text-subtle">{snapshot.marginPct.toFixed(0)}%</span>
+      <b className="text-[13px] font-semibold text-text">
+        {formatMoney(Math.round(snapshot.unitCostEgp * 10000))}
+      </b>
+      <span
+        className="px-1.5 h-[18px] inline-flex items-center rounded-full text-[11px] font-medium"
+        style={{
+          background: 'var(--primary-container)',
+          color: 'var(--primary)'
+        }}
+      >
+        {snapshot.marginPct.toFixed(0)}%
+      </span>
     </span>
   )
 }

@@ -56,10 +56,10 @@ export function SilkPrintPreviewModal({ open, onOpenChange, orderId }: Props) {
 
   return (
     <Modal open={open} onOpenChange={onOpenChange} title={t('silkscreen.techSheetPreviewTitle')} wide>
-      <div className="space-y-3">
+      <div className="flex flex-col gap-3">
         {data && data.missingWarnings.length > 0 && (
-          <div className="p-2.5 rounded-lg bg-warning/10 border border-warning/40 text-xs space-y-1">
-            <div className="font-bold">{t('silkscreen.missingFieldsWarningTitle')}</div>
+          <div className="sys-notice sys-notice-warn flex-col items-start">
+            <span className="font-semibold">{t('silkscreen.missingFieldsWarningTitle')}</span>
             <div className="flex flex-wrap gap-1.5">
               {data.missingWarnings.map((w, i) => (
                 <Badge key={i} tone="warning">
@@ -70,7 +70,7 @@ export function SilkPrintPreviewModal({ open, onOpenChange, orderId }: Props) {
           </div>
         )}
 
-        <div className="flex flex-wrap items-end justify-between gap-3">
+        <div className="flex flex-wrap items-end justify-between gap-3 p-3 rounded-[var(--radius-control)] border border-border bg-surface-subtle/60">
           <div className="w-32">
             <Input
               label={t('silkscreen.printCopiesLabel')}
@@ -97,7 +97,7 @@ export function SilkPrintPreviewModal({ open, onOpenChange, orderId }: Props) {
           ref={iframeRef}
           title="Tech Sheet Preview"
           srcDoc={html}
-          className="w-full h-[540px] border border-border rounded-lg bg-surface"
+          className="w-full h-[540px] border border-border rounded-[var(--radius-control)] bg-surface shadow-sm"
         />
       </div>
     </Modal>

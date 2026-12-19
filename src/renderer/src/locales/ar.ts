@@ -1090,6 +1090,7 @@ export const ar = {
     garmentNamePlaceholder: 'اسم اللون',
     printedPerGarmentTitle: 'الألوان المطبوعة على كل لون خامة',
     printedPerGarmentEmpty: 'حدد لون الخامة لكل لون مطبوع عشان الخريطة تظهر هنا.',
+    costCurveHint: 'تكلفة القطعة مقابل نصيبها من الثابت — كل ما الكمية تزيد الثابت بيتوزّع على قطع أكتر',
     resultEmptyTitle: 'الملخص المالي هيظهر هنا',
     resultEmptyHint: 'املأ الكمية وسعر البيع على اليمين، وهتلاقي التكلفة والربح ونقطة التعادل هنا لحظة بلحظة.',
     pickCustomer: 'اختر عميل للأمر',
@@ -1945,6 +1946,13 @@ export const ar = {
     needsReorderTrend: 'تحت الحد الأدنى'
   },
   reports: {
+    execTitle: 'الملخص التنفيذي الموحّد',
+    execHint: 'أرقام كل الأقسام في مكان واحد، مع المقاصة الداخلية ومؤشرات الاتجاه',
+    execFrom: 'من',
+    execTo: 'إلى',
+    execDepartment: 'القسم',
+    execAllDepartments: 'كل الأقسام',
+    execIncludeElimination: 'تضمين المقاصة الداخلية',
     title: 'مركز التقارير التحليلية',
     subtitle: 'تقارير الأرباح، استهلاك الخامات، تقييم المخزون، المديونيات، والإنتاجية',
     fromDate: 'من تاريخ',

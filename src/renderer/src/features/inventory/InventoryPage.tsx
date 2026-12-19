@@ -28,6 +28,7 @@ import { Button } from '@renderer/components/ui/Button'
 import { Input, Select } from '@renderer/components/ui/FormControls'
 import { DataTable } from '@renderer/components/ui/DataTable'
 import { Badge, KpiCard, StatusBadge } from '@renderer/components/ui/Feedback'
+import { HeroCard } from '@renderer/components/ui/System'
 import { Icon } from '@renderer/components/ui/Icon'
 import { ConfirmDialog, Drawer, Modal } from '@renderer/components/ui/Modal'
 import { PageHeader } from '@renderer/components/ui/PageHeader'
@@ -573,22 +574,18 @@ export function InventoryPage() {
 
       {/* Inventory KPI Summary */}
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
-        <div className="banking-hero rounded-2xl p-[var(--card-p)] flex flex-col justify-between gap-1.5">
-          <div className="flex items-center justify-between gap-2">
-            <span className="text-xs font-semibold text-white/75">
-              {t('inventory.valueExcludesCustody')}
-            </span>
-            <span className="w-8 h-8 rounded-xl bg-white/15 backdrop-blur-md flex items-center justify-center shrink-0">
-              <Icon icon={Warehouse} size={18} />
-            </span>
-          </div>
-          <h3 className="text-sm font-semibold text-white/90">{t('inventory.value')}</h3>
-          <div className="text-xl font-bold tabular-nums">
-            {ownValuationTotal === null
+        <HeroCard
+          label={t('inventory.value')}
+          value={
+            ownValuationTotal === null
               ? t('dashboard.hiddenByRole')
-              : `${formatMoney(ownValuationTotal)} ${t('app.currency')}`}
-          </div>
-        </div>
+              : formatMoney(ownValuationTotal)
+          }
+          unit={ownValuationTotal === null ? undefined : t('app.currency')}
+          footer={<span className="text-[11.5px]">{t('inventory.valueExcludesCustody')}</span>}
+        >
+          <Icon icon={Warehouse} size={18} />
+        </HeroCard>
 
         <KpiCard
           subtitle={t('inventory.balancesTab')}
