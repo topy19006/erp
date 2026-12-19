@@ -1119,6 +1119,8 @@ export const ar = {
     settleAfterPayment: 'المتبقي بعد الدفعة:',
     settlePost: 'ترحيل التحصيل للخزينة',
     settleHistory: 'سجل الدفعات السابقة:',
+    printReceipt: 'طباعة سند التحصيل',
+    receiptSaved: 'اتحفظ سند التحصيل: {{file}}',
     settleNotesDefault: 'تحصيل إيراد طباعة أمر #{{number}}',
     settleSaved: 'تم تسجيل التحصيل وترحيل القيد المحاسبي بنجاح',
     title: 'حاسبة تسعير وتكاليف السلك سكرين',

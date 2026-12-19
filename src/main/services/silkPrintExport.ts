@@ -1,5 +1,10 @@
 import { PRINT_LOGO_CSS, PRINT_LOGO_HTML } from '../brand/printLogo'
 import type Database from 'better-sqlite3'
+import {
+  buildPaymentReceiptHtml,
+  getSilkPaymentReceipt,
+  type PaymentReceiptDto
+} from '@main/modules/silkscreen/receipt'
 import { writeFile } from 'fs/promises'
 import type { SilkTechnicianPrintSheetDto } from '@shared/contracts'
 import { writeAuditLog } from '@main/services/audit'
@@ -472,4 +477,39 @@ export async function printTechnicianSheetToPdf(
   })
 
   return data
+}
+
+/** سند التحصيل: بيبني الـHTML من الدفعة ويحفظه PDF A4. */
+export async function printPaymentReceiptToPdf(
+  sqlite: Database.Database,
+  actorUserId: number,
+  paymentId: number,
+  filePath: string,
+  companyName?: string
+): Promise<PaymentReceiptDto> {
+  const html = buildPaymentReceiptHtml(sqlite, paymentId, companyName)
+  const receipt = getSilkPaymentReceipt(sqlite, paymentId)
+
+  const { BrowserWindow } = await import('electron')
+  const win = new BrowserWindow({
+    show: false,
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false }
+  })
+  try {
+    await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
+    const pdf = await win.webContents.printToPDF({ pageSize: 'A4', printBackground: true })
+    await writeFile(filePath, pdf)
+  } finally {
+    win.destroy()
+  }
+
+  writeAuditLog(sqlite, {
+    userId: actorUserId,
+    action: 'PRINT_PAYMENT_RECEIPT',
+    tableName: 'silk_order_payments',
+    recordId: String(paymentId),
+    newValue: { receiptNumber: receipt.receiptNumber, amountInt: receipt.amountInt, filePath }
+  })
+
+  return receipt
 }

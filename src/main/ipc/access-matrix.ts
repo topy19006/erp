@@ -256,6 +256,8 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'silkscreen:apply-calibration': { kind: 'roles', roles: ['admin', 'manager'] },
   'silkscreen:preview-tech-sheet': { kind: 'permission', module: 'production', action: 'view' },
   'silkscreen:print-tech-sheet': { kind: 'permission', module: 'production', action: 'export' },
+  'silkscreen:payment-receipt': { kind: 'permission', module: 'production', action: 'view' },
+  'silkscreen:payment-receipt-pdf': { kind: 'permission', module: 'production', action: 'export' },
   'silkscreen:pick-design-image': { kind: 'permission', module: 'production', action: 'view' },
 
   // DTF

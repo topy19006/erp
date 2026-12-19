@@ -158,6 +158,9 @@ const api: IpcApi = {
       copies,
       includeTechnical: includeTechnical === true
     }),
+  getSilkPaymentReceipt: (paymentId) => invoke('silkscreen:payment-receipt', { paymentId }),
+  printSilkPaymentReceiptPdf: (paymentId) =>
+    invoke('silkscreen:payment-receipt-pdf', { paymentId }),
   pickSilkDesignImage: () => invoke('silkscreen:pick-design-image'),
   previewDtfCost: (input) => invoke('dtf:preview-cost', input),
   createDtfOrder: (input) => invoke('dtf:create-order', input),

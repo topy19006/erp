@@ -2351,6 +2351,10 @@ export interface IpcApi {
     copies?: number,
     includeTechnical?: boolean
   ) => Promise<ExportResult>
+  getSilkPaymentReceipt: (paymentId: number) => Promise<import('@main/modules/silkscreen/receipt').PaymentReceiptDto>
+  printSilkPaymentReceiptPdf: (
+    paymentId: number
+  ) => Promise<{ canceled: boolean; filePath?: string; receiptNumber?: string }>
   pickSilkDesignImage: () => Promise<string | null>
   previewDtfCost: (input: DtfCostingInput) => Promise<CostingPreviewDto>
   createDtfOrder: (input: z.infer<typeof CreateDtfOrderSchema>) => Promise<ProductionOrderDto>

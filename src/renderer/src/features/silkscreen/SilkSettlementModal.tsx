@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { Banknote } from 'lucide-react'
+import { Banknote, Printer } from 'lucide-react'
 import { fromMoneyInt } from '@shared/money'
 import { Button } from '@renderer/components/ui/Button'
 import { Input, Select } from '@renderer/components/ui/FormControls'
@@ -9,6 +9,7 @@ import { Modal } from '@renderer/components/ui/Modal'
 import { KpiTile, TotalBar } from '@renderer/components/ui/SystemV2'
 import { useToastStore } from '@renderer/components/ui/Toast'
 import { localIsoDate } from '@renderer/lib/format'
+import { useErrorText } from '@renderer/lib/errors'
 
 export function SilkSettlementModal({
   orderId,
@@ -20,6 +21,7 @@ export function SilkSettlementModal({
   const { t } = useTranslation()
   const qc = useQueryClient()
   const pushToast = useToastStore((s) => s.push)
+  const errorText = useErrorText()
   const today = localIsoDate()
 
   const summaryQ = useQuery({
@@ -72,6 +74,15 @@ export function SilkSettlementModal({
   const s = summaryQ.data
   const remEgp = s ? fromMoneyInt(s.remainingInt).toNumber() : 0
   const postRem = Math.max(0, remEgp - (Number(amountEgp) || 0))
+
+  async function printReceipt(paymentId: number): Promise<void> {
+    try {
+      const res = await window.api.printSilkPaymentReceiptPdf(paymentId)
+      if (!res.canceled) pushToast('success', t('silkscreen.receiptSaved', { file: res.filePath ?? '' }))
+    } catch (err) {
+      pushToast('error', errorText(err))
+    }
+  }
 
   return (
     <Modal
@@ -164,9 +175,20 @@ export function SilkSettlementModal({
                   <span className="text-text-muted">
                     {p.paymentDate} — {p.cashBoxName} ({p.paymentMethod})
                   </span>
-                  <b className="tabular-nums" style={{ color: 'var(--primary)' }}>
-                    {fromMoneyInt(p.amountInt).toFixed(2)} {t('common.currencyEgp')}
-                  </b>
+                  <div className="flex items-center gap-2">
+                    <b className="tabular-nums" style={{ color: 'var(--primary)' }}>
+                      {fromMoneyInt(p.amountInt).toFixed(2)} {t('common.currencyEgp')}
+                    </b>
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="secondary"
+                      onClick={() => void printReceipt(p.id)}
+                    >
+                      <Printer size={13} />
+                      {t('silkscreen.printReceipt')}
+                    </Button>
+                  </div>
                 </div>
               ))}
             </div>
