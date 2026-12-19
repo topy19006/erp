@@ -2341,3 +2341,39 @@ export const costMaterialLinks = sqliteTable(
     createdAt: text('created_at').notNull()
   }
 )
+
+
+/**
+ * مراكز العمل: كل قسم (سلك سكرين، DTF، ليزر، خياطة، تطريز، تشطيب) مركز له
+ * تكاليفه الشهرية وساعاته القابلة للبيع، ومنهم بيتحسب سعر الساعة.
+ * مفيش سعر ساعة مكتوب في الكود ولا في الإعدادات: السعر دايماً ناتج قسمة.
+ */
+export const workCenters = sqliteTable('work_centers', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  code: text('code').notNull().unique(),
+  name: text('name').notNull(),
+  department: text('department').notNull(),
+  monthlyDirectLaborInt: integer('monthly_direct_labor_int').notNull().default(0),
+  monthlyDepreciationInt: integer('monthly_depreciation_int').notNull().default(0),
+  monthlyMaintenanceInt: integer('monthly_maintenance_int').notNull().default(0),
+  monthlyConsumablesInt: integer('monthly_consumables_int').notNull().default(0),
+  monthlySpaceInt: integer('monthly_space_int').notNull().default(0),
+  billableHoursPerMonth: integer('billable_hours_per_month').notNull().default(0),
+  notes: text('notes').notNull().default(''),
+  isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+  createdAt: text('created_at').notNull()
+})
+
+/** سجل معدلات المركز: بيتكتب مرة عند كل تغيير في السعر، ومحدش بيعدّله. */
+export const workCenterRates = sqliteTable('work_center_rates', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  workCenterId: integer('work_center_id')
+    .notNull()
+    .references(() => workCenters.id),
+  hourlyRateInt: integer('hourly_rate_int').notNull(),
+  totalMonthlyCostInt: integer('total_monthly_cost_int').notNull(),
+  billableHours: integer('billable_hours').notNull(),
+  inputsJson: text('inputs_json').notNull().default('{}'),
+  computedAt: text('computed_at').notNull(),
+  computedByUserId: integer('computed_by_user_id')
+})

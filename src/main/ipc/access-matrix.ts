@@ -56,6 +56,9 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'export:document-preview': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
 
   // الإعدادات
+  'work-centers:list': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'work-centers:save': { kind: 'roles', roles: ['admin', 'manager'] },
+  'work-centers:rate-history': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
   'settings:list': { kind: 'roles', roles: ['admin', 'manager'] },
   'settings:update': { kind: 'roles', roles: ['admin'] },
   'settings:set-logo': { kind: 'roles', roles: ['admin', 'manager'] },

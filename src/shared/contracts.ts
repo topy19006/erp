@@ -2271,6 +2271,13 @@ export interface IpcApi {
   listSettings: () => Promise<AppSettingDto[]>
   updateSetting: (key: string, value: string) => Promise<AppSettingDto>
   setCompanyLogo: (input: z.infer<typeof SetCompanyLogoSchema>) => Promise<CompanyLogoResultDto>
+  listWorkCenters: () => Promise<import('@main/modules/workCenters/service').WorkCenterDto[]>
+  saveWorkCenter: (
+    input: import('@main/modules/workCenters/service').WorkCenterSaveInput
+  ) => Promise<import('@main/modules/workCenters/service').WorkCenterDto>
+  workCenterRateHistory: (input: {
+    workCenterId: number
+  }) => Promise<import('@main/modules/workCenters/service').WorkCenterRateHistoryRow[]>
   pickBackupFolder: () => Promise<string | null>
   listBackups: () => Promise<BackupLogDto[]>
   createBackupNow: () => Promise<BackupLogDto>
