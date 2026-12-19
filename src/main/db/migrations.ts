@@ -74,6 +74,29 @@ export const STARTUP_MIGRATIONS: StartupMigration[] = [
         computed_by_user_id INTEGER
       );
     `
+  },
+  {
+    // عمليات الوصفة + ربطها بمركز عمل. الترحيل ده إضافي: عمود جديد nullable
+    // وجدول جديد، فمفيش بيانات قديمة بتتغير ومفيش صف بيتحذف.
+    id: '004_recipe_operations',
+    apply: (sqlite) => {
+      const cols = sqlite.prepare(`PRAGMA table_info(cost_recipes)`).all() as Array<{ name: string }>
+      if (!cols.some((c) => c.name === 'work_center_id')) {
+        sqlite.exec(`ALTER TABLE cost_recipes ADD COLUMN work_center_id INTEGER REFERENCES work_centers(id)`)
+      }
+      sqlite.exec(`
+        CREATE TABLE IF NOT EXISTS recipe_operations (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          recipe_id INTEGER NOT NULL REFERENCES cost_recipes(id) ON DELETE CASCADE,
+          seq INTEGER NOT NULL DEFAULT 0,
+          name TEXT NOT NULL,
+          work_center_id INTEGER REFERENCES work_centers(id),
+          minutes_per_piece_x1000 INTEGER NOT NULL DEFAULT 0,
+          minutes_per_order_x1000 INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS idx_recipe_operations_recipe ON recipe_operations(recipe_id);
+      `)
+    }
   }
 ]
 
