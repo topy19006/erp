@@ -909,7 +909,7 @@ export function InventoryPage() {
               ] as const
             ).map((op) => (
               <option key={op} value={op}>
-                {t(`inventory.operations.${op}`)}
+                {t(`inventory.operations.${op}`, { defaultValue: t(`inventory.${op}`) })}
               </option>
             ))}
           </Select>

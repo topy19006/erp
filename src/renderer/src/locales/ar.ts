@@ -656,6 +656,7 @@ export const ar = {
     lc: 'قسم القص والنقش'
   },
   productionStatus: {
+    approved: 'معتمد',
     draft: 'مسودة',
     confirmed: 'مؤكد',
     new: 'جديد',

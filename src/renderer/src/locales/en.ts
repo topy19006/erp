@@ -55,6 +55,7 @@ export const en = {
     unexpected: 'Something unexpected went wrong. Try again, and contact support if it repeats.'
   },
   productionStatus: {
+    approved: 'Approved',
     draft: 'Draft',
     confirmed: 'Confirmed',
     new: 'New',

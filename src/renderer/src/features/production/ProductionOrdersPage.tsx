@@ -224,7 +224,7 @@ export function ProductionOrdersPage() {
                 : st === 'cancelled'
                   ? ('danger' as const)
                   : ('neutral' as const)
-          return <StatusDot tone={tone}>{t(`productionStatus.${st}`)}</StatusDot>
+          return <StatusDot tone={tone}>{t(`productionStatus.${st}`, { defaultValue: st })}</StatusDot>
         }
       },
       {
@@ -243,7 +243,7 @@ export function ProductionOrdersPage() {
                   type="button"
                   onClick={() => void handleTransition(order.id, next)}
                 >
-                  {t(`productionStatus.${next}`)}
+                  {t(`productionStatus.${next}`, { defaultValue: next })}
                 </Button>
               )}
               <Button
@@ -304,7 +304,7 @@ export function ProductionOrdersPage() {
         { value: '' as const, label: t('production.allStatuses') },
         ...PRODUCTION_STATUSES.map((st) => ({
           value: st,
-          label: t(`productionStatus.${st}`)
+          label: t(`productionStatus.${st}`, { defaultValue: st })
         }))
       ].map((tab) => (
         <button
@@ -488,7 +488,7 @@ export function ProductionOrdersPage() {
                               : 'neutral'
                       }
                     >
-                      {t(`productionStatus.${order.status}`)}
+                      {t(`productionStatus.${order.status}`, { defaultValue: order.status })}
                     </StatusDot>
                   </div>
                   <div className="text-sm text-text-muted">
@@ -524,7 +524,7 @@ export function ProductionOrdersPage() {
                         type="button"
                         onClick={() => void handleTransition(order.id, next)}
                       >
-                        {t(`productionStatus.${next}`)}
+                        {t(`productionStatus.${next}`, { defaultValue: next })}
                       </Button>
                     )}
                     <Button
