@@ -7,7 +7,7 @@ import { fromMoneyInt } from '@shared/money'
 import { Button } from '@renderer/components/ui/Button'
 import { readLastUsed, writeLastUsed } from '@renderer/lib/lastUsed'
 import { Input, Select } from '@renderer/components/ui/FormControls'
-import { Badge, EmptyState } from '@renderer/components/ui/Feedback'
+import { Badge } from '@renderer/components/ui/Feedback'
 import { Section } from '@renderer/components/ui/Layout'
 import { PageHeader } from '@renderer/components/ui/PageHeader'
 import { Tabs } from '@renderer/components/ui/Tabs'
@@ -370,6 +370,7 @@ export function SilkScreenPage() {
                 </Button>
               }
             >
+              {calcError && <div className="sys-notice sys-notice-warn mb-3">{calcError}</div>}
               <div className="space-y-3">
                 {colors.map((c, idx) => (
                   <div key={idx} className="p-3 rounded-lg border border-border/60 space-y-2 text-xs">
@@ -528,15 +529,38 @@ export function SilkScreenPage() {
           <div className="lg:col-span-6 space-y-4">
             {!preview && (
               <Section icon={<Calculator size={15} />} title={t('sewing.summaryTitle')}>
-                {calcError ? (
-                  <div className="sys-notice sys-notice-warn">{calcError}</div>
-                ) : (
-                  <EmptyState
-                    title={t('silkscreen.resultEmptyTitle')}
-                    description={t('silkscreen.resultEmptyHint')}
-                    icon={<Calculator size={20} />}
-                  />
-                )}
+                <div className="sys-guide">
+                  <div className="sys-guide-icon">
+                    <Calculator size={22} />
+                  </div>
+                  <div className="sys-guide-title">{t('silkscreen.resultEmptyTitle')}</div>
+                  <p className="sys-guide-hint">{t('silkscreen.resultEmptyHint')}</p>
+                  <ol className="sys-guide-steps">
+                    {[1, 2, 3].map((n) => (
+                      <li key={n}>
+                        <span className="sys-guide-step">{n}</span>
+                        <span>{t(`silkscreen.resultStep${n}`)}</span>
+                      </li>
+                    ))}
+                  </ol>
+                </div>
+              </Section>
+            )}
+
+            {!preview && (
+              <Section
+                icon={<Calculator size={15} />}
+                title={t('silkscreen.costPartsTitle')}
+                hint={t('silkscreen.costPartsHint')}
+              >
+                <ul className="sys-part-list">
+                  {[1, 2, 3, 4, 5].map((n) => (
+                    <li key={n}>
+                      <span className="sys-part-dot" />
+                      <span>{t(`silkscreen.costPart${n}`)}</span>
+                    </li>
+                  ))}
+                </ul>
               </Section>
             )}
 
