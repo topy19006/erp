@@ -39,7 +39,11 @@ function sessionFor(role: UserRole): AppSessionInfo {
   }
 }
 
-function makeContext(session: AppSessionInfo | null): { ctx: HandlerContext; sqlite: Database.Database } {
+function makeContext(session: AppSessionInfo | null): {
+  ctx: HandlerContext
+  sqlite: Database.Database
+  tempDir: string
+} {
   const tempDir = mkdtempSync(join(tmpdir(), 'allam-ipc-'))
   const dbPath = join(tempDir, 'allam.db')
   const { sqlite } = openDatabase(dbPath)
@@ -55,7 +59,8 @@ function makeContext(session: AppSessionInfo | null): { ctx: HandlerContext; sql
       getSession: () => session,
       setSession: () => {}
     },
-    sqlite
+    sqlite,
+    tempDir
   }
 }
 
@@ -145,12 +150,12 @@ describe('تنفيذ الأوامر: الصلاحية ثم التحقق', () => 
     const built = makeContext(null)
     ctx = built.ctx
     sqlite = built.sqlite
-    tempDir = built.dbPath
+    tempDir = built.tempDir
   })
 
   afterEach(() => {
     sqlite?.close()
-    if (tempDir) rmSync(join(tempDir, '..'), { recursive: true, force: true })
+    if (tempDir) rmSync(tempDir, { recursive: true, force: true })
   })
 
   it('أمر بلا جلسة يُرفض برسالة عربية', () => {
