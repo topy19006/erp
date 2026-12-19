@@ -2,6 +2,7 @@ import type Database from 'better-sqlite3'
 import { computePriceMatrix, type PriceMatrixResult } from '@shared/priceMatrix'
 import { computeCost } from './service'
 import { listRecipeOperations } from './recipeOperations'
+import { getPriceLevelMargin } from './priceLevels'
 
 /**
  * مصفوفة السعر (الحل 5) مربوطة بالوصفة الحقيقية.
@@ -22,6 +23,10 @@ export interface PriceMatrixQueryInput {
   colorCounts: number[]
   setupPerColorEgp: number
   minMarginPct?: number
+  /** مستوى التسعير (حل 8): لو موجود، هامشه هو اللي بيتطبق بدل marginPct. */
+  priceLevelId?: number | null
+  /** مدة التسليم (حل 9): معامل السعر بياخده من إعدادات التسعير. */
+  urgency?: 'normal' | 'fast' | 'urgent'
 }
 
 export interface PriceMatrixViewDto extends PriceMatrixResult {
@@ -32,6 +37,11 @@ export interface PriceMatrixViewDto extends PriceMatrixResult {
   setupPerColorEgp: number
   operationsPerPieceEgp: number
   operationsPerOrderEgp: number
+  /** الهامش الفعلي اللي اتطبق (من المستوى أو من الإدخال). */
+  appliedMarginPct: number
+  /** معامل مدة التسليم اللي اتضرب في السعر (1 = عادي). */
+  priceFactor: number
+  urgency: 'normal' | 'fast' | 'urgent'
   /** تفصيل تكلفة القطعة المتغيرة — مجموعها لازم يساوي perPieceCostEgp. */
   perPieceBreakdown: {
     materialsEgp: number
@@ -91,14 +101,36 @@ export function buildPriceMatrix(
     warnings.push('تجهيز اللون متسجل صفر — الألوان مش محمّلة بأي تكلفة في المصفوفة دي')
   }
 
+  // الهامش: مستوى التسعير (لو اتحدد) هو الأساس، وإلا الهامش المكتوب في الشاشة.
+  let appliedMarginPct = input.marginPct
+  if (input.priceLevelId) {
+    const levelMargin = getPriceLevelMargin(sqlite, input.priceLevelId)
+    if (levelMargin === null) throw new Error('مستوى التسعير غير موجود')
+    appliedMarginPct = levelMargin
+  }
+
+  const urgency = input.urgency ?? 'normal'
+  const urgencyKey =
+    urgency === 'fast'
+      ? 'pricing_urgency_fast_pct'
+      : urgency === 'urgent'
+        ? 'pricing_urgency_urgent_pct'
+        : 'pricing_urgency_normal_pct'
+  const urgencyRow = sqlite
+    .prepare(`SELECT value FROM app_settings WHERE key = ?`)
+    .get(urgencyKey) as { value: string } | undefined
+  const urgencyPct = Number(urgencyRow?.value ?? 0)
+  const priceFactor = 1 + (Number.isFinite(urgencyPct) ? urgencyPct : 0) / 100
+
   const matrix = computePriceMatrix({
     perPieceCostEgp,
     fixedPerOrderEgp,
     setupPerColorEgp: input.setupPerColorEgp,
     quantities,
     colorCounts: input.colorCounts,
-    marginPct: input.marginPct,
-    minMarginPct: input.minMarginPct
+    marginPct: appliedMarginPct,
+    minMarginPct: input.minMarginPct,
+    priceFactor
   })
 
   return {
@@ -110,6 +142,9 @@ export function buildPriceMatrix(
     setupPerColorEgp: input.setupPerColorEgp,
     operationsPerPieceEgp: ops.perPieceEgp,
     operationsPerOrderEgp: ops.perOrderEgp,
+    appliedMarginPct,
+    priceFactor,
+    urgency,
     perPieceBreakdown: {
       materialsEgp: cost.materialPerPieceEgp,
       laborEgp: cost.laborPerPieceEgp,

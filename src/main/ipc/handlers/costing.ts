@@ -10,6 +10,15 @@ import {
 } from '@shared/contracts'
 import { createApprovedOrder } from '@main/modules/costing/approval'
 import { buildPriceMatrix } from '@main/modules/costing/priceMatrix'
+import { listQuotesForFollowUp } from '@main/modules/costing/quoteValidity'
+import { repriceLcQuotation } from '@main/modules/lc/pricing'
+import {
+  assignPartyLevel,
+  deletePriceLevel,
+  listPartyLevels,
+  listPriceLevels,
+  savePriceLevel
+} from '@main/modules/costing/priceLevels'
 import {
   deleteRecipeOperation,
   listRecipeOperations,
@@ -42,10 +51,27 @@ const RecipeOperationsQuerySchema = z.object({
 const PriceMatrixSchema = z.object({
   recipeId: z.number().int().positive(),
   marginPct: z.number().finite().min(0).max(99.99),
+  priceLevelId: z.number().int().positive().nullable().optional(),
+  urgency: z.enum(['normal', 'fast', 'urgent']).optional(),
   quantities: z.array(z.number().int().positive().max(1_000_000)).min(1).max(20),
   colorCounts: z.array(z.number().int().min(0).max(20)).min(1).max(12),
   setupPerColorEgp: z.number().finite().min(0).max(10_000_000),
   minMarginPct: z.number().finite().min(0).max(100).optional()
+})
+
+/** مستويات التسعير (حل 8): كل مستوى بهامشه، والافتراضي واحد بس. */
+const SavePriceLevelSchema = z.object({
+  id: z.number().int().positive().optional(),
+  code: z.string().trim().min(1).max(30),
+  nameAr: z.string().trim().min(1).max(120),
+  marginPct: z.number().finite().min(0).max(99.99),
+  isDefault: z.boolean().optional(),
+  sortOrder: z.number().int().min(0).max(999).optional()
+})
+
+const AssignPartyLevelSchema = z.object({
+  partyId: z.number().int().positive(),
+  priceLevelId: z.number().int().positive().nullable()
 })
 
 const SaveRecipeOperationSchema = z.object({
@@ -103,6 +129,52 @@ export function costingHandlers(): IpcHandlerDef[] {
       channel: 'costing:compute',
       input: ComputeCostSchema,
       handler: ({ ctx, input }) => computeCost(ctx.sqlite, input)
+    }),
+    command({
+      channel: 'pricing:price-levels',
+      input: z.object({}),
+      emptyInputIsValid: true,
+      handler: ({ ctx }) => listPriceLevels(ctx.sqlite)
+    }),
+    command({
+      channel: 'pricing:save-price-level',
+      input: SavePriceLevelSchema,
+      handler: ({ ctx, session, input }) => savePriceLevel(ctx.sqlite, session.userId, input)
+    }),
+    command({
+      channel: 'pricing:delete-price-level',
+      input: IdSchema,
+      handler: ({ ctx, session, input }) => deletePriceLevel(ctx.sqlite, session.userId, input.id)
+    }),
+    command({
+      channel: 'pricing:party-levels',
+      input: z.object({}),
+      emptyInputIsValid: true,
+      handler: ({ ctx }) => listPartyLevels(ctx.sqlite)
+    }),
+    command({
+      channel: 'pricing:assign-party-level',
+      input: AssignPartyLevelSchema,
+      handler: ({ ctx, session, input }) => assignPartyLevel(ctx.sqlite, session.userId, input)
+    }),
+    command({
+      channel: 'pricing:quotes-followup',
+      input: z.object({ today: z.string().max(20).optional() }),
+      emptyInputIsValid: true,
+      handler: ({ ctx, input }) =>
+        listQuotesForFollowUp(ctx.sqlite, input.today ?? new Date().toISOString())
+    }),
+    command({
+      channel: 'pricing:reprice-lc-quotation',
+      input: z.object({ quotationId: z.number().int().positive(), today: z.string().max(20).optional() }),
+      handler: ({ ctx, session, input }) =>
+        repriceLcQuotation(
+          ctx.sqlite,
+          session.userId,
+          session.role,
+          input.quotationId,
+          input.today ?? new Date().toISOString().slice(0, 10)
+        )
     }),
     command({
       channel: 'costing:price-matrix',
