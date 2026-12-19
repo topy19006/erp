@@ -157,7 +157,7 @@ describe('مستندات حل 25: أمر تشغيل، بوليصة، إذن صر
       .run()
     data.ctx.sqlite
       .prepare(
-        `INSERT INTO stock_movements (item_id, order_id, movement_type, qty_int, unit_cost_int, created_at)
+        `INSERT INTO stock_movements (item_id, production_order_id, movement_type, qty_int, unit_cost_int, created_at)
          VALUES (?, ?, 'issue_to_order', 3, 25000, '2026-12-19')`
       )
       .run(item.lastInsertRowid, data.orderId)

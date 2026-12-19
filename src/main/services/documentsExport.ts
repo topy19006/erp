@@ -623,7 +623,8 @@ export function buildIssueVoucherDocument(sqlite: Database.Database, orderId: nu
               m.created_at AS createdAt
        FROM stock_movements m
        INNER JOIN items i ON i.id = m.item_id
-       WHERE m.order_id = ? AND m.movement_type IN ('issue_to_order', 'out', 'transfer_out')
+       WHERE COALESCE(m.production_order_id, m.order_id) = ?
+         AND m.movement_type IN ('issue_to_order', 'out', 'transfer_out')
        ORDER BY m.id`
     )
     .all(orderId) as Array<{

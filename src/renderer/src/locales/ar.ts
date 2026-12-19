@@ -1423,6 +1423,7 @@ export const ar = {
     reportKind: 'نوع التقرير',
     exportExcel: 'تصدير Excel',
     exportPdf: 'تصدير PDF',
+    exportWord: 'تصدير Word',
     reports: {
       job_profitability: 'ربحية الأوامر (التقديري مقابل الفعلي)',
       profit_per_machine_hour_customer: 'الربح لكل ساعة ماكينة ولكل عميل',

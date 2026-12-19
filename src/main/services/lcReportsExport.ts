@@ -4,6 +4,7 @@ import { writeFile } from 'fs/promises'
 import type { UserRole } from '@shared/constants'
 import { fromMoneyInt } from '@shared/money'
 import { getLcReportData, type LcReportKind } from '@main/modules/lc/reports'
+import { buildReportDocx } from './reportDocx'
 
 function esc(raw: string): string {
   return String(raw)
