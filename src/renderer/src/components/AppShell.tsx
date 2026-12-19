@@ -154,6 +154,7 @@ export function AppShell({ session, license, onLogout, children }: AppShellProps
           item('/sewing', t('nav.sewing'), <Icon icon={Scissors} size={17} />),
           item('/costing', t('nav.costing'), <Icon icon={Calculator} size={17} />),
           item('/work-centers', t('nav.workCenters'), <Icon icon={Gauge} size={17} />),
+          item('/recipe-operations', t('nav.recipeOperations'), <Icon icon={Calculator} size={17} />),
           item('/workshop-floor', t('nav.workshopFloor'), <Icon icon={ClipboardList} size={17} />)
         ]
       },

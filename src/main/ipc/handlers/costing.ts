@@ -10,6 +10,11 @@ import {
 } from '@shared/contracts'
 import { createApprovedOrder } from '@main/modules/costing/approval'
 import {
+  deleteRecipeOperation,
+  listRecipeOperations,
+  saveRecipeOperation
+} from '@main/modules/costing/recipeOperations'
+import {
   computeCost,
   deleteCostMaterial,
   deleteCostRecipe,
@@ -25,6 +30,22 @@ const DepartmentFilterSchema = z.object({
 })
 
 const IdSchema = z.object({ id: z.number().int().positive() })
+
+/** عمليات الوصفة (الحل 2): القراءة بالكمية عشان توزيع زمن الأمر يبان صح. */
+const RecipeOperationsQuerySchema = z.object({
+  recipeId: z.number().int().positive(),
+  qty: z.number().int().positive().max(1_000_000).optional()
+})
+
+const SaveRecipeOperationSchema = z.object({
+  id: z.number().int().positive().optional(),
+  recipeId: z.number().int().positive(),
+  name: z.string().trim().min(1).max(120),
+  workCenterId: z.number().int().positive().nullable().optional(),
+  minutesPerPiece: z.number().finite().min(0).max(100_000),
+  minutesPerOrder: z.number().finite().min(0).max(1_000_000),
+  seq: z.number().int().min(0).optional()
+})
 
 /** أوامر محرك التكلفة: الخامات والأسعار، الوصفات، الحساب، والنسخ المجمّدة. */
 export function costingHandlers(): IpcHandlerDef[] {
@@ -71,6 +92,21 @@ export function costingHandlers(): IpcHandlerDef[] {
       channel: 'costing:compute',
       input: ComputeCostSchema,
       handler: ({ ctx, input }) => computeCost(ctx.sqlite, input)
+    }),
+    command({
+      channel: 'costing:recipe-operations',
+      input: RecipeOperationsQuerySchema,
+      handler: ({ ctx, input }) => listRecipeOperations(ctx.sqlite, input.recipeId, input.qty ?? 1)
+    }),
+    command({
+      channel: 'costing:save-recipe-operation',
+      input: SaveRecipeOperationSchema,
+      handler: ({ ctx, session, input }) => saveRecipeOperation(ctx.sqlite, session.userId, input)
+    }),
+    command({
+      channel: 'costing:delete-recipe-operation',
+      input: IdSchema,
+      handler: ({ ctx, session, input }) => deleteRecipeOperation(ctx.sqlite, session.userId, input.id)
     }),
     command({
       channel: 'costing:snapshot',
