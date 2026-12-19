@@ -4,7 +4,7 @@ import { z } from 'zod'
 import type { IpcHandlerDef } from '../registry'
 import { command } from '../registry'
 import { writeAuditLog } from '@main/services/audit'
-import { exportTableToXlsx } from '@main/services/tablesExport'
+import { exportTableToPdf, exportTableToWord, exportTableToXlsx } from '@main/services/tablesExport'
 import { buildDocument, renderDocumentDocx } from '@main/services/documentsExport'
 import { renderDocumentHtml, printDocumentToPdf } from '@main/services/documentPdf'
 import { writeDocumentXlsx } from '@main/services/documentXlsx'
@@ -12,6 +12,10 @@ import { writeDocumentXlsx } from '@main/services/documentXlsx'
 const ExportTableInput = z.object({
   kind: z.enum(['invoices', 'production_orders', 'cost_materials', 'customers', 'cost_sheet']),
   id: z.number().int().positive().optional()
+})
+
+const ExportTableDocInput = ExportTableInput.extend({
+  format: z.enum(['pdf', 'word'])
 })
 
 const DOCUMENT_KINDS = [
@@ -59,6 +63,38 @@ export function exportHandlers(): IpcHandlerDef[] {
         writeAuditLog(ctx.sqlite, {
           userId: session.userId,
           action: 'EXPORT_EXCEL',
+          tableName: input.kind,
+          recordId: String(input.id ?? ''),
+          newValue: { filePath: res.filePath, rows: result.rows }
+        })
+        return { canceled: false, filePath: res.filePath, rows: result.rows }
+      }
+    }),
+    command({
+      channel: 'export:table-doc',
+      input: ExportTableDocInput,
+      handler: async ({ ctx, session, input }) => {
+        const win = ctx.getMainWindow()
+        const ext = input.format === 'word' ? 'docx' : 'pdf'
+        const res = await dialog.showSaveDialog(win!, {
+          title: input.format === 'word' ? 'تصدير Word' : 'تصدير PDF',
+          defaultPath: `${FILE_LABELS[input.kind] ?? input.kind}-${new Date()
+            .toISOString()
+            .slice(0, 10)}.${ext}`,
+          filters: [
+            input.format === 'word'
+              ? { name: 'Word', extensions: ['docx'] }
+              : { name: 'PDF', extensions: ['pdf'] }
+          ]
+        })
+        if (res.canceled || !res.filePath) return { canceled: true }
+        const result =
+          input.format === 'word'
+            ? await exportTableToWord(ctx.sqlite, input.kind, res.filePath, input.id)
+            : await exportTableToPdf(ctx.sqlite, input.kind, res.filePath, input.id)
+        writeAuditLog(ctx.sqlite, {
+          userId: session.userId,
+          action: input.format === 'word' ? 'EXPORT_DOCX' : 'EXPORT_PDF',
           tableName: input.kind,
           recordId: String(input.id ?? ''),
           newValue: { filePath: res.filePath, rows: result.rows }

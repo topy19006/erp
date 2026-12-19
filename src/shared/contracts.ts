@@ -2551,7 +2551,7 @@ export interface IpcApi {
   getCustomerReminders: () => Promise<ReturnType<typeof import('@main/modules/customers/customer360').getCustomerReminders>>
   getCustomerReport: (kind: import('@main/modules/customers/reports').CustomerReportKind) => Promise<import('@main/modules/customers/reports').CustomerReportPayload>
   exportCustomerReport: (kind: import('@main/modules/customers/reports').CustomerReportKind, format: 'xlsx' | 'pdf') => Promise<{ canceled: boolean; filePath?: string }>
-  exportCustomerStatementPdf: (partyId: number, opts?: { fromDate?: string; toDate?: string }) => Promise<{ canceled: boolean; filePath?: string }>
+  exportCustomerStatementPdf: (partyId: number, opts?: { fromDate?: string; toDate?: string }, format?: 'pdf' | 'word' | 'xlsx') => Promise<{ canceled: boolean; filePath?: string }>
   listInvCategories: () => Promise<ReturnType<typeof import('@main/modules/inventory/inv2').listInvCategories>>
   saveInvCategory: (input: { id?: number; name: string; parentId?: number | null }) => Promise<{ id: number }>
   listItemMaster: () => Promise<ReturnType<typeof import('@main/modules/inventory/inv2').listItemMaster>>
@@ -2672,6 +2672,11 @@ export interface IpcApi {
   exportTableXlsx: (
     kind: 'invoices' | 'production_orders' | 'cost_materials' | 'customers' | 'cost_sheet',
     id?: number
+  ) => Promise<{ canceled: boolean; filePath?: string; rows?: number }>
+  exportTableDoc: (
+    kind: 'invoices' | 'production_orders' | 'cost_materials' | 'customers' | 'cost_sheet',
+    id: number | undefined,
+    format: 'pdf' | 'word'
   ) => Promise<{ canceled: boolean; filePath?: string; rows?: number }>
   exportDocument: (
     kind:

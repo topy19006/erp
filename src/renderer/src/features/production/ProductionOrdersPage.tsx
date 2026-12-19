@@ -664,6 +664,32 @@ export function ProductionOrdersPage() {
                 <FileDown size={14} />
                 <span>{t('export.costSheetExcel')}</span>
               </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() =>
+                  void window.api
+                    .exportTableDoc('cost_sheet', details.order.id, 'pdf')
+                    .then((r) => r.canceled || pushToast('success', t('export.done')))
+                    .catch((e) => pushToast('error', e instanceof Error ? e.message : t('export.failed')))
+                }
+              >
+                <FileText size={14} />
+                <span>{t('export.costSheetPdf')}</span>
+              </Button>
+              <Button
+                type="button"
+                variant="secondary"
+                onClick={() =>
+                  void window.api
+                    .exportTableDoc('cost_sheet', details.order.id, 'word')
+                    .then((r) => r.canceled || pushToast('success', t('export.done')))
+                    .catch((e) => pushToast('error', e instanceof Error ? e.message : t('export.failed')))
+                }
+              >
+                <FileDown size={14} />
+                <span>{t('export.costSheetWord')}</span>
+              </Button>
             </div>
 
             {/* Update actual cost form */}

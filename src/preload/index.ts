@@ -72,6 +72,7 @@ const api: IpcApi = {
   getCostSnapshot: (refType, refId) => invoke('costing:snapshot', { refType, refId }),
   createApprovedDepartmentOrder: (input) => invoke('costing:create-approved-order', input),
   exportTableXlsx: (kind, id) => invoke('export:table-xlsx', { kind, id }),
+  exportTableDoc: (kind, id, format) => invoke('export:table-doc', { kind, id, format }),
   exportDocument: (kind, id, format) => invoke('export:document', { kind, id, format }),
   previewDocument: (kind, id) => invoke('export:document-preview', { kind, id }),
   getSilkOrderSettlementSummary: (productionOrderId) =>
@@ -279,8 +280,8 @@ const api: IpcApi = {
   getCustomerReport: (kind) => invoke('customers:get-report', { kind }),
   exportCustomerReport: (kind, format) =>
     invoke('customers:export-report', { kind, format }),
-  exportCustomerStatementPdf: (partyId, opts) =>
-    invoke('customers:export-statement-pdf', { partyId, opts }),
+  exportCustomerStatementPdf: (partyId, opts, format) =>
+    invoke('customers:export-statement-pdf', { partyId, opts, format }),
   listInvCategories: () => invoke('inv2:list-categories'),
   saveInvCategory: (input) => invoke('inv2:save-category', input),
   listItemMaster: () => invoke('inv2:list-items'),

@@ -55,6 +55,7 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
 
   // التصدير والطباعة
   'export:table-xlsx': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'export:table-doc': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
   'export:document': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
   'export:document-preview': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
 

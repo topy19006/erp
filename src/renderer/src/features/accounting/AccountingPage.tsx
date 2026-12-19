@@ -24,6 +24,7 @@ import type {
 import { fromMoneyInt, toMoneyInt } from '@shared/money'
 import { formatDate, formatMoney, localIsoDate } from '@renderer/lib/format'
 import { Button } from '@renderer/components/ui/Button'
+import { DocumentPreviewModal } from '@renderer/components/shared/DocumentPreviewModal'
 import { DataTable } from '@renderer/components/ui/DataTable'
 import { Input, Select } from '@renderer/components/ui/FormControls'
 import { KpiCard, PageSkeleton, StatusBadge } from '@renderer/components/ui/Feedback'
@@ -91,6 +92,7 @@ export function AccountingPage() {
   const [manualJournalOpen, setManualJournalOpen] = useState(false)
   const [paymentTarget, setPaymentTarget] = useState<InvoiceDto | null>(null)
   const [reverseTarget, setReverseTarget] = useState<InvoiceDto | null>(null)
+  const [invoiceDocsId, setInvoiceDocsId] = useState<number | null>(null)
   const [journalTarget, setJournalTarget] = useState<JournalEntryDto | null>(null)
   const [ledgerTarget, setLedgerTarget] = useState<AccountDto | null>(null)
 
@@ -440,6 +442,14 @@ export function AccountingPage() {
                 onClick={() => void window.api.printInvoicePdf(invoice.id)}
               >
                 {t('accounting.printPdf')}
+              </Button>
+              <Button
+                variant="ghost"
+                size="sm"
+                type="button"
+                onClick={() => setInvoiceDocsId(invoice.id)}
+              >
+                {t('accounting.invoiceDocs')}
               </Button>
             </div>
           )
@@ -1245,6 +1255,13 @@ export function AccountingPage() {
         message={t('hr.unsavedMsg')}
         danger
         onConfirm={journalGuard.confirmDiscard}
+      />
+
+      <DocumentPreviewModal
+        open={invoiceDocsId !== null}
+        onClose={() => setInvoiceDocsId(null)}
+        kind="invoice"
+        id={invoiceDocsId ?? 0}
       />
     </div>
   )
