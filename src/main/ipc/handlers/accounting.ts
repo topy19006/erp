@@ -1,0 +1,369 @@
+import type { IpcHandlerDef } from '../registry'
+import { command, query } from '../registry'
+import { dialog } from 'electron'
+import { z } from 'zod'
+import { CreateInvoiceSchema, CreateManualJournalSchema, RecordInvoicePaymentSchema } from '@shared/contracts'
+import { listAccountMapping, listAccountTree, listFiscalPeriods, reverseJournalEntryHardened, setFiscalPeriodStatus } from '@main/modules/accounting/accCore'
+import { createCheque, createVoucher, listCashBoxes, transitionChequeStatus } from '@main/modules/accounting/accTreasury'
+import { getPeriodTaxSummary, registerFixedAsset, runMonthlyDepreciation } from '@main/modules/accounting/accAssetsTax'
+import { getMonthEndCloseChecklist, lockPeriodWithChecklist, runYearEndClose } from '@main/modules/accounting/accClosing'
+import { getAccountingControlsReport, getBalanceSheet, getFullTrialBalance, getIncomeStatement, runAccountingIntegrityCheck } from '@main/modules/accounting/accStatements'
+import { exportFinancialStatementsPdf } from '@main/services/accPrintExport'
+import { createAndIssueInvoice, createManualJournal, getAccountLedger, getAccountingSummary, getTrialBalance, listAccounts, listInvoices, listJournalEntryLines, listJournalEntries, printInvoiceToPdf, recordInvoicePayment, reverseInvoice } from '@main/modules/accounting/service'
+import { AccCreateChequeInputSchema, AccCreateVoucherInputSchema, AccRegisterAssetInputSchema, AccTransitionChequeInputSchema } from '../schemas/legacy'
+
+/** مخطط تحقق لأمر AccSetPeriodStatusInput */
+const AccSetPeriodStatusInput =   z
+  .object({
+  periodId: z.number().int().positive(),
+  nextStatus: z.enum(['open', 'closed', 'locked']),
+  reason: z.string().optional()
+  })
+
+/** مخطط تحقق لأمر AccReverseJournalInput */
+const AccReverseJournalInput =   z
+  .object({
+  entryId: z.number().int().positive(),
+  entryDate: z.string(),
+  reason: z.string().min(1)
+  })
+
+/** مخطط تحقق لأمر AccTaxSummaryInput */
+const AccTaxSummaryInput = z.object({ fromDate: z.string(), toDate: z.string() })
+
+/** مخطط تحقق لأمر AccRunDepreciationInput */
+const AccRunDepreciationInput = z.object({ entryDate: z.string() })
+
+/** مخطط تحقق لأمر AccCloseChecklistInput */
+const AccCloseChecklistInput = z.object({ periodId: z.number().int().positive() })
+
+/** مخطط تحقق لأمر AccLockPeriodInput */
+const AccLockPeriodInput = z.object({ periodId: z.number().int().positive() })
+
+/** مخطط تحقق لأمر AccYearEndCloseInput */
+const AccYearEndCloseInput = z.object({ yearCode: z.number().int().positive() })
+
+/** مخطط تحقق لأمر AccFullTrialBalanceInput */
+const AccFullTrialBalanceInput = z.object({ fromDate: z.string(), toDate: z.string() })
+
+/** مخطط تحقق لأمر AccIncomeStatementInput */
+const AccIncomeStatementInput =   z
+  .object({
+  fromDate: z.string(),
+  toDate: z.string(),
+  opts: z.object({ department: z.string().optional(), includeElimination: z.boolean().optional() }).optional()
+  })
+
+/** مخطط تحقق لأمر AccBalanceSheetInput */
+const AccBalanceSheetInput = z.object({ asOfDate: z.string() })
+
+/** مخطط تحقق لأمر AccExportStatementsPdfInput */
+const AccExportStatementsPdfInput = z.object({ fromDate: z.string(), toDate: z.string() })
+
+/** مخطط تحقق لأمر AccountingReverseInvoiceInput */
+const AccountingReverseInvoiceInput = z.object({ invoiceId: z.number().int().positive() })
+
+/** مخطط تحقق لأمر AccountingPrintInvoiceInput */
+const AccountingPrintInvoiceInput = z.object({ invoiceId: z.number().int().positive() })
+
+/** مخطط تحقق لأمر AccountingListJournalLinesInput */
+const AccountingListJournalLinesInput = z.object({ journalEntryId: z.number().int().positive() })
+
+/** مخطط تحقق لأمر AccountingGetLedgerInput */
+const AccountingGetLedgerInput = z.object({ accountId: z.number().int().positive() })
+
+/** أوامر accounting. الصلاحية والتحقق مفروضان مركزياً من السجل. */
+export function accountingHandlers(): IpcHandlerDef[] {
+  return [
+    query({
+      channel: 'acc:list-account-tree',
+      handler: ({ ctx }) => {
+        return listAccountTree(ctx.sqlite)
+      }
+    }),
+    query({
+      channel: 'acc:list-mapping',
+      handler: ({ ctx }) => {
+        return listAccountMapping(ctx.sqlite)
+      }
+    }),
+    query({
+      channel: 'acc:list-periods',
+      handler: ({ ctx }) => {
+        return listFiscalPeriods(ctx.sqlite)
+      }
+    }),
+    command({
+      channel: 'acc:set-period-status',
+      input: AccSetPeriodStatusInput,
+      handler: ({ ctx, session, input }) => {
+        const parsed = input
+        setFiscalPeriodStatus(
+          ctx.sqlite,
+          session.userId,
+          session.role,
+          parsed.periodId,
+          parsed.nextStatus,
+          parsed.reason
+        )
+      }
+    }),
+    command({
+      channel: 'acc:reverse-journal',
+      input: AccReverseJournalInput,
+      handler: ({ ctx, session, input }) => {
+        const parsed = input
+        return reverseJournalEntryHardened(
+          ctx.sqlite,
+          session.userId,
+          session.role,
+          parsed.entryId,
+          parsed.entryDate,
+          parsed.reason
+        )
+      }
+    }),
+    query({
+      channel: 'acc:list-cash-boxes',
+      handler: ({ ctx }) => {
+        return listCashBoxes(ctx.sqlite)
+      }
+    }),
+    command({
+      channel: 'acc:create-voucher',
+      input: AccCreateVoucherInputSchema,
+      handler: ({ ctx, session, input }) => {
+        return createVoucher(
+          ctx.sqlite,
+          session.userId,
+          session.role,
+          input as unknown as Parameters<typeof createVoucher>[3]
+        )
+      }
+    }),
+    command({
+      channel: 'acc:create-cheque',
+      input: AccCreateChequeInputSchema,
+      handler: ({ ctx, session, input }) => {
+        return createCheque(
+          ctx.sqlite,
+          session.userId,
+          session.role,
+          input as unknown as Parameters<typeof createCheque>[3]
+        )
+      }
+    }),
+    command({
+      channel: 'acc:transition-cheque',
+      input: AccTransitionChequeInputSchema,
+      handler: ({ ctx, session, input }) => {
+        transitionChequeStatus(
+          ctx.sqlite,
+          session.userId,
+          session.role,
+          input as unknown as Parameters<typeof transitionChequeStatus>[3]
+        )
+      }
+    }),
+    command({
+      channel: 'acc:tax-summary',
+      input: AccTaxSummaryInput,
+      handler: ({ ctx, input }) => {
+        const parsed = input
+        return getPeriodTaxSummary(ctx.sqlite, parsed.fromDate, parsed.toDate)
+      }
+    }),
+    command({
+      channel: 'acc:register-asset',
+      input: AccRegisterAssetInputSchema,
+      handler: ({ ctx, session, input }) => {
+        return registerFixedAsset(
+          ctx.sqlite,
+          session.userId,
+          session.role,
+          input as unknown as Parameters<typeof registerFixedAsset>[3]
+        )
+      }
+    }),
+    command({
+      channel: 'acc:run-depreciation',
+      input: AccRunDepreciationInput,
+      handler: ({ ctx, session, input }) => {
+        const parsed = input
+        return runMonthlyDepreciation(ctx.sqlite, session.userId, session.role, parsed.entryDate)
+      }
+    }),
+    command({
+      channel: 'acc:close-checklist',
+      input: AccCloseChecklistInput,
+      handler: ({ ctx, input }) => {
+        const parsed = input
+        return getMonthEndCloseChecklist(ctx.sqlite, parsed.periodId)
+      }
+    }),
+    command({
+      channel: 'acc:lock-period',
+      input: AccLockPeriodInput,
+      handler: ({ ctx, session, input }) => {
+        const parsed = input
+        lockPeriodWithChecklist(ctx.sqlite, session.userId, session.role, parsed.periodId)
+      }
+    }),
+    command({
+      channel: 'acc:year-end-close',
+      input: AccYearEndCloseInput,
+      handler: ({ ctx, session, input }) => {
+        const parsed = input
+        return runYearEndClose(ctx.sqlite, session.userId, session.role, parsed.yearCode)
+      }
+    }),
+    command({
+      channel: 'acc:full-trial-balance',
+      input: AccFullTrialBalanceInput,
+      handler: ({ ctx, input }) => {
+        const parsed = input
+        return getFullTrialBalance(ctx.sqlite, parsed.fromDate, parsed.toDate)
+      }
+    }),
+    command({
+      channel: 'acc:income-statement',
+      input: AccIncomeStatementInput,
+      handler: ({ ctx, input }) => {
+        const parsed = input
+        return getIncomeStatement(ctx.sqlite, parsed.fromDate, parsed.toDate, parsed.opts)
+      }
+    }),
+    command({
+      channel: 'acc:balance-sheet',
+      input: AccBalanceSheetInput,
+      handler: ({ ctx, input }) => {
+        const parsed = input
+        return getBalanceSheet(ctx.sqlite, parsed.asOfDate)
+      }
+    }),
+    query({
+      channel: 'acc:integrity-check',
+      handler: ({ ctx }) => {
+        return runAccountingIntegrityCheck(ctx.sqlite)
+      }
+    }),
+    query({
+      channel: 'acc:controls-report',
+      handler: ({ ctx }) => {
+        return getAccountingControlsReport(ctx.sqlite)
+      }
+    }),
+    command({
+      channel: 'acc:export-statements-pdf',
+      input: AccExportStatementsPdfInput,
+      handler: async ({ ctx, input }) => {
+        const parsed = input
+        const win = ctx.getMainWindow()
+        const res = await dialog.showSaveDialog(win!, {
+          title: 'حفظ القوائم المالية (PDF)',
+          defaultPath: `financial-statements-${parsed.toDate}.pdf`,
+          filters: [{ name: 'PDF', extensions: ['pdf'] }]
+        })
+        if (res.canceled || !res.filePath) return { canceled: true }
+        await exportFinancialStatementsPdf(ctx.sqlite, parsed.fromDate, parsed.toDate, res.filePath)
+        return { canceled: false, filePath: res.filePath }
+      }
+    }),
+    query({
+      channel: 'accounting:list-accounts',
+      handler: ({ ctx }) => {
+        return listAccounts(ctx.sqlite)
+      }
+    }),
+    query({
+      channel: 'accounting:list-invoices',
+      handler: ({ ctx }) => {
+        return listInvoices(ctx.sqlite)
+      }
+    }),
+    command({
+      channel: 'accounting:create-invoice',
+      input: CreateInvoiceSchema,
+      handler: ({ ctx, session, input }) => {
+        const parsed = input
+        return createAndIssueInvoice(ctx.sqlite, session.userId, parsed)
+      }
+    }),
+    command({
+      channel: 'accounting:record-payment',
+      input: RecordInvoicePaymentSchema,
+      handler: ({ ctx, session, input }) => {
+        const parsed = input
+        return recordInvoicePayment(ctx.sqlite, session.userId, parsed)
+      }
+    }),
+    command({
+      channel: 'accounting:reverse-invoice',
+      input: AccountingReverseInvoiceInput,
+      handler: ({ ctx, session, input }) => {
+        const parsed = input
+        return reverseInvoice(ctx.sqlite, session.userId, parsed.invoiceId)
+      }
+    }),
+    command({
+      channel: 'accounting:print-invoice',
+      input: AccountingPrintInvoiceInput,
+      handler: async ({ ctx, input }) => {
+        const parsed = input
+        const inv = listInvoices(ctx.sqlite).find((i) => i.id === parsed.invoiceId)
+        if (!inv) throw new Error('الفاتورة غير موجودة')
+        const win = ctx.getMainWindow()
+        const saveRes = await dialog.showSaveDialog(win ?? undefined!, {
+          title: 'حفظ الفاتورة PDF',
+          defaultPath: `${inv.invoiceNumber}.pdf`,
+          filters: [{ name: 'PDF Document', extensions: ['pdf'] }]
+        })
+        if (saveRes.canceled || !saveRes.filePath) return { canceled: true }
+        await printInvoiceToPdf(inv, saveRes.filePath)
+        return { canceled: false, filePath: saveRes.filePath }
+      }
+    }),
+    query({
+      channel: 'accounting:list-journals',
+      handler: ({ ctx }) => {
+        return listJournalEntries(ctx.sqlite)
+      }
+    }),
+    command({
+      channel: 'accounting:list-journal-lines',
+      input: AccountingListJournalLinesInput,
+      handler: ({ ctx, input }) => {
+        const parsed = input
+        return listJournalEntryLines(ctx.sqlite, parsed.journalEntryId)
+      }
+    }),
+    command({
+      channel: 'accounting:create-manual-journal',
+      input: CreateManualJournalSchema,
+      handler: ({ ctx, session, input }) => {
+        const parsed = input
+        return createManualJournal(ctx.sqlite, session.userId, parsed)
+      }
+    }),
+    command({
+      channel: 'accounting:get-ledger',
+      input: AccountingGetLedgerInput,
+      handler: ({ ctx, input }) => {
+        const parsed = input
+        return getAccountLedger(ctx.sqlite, parsed.accountId)
+      }
+    }),
+    query({
+      channel: 'accounting:trial-balance',
+      handler: ({ ctx }) => {
+        return getTrialBalance(ctx.sqlite)
+      }
+    }),
+    query({
+      channel: 'accounting:summary',
+      handler: ({ ctx }) => {
+        return getAccountingSummary(ctx.sqlite)
+      }
+    }),
+  ]
+}
