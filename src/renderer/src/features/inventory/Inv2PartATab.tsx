@@ -191,7 +191,7 @@ export function Inv2PartATab() {
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-right border-collapse">
             <thead>
-              <tr className="border-b text-slate-600">
+              <tr className="border-b text-text-muted">
                 <th className="p-2">{t('inventory.itmSupplier')}</th>
                 <th className="p-2">{t('inventory.itmItem')}</th>
                 <th className="p-2">{t('inventory.itmActual')}</th>
@@ -238,7 +238,7 @@ export function Inv2PartATab() {
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-right border-collapse">
             <thead>
-              <tr className="border-b text-slate-600">
+              <tr className="border-b text-text-muted">
                 <th className="p-2">{t('inventory.itmCode')}</th>
                 <th className="p-2">SKU</th>
                 <th className="p-2">{t('inventory.itmNameCol')}</th>
@@ -268,7 +268,7 @@ export function Inv2PartATab() {
                         void qc.invalidateQueries({ queryKey: ['inv2-items'] })
                       }}
                     >
-                      <Archive className="w-3.5 h-3.5 text-slate-500" />
+                      <Archive className="w-3.5 h-3.5 text-text-muted" />
                     </Button>
                   </td>
                 </tr>

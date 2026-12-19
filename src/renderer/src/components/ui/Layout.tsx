@@ -13,7 +13,7 @@ export function Card({
 }) {
   return (
     <div
-      className={`bg-surface rounded-2xl border border-border shadow-sm ${
+      className={`sys-card ${
         padding ? 'p-[var(--card-p)]' : ''
       } ${className}`}
     >
@@ -36,15 +36,15 @@ export function Section({
   className?: string
 }) {
   return (
-    <section className={`bg-surface rounded-2xl border border-border shadow-sm overflow-hidden ${className}`}>
-      <div className="px-[var(--card-p)] py-space-md border-b border-border flex flex-wrap items-center justify-between gap-space-sm">
+    <section className={`sys-card overflow-hidden ${className}`}>
+      <div className="flex flex-wrap items-start justify-between gap-space-sm px-[var(--card-p)] pb-3 pt-[var(--card-p)]">
         <div>
-          <h2 className="text-md font-semibold text-text">{title}</h2>
-          {description && <p className="text-xs text-text-subtle mt-0.5">{description}</p>}
+          <h2 className="text-[15px] font-semibold text-text">{title}</h2>
+          {description && <p className="mt-0.5 text-xs text-text-muted">{description}</p>}
         </div>
-        {actions && <div className="flex items-center gap-space-xs">{actions}</div>}
+        {actions && <div className="flex items-center gap-2">{actions}</div>}
       </div>
-      <div className="p-[var(--card-p)]">{children}</div>
+      <div className="px-[var(--card-p)] pb-[var(--card-p)]">{children}</div>
     </section>
   )
 }

@@ -516,6 +516,7 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
     `INSERT OR IGNORE INTO app_settings (key, value, unit, min, max, is_example)
      VALUES (?, ?, ?, ?, ?, 0)`
   )
+  seedSetting.run('ui_theme', 'light', '', null, null)
   seedSetting.run('allow_negative_stock', 'false', '', null, null)
   seedSetting.run('allow_direct_issue_from_main', 'false', '', null, null)
   seedSetting.run('custody_reconciliation_tolerance_pct', '2', '%', '0', '20')

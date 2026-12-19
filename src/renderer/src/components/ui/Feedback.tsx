@@ -43,7 +43,33 @@ export function Badge({
   )
 }
 
-export const StatusBadge = Badge
+/** Status is a 6px dot plus a label, never a filled badge (design rule). */
+const STATUS_DOT: Record<BadgeTone, string> = {
+  info: 'bg-info',
+  success: 'bg-success',
+  warning: 'bg-warning',
+  danger: 'bg-danger',
+  neutral: 'bg-text-subtle'
+}
+
+export function StatusBadge({
+  tone = 'neutral',
+  className = '',
+  children
+}: {
+  tone?: BadgeTone
+  className?: string
+  children: ReactNode
+}) {
+  return (
+    <span
+      className={`inline-flex items-center gap-1.5 text-[13px] whitespace-nowrap text-text ${className}`}
+    >
+      <span className={`w-1.5 h-1.5 rounded-full shrink-0 ${STATUS_DOT[tone]}`} />
+      <span>{children}</span>
+    </span>
+  )
+}
 
 export interface KpiTrend {
   value: string
@@ -69,35 +95,36 @@ export function KpiCard({
   trend?: KpiTrend
 }) {
   return (
-    <div className="bg-surface rounded-2xl p-[var(--card-p)] border border-border shadow-sm flex flex-col gap-1.5 transition-all duration-fast ease-spring hover:shadow-md hover:border-border-strong">
-      <div className="flex items-center justify-between gap-2">
-        <span className="text-xs font-semibold text-text-subtle truncate">{subtitle}</span>
+    <div className="sys-card p-[var(--card-p)] flex flex-col gap-2">
+      <div className="flex items-start justify-between gap-2">
+        <span className="text-[13px] text-text-muted truncate">{title}</span>
         {icon && (
-          <span className="w-8 h-8 rounded-xl bg-primary-container text-primary flex items-center justify-center shrink-0">
+          <span className="w-7 h-7 rounded-full bg-primary-container text-primary flex items-center justify-center shrink-0">
             {icon}
           </span>
         )}
       </div>
-      <h3 className="text-sm font-semibold text-text-muted">{title}</h3>
-      <div className="mt-0.5 flex items-baseline justify-between gap-2 tabular-nums">
-        <div className="flex items-baseline gap-1.5">
-          <span className={`text-xl font-bold tracking-tight ${accentClass}`}>{value}</span>
-          {unit && <span className="text-xs font-semibold text-text-muted">{unit}</span>}
-        </div>
+      <div className="flex items-baseline gap-1.5 tabular-nums">
+        <span className={`text-[28px] leading-8 font-bold tracking-tight ${accentClass}`}>
+          {value}
+        </span>
+        {unit && <span className="text-[13px] text-text-muted">{unit}</span>}
+      </div>
+      <div className="flex items-center justify-between gap-2">
+        <span className="text-[12px] text-text-subtle truncate">{subtitle}</span>
         {trend && (
           <span
-            className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-xs font-semibold ${
+            className={`inline-flex items-center gap-1 px-2 h-6 rounded-full text-[12px] font-semibold whitespace-nowrap ${
               trend.direction === 'up'
-                ? 'bg-success-container text-on-success-container'
+                ? 'bg-primary-container text-primary'
                 : trend.direction === 'down'
                   ? 'bg-danger-container text-on-danger-container'
-                  : 'bg-surface-subtle text-text-subtle'
+                  : 'bg-surface-muted text-text-muted'
             }`}
           >
             {trend.direction === 'up' && <Icon icon={TrendingUp} size={12} />}
             {trend.direction === 'down' && <Icon icon={TrendingDown} size={12} />}
             <span>{trend.value}</span>
-            {trend.label && <span className="opacity-75 font-normal">{trend.label}</span>}
           </span>
         )}
       </div>
@@ -117,7 +144,7 @@ export function EmptyState({
   action?: ReactNode
 }) {
   return (
-    <div className="p-space-xl text-center bg-surface rounded-2xl border border-dashed border-border-strong shadow-sm flex flex-col items-center gap-2">
+    <div className="p-space-xl text-center bg-surface rounded-card border border-dashed border-border-strong shadow-sm flex flex-col items-center gap-2">
       <div className="w-10 h-10 rounded-full bg-surface-subtle text-text-subtle flex items-center justify-center">
         {icon ?? <Icon icon={Inbox} size={20} />}
       </div>
@@ -169,7 +196,7 @@ export function Skeleton({ className = '' }: { className?: string }) {
 export function PageSkeleton({ rows = 5 }: { rows?: number }) {
   return (
     <div className="flex flex-col gap-space-lg">
-      <div className="bg-surface rounded-2xl border border-border p-[var(--card-p)] flex items-center justify-between">
+      <div className="sys-card p-[var(--card-p)] flex items-center justify-between">
         <div className="flex flex-col gap-2">
           <Skeleton className="h-5 w-48" />
           <Skeleton className="h-3.5 w-72" />
@@ -180,7 +207,7 @@ export function PageSkeleton({ rows = 5 }: { rows?: number }) {
         {Array.from({ length: 4 }).map((_, i) => (
           <div
             key={i}
-            className="bg-surface rounded-2xl border border-border p-[var(--card-p)] flex flex-col gap-2"
+            className="sys-card p-[var(--card-p)] flex flex-col gap-2"
           >
             <Skeleton className="h-3 w-20" />
             <Skeleton className="h-4 w-32" />
@@ -188,7 +215,7 @@ export function PageSkeleton({ rows = 5 }: { rows?: number }) {
           </div>
         ))}
       </div>
-      <div className="bg-surface rounded-2xl border border-border p-[var(--card-p)] flex flex-col gap-3">
+      <div className="sys-card p-[var(--card-p)] flex flex-col gap-3">
         {Array.from({ length: rows }).map((_, i) => (
           <Skeleton key={i} className="h-9 w-full" />
         ))}

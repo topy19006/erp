@@ -14,6 +14,9 @@ export const ar = {
     name: 'الاسم',
     date: 'التاريخ',
     status: 'الحالة',
+    statusActive: 'نشط',
+    statusBlocked: 'موقوف',
+    statusInactive: 'غير نشط',
     error: 'حدث خطأ، حاول مرة أخرى',
     saved: 'تم الحفظ بنجاح',
     exportedOk: 'تم التصدير بنجاح',
@@ -25,6 +28,7 @@ export const ar = {
     confirm: 'تأكيد',
     cancel: 'إلغاء',
     save: 'حفظ',
+    saveChanges: 'حفظ التغييرات',
     delete: 'حذف',
     add: 'إضافة',
     edit: 'تعديل',
@@ -49,6 +53,8 @@ export const ar = {
     system: 'النظام'
   },
   shell: {
+    more: 'المزيد',
+    brandTagline: 'نظام المنسوجات',
     localTime: 'التوقيت المحلي للجهاز',
     toggleSidebar: 'طيّ / توسيع القائمة (Ctrl+B)',
     searchPlaceholder: 'بحث أو انتقال سريع...',
@@ -453,6 +459,7 @@ export const ar = {
     noBackupYet: 'لا توجد نسخة بعد'
   },
   nav: {
+    invoices: 'الفواتير',
     dashboard: 'لوحة التحكم',
     customers: 'العملاء',
     orders: 'أوامر الإنتاج',
@@ -933,6 +940,8 @@ export const ar = {
     notReached: 'غير محقق',
 
     liveBadge: 'حساب لحظي',
+    noPreviewTitle: 'لا يوجد حساب بعد',
+    noPreviewHint: 'اختر أمر خياطة أو أدخل الكمية والتكاليف لعرض التكلفة والربحية لحظيًا.',
     unitCost: 'تكلفة القطعة',
     profitPerPiece: 'ربح القطعة',
     breakEven: 'نقطة التعادل (بدون خسارة)',
@@ -1477,6 +1486,7 @@ export const ar = {
     total: 'الإجمالي (ج.م)',
     subtotal: 'قيمة البيع قبل الضريبة (ج.م)',
     vatRate: 'ضريبة القيمة المضافة (%)',
+    vatAmount: 'ضريبة القيمة المضافة',
     issueDate: 'تاريخ الإصدار',
     paid: 'المدفوع (ج.م)',
     remaining: 'المتبقي (ج.م)',
@@ -1732,6 +1742,8 @@ export const ar = {
     cancelled: 'ملغي'
   },
   dashboard: {
+    newOrder: 'أمر إنتاج جديد',
+    sixMonths: '6 أشهر',
     welcome: 'لوحة متابعة الإنتاج والمبيعات',
     subWelcome: 'تحديث فوري لصالة الإنتاج، خطوط الطباعة، وحركة المخزون',
     openOrders: 'أوامر قيد التنفيذ',
@@ -1855,6 +1867,12 @@ export const ar = {
     title: 'التحديث الأوفلاين ونسخ قاعدة البيانات',
     subtitle: 'يتم أخذ نسخة احتياطية كاملة قبل تطبيق التحديثات مع استعادة تلقائية عند أي خطأ',
     runBtn: 'اختيار وتطبيق حزمة التحديث (.json)',
+    runTitle: 'تطبيق حزمة تحديث',
+    hint: 'اختر حزمة التحديث (.json). يتم أخذ نسخة احتياطية كاملة تلقائيًا قبل التطبيق، وتُستعاد القاعدة تلقائيًا لو حصل أي خطأ.',
+    stateIdle: 'جاهز',
+    stateDone: 'تم التحديث',
+    stateFailed: 'فشل التحديث',
+    backupNote: 'نسخة احتياطية تلقائية قبل أي تعديل',
     adminOnly: 'تنفيذ التحديثات متاح لصلاحية مدير النظام (admin) فقط.',
     success: 'تم تطبيق التحديث بنجاح (عدد التحديثات المطبقة: {{count}}). مسار النسخة الاحتياطية: {{path}}',
     failed: 'فشل التحديث وتمت استعادة قاعدة البيانات تلقائياً: {{error}}'

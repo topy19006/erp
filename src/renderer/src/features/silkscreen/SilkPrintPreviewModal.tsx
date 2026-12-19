@@ -97,7 +97,7 @@ export function SilkPrintPreviewModal({ open, onOpenChange, orderId }: Props) {
           ref={iframeRef}
           title="Tech Sheet Preview"
           srcDoc={html}
-          className="w-full h-[540px] border border-border rounded-lg bg-white"
+          className="w-full h-[540px] border border-border rounded-lg bg-surface"
         />
       </div>
     </Modal>

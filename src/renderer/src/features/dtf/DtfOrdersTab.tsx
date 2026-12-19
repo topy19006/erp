@@ -231,7 +231,7 @@ export function DtfOrdersTab() {
               {t('silkscreen.savePdfBtn')}
             </Button>
           </div>
-          <iframe title="DTF Sheet" srcDoc={previewHtml} className="w-full h-[520px] border rounded bg-white" />
+          <iframe title="DTF Sheet" srcDoc={previewHtml} className="w-full h-[520px] border rounded bg-surface" />
         </div>
       </Modal>
     </div>

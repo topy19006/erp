@@ -638,7 +638,7 @@ export function SewingPage() {
           </div>
 
           {/* Right Column: Live Costing Summary */}
-          <div className="xl:col-span-4 bg-surface rounded-2xl border border-border shadow-sm p-[var(--card-p)] flex flex-col gap-4 sticky top-14">
+          <div className="xl:col-span-4 sys-card p-[var(--card-p)] flex flex-col gap-4 sticky top-14">
             <div className="flex items-center justify-between">
               <h2 className="text-md font-bold text-text">{t('sewing.summaryTitle')}</h2>
               <Badge tone="info">{t('costing.liveBadge')}</Badge>

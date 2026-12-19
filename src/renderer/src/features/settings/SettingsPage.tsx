@@ -98,6 +98,26 @@ export function SettingsPage() {
     [drafts, errorText, pushToast, qc, t]
   )
 
+  async function handleSaveCompany() {
+    const changed = COMPANY_KEYS.map(({ key }) =>
+      (settings.all ?? []).find((x) => x.key === key)
+    ).filter(
+      (s): s is NonNullable<typeof s> => !!s && drafts[s.key] !== undefined && drafts[s.key] !== s.value
+    )
+    setSavingCompany(true)
+    try {
+      for (const s of changed) {
+        await window.api.updateSetting(s.key, drafts[s.key] ?? s.value)
+      }
+      pushToast('success', t('settings.savedOk'))
+      await qc.invalidateQueries({ queryKey: ['settings'] })
+    } catch (err) {
+      pushToast('error', errorText(err))
+    } finally {
+      setSavingCompany(false)
+    }
+  }
+
   async function handlePickFolder() {
     const folder = await window.api.pickBackupFolder()
     if (folder) {
@@ -185,6 +205,8 @@ export function SettingsPage() {
     })
   }, [settings.all, search, catFilter])
 
+  const [savingCompany, setSavingCompany] = useState(false)
+
   const exampleCount = (settings.all ?? []).filter((s) => s.isExample).length
 
   async function handleMarkReviewed() {
@@ -227,25 +249,21 @@ export function SettingsPage() {
               const s = (settings.all ?? []).find((x) => x.key === key)
               const val = drafts[key] ?? s?.value ?? ''
               return (
-                <div key={key} className="flex items-end gap-2">
-                  <div className="flex-1">
-                    <Input
-                      label={t(labelKey)}
-                      value={val}
-                      onChange={(e) => setDrafts((d) => ({ ...d, [key]: e.target.value }))}
-                    />
-                  </div>
-                  <Button
-                    size="sm"
-                    type="button"
-                    disabled={!s}
-                    onClick={() => s && void handleSaveSetting(s)}
-                  >
-                    {t('common.save')}
-                  </Button>
+                <div key={key}>
+                  <Input
+                    label={t(labelKey)}
+                    value={val}
+                    onChange={(e) => setDrafts((d) => ({ ...d, [key]: e.target.value }))}
+                  />
                 </div>
               )
             })}
+          </div>
+
+          <div className="mt-4 flex justify-end">
+            <Button type="button" disabled={savingCompany} onClick={() => void handleSaveCompany()}>
+              {t('common.saveChanges')}
+            </Button>
           </div>
 
           <div className="mt-5 pt-4 border-t border-border grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
@@ -274,7 +292,7 @@ export function SettingsPage() {
               />
             </div>
 
-            <div className="p-4 rounded-xl border border-border bg-white text-right space-y-2 shadow-sm">
+            <div className="p-4 rounded-xl border border-border bg-surface text-right space-y-2 shadow-sm">
               <div className="text-[11px] text-text-muted">{t('settings.previewLabel')}</div>
               <div className="flex items-center justify-between border-b pb-2">
                 <div>

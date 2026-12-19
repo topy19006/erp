@@ -770,7 +770,7 @@ export function AccountingPage() {
 
         {tab === 'trial' && (
           <div className="flex flex-col gap-4">
-            <div className="bg-surface rounded-2xl border border-border p-4 flex flex-wrap items-center justify-between gap-4 shadow-sm">
+            <div className="sys-card p-4 flex flex-wrap items-center justify-between gap-4 shadow-sm">
               <div>
                 <h2 className="text-base font-bold text-text">
                   {t('accounting.trialBalanceTitle')}
@@ -805,77 +805,102 @@ export function AccountingPage() {
         open={invoiceOpen}
         onOpenChange={invoiceGuard.guardedOnOpenChange}
         title={t('accounting.newInvoice')}
+        wide
       >
-        <form onSubmit={(event) => void createInvoice(event)} className="flex flex-col gap-4">
-          <div className="rounded-xl bg-primary-container border border-primary/20 p-4">
-            <p className="text-xs font-semibold text-text-muted">
-              {t('accounting.invoicePreview')}
-            </p>
-            <div className="mt-1 flex items-baseline gap-2">
-              <strong className="text-xl font-bold text-primary tabular-nums">
+        <form
+          onSubmit={(event) => void createInvoice(event)}
+          className="grid grid-cols-1 gap-4 lg:grid-cols-[300px_1fr]"
+        >
+          <div className="sys-hero order-2 flex flex-col gap-3 p-5 lg:order-1">
+            <p className="text-xs font-medium text-white/70">{t('accounting.invoicePreview')}</p>
+            <div>
+              <div className="text-2xl font-semibold tabular-nums text-white">
                 {formatMoney(invoiceGrossInt)}
-              </strong>
-              <span className="text-xs text-text-muted">{t('app.currency')}</span>
+              </div>
+              <div className="mt-0.5 text-xs text-white/60">{t('app.currency')}</div>
             </div>
-          </div>
-          <Input
-            label={t('accounting.invoiceNumber')}
-            value={invoiceNumber}
-            onChange={(event) => setInvoiceNumber(event.target.value)}
-            error={invoiceErrors.invoiceNumber}
-            required
-          />
-          <Select
-            label={t('production.customer')}
-            value={customerId || customersQuery.data?.[0]?.id || ''}
-            onChange={(event) => setCustomerId(Number(event.target.value))}
-          >
-            {(customersQuery.data ?? []).map((customer) => (
-              <option key={customer.id} value={customer.id}>
-                {customer.name}
-              </option>
-            ))}
-          </Select>
-          <div className="grid grid-cols-2 gap-4">
-            <Input
-              label={t('accounting.subtotal')}
-              type="number"
-              min="0.01"
-              step="0.01"
-              value={subtotal}
-              onChange={(event) => setSubtotal(event.target.value)}
-              error={invoiceErrors.subtotal}
-              required
-            />
-            <Input
-              label={t('accounting.vatRate')}
-              type="number"
-              min="0"
-              max="100"
-              step="0.01"
-              value={vatRate}
-              onChange={(event) => setVatRate(event.target.value)}
-              error={invoiceErrors.vatRate}
-              required
-            />
-          </div>
-          <Input
-            label={t('accounting.dueDate')}
-            type="date"
-            value={dueDate}
-            onChange={(event) => setDueDate(event.target.value)}
-            error={invoiceErrors.dueDate}
-            required
-          />
-          <div className="flex justify-end gap-2">
-            <Button
-              variant="ghost"
-              type="button"
-              onClick={() => invoiceGuard.guardedOnOpenChange(false)}
-            >
-              {t('common.cancel')}
+            <div className="mt-1 space-y-1.5 border-t border-white/15 pt-3 text-xs">
+              <div className="flex items-center justify-between text-white/70">
+                <span>{t('accounting.subtotal')}</span>
+                <span className="tabular-nums text-white/90">
+                  {formatMoney(Number(subtotal) || 0)}
+                </span>
+              </div>
+              <div className="flex items-center justify-between text-white/70">
+                <span>
+                  {t('accounting.vatAmount')} {Number(vatRate) || 0}%
+                </span>
+                <span className="tabular-nums text-white/90">
+                  {formatMoney(
+                    ((Number(subtotal) || 0) * (Number(vatRate) || 0)) / 100
+                  )}
+                </span>
+              </div>
+            </div>
+            <Button variant="onHero" type="submit" className="mt-auto w-full">
+              {t('accounting.issueAndPost')}
             </Button>
-            <Button type="submit">{t('accounting.issueAndPost')}</Button>
+          </div>
+
+          <div className="order-1 flex flex-col gap-4 lg:order-2">
+            <Input
+              label={t('accounting.invoiceNumber')}
+              value={invoiceNumber}
+              onChange={(event) => setInvoiceNumber(event.target.value)}
+              error={invoiceErrors.invoiceNumber}
+              required
+            />
+            <Select
+              label={t('production.customer')}
+              value={customerId || customersQuery.data?.[0]?.id || ''}
+              onChange={(event) => setCustomerId(Number(event.target.value))}
+            >
+              {(customersQuery.data ?? []).map((customer) => (
+                <option key={customer.id} value={customer.id}>
+                  {customer.name}
+                </option>
+              ))}
+            </Select>
+            <div className="grid grid-cols-2 gap-4">
+              <Input
+                label={t('accounting.subtotal')}
+                type="number"
+                min="0.01"
+                step="0.01"
+                value={subtotal}
+                onChange={(event) => setSubtotal(event.target.value)}
+                error={invoiceErrors.subtotal}
+                required
+              />
+              <Input
+                label={t('accounting.vatRate')}
+                type="number"
+                min="0"
+                max="100"
+                step="0.01"
+                value={vatRate}
+                onChange={(event) => setVatRate(event.target.value)}
+                error={invoiceErrors.vatRate}
+                required
+              />
+            </div>
+            <Input
+              label={t('accounting.dueDate')}
+              type="date"
+              value={dueDate}
+              onChange={(event) => setDueDate(event.target.value)}
+              error={invoiceErrors.dueDate}
+              required
+            />
+            <div className="flex justify-end">
+              <Button
+                variant="ghost"
+                type="button"
+                onClick={() => invoiceGuard.guardedOnOpenChange(false)}
+              >
+                {t('common.cancel')}
+              </Button>
+            </div>
           </div>
         </form>
       </Modal>

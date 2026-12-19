@@ -66,14 +66,14 @@ export function LcReportsTab() {
         </div>
 
         {(payload?.chartSeries?.length ?? 0) > 0 && (
-          <div ref={chartRef} className="w-full h-64 mb-4 border rounded-lg bg-white" />
+          <div ref={chartRef} className="w-full h-64 mb-4 border rounded-lg bg-surface" />
         )}
 
         {payload && (
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-right border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 text-slate-600">
+                <tr className="border-b border-border text-text-muted">
                   {payload.columns.map((c) => (
                     <th key={c.key} className="p-2">
                       {c.label}

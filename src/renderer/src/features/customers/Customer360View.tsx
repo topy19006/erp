@@ -64,17 +64,17 @@ export function Customer360View({
   })
 
   const d = dataQ.data
-  if (!d) return <div className="p-6 text-sm text-slate-500">{t('c360.loading')}</div>
+  if (!d) return <div className="p-6 text-sm text-text-muted">{t('c360.loading')}</div>
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between bg-white p-4 rounded-xl border">
+      <div className="flex items-center justify-between bg-surface p-4 rounded-xl border">
         <div>
           <Button variant="ghost" size="sm" onClick={onBack}>
             <ArrowRight className="w-4 h-4 ml-1" />{t('c360.backToList')}
           </Button>
           <h2 className="text-xl font-bold mt-1">
-            {d.party.name} <span className="font-mono text-sm text-slate-500">({d.party.code})</span>
+            {d.party.name} <span className="font-mono text-sm text-text-muted">({d.party.code})</span>
           </h2>
         </div>
         <Button
@@ -139,7 +139,7 @@ export function Customer360View({
         <Section title={t('c360.ordersTitle')}>
           <table className="w-full text-sm text-right border-collapse">
             <thead>
-              <tr className="border-b text-slate-600">
+              <tr className="border-b text-text-muted">
                 <th className="p-2">{t('c360.colOrderNo')}</th>
                 <th className="p-2">{t('c360.colDepartment')}</th>
                 <th className="p-2">{t('common.status')}</th>
@@ -187,7 +187,7 @@ export function Customer360View({
           <Section title={t('c360.statementMoves')}>
             <table className="w-full text-sm text-right border-collapse">
               <thead>
-                <tr className="border-b text-slate-600">
+                <tr className="border-b text-text-muted">
                   <th className="p-2">{t('c360.colDate')}</th>
                   <th className="p-2">{t('c360.colDescription')}</th>
                   <th className="p-2">{t('c360.debit')}</th>
@@ -213,7 +213,7 @@ export function Customer360View({
 
       {tab === 'custody' && (
         <Section title={t('c360.custodyTitle')}>
-          <div className="grid grid-cols-5 gap-2 mb-4 text-sm bg-slate-50 p-3 rounded border">
+          <div className="grid grid-cols-5 gap-2 mb-4 text-sm bg-surface-subtle p-3 rounded border">
             <div>{t('c360.received')} {fromQtyInt(d.custody.reconciliation.receivedInt).toNumber()}</div>
             <div>{t('c360.used')} {fromQtyInt(d.custody.reconciliation.usedInt).toNumber()}</div>
             <div>{t('c360.returned')} {fromQtyInt(d.custody.reconciliation.returnedInt).toNumber()}</div>
@@ -222,7 +222,7 @@ export function Customer360View({
           </div>
           <table className="w-full text-sm text-right border-collapse">
             <thead>
-              <tr className="border-b text-slate-600">
+              <tr className="border-b text-text-muted">
                 <th className="p-2">{t('c360.colItem')}</th>
                 <th className="p-2">{t('c360.colLocation')}</th>
                 <th className="p-2">{t('c360.colQty')}</th>
@@ -247,9 +247,9 @@ export function Customer360View({
         <Section title={t('c360.designsTitle')}>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
             {d.designs.map((des, i) => (
-              <div key={i} className="p-3 border rounded bg-slate-50">
+              <div key={i} className="p-3 border rounded bg-surface-subtle">
                 <div className="font-bold">{String(des.designName)}</div>
-                <div className="text-xs text-slate-500">{String(des.department)} — {String(des.orderNumber)}</div>
+                <div className="text-xs text-text-muted">{String(des.department)} — {String(des.orderNumber)}</div>
               </div>
             ))}
           </div>
@@ -279,7 +279,7 @@ export function Customer360View({
               return (
                 <div key={String(row.id)} className="p-2 border rounded flex justify-between">
                   <span>[{String(row.activityType)}] {String(row.summary)}</span>
-                  <span className="text-xs text-slate-500">{t('c360.followUp')} {String(row.followUpDate || '—')}</span>
+                  <span className="text-xs text-text-muted">{t('c360.followUp')} {String(row.followUpDate || '—')}</span>
                 </div>
               )
             })}
@@ -303,7 +303,7 @@ export function Customer360View({
               const row = doc as Record<string, unknown>
               return (
                 <div key={String(row.id)} className="p-2 border rounded">
-                  {String(row.title)} — <span className="text-xs text-slate-500">{String(row.filePath)}</span>
+                  {String(row.title)} — <span className="text-xs text-text-muted">{String(row.filePath)}</span>
                 </div>
               )
             })}

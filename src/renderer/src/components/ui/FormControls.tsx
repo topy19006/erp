@@ -131,7 +131,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
           required={required}
           aria-invalid={error ? true : undefined}
           {...props}
-          className={`w-full appearance-none h-[var(--control-h)] ps-space-sm pe-8 rounded-lg bg-surface border text-sm text-text outline-none transition-colors duration-fast focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:opacity-60 disabled:bg-surface-subtle ${
+          className={`w-full appearance-none h-[var(--control-h)] ps-space-sm pe-8 rounded-xl bg-surface border text-sm text-text outline-none transition-colors duration-fast focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:opacity-60 disabled:bg-surface-subtle ${
             error ? 'border-danger focus:border-danger focus:ring-danger/20' : 'border-border-strong'
           } ${className}`}
         >

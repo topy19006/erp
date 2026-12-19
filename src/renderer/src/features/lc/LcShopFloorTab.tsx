@@ -105,7 +105,7 @@ export function LcShopFloorTab() {
   return (
     <div className="space-y-4">
       {(maintQ.data?.alerts ?? []).length > 0 && (
-        <div className="rounded-lg border border-amber-300 bg-amber-50 p-3 text-amber-900 space-y-1">
+        <div className="sys-notice sys-notice-warn flex-col items-start space-y-1">
           {maintQ.data!.alerts.map((a, i) => (
             <div key={i} className="flex items-center gap-2 text-sm font-medium">
               <AlertTriangle className="w-4 h-4 text-amber-600" />
@@ -190,7 +190,7 @@ export function LcShopFloorTab() {
           <div className="overflow-x-auto">
             <table className="w-full text-sm text-right border-collapse">
               <thead>
-                <tr className="border-b border-slate-200 text-slate-600">
+                <tr className="border-b border-border text-text-muted">
                   <th className="p-2">{t('lc.machineLabel')}</th>
                   <th className="p-2">{t('lc.colTubeHours')}</th>
                   <th className="p-2">{t('lc.colLensHours')}</th>
@@ -243,7 +243,7 @@ export function LcShopFloorTab() {
             )}
           </div>
           {calResult && (
-            <div className="text-sm space-y-1 bg-slate-50 p-3 rounded-lg border">
+            <div className="text-sm space-y-1 bg-surface-subtle p-3 rounded-lg border">
               <div>{t('lc.calSampleSize')} {calResult.sampleSize}</div>
               <div>{t('lc.calAvgMinutes')} {calResult.avgEstMinutes} | {t('lc.calActual')} {calResult.avgActualMinutes}</div>
               <div>{t('lc.calSuggestedSpeed')} {calResult.suggestedSpeedMmS} {t('lc.mmPerSec')}</div>

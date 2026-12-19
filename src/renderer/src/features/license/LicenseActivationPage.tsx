@@ -32,7 +32,7 @@ export function LicenseActivationPage({ license, onActivated }: LicenseActivatio
   }
 
   return (
-    <div className="max-w-2xl mx-auto bg-surface rounded-2xl border border-border shadow-md p-space-xl flex flex-col gap-space-md">
+    <div className="max-w-2xl mx-auto sys-card shadow-md p-space-xl flex flex-col gap-space-md">
       <div>
         <h1 className="text-xl font-bold text-primary">{t('license.title')}</h1>
         <p className="text-sm text-text-muted">{t('license.subtitle')}</p>

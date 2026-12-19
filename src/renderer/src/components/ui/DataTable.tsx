@@ -40,7 +40,7 @@ function TableRowInner<T>({ row, isSelected }: MemoRowProps<T>) {
   return (
     <tr
       data-selected={isSelected || undefined}
-      className={`transition-colors duration-fast ${
+      className={`h-[var(--row-h)] transition-colors duration-fast ${
         isSelected
           ? 'bg-primary-container/70'
           : 'bg-surface hover:bg-primary-container/35'
@@ -51,7 +51,7 @@ function TableRowInner<T>({ row, isSelected }: MemoRowProps<T>) {
         return (
           <td
             key={cell.id}
-            className={`py-[var(--cell-py)] px-[var(--cell-px)] ${
+            className={`h-[var(--row-h)] py-0 px-[var(--cell-px)] text-[13px] ${
               align === 'numeric' ? 'text-left tabular-nums' : ''
             }`}
           >
@@ -183,7 +183,7 @@ export function DataTable<T>({
   const visibleColSpan = Math.max(1, table.getVisibleLeafColumns().length)
 
   return (
-    <div className="bg-surface rounded-2xl border border-border shadow-sm overflow-hidden flex flex-col">
+    <div className="sys-card overflow-hidden flex flex-col">
       {(!hideSearch || extra || exportSlot || hideableColumns.length > 0) && (
         <div className="no-print p-space-md border-b border-border flex flex-wrap items-center justify-between gap-space-sm bg-surface">
           <div className="flex flex-wrap items-center gap-space-sm flex-1 min-w-0">
@@ -284,7 +284,7 @@ export function DataTable<T>({
               {table.getHeaderGroups().map((hg) => (
                 <tr
                   key={hg.id}
-                  className="text-text-subtle text-xs font-semibold border-b border-border"
+                  className="h-9 text-text-subtle text-[12px] font-medium border-b border-border"
                 >
                   {hg.headers.map((header) => {
                     const sorted = header.column.getIsSorted()
@@ -399,7 +399,7 @@ export function DataTable<T>({
           <span>{t('common.virtualizedCount', { count: allSortedRows.length })}</span>
         </div>
       ) : (
-        <div className="no-print px-space-md py-space-sm bg-surface-subtle/60 flex flex-wrap items-center justify-between gap-space-sm border-t border-border">
+        <div className="no-print px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 border-t border-border">
           <div className="flex items-center gap-space-xs">
             <Button
               variant="outline"
@@ -427,7 +427,7 @@ export function DataTable<T>({
               aria-label={t('common.rowsPerPage')}
               value={table.getState().pagination.pageSize}
               onChange={(e) => table.setPageSize(Number(e.target.value))}
-              className="h-7 px-2 rounded-md bg-surface border border-border-strong text-xs text-text tabular-nums outline-none focus:border-primary"
+              className="h-7 px-2 rounded-full bg-surface border border-border text-[12px] text-text tabular-nums outline-none focus:border-primary"
             >
               {[10, 15, 25, 50, 100].map((size) => (
                 <option key={size} value={size}>
@@ -435,7 +435,7 @@ export function DataTable<T>({
                 </option>
               ))}
             </select>
-            <span className="text-xs font-semibold text-text-muted tabular-nums">
+            <span className="text-[12px] font-medium text-text-muted tabular-nums">
               {table.getState().pagination.pageIndex + 1} / {Math.max(1, table.getPageCount())}
             </span>
           </div>

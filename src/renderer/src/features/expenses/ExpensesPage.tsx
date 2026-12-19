@@ -71,8 +71,27 @@ export function ExpensesPage() {
     const cats = analyticsQ.data?.byCategory ?? []
     if (!el || cats.length === 0) return
     const chart = echarts.init(el)
+    const css = (name: string, fallback: string) =>
+      getComputedStyle(document.documentElement).getPropertyValue(name).trim() || fallback
     chart.setOption({
-      tooltip: { trigger: 'item' },
+      color: [
+        css('--primary', '#0b7a57'),
+        css('--chart-muted-strong', '#9ca3af'),
+        css('--warning', '#b45309'),
+        css('--danger', '#dc2626')
+      ],
+      tooltip: {
+        trigger: 'item',
+        backgroundColor: css('--surface', '#ffffff'),
+        borderColor: css('--border', '#e5e7eb'),
+        textStyle: { color: css('--text', '#0f172a'), fontFamily: 'IBM Plex Sans Arabic' }
+      },
+      legend: {
+        textStyle: { color: css('--text-muted', '#6b7280'), fontSize: 11 },
+        icon: 'circle',
+        itemWidth: 8,
+        itemHeight: 8
+      },
       series: [
         {
           type: 'pie',
@@ -172,8 +191,8 @@ export function ExpensesPage() {
         <div
           className={`p-3 rounded-lg border flex flex-wrap items-center justify-between gap-3 text-sm ${
             momQ.data.categories.some((c) => c.exceedsAlert)
-              ? 'bg-amber-50 border-amber-300 text-amber-900'
-              : 'bg-slate-50 border-slate-200 text-slate-800'
+              ? 'sys-notice sys-notice-warn'
+              : 'bg-surface-subtle border-border text-text'
           }`}
         >
           <div className="flex items-center gap-2">
@@ -239,7 +258,7 @@ export function ExpensesPage() {
                 <Plus className="w-4 h-4 ml-1" />{t('expenses.recordBtn')}
               </Button>
               {analyticsQ.data && (
-                <span className="text-sm font-bold text-slate-700">
+                <span className="text-sm font-bold text-text">
                   {t('expenses.monthTotal')} {analyticsQ.data.totalEgp.toFixed(2)} {t('common.currencyEgp')}
                 </span>
               )}
@@ -248,7 +267,13 @@ export function ExpensesPage() {
         </div>
 
         <Section title={t('expenses.byCategoryTitle')}>
-          <div ref={chartRef} className="w-full h-52" />
+          {(analyticsQ.data?.byCategory ?? []).length === 0 ? (
+            <div className="flex h-52 items-center justify-center rounded-xl border border-dashed border-border text-[13px] text-text-muted">
+              {t('common.noData')}
+            </div>
+          ) : (
+            <div ref={chartRef} className="w-full h-52" />
+          )}
         </Section>
       </div>
 
@@ -295,7 +320,7 @@ export function ExpensesPage() {
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-right border-collapse">
             <thead>
-              <tr className="border-b text-slate-600">
+              <tr className="border-b text-text-muted">
                 <th className="p-2">{t('expenses.dateLabel')}</th>
                 <th className="p-2">{t('expenses.colTitle')}</th>
                 <th className="p-2">{t('expenses.colCategory')}</th>
@@ -306,6 +331,13 @@ export function ExpensesPage() {
               </tr>
             </thead>
             <tbody>
+              {(expensesQ.data ?? []).length === 0 && (
+                <tr>
+                  <td colSpan={7} className="px-3 py-10 text-center text-[13px] text-text-muted">
+                    {t('common.noData')}
+                  </td>
+                </tr>
+              )}
               {(expensesQ.data ?? []).map((r) => (
                 <tr key={r.id} className="border-b">
                   <td className="p-2">{r.expenseDate}</td>
@@ -370,7 +402,7 @@ export function ExpensesPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-right border-collapse">
               <thead>
-                <tr className="border-b text-slate-600">
+                <tr className="border-b text-text-muted">
                   <th className="p-2">{t('expenses.colTitle')}</th>
                   <th className="p-2">{t('expenses.colCategory')}</th>
                   <th className="p-2">{t('expenses.colAmount')}</th>
@@ -395,7 +427,7 @@ export function ExpensesPage() {
           <div className="overflow-x-auto">
             <table className="w-full text-xs text-right border-collapse">
               <thead>
-                <tr className="border-b text-slate-600">
+                <tr className="border-b text-text-muted">
                   <th className="p-2">{t('expenses.colItem')}</th>
                   <th className="p-2">{t('expenses.colTotal')}</th>
                   <th className="p-2">{t('expenses.colConsumed')}</th>
@@ -424,7 +456,7 @@ export function ExpensesPage() {
                 ))}
                 {(accrualsQ.data ?? []).length === 0 && (
                   <tr>
-                    <td colSpan={4} className="p-3 text-center text-slate-400">
+                    <td colSpan={4} className="p-3 text-center text-text-subtle">
                       لا توجد مستحقات أو مقدمات مسجلة
                     </td>
                   </tr>

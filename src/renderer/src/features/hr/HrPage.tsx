@@ -952,7 +952,7 @@ export function HrPage() {
       ) : tab === 'daily' ? (
         <div className="flex flex-col gap-5">
           {/* Daily Attendance Controls + Export */}
-          <div className="bg-surface rounded-2xl border border-border shadow-sm p-4 flex flex-wrap items-center justify-between gap-3">
+          <div className="sys-card p-4 flex flex-wrap items-center justify-between gap-3">
             <div className="flex flex-wrap items-center gap-3">
               <div className="flex items-center gap-2">
                 <label className="text-xs font-semibold text-text-muted">{t('hr.workDate')}</label>
@@ -1017,7 +1017,7 @@ export function HrPage() {
           ) : filteredDaily.length === 0 ? (
             <EmptyState title={t('common.noData')} />
           ) : (
-            <div className="bg-surface rounded-2xl border border-border shadow-sm overflow-x-auto">
+            <div className="sys-card overflow-x-auto">
               <table className="w-full text-right border-collapse">
                 <thead className="bg-surface-subtle">
                   <tr className="text-text-muted text-xs font-semibold border-b border-border">
@@ -1192,11 +1192,11 @@ export function HrPage() {
               onRetry={() => void adjustmentsQuery.refetch()}
             />
           ) : (adjustmentsQuery.data ?? []).length === 0 ? (
-            <div className="bg-surface rounded-2xl border border-border shadow-sm p-8">
+            <div className="sys-card p-8">
               <EmptyState title={t('common.noData')} />
             </div>
           ) : (
-            <div className="bg-surface rounded-2xl border border-border shadow-sm overflow-x-auto">
+            <div className="sys-card overflow-x-auto">
               <table className="w-full text-right border-collapse">
                 <thead className="bg-surface-subtle">
                   <tr className="text-text-muted text-xs font-semibold border-b border-border">
