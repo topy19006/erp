@@ -8,30 +8,41 @@ export interface TabItem {
   badge?: string | number
 }
 
+/**
+ * «النظام» tab pills: one pill container, the active tab is a raised white pill
+ * with a hairline border, and every tab can carry a plain numeric counter.
+ */
 export function Tabs({
   value,
   onValueChange,
   items,
-  children
+  children,
+  className = ''
 }: {
   value: string
   onValueChange: (value: string) => void
   items: TabItem[]
   children?: ReactNode
+  className?: string
 }) {
   return (
-    <RadixTabs.Root value={value} onValueChange={onValueChange} dir="rtl" className="flex flex-col gap-space-md">
-      <RadixTabs.List className="inline-flex flex-wrap items-center gap-1 p-1 rounded-2xl bg-surface-muted/75 border border-border self-start">
+    <RadixTabs.Root
+      value={value}
+      onValueChange={onValueChange}
+      dir="rtl"
+      className={`flex flex-col gap-space-md ${className}`}
+    >
+      <RadixTabs.List className="inline-flex flex-wrap items-center gap-0.5 p-1 rounded-full bg-surface-muted/60 border border-border self-start">
         {items.map((item) => (
           <RadixTabs.Trigger
             key={item.value}
             value={item.value}
-            className="inline-flex items-center gap-1.5 px-space-md h-8 rounded-xl text-xs font-semibold text-text-muted transition-all duration-fast ease-spring data-[state=active]:bg-surface data-[state=active]:text-text data-[state=active]:shadow-sm hover:text-text outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
+            className="sys-tab-trigger inline-flex items-center gap-1.5 px-3 h-8 rounded-full text-[13px] font-medium text-text-muted transition-all duration-fast ease-spring data-[state=active]:shadow-xs hover:text-text outline-none focus-visible:ring-2 focus-visible:ring-primary/30"
           >
             {item.icon}
             <span>{item.label}</span>
             {item.badge !== undefined && (
-              <span className="px-1.5 py-0.5 rounded-full bg-surface-subtle text-xs tabular-nums">
+              <span className="tabular-nums text-[12px] text-text-subtle data-[state=active]:text-text">
                 {item.badge}
               </span>
             )}

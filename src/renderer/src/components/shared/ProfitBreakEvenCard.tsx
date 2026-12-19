@@ -161,7 +161,7 @@ export function ProfitBreakEvenCard({
               <div className="text-text-muted">{t('costing.realNetProfit')}</div>
               <strong className="text-sm text-emerald-700 tabular-nums">{calc.profitEgp.toFixed(2)} {t('common.currencyEgp')}</strong>
             </div>
-            <div className="p-2.5 rounded-lg bg-amber-50/70 border border-amber-300">
+            <div className="sys-notice sys-notice-warn p-2.5">
               <div className="text-amber-900">{t('costing.breakEven')}</div>
               <strong className="text-sm text-amber-950 tabular-nums">
                 {calc.breakEvenUnits === null
@@ -174,10 +174,10 @@ export function ProfitBreakEvenCard({
           <div
             className={`flex items-center gap-2 text-xs px-3 py-2 rounded-lg border ${
               calc.safetyStatus === 'safe'
-                ? 'bg-emerald-50 border-emerald-200 text-emerald-800'
+                ? 'sys-notice sys-notice-success'
                 : calc.safetyStatus === 'low_margin'
-                  ? 'bg-amber-50 border-amber-200 text-amber-800'
-                  : 'bg-rose-50 border-rose-200 text-rose-800'
+                  ? 'sys-notice sys-notice-warn'
+                  : 'sys-notice sys-notice-danger'
             }`}
           >
             {calc.safetyStatus === 'safe' ? <CheckCircle2 size={14} /> : <AlertTriangle size={14} />}

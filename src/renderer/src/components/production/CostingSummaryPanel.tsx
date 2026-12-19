@@ -2,6 +2,7 @@ import { useTranslation } from 'react-i18next'
 import type { CostingPreviewDto } from '@shared/contracts'
 import { formatMoney as formatMoneyRaw } from '@shared/money'
 import { formatMoney, formatPercent } from '@renderer/lib/format'
+import { Calculator } from 'lucide-react'
 import { Button } from '@renderer/components/ui/Button'
 
 interface CostingSummaryPanelProps {
@@ -22,9 +23,15 @@ export function CostingSummaryPanel({
 
   if (!preview) {
     return (
-      <div className="xl:col-span-5 bg-surface rounded-2xl border border-border shadow-sm p-[var(--card-p)] flex flex-col gap-space-md">
-        <h2 className="text-md font-bold text-text">{t('sewing.summaryTitle')}</h2>
-        <p className="text-xs text-text-subtle">{t('sewing.previewBtn')}</p>
+      <div className="xl:col-span-5 sys-card p-[var(--card-p)] flex flex-col gap-space-md">
+        <h2 className="text-[15px] font-semibold text-text">{t('sewing.summaryTitle')}</h2>
+        <div className="flex flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-border px-4 py-10 text-center">
+          <span className="flex h-9 w-9 items-center justify-center rounded-full bg-surface-muted text-text-subtle">
+            <Calculator size={16} />
+          </span>
+          <p className="text-[13px] font-medium text-text">{t('costing.noPreviewTitle')}</p>
+          <p className="max-w-[220px] text-xs text-text-muted">{t('costing.noPreviewHint')}</p>
+        </div>
       </div>
     )
   }
@@ -59,7 +66,7 @@ export function CostingSummaryPanel({
     : []
 
   return (
-    <div className="xl:col-span-5 bg-surface rounded-2xl border border-border shadow-sm p-[var(--card-p)] flex flex-col gap-space-md">
+    <div className="xl:col-span-5 sys-card p-[var(--card-p)] flex flex-col gap-space-md">
       <div className="flex items-center justify-between gap-space-sm">
         <h2 className="text-md font-bold text-text">{t('sewing.summaryTitle')}</h2>
         <span className="text-xs px-2.5 py-0.5 rounded-full bg-primary-fixed/60 text-on-primary-fixed font-semibold">
