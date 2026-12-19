@@ -267,7 +267,7 @@ export function ReportsPage() {
         }))}
       />
 
-      <div className="bg-surface border border-border rounded-2xl shadow-sm p-4 flex flex-wrap items-end gap-4">
+      <div className="sys-card p-4 flex flex-wrap items-end gap-4">
         <Input
           label={t('reports.fromDate')}
           type="date"
@@ -320,7 +320,7 @@ export function ReportsPage() {
       )}
 
       {showProfitChart && (
-        <div className="bg-surface rounded-2xl border border-border p-4 shadow-sm">
+        <div className="sys-card p-4 shadow-sm">
           <div ref={chartRef} className="w-full h-64" />
         </div>
       )}

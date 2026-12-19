@@ -4,8 +4,21 @@ import * as echarts from 'echarts'
 import { FileDown, FileSpreadsheet, Layers } from 'lucide-react'
 import { Button } from '@renderer/components/ui/Button'
 import { Input, Select } from '@renderer/components/ui/FormControls'
-import { Section } from '@renderer/components/ui/Layout'
+import { KpiCard } from '@renderer/components/ui/Feedback'
 import { localIsoDate } from '@renderer/lib/format'
+
+const DEPT_LABELS: Record<string, string> = {
+  silk_screen: 'سلك سكرين',
+  dtf: 'طباعة DTF',
+  sewing_own: 'خياطة خاصة',
+  sewing_cmt: 'خياطة CMT',
+  lc: 'قص ونقش'
+}
+
+function cssVar(name: string, fallback = '#0b7a57') {
+  const v = getComputedStyle(document.documentElement).getPropertyValue(name).trim()
+  return v || fallback
+}
 
 export function UnifiedExecutiveTab() {
   const today = localIsoDate()
@@ -44,13 +57,43 @@ export function UnifiedExecutiveTab() {
     const depts = repQ.data?.departments ?? []
     if (!el || depts.length === 0) return
     const chart = echarts.init(el)
+    const primary = cssVar('--primary')
+    const textMuted = cssVar('--text-muted', '#6b7280')
+    const border = cssVar('--border', '#e5e7eb')
     chart.setOption({
-      tooltip: { trigger: 'axis' },
-      xAxis: { type: 'category', data: depts.map((d) => d.department) },
-      yAxis: { type: 'value' },
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: cssVar('--surface', '#ffffff'),
+        borderColor: border,
+        textStyle: { color: cssVar('--text', '#0f172a'), fontFamily: 'IBM Plex Sans Arabic' }
+      },
+      grid: { left: 62, right: 16, top: 20, bottom: 28 },
+      xAxis: {
+        type: 'category',
+        data: depts.map((d) => DEPT_LABELS[d.department] ?? d.department),
+        axisLabel: { color: textMuted, fontSize: 11, fontFamily: 'IBM Plex Sans Arabic' },
+        axisLine: { lineStyle: { color: border } }
+      },
+      yAxis: {
+        type: 'value',
+        axisLabel: { color: textMuted, fontSize: 11, fontFamily: 'IBM Plex Sans Arabic' },
+        splitLine: { lineStyle: { color: border, type: 'dashed' } }
+      },
       series: [
-        { name: 'الإيراد', type: 'bar', data: depts.map((d) => d.revenueEgp), itemStyle: { color: '#2563eb' } },
-        { name: 'الربح', type: 'bar', data: depts.map((d) => d.profitEgp ?? 0), itemStyle: { color: '#16a34a' } }
+        {
+          name: 'الإيراد',
+          type: 'bar',
+          data: depts.map((d) => d.revenueEgp),
+          itemStyle: { color: primary, borderRadius: [6, 6, 0, 0] },
+          barMaxWidth: 38
+        },
+        {
+          name: 'الربح',
+          type: 'bar',
+          data: depts.map((d) => d.profitEgp ?? 0),
+          itemStyle: { color: cssVar('--chart-muted-strong', '#9ca3af'), borderRadius: [6, 6, 0, 0] },
+          barMaxWidth: 38
+        }
       ]
     })
     return () => chart.dispose()
@@ -61,15 +104,59 @@ export function UnifiedExecutiveTab() {
     const trend = repQ.data?.monthlyTrend ?? []
     if (!el || trend.length === 0) return
     const chart = echarts.init(el)
+    const primary = cssVar('--primary')
+    const textMuted = cssVar('--text-muted', '#6b7280')
+    const border = cssVar('--border', '#e5e7eb')
     chart.setOption({
-      tooltip: { trigger: 'axis' },
-      legend: { data: ['الإيراد', 'المصروفات', 'الصافي'] },
-      xAxis: { type: 'category', data: trend.map((m) => m.month) },
-      yAxis: { type: 'value' },
+      tooltip: {
+        trigger: 'axis',
+        backgroundColor: cssVar('--surface', '#ffffff'),
+        borderColor: border,
+        textStyle: { color: cssVar('--text', '#0f172a'), fontFamily: 'IBM Plex Sans Arabic' }
+      },
+      legend: {
+        data: ['الإيراد', 'المصروفات', 'الصافي'],
+        textStyle: { color: textMuted, fontSize: 11, fontFamily: 'IBM Plex Sans Arabic' },
+        icon: 'roundRect',
+        itemWidth: 10,
+        itemHeight: 10
+      },
+      grid: { left: 62, right: 16, top: 34, bottom: 28 },
+      xAxis: {
+        type: 'category',
+        data: trend.map((m) => m.month),
+        axisLabel: { color: textMuted, fontSize: 11, fontFamily: 'IBM Plex Sans Arabic' },
+        axisLine: { lineStyle: { color: border } }
+      },
+      yAxis: {
+        type: 'value',
+        axisLabel: { color: textMuted, fontSize: 11, fontFamily: 'IBM Plex Sans Arabic' },
+        splitLine: { lineStyle: { color: border, type: 'dashed' } }
+      },
       series: [
-        { name: 'الإيراد', type: 'bar', data: trend.map((m) => m.revenueEgp), itemStyle: { color: '#3b82f6' } },
-        { name: 'المصروفات', type: 'bar', data: trend.map((m) => m.expensesEgp), itemStyle: { color: '#f59e0b' } },
-        { name: 'الصافي', type: 'line', data: trend.map((m) => m.netEgp ?? 0), itemStyle: { color: '#10b981' } }
+        {
+          name: 'الإيراد',
+          type: 'bar',
+          data: trend.map((m) => m.revenueEgp),
+          itemStyle: { color: primary, borderRadius: [6, 6, 0, 0] },
+          barMaxWidth: 34
+        },
+        {
+          name: 'المصروفات',
+          type: 'bar',
+          data: trend.map((m) => m.expensesEgp),
+          itemStyle: { color: cssVar('--chart-muted-strong', '#9ca3af'), borderRadius: [6, 6, 0, 0] },
+          barMaxWidth: 34
+        },
+        {
+          name: 'الصافي',
+          type: 'line',
+          data: trend.map((m) => m.netEgp ?? 0),
+          smooth: true,
+          symbolSize: 5,
+          lineStyle: { color: primary, width: 2 },
+          itemStyle: { color: primary }
+        }
       ]
     })
     return () => chart.dispose()
@@ -78,22 +165,27 @@ export function UnifiedExecutiveTab() {
   const rep = repQ.data
 
   return (
-    <div className="space-y-4">
-      <Section title="مركز التقارير التنفيذي الموحد (كافة الأقسام + الأستاذ العام)">
-        <div className="flex flex-wrap items-end gap-3 mb-4">
-          <Input label="من" type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
-          <Input label="إلى" type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
-          <Select label="القسم" value={department} onChange={(e) => setDepartment(e.target.value)}>
-            <option value="">كل الأقسام</option>
-            <option value="sewing">الخياطة</option>
-            <option value="silkscreen">السلك سكرين</option>
-            <option value="dtf">DTF</option>
-            <option value="lc">القص والنقش</option>
-          </Select>
-          <label className="flex items-center gap-2 text-xs pb-2">
-            <input type="checkbox" checked={includeElim} onChange={(e) => setIncludeElim(e.target.checked)} />
-            تضمين المقاصة الداخلية
-          </label>
+    <div className="flex flex-col gap-4">
+      <div className="sys-card p-[var(--card-p)] flex flex-wrap items-end gap-3">
+        <Input label="من" type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+        <Input label="إلى" type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
+        <Select label="القسم" value={department} onChange={(e) => setDepartment(e.target.value)}>
+          <option value="">كل الأقسام</option>
+          <option value="sewing">الخياطة</option>
+          <option value="silkscreen">السلك سكرين</option>
+          <option value="dtf">DTF</option>
+          <option value="lc">القص والنقش</option>
+        </Select>
+        <label className="flex items-center gap-2 text-[13px] pb-2 text-text-muted">
+          <input
+            type="checkbox"
+            checked={includeElim}
+            onChange={(e) => setIncludeElim(e.target.checked)}
+            className="w-4 h-4 rounded accent-primary"
+          />
+          تضمين المقاصة الداخلية
+        </label>
+        <div className="flex items-center gap-2 pb-0.5">
           <Button
             variant="secondary"
             onClick={() =>
@@ -103,7 +195,7 @@ export function UnifiedExecutiveTab() {
               )
             }
           >
-            <FileSpreadsheet className="w-4 h-4 ml-1" /> Excel
+            <FileSpreadsheet size={14} /> Excel
           </Button>
           <Button
             variant="secondary"
@@ -114,7 +206,7 @@ export function UnifiedExecutiveTab() {
               )
             }
           >
-            <FileDown className="w-4 h-4 ml-1" /> PDF
+            <FileDown size={14} /> PDF
           </Button>
           <Button
             onClick={() =>
@@ -126,112 +218,142 @@ export function UnifiedExecutiveTab() {
               })
             }
           >
-            <Layers className="w-4 h-4 ml-1" /> الحزمة التنفيذية (Excel متعدد)
+            <Layers size={14} /> الحزمة التنفيذية
           </Button>
         </div>
+      </div>
 
-        {rep && (
-          <div className="space-y-4">
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
-              <div className="p-3 bg-slate-50 border rounded-lg">
-                صافي الدخل (الأستاذ):{' '}
-                <strong>{rep.incomeStatement ? `${rep.incomeStatement.netIncomeEgp.toFixed(2)} ج.م` : '—'}</strong>
-                <div className="text-xs text-slate-500 mt-1">
-                  نمو الإيراد (PoP): {rep.popComparison.revenueChangePct > 0 ? '+' : ''}
-                  {rep.popComparison.revenueChangePct}%
-                </div>
-              </div>
-              <div className="p-3 bg-slate-50 border rounded-lg">
-                إجمالي المصروفات: <strong>{rep.expenses.totalEgp.toFixed(2)} ج.م</strong>
-                <div className="text-xs text-slate-500 mt-1">
-                  تغير المصروفات (PoP): {rep.popComparison.expensesChangePct > 0 ? '+' : ''}
-                  {rep.popComparison.expensesChangePct}%
-                </div>
-              </div>
-              <div className="p-3 bg-slate-50 border rounded-lg">
-                تقييم المخزون المملوك:{' '}
-                <strong>
-                  {rep.inventoryWidgets.valuationTotalEgp === null
-                    ? '—'
-                    : `${rep.inventoryWidgets.valuationTotalEgp} ج.م`}
-                </strong>
-              </div>
-              <div className="p-3 bg-slate-50 border rounded-lg">
-                ذمم العملاء:{' '}
-                <strong>{rep.totalReceivablesEgp === null ? '—' : `${rep.totalReceivablesEgp.toFixed(2)} ج.م`}</strong>
+      {rep && (
+        <div className="flex flex-col gap-4">
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+            <KpiCard
+              title="صافي الدخل (الأستاذ)"
+              subtitle={`نمو الإيراد: ${rep.popComparison.revenueChangePct > 0 ? '+' : ''}${rep.popComparison.revenueChangePct}%`}
+              value={rep.incomeStatement ? rep.incomeStatement.netIncomeEgp.toFixed(2) : '—'}
+              unit="ج.م"
+              accentClass="text-primary"
+            />
+            <KpiCard
+              title="إجمالي المصروفات"
+              subtitle={`تغير المصروفات: ${rep.popComparison.expensesChangePct > 0 ? '+' : ''}${rep.popComparison.expensesChangePct}%`}
+              value={rep.expenses.totalEgp.toFixed(2)}
+              unit="ج.م"
+            />
+            <KpiCard
+              title="تقييم المخزون المملوك"
+              subtitle="قيمة المخزون الحالية"
+              value={
+                rep.inventoryWidgets.valuationTotalEgp == null
+                  ? '—'
+                  : rep.inventoryWidgets.valuationTotalEgp
+              }
+              unit="ج.م"
+            />
+            <KpiCard
+              title="ذمم العملاء"
+              subtitle="المستحق على العملاء"
+              value={rep.totalReceivablesEgp == null ? '—' : rep.totalReceivablesEgp.toFixed(2)}
+              unit="ج.م"
+            />
+          </div>
+
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+            <div className="sys-card p-[var(--card-p)] flex flex-col gap-1">
+              <h2 className="text-[16px] font-semibold text-text">الإيراد والربح حسب القسم</h2>
+              <p className="text-[12px] text-text-subtle">مقارنة مباشرة بين إيراد كل قسم وربحه</p>
+              <div className="relative">
+                <div ref={chartRef} className="w-full h-64" />
+                {rep.departments.length === 0 && (
+                  <div className="absolute inset-0 flex items-center justify-center text-[13px] text-text-subtle">
+                    لا توجد بيانات في هذه الفترة
+                  </div>
+                )}
               </div>
             </div>
-
-            <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-              <div ref={chartRef} className="w-full h-64 border rounded-lg bg-white" />
-              <div ref={trendChartRef} className="w-full h-64 border rounded-lg bg-white" />
+            <div className="sys-card p-[var(--card-p)] flex flex-col gap-1">
+              <h2 className="text-[16px] font-semibold text-text">الاتجاه الشهري</h2>
+              <p className="text-[12px] text-text-subtle">الإيراد والمصروفات والصافي على مدى الأشهر</p>
+              <div className="relative">
+                <div ref={trendChartRef} className="w-full h-64" />
+                {(rep.monthlyTrend ?? []).length === 0 && (
+                  <div className="absolute inset-0 flex items-center justify-center text-[13px] text-text-subtle">
+                    لا توجد بيانات في هذه الفترة
+                  </div>
+                )}
+              </div>
             </div>
+          </div>
 
-            <table className="w-full text-sm text-right border-collapse">
+          <div className="sys-card overflow-hidden">
+            <div className="px-4 pt-4 pb-2">
+              <h2 className="text-[16px] font-semibold text-text">أداء الأقسام</h2>
+              <p className="text-[12px] text-text-subtle">اضغط على قسم لعرض أوامره</p>
+            </div>
+            <table className="w-full text-right border-collapse">
               <thead>
-                <tr className="border-b text-slate-600">
-                  <th className="p-2">القسم</th>
-                  <th className="p-2">عدد الأوامر</th>
-                  <th className="p-2">الإيراد (ج.م)</th>
-                  <th className="p-2">التكلفة الفعلية</th>
-                  <th className="p-2">الربح</th>
+                <tr className="h-9 text-[12px] text-text-subtle border-b border-border">
+                  <th className="px-4 font-medium">القسم</th>
+                  <th className="px-4 font-medium">عدد الأوامر</th>
+                  <th className="px-4 font-medium">الإيراد (ج.م)</th>
+                  <th className="px-4 font-medium">التكلفة الفعلية</th>
+                  <th className="px-4 font-medium">الربح</th>
                 </tr>
               </thead>
-              <tbody>
+              <tbody className="text-[13px] tabular-nums">
                 {rep.departments.map((d) => (
                   <tr
                     key={d.department}
-                    className="border-b hover:bg-slate-50 cursor-pointer"
+                    className="h-[var(--row-h)] border-b border-border hover:bg-surface-subtle cursor-pointer"
                     onClick={() => setDrillDept(d.department)}
                     title="اضغط لعرض تفاصيل أوامر القسم"
                   >
-                    <td className="p-2 font-bold text-blue-700 underline">{d.department}</td>
-                    <td className="p-2">{d.orderCount}</td>
-                    <td className="p-2">{d.revenueEgp.toFixed(2)}</td>
-                    <td className="p-2">{d.actCostEgp === null ? '—' : d.actCostEgp.toFixed(2)}</td>
-                    <td className="p-2 font-bold">{d.profitEgp === null ? '—' : d.profitEgp.toFixed(2)}</td>
+                    <td className="px-4 font-semibold text-primary">{d.department}</td>
+                    <td className="px-4">{d.orderCount}</td>
+                    <td className="px-4">{d.revenueEgp.toFixed(2)}</td>
+                    <td className="px-4">{d.actCostEgp === null ? '—' : d.actCostEgp.toFixed(2)}</td>
+                    <td className="px-4 font-bold">{d.profitEgp === null ? '—' : d.profitEgp.toFixed(2)}</td>
                   </tr>
                 ))}
               </tbody>
             </table>
-
-            {drillDept && (
-              <div className="p-3 border rounded-lg bg-slate-50 space-y-2">
-                <div className="flex items-center justify-between">
-                  <strong className="text-sm">تفاصيل أوامر قسم: {drillDept}</strong>
-                  <Button size="sm" variant="ghost" onClick={() => setDrillDept(null)}>
-                    إغلاق
-                  </Button>
-                </div>
-                <table className="w-full text-xs text-right border-collapse bg-white">
-                  <thead>
-                    <tr className="border-b text-slate-600">
-                      <th className="p-2">رقم الأمر</th>
-                      <th className="p-2">العميل</th>
-                      <th className="p-2">الحالة</th>
-                      <th className="p-2">الكمية</th>
-                      <th className="p-2">سعر البيع</th>
-                      <th className="p-2">الربح</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {(drillQ.data ?? []).map((o) => (
-                      <tr key={o.id} className="border-b">
-                        <td className="p-2 font-mono">{o.orderNumber}</td>
-                        <td className="p-2">{o.customerName}</td>
-                        <td className="p-2">{o.status}</td>
-                        <td className="p-2">{o.qty}</td>
-                        <td className="p-2">{o.sellingPriceEgp.toFixed(2)}</td>
-                        <td className="p-2 font-bold">{o.profitEgp === null ? '—' : o.profitEgp.toFixed(2)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            )}
           </div>
-        )}
-      </Section>
+
+          {drillDept && (
+            <div className="sys-card p-[var(--card-p)] flex flex-col gap-2">
+              <div className="flex items-center justify-between">
+                <strong className="text-[14px]">تفاصيل أوامر قسم: {drillDept}</strong>
+                <Button size="sm" variant="ghost" onClick={() => setDrillDept(null)}>
+                  إغلاق
+                </Button>
+              </div>
+              <table className="w-full text-right border-collapse">
+                <thead>
+                  <tr className="h-9 text-[12px] text-text-subtle border-b border-border">
+                    <th className="px-3 font-medium">رقم الأمر</th>
+                    <th className="px-3 font-medium">العميل</th>
+                    <th className="px-3 font-medium">الحالة</th>
+                    <th className="px-3 font-medium">الكمية</th>
+                    <th className="px-3 font-medium">سعر البيع</th>
+                    <th className="px-3 font-medium">الربح</th>
+                  </tr>
+                </thead>
+                <tbody className="text-[13px] tabular-nums">
+                  {(drillQ.data ?? []).map((o) => (
+                    <tr key={o.id} className="h-[var(--row-h)] border-b border-border">
+                      <td className="px-3 font-mono">{o.orderNumber}</td>
+                      <td className="px-3">{o.customerName}</td>
+                      <td className="px-3">{o.status}</td>
+                      <td className="px-3">{o.qty}</td>
+                      <td className="px-3">{o.sellingPriceEgp.toFixed(2)}</td>
+                      <td className="px-3 font-bold">{o.profitEgp === null ? '—' : o.profitEgp.toFixed(2)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   )
 }

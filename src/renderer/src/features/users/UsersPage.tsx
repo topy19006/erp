@@ -119,7 +119,7 @@ export function UsersPage() {
         accessorKey: 'username',
         header: () => t('users.username'),
         cell: (ctx) => (
-          <span className="font-mono text-xs font-semibold text-primary">
+          <span className="font-mono text-xs font-semibold text-text">
             {ctx.getValue() as string}
           </span>
         )
@@ -409,7 +409,7 @@ export function UsersPage() {
                 <tr key={l.id} className="border-b">
                   <td className="p-2 tabular-nums">{l.createdAt.slice(0, 19).replace('T', ' ')}</td>
                   <td className="p-2 font-mono">{l.username}</td>
-                  <td className="p-2 font-mono text-primary">{l.action}</td>
+                  <td className="p-2 font-mono text-text">{l.action}</td>
                 </tr>
               ))}
             </tbody>

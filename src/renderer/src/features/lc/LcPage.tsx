@@ -250,7 +250,7 @@ export function LcPage() {
                   actions={<Badge tone="info">{t('dtf.efficiencyLabel')}: {preview.packingEfficiencyPct}%</Badge>}
                 >
                   <div
-                    className="overflow-auto max-h-80 border border-border/50 rounded p-2 bg-white"
+                    className="overflow-auto max-h-80 border border-border/50 rounded p-2 bg-surface"
                     dangerouslySetInnerHTML={{ __html: preview.svgMarkup }}
                   />
                 </Section>

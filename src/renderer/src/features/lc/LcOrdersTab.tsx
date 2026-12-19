@@ -160,7 +160,7 @@ export function LcOrdersTab() {
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-right border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 text-slate-600">
+              <tr className="border-b border-border text-text-muted">
                 <th className="p-2">{t('lc.colOrderNo')}</th>
                 <th className="p-2">{t('lc.colJob')}</th>
                 <th className="p-2">{t('lc.customerLabel')}</th>
@@ -174,7 +174,7 @@ export function LcOrdersTab() {
             </thead>
             <tbody>
               {(ordersQ.data ?? []).map((r) => (
-                <tr key={r.id} className="border-b border-slate-100 hover:bg-slate-50">
+                <tr key={r.id} className="border-b border-slate-100 hover:bg-surface-subtle">
                   <td className="p-2 font-mono font-bold">{r.orderNumber}</td>
                   <td className="p-2">{r.jobName}</td>
                   <td className="p-2">{r.customerName}</td>

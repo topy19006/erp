@@ -64,6 +64,28 @@ function persistPrefs(theme: ThemeMode, density: DensityMode, sidebarCollapsed: 
   } catch {
     // ignore storage errors
   }
+  // Mirror the theme into the app settings table so it travels with the database.
+  try {
+    void window.api?.updateSetting?.('ui_theme', theme)?.catch(() => undefined)
+  } catch {
+    // settings API unavailable (tests, first boot)
+  }
+}
+
+/** Applies the theme stored in the app settings table when it differs from the local copy. */
+export async function hydrateThemeFromSettings(): Promise<void> {
+  try {
+    const rows = await window.api.listSettings()
+    const row = rows.find((r) => r.key === 'ui_theme')
+    const stored = row?.value
+    if (stored === 'light' || stored === 'dark' || stored === 'system') {
+      if (stored !== useUiPrefsStore.getState().theme) {
+        useUiPrefsStore.getState().setTheme(stored)
+      }
+    }
+  } catch {
+    // keep the locally stored preference
+  }
 }
 
 const initial = readInitialPrefs()

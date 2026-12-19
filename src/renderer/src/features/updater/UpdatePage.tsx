@@ -19,7 +19,7 @@ export function UpdatePage({ role }: { role: UserRole }) {
   }
 
   return (
-    <div className="max-w-2xl mx-auto bg-surface rounded-2xl border border-border shadow-md p-space-xl flex flex-col gap-space-md">
+    <div className="max-w-2xl mx-auto sys-card shadow-md p-space-xl flex flex-col gap-space-md">
       <div>
         <h1 className="text-xl font-bold text-text">{t('updater.title')}</h1>
         <p className="text-sm text-text-muted">{t('updater.subtitle')}</p>

@@ -1,14 +1,14 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, Archive, Eye, FileSpreadsheet, GitMerge, Plus, ShieldBan } from 'lucide-react'
+import { AlertTriangle, Archive, Eye, FileSpreadsheet, GitMerge, Plus } from 'lucide-react'
 import { fromMoneyInt } from '@shared/money'
 import { Button } from '@renderer/components/ui/Button'
-import { Badge } from '@renderer/components/ui/Feedback'
 import { Input, Select } from '@renderer/components/ui/FormControls'
 import { Section } from '@renderer/components/ui/Layout'
 import { PageHeader } from '@renderer/components/ui/PageHeader'
 import { Tabs } from '@renderer/components/ui/Tabs'
+import { StatusDot } from '@renderer/components/ui/System'
 import { useToastStore } from '@renderer/components/ui/Toast'
 import { Customer360View } from './Customer360View'
 import { CustomerReportsTab } from './CustomerReportsTab'
@@ -125,7 +125,7 @@ export function CustomersPage() {
       />
 
       {(remindersQ.data?.totalAlerts ?? 0) > 0 && (
-        <div className="p-3 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 text-xs flex flex-wrap gap-4">
+        <div className="sys-notice sys-notice-warn">
           <strong>{t('parties.alertsTitle', { count: remindersQ.data!.totalAlerts })}</strong>
           <span>{t('parties.followUps')} {remindersQ.data!.followUps.length}</span>
           <span>{t('parties.overCredit')} {remindersQ.data!.overCredit.length}</span>
@@ -185,7 +185,7 @@ export function CustomersPage() {
             </div>
 
             {dupWarnings.length > 0 && (
-              <div className="mt-3 p-2.5 rounded-lg bg-amber-50 border border-amber-300 text-amber-900 text-xs flex items-center gap-2">
+              <div className="mt-3 sys-notice sys-notice-warn">
                 <AlertTriangle className="w-4 h-4 text-amber-600" />
                 {t('parties.dupWarning')} {dupWarnings.map((d) => `${d.code} (${d.name})`).join(', ')}
               </div>
@@ -218,7 +218,7 @@ export function CustomersPage() {
             <div className="overflow-x-auto">
               <table className="w-full text-sm text-right border-collapse">
                 <thead>
-                  <tr className="border-b border-slate-200 text-slate-600">
+                  <tr className="border-b border-border text-text-muted">
                     <th className="p-2">{t('parties.colCode')}</th>
                     <th className="p-2">{t('parties.name')}</th>
                     <th className="p-2">{t('parties.role')}</th>
@@ -234,7 +234,13 @@ export function CustomersPage() {
                     <tr key={String(r.id)} className="border-b border-slate-100">
                       <td className="p-2 font-mono font-bold">{String(r.code)}</td>
                       <td className="p-2">{String(r.name)}</td>
-                      <td className="p-2">{String(r.partyRole)}</td>
+                      <td className="p-2">
+                        {r.partyRole === 'supplier'
+                          ? t('parties.roleSupplier')
+                          : r.partyRole === 'both'
+                            ? t('parties.roleBoth')
+                            : t('parties.roleCustomer')}
+                      </td>
                       <td className="p-2">{String(r.phone || '—')}</td>
                       <td className="p-2">
                         {r.creditLimitInt === null ? '—' : `${fromMoneyInt(Number(r.creditLimitInt)).toFixed(2)} ${t('common.currencyEgp')}`}
@@ -243,17 +249,28 @@ export function CustomersPage() {
                         {r.balanceInt === null ? '—' : `${fromMoneyInt(Number(r.balanceInt)).toFixed(2)} ${t('common.currencyEgp')}`}
                       </td>
                       <td className="p-2">
-                        <Badge tone={r.status === 'blocked' ? 'danger' : r.status === 'active' ? 'success' : 'warning'}>
-                          {r.status === 'blocked' && <ShieldBan className="w-3 h-3 inline ml-1" />}
-                          {String(r.status)}
-                        </Badge>
+                        <StatusDot
+                          tone={
+                            r.status === 'blocked'
+                              ? 'danger'
+                              : r.status === 'active'
+                                ? 'success'
+                                : 'warning'
+                          }
+                        >
+                          {r.status === 'blocked'
+                            ? t('common.statusBlocked')
+                            : r.status === 'active'
+                              ? t('common.statusActive')
+                              : t('common.statusInactive')}
+                        </StatusDot>
                       </td>
                       <td className="p-2 flex gap-1">
                         <Button size="sm" variant="secondary" onClick={() => setView360Id(Number(r.id))} title={t('parties.profile360')}>
                           <Eye className="w-3.5 h-3.5 ml-1" /> 360
                         </Button>
                         <Button size="sm" variant="ghost" onClick={() => archiveMut.mutate(Number(r.id))} title={t('parties.archive')}>
-                          <Archive className="w-4 h-4 text-slate-500" />
+                          <Archive className="w-4 h-4 text-text-muted" />
                         </Button>
                       </td>
                     </tr>
@@ -302,7 +319,7 @@ export function CustomersPage() {
           </Button>
           <div className="mt-4 space-y-1 text-sm">
             {(specsQ.data ?? []).map((s) => (
-              <div key={s.id} className="p-2 bg-slate-50 rounded border flex justify-between">
+              <div key={s.id} className="p-2 bg-surface-subtle rounded border flex justify-between">
                 <span><strong>[{s.department}]</strong> {s.specKey}</span>
                 <span>{s.specValue}</span>
               </div>

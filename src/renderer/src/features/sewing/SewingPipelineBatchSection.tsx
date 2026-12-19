@@ -191,7 +191,7 @@ export function SewingPipelineBatchSection({
                 onChange={(e) => setWorkDate(e.target.value)}
               />
             </div>
-            <div className="p-2.5 rounded-lg bg-emerald-50 border border-emerald-200 text-xs">
+            <div className="sys-notice sys-notice-success p-2.5">
               إجمالي المستحق اللحظي للكشف:{' '}
               <strong className="text-sm text-emerald-800 tabular-nums">
                 {totalBatchEarned.toFixed(2)} ج.م

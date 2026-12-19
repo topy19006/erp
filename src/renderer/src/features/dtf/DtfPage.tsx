@@ -310,7 +310,7 @@ export function DtfPage() {
                 }
               >
                 <div
-                  className="overflow-auto max-h-96 border border-border/50 rounded p-2 bg-white"
+                  className="overflow-auto max-h-96 border border-border/50 rounded p-2 bg-surface"
                   dangerouslySetInnerHTML={{ __html: preview.svgMarkup }}
                 />
               </Section>

@@ -67,12 +67,12 @@ export function Inv2PartBTab() {
     <div className="space-y-4">
       {widgetsQ.data && (
         <div className="grid grid-cols-2 md:grid-cols-6 gap-2 text-xs">
-          <div className="p-3 bg-white border rounded-lg">{t('inventory.inv2WidgetLowStock')} <strong>{widgetsQ.data.lowStockCount}</strong></div>
-          <div className="p-3 bg-white border rounded-lg">{t('inventory.inv2WidgetReorder')} <strong>{widgetsQ.data.itemsToReorder}</strong></div>
-          <div className="p-3 bg-white border rounded-lg">{t('inventory.inv2WidgetOpenCounts')} <strong>{widgetsQ.data.pendingCounts}</strong></div>
-          <div className="p-3 bg-white border rounded-lg">{t('inventory.inv2WidgetQuarantine')} <strong>{widgetsQ.data.quarantineItems}</strong></div>
-          <div className="p-3 bg-white border rounded-lg">{t('inventory.inv2WidgetExpiring')} <strong>{widgetsQ.data.expiringLots}</strong></div>
-          <div className="p-3 bg-white border rounded-lg">
+          <div className="p-3 bg-surface border rounded-lg">{t('inventory.inv2WidgetLowStock')} <strong>{widgetsQ.data.lowStockCount}</strong></div>
+          <div className="p-3 bg-surface border rounded-lg">{t('inventory.inv2WidgetReorder')} <strong>{widgetsQ.data.itemsToReorder}</strong></div>
+          <div className="p-3 bg-surface border rounded-lg">{t('inventory.inv2WidgetOpenCounts')} <strong>{widgetsQ.data.pendingCounts}</strong></div>
+          <div className="p-3 bg-surface border rounded-lg">{t('inventory.inv2WidgetQuarantine')} <strong>{widgetsQ.data.quarantineItems}</strong></div>
+          <div className="p-3 bg-surface border rounded-lg">{t('inventory.inv2WidgetExpiring')} <strong>{widgetsQ.data.expiringLots}</strong></div>
+          <div className="p-3 bg-surface border rounded-lg">
             {t('inventory.inv2WidgetValuation')} <strong>{widgetsQ.data.valuationTotalEgp === null ? '—' : `${widgetsQ.data.valuationTotalEgp} ${t('common.currencyEgp')}`}</strong>
           </div>
         </div>
@@ -123,7 +123,7 @@ export function Inv2PartBTab() {
           </Button>
         </div>
         {scanRes && (
-          <div className="mt-2 p-2 bg-emerald-50 border border-emerald-200 rounded text-xs">
+          <div className="mt-2 sys-notice sys-notice-success">
             {t('inventory.inv2ScanResult')} <strong>{scanRes.kind}</strong> — {JSON.stringify(scanRes)}
           </div>
         )}
@@ -146,7 +146,7 @@ export function Inv2PartBTab() {
             {(binsQ.data ?? []).map((b) => {
               const row = b as Record<string, unknown>
               return (
-                <div key={String(row.id)} className="p-2 bg-slate-50 rounded border flex justify-between">
+                <div key={String(row.id)} className="p-2 bg-surface-subtle rounded border flex justify-between">
                   <span>{String(row.locationName)}</span>
                   <strong className="font-mono">{String(row.binCode)}</strong>
                 </div>
@@ -232,7 +232,7 @@ export function Inv2PartBTab() {
         {cardQ.data && (
           <table className="w-full text-xs text-right border-collapse">
             <thead>
-              <tr className="border-b text-slate-600">
+              <tr className="border-b text-text-muted">
                 <th className="p-2">{t('inventory.inv2ColDate')}</th>
                 <th className="p-2">{t('inventory.inv2ColMovement')}</th>
                 <th className="p-2">{t('inventory.inv2ColDocument')}</th>
@@ -278,7 +278,7 @@ export function Inv2PartBTab() {
         {repQ.data && (
           <table className="w-full text-xs text-right border-collapse">
             <thead>
-              <tr className="border-b text-slate-600">
+              <tr className="border-b text-text-muted">
                 {repQ.data.columns.map((c) => (
                   <th key={c.key} className="p-2">{c.label}</th>
                 ))}

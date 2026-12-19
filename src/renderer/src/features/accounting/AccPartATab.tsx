@@ -65,7 +65,7 @@ export function AccPartATab() {
             {(boxesQ.data ?? []).map((b) => (
               <div key={b.id} className="p-2 border rounded flex justify-between items-center">
                 <span>
-                  <Wallet className="w-4 h-4 inline ml-1 text-slate-500" />
+                  <Wallet className="w-4 h-4 inline ml-1 text-text-muted" />
                   {b.name} ({b.accountCode})
                 </span>
                 <strong>{fromMoneyInt(b.balanceInt).toFixed(2)} {t('common.currencyEgp')}</strong>
@@ -80,7 +80,7 @@ export function AccPartATab() {
             <Input label={t('accounting.toDate')} type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
           </div>
           {taxQ.data && (
-            <div className="grid grid-cols-2 gap-2 text-xs bg-slate-50 p-3 rounded border">
+            <div className="grid grid-cols-2 gap-2 text-xs bg-surface-subtle p-3 rounded border">
               <div>{t('accounting.vatOutput')} <strong>{fromMoneyInt(taxQ.data.vatOutputInt).toFixed(2)} {t('common.currencyEgp')}</strong></div>
               <div>{t('accounting.vatInput')} <strong>{fromMoneyInt(taxQ.data.vatInputInt).toFixed(2)} {t('common.currencyEgp')}</strong></div>
               <div>{t('accounting.netVat')} <strong>{fromMoneyInt(taxQ.data.netVatPayableInt).toFixed(2)} {t('common.currencyEgp')}</strong></div>
@@ -141,7 +141,7 @@ export function AccPartATab() {
         <div className="max-h-64 overflow-y-auto">
           <table className="w-full text-xs text-right border-collapse">
             <thead>
-              <tr className="border-b text-slate-600">
+              <tr className="border-b text-text-muted">
                 <th className="p-2">{t('accounting.colCode')}</th>
                 <th className="p-2">{t('accounting.colAccount')}</th>
                 <th className="p-2">{t('accounting.colType')}</th>

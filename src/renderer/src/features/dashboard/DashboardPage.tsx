@@ -5,12 +5,8 @@ import { useTranslation } from 'react-i18next'
 import * as echarts from 'echarts'
 import {
   AlertTriangle,
-  BarChart3,
-  BookOpen,
-  Boxes,
   Factory,
   RefreshCw,
-  Scissors,
   TrendingUp,
   Wallet
 } from 'lucide-react'
@@ -23,11 +19,16 @@ import { DataTable } from '@renderer/components/ui/DataTable'
 import {
   EmptyState,
   ErrorState,
-  KpiCard,
-  type KpiTrend,
   PageSkeleton,
   StatusBadge
 } from '@renderer/components/ui/Feedback'
+import {
+  CountChip,
+  HeroCard,
+  ProgressBar,
+  StatCard,
+  StatusDot
+} from '@renderer/components/ui/System'
 import { Icon } from '@renderer/components/ui/Icon'
 import { PageHeader } from '@renderer/components/ui/PageHeader'
 import { useUiPrefsStore } from '@renderer/stores/uiPrefsStore'
@@ -121,7 +122,9 @@ export function DashboardPage() {
     [t]
   )
 
-  const salesTrend = useMemo<KpiTrend | undefined>(() => {
+  const salesTrend = useMemo<
+    { value: string; direction: 'up' | 'down' | 'neutral'; label?: string } | undefined
+  >(() => {
     const pts = data?.monthlySales ?? []
     if (pts.length < 2) return undefined
     const curr = pts[pts.length - 1]
@@ -141,7 +144,6 @@ export function DashboardPage() {
 
     const textColor = cssVar('--text-muted')
     const splitColor = cssVar('--border')
-    const primaryColor = cssVar('--primary')
 
     const chart = echarts.init(barChartRef.current)
     chart.setOption({
@@ -149,33 +151,38 @@ export function DashboardPage() {
         trigger: 'axis',
         backgroundColor: cssVar('--surface'),
         borderColor: cssVar('--border'),
-        textStyle: { color: cssVar('--text'), fontFamily: 'Cairo' }
+        textStyle: { color: cssVar('--text'), fontFamily: 'IBM Plex Sans Arabic' }
       },
       grid: { left: 56, right: 20, top: 24, bottom: 28 },
       xAxis: {
         type: 'category',
         data: data.monthlySales.map((m) => m.month),
-        axisLabel: { fontFamily: 'Cairo', color: textColor, fontSize: 12 },
+        axisLabel: { fontFamily: 'IBM Plex Sans Arabic', color: textColor, fontSize: 12 },
         axisLine: { lineStyle: { color: splitColor } },
         axisTick: { lineStyle: { color: splitColor } }
       },
       yAxis: {
         type: 'value',
-        axisLabel: { fontFamily: 'Cairo', color: textColor, fontSize: 12 },
+        axisLabel: { fontFamily: 'IBM Plex Sans Arabic', color: textColor, fontSize: 12 },
         splitLine: { lineStyle: { type: 'dashed', color: splitColor } }
       },
       series: [
         {
           type: 'bar',
-          data: data.monthlySales.map((m) => Number(formatMoneyRaw(m.salesInt))),
-          itemStyle: {
-            borderRadius: [10, 10, 0, 0],
-            color: new echarts.graphic.LinearGradient(0, 0, 0, 1, [
-              { offset: 0, color: primaryColor },
-              { offset: 1, color: cssVar('--info') }
-            ])
-          },
-          barMaxWidth: 36
+          data: data.monthlySales.map((m, i) => ({
+            value: Number(formatMoneyRaw(m.salesInt)),
+            itemStyle: {
+              borderRadius: [8, 8, 0, 0],
+              color:
+                i === data.monthlySales.length - 1
+                  ? new echarts.graphic.LinearGradient(0, 0, 0, 1, [
+                      { offset: 0, color: cssVar('--primary-hover') },
+                      { offset: 1, color: cssVar('--primary') }
+                    ])
+                  : cssVar('--chart-muted')
+            }
+          })),
+          barMaxWidth: 40
         }
       ]
     })
@@ -200,11 +207,11 @@ export function DashboardPage() {
         trigger: 'item',
         backgroundColor: cssVar('--surface'),
         borderColor: cssVar('--border'),
-        textStyle: { color: cssVar('--text'), fontFamily: 'Cairo' }
+        textStyle: { color: cssVar('--text'), fontFamily: 'IBM Plex Sans Arabic' }
       },
       legend: {
         bottom: 0,
-        textStyle: { fontFamily: 'Cairo', color: cssVar('--text'), fontSize: 12 }
+        textStyle: { fontFamily: 'IBM Plex Sans Arabic', color: cssVar('--text'), fontSize: 12 }
       },
       color: palette,
       series: [
@@ -247,191 +254,227 @@ export function DashboardPage() {
     )
   }
 
-  const lowStockTrend: KpiTrend = {
-    value:
-      data.kpis.lowStockCount > 0
-        ? t('dashboard.needsReorderTrend')
-        : t('dashboard.allOkTrend'),
-    direction: data.kpis.lowStockCount > 0 ? 'down' : 'up'
-  }
+  const salesDelta = salesTrend
+    ? { value: salesTrend.value, label: salesTrend.label }
+    : undefined
+
+  const now = new Date()
+  const monthLabel = now.toLocaleDateString('ar-EG', { month: 'long', year: 'numeric' })
 
   return (
-    <div className="flex flex-col gap-6">
+    <div className="flex flex-col gap-5">
       <PageHeader
+        meta={
+          <span>
+            {monthLabel} · {t('app.dbConnected')}
+          </span>
+        }
         title={t('dashboard.welcome')}
         subtitle={t('dashboard.subWelcome')}
         actions={
           <>
-            <span className="text-xs font-semibold bg-surface border border-border px-3 py-1.5 rounded-lg text-text-muted tabular-nums">
-              {t('dashboard.querySpeed', { ms: data.queryDurationMs })}
-            </span>
+            <Button type="button" size="md" onClick={() => navigate('/orders')}>
+              <Icon icon={Factory} size={15} />
+              <span>{t('dashboard.newOrder')}</span>
+              <span className="inline-flex items-center justify-center min-w-5 h-5 px-1 rounded-md bg-white/15 text-[11px] font-semibold">
+                N
+              </span>
+            </Button>
             <Button
               variant="secondary"
-              size="sm"
+              size="md"
               type="button"
               onClick={() => void refetch()}
               disabled={isFetching}
             >
               <Icon icon={RefreshCw} size={14} className={isFetching ? 'animate-spin' : ''} />
               <span>{t('app.refresh')}</span>
+              <span className="w-1.5 h-1.5 rounded-full bg-success" />
             </Button>
+            <span className="text-[12px] text-text-subtle tabular-nums">
+              {t('dashboard.querySpeed', { ms: data.queryDurationMs })}
+            </span>
           </>
         }
       />
 
-      {/* Banking Hero Balance & Quick Actions Card */}
-      <div className="banking-hero rounded-2xl p-6 flex flex-col lg:flex-row lg:items-center justify-between gap-6 relative overflow-hidden">
-        <div className="flex flex-col gap-2 min-w-0">
-          <div className="flex items-center gap-2 text-xs text-white/75 font-semibold">
-            <span>{t('dashboard.monthlySales')}</span>
-            <span className="text-white/40">•</span>
-            <span>{t('dashboard.monthlySalesSub')}</span>
+      {/* Hero + KPI grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="lg:col-span-6 lg:row-span-2 order-1">
+          <HeroCard
+            className="h-full justify-between"
+            label={t('dashboard.monthlySales')}
+            value={formatMoney(data.kpis.monthlySalesInt)}
+            unit={t('app.currency')}
+            delta={salesDelta?.value}
+            deltaLabel={salesDelta?.label}
+            footer={
+              <div className="grid grid-cols-3 gap-3">
+                <div className="flex flex-col gap-0.5">
+                  <span className="sys-hero-label text-[12px]">{t('dashboard.openOrders')}</span>
+                  <span className="text-[16px] font-bold tabular-nums">
+                    {data.kpis.openOrdersCount}
+                  </span>
+                </div>
+                <div className="flex flex-col gap-0.5">
+                  <span className="sys-hero-label text-[12px]">{t('dashboard.receivables')}</span>
+                  <span className="text-[16px] font-bold tabular-nums">
+                    {formatMoney(data.kpis.customerReceivablesInt)}
+                  </span>
+                </div>
+                <div className="flex flex-col gap-0.5">
+                  <span className="sys-hero-label text-[12px]">{t('dashboard.lowStock')}</span>
+                  <span className="text-[16px] font-bold tabular-nums">
+                    {data.kpis.lowStockCount}
+                  </span>
+                </div>
+              </div>
+            }
+          />
+        </div>
+
+        <div className="lg:col-span-3 order-2">
+          <StatCard
+            className="h-full"
+            label={t('dashboard.openOrders')}
+            value={data.kpis.openOrdersCount.toLocaleString('en-US')}
+            unit={t('dashboard.ordersUnit')}
+            caption={t('dashboard.openOrdersSub')}
+            icon={<Icon icon={Factory} size={14} />}
+            tone="primary"
+          />
+        </div>
+        <div className="lg:col-span-3 order-3">
+          <StatCard
+            className="h-full"
+            label={t('dashboard.lowStock')}
+            value={data.kpis.lowStockCount.toLocaleString('en-US')}
+            unit={t('dashboard.criticalItemsUnit')}
+            caption={t('dashboard.lowStockSub')}
+            icon={<Icon icon={AlertTriangle} size={14} />}
+            tone={data.kpis.lowStockCount > 0 ? 'warning' : 'neutral'}
+          />
+        </div>
+        <div className="lg:col-span-3 order-4">
+          <StatCard
+            className="h-full"
+            label={t('dashboard.receivables')}
+            value={formatMoney(data.kpis.customerReceivablesInt)}
+            unit={t('app.currency')}
+            caption={t('dashboard.receivablesSub')}
+            icon={<Icon icon={Wallet} size={14} />}
+            tone="warning"
+          />
+        </div>
+        <div className="lg:col-span-3 order-5">
+          <StatCard
+            className="h-full"
+            label={t('dashboard.monthlySales')}
+            value={formatMoney(data.kpis.monthlySalesInt)}
+            unit={t('app.currency')}
+            caption={t('dashboard.monthlySalesSub')}
+            icon={<Icon icon={TrendingUp} size={14} />}
+            tone="primary"
+          />
+        </div>
+      </div>
+
+      {/* Alerts + charts */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="lg:col-span-5 sys-card p-[var(--card-p)] flex flex-col gap-3 order-2 lg:order-1">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-[16px] font-semibold text-text">
+              {t('dashboard.lowStockAlertTitle')}
+            </h2>
+            <CountChip tone={data.lowStockAlerts.length > 0 ? 'warning' : 'neutral'}>
+              {data.lowStockAlerts.length} {t('dashboard.criticalItemsUnit')}
+            </CountChip>
           </div>
-          <div className="flex items-baseline gap-2 tabular-nums">
-            <span className="text-2xl sm:text-3xl font-bold tracking-tight">
-              {formatMoney(data.kpis.monthlySalesInt)}
-            </span>
-            <span className="text-sm font-semibold text-white/80">{t('app.currency')}</span>
-          </div>
-          {salesTrend && (
-            <div className="inline-flex items-center gap-1.5 self-start px-2.5 py-1 rounded-full bg-white/15 backdrop-blur-md text-xs font-semibold">
-              <Icon icon={TrendingUp} size={13} />
-              <span>{salesTrend.value}</span>
-              {salesTrend.label && <span className="text-white/75 font-normal">{salesTrend.label}</span>}
+          {data.lowStockAlerts.length === 0 ? (
+            <div className="py-6 text-center text-[13px] text-text-subtle">
+              {t('dashboard.allOkTrend')}
+            </div>
+          ) : (
+            <div className="flex flex-col divide-y divide-border">
+              {data.lowStockAlerts.slice(0, 4).map((item) => {
+                const ratio =
+                  item.minQtyInt > 0
+                    ? Math.round((Number(item.currentQtyInt) / Number(item.minQtyInt)) * 100)
+                    : 0
+                return (
+                  <div key={item.id} className="flex items-center justify-between gap-3 py-2.5">
+                    <div className="min-w-0 flex flex-col gap-0.5">
+                      <StatusDot tone={ratio < 50 ? 'danger' : 'warning'}>
+                        <span className="font-semibold text-text truncate">{item.name}</span>
+                      </StatusDot>
+                      <span className="text-[12px] text-text-subtle tabular-nums pr-3">
+                        {formatQty(item.currentQtyInt)} / {formatQty(item.minQtyInt)} {item.unit}
+                      </span>
+                    </div>
+                    <div className="flex items-center gap-2 shrink-0">
+                      <span className="text-[12px] tabular-nums text-text-muted">{ratio}%</span>
+                      <ProgressBar
+                        value={ratio}
+                        tone={ratio < 50 ? 'danger' : 'warning'}
+                        width={56}
+                      />
+                    </div>
+                  </div>
+                )
+              })}
             </div>
           )}
-        </div>
-
-        {/* FinTech Quick Action Pills */}
-        <div className="flex flex-wrap items-center gap-3">
-          {[
-            { path: '/sewing', label: t('nav.sewing'), icon: Scissors },
-            { path: '/orders', label: t('nav.orders'), icon: Factory },
-            { path: '/inventory', label: t('nav.inventory'), icon: Boxes },
-            { path: '/accounting', label: t('nav.accounting'), icon: BookOpen },
-            { path: '/reports', label: t('nav.reports'), icon: BarChart3 }
-          ].map((act) => (
-            <button
-              key={act.path}
-              type="button"
-              onClick={() => navigate(act.path)}
-              className="group flex flex-col items-center gap-1.5 min-w-[68px] transition-transform duration-fast ease-spring active:scale-95"
-            >
-              <span className="w-11 h-11 rounded-2xl bg-white/15 group-hover:bg-white/25 backdrop-blur-md border border-white/20 flex items-center justify-center transition-colors">
-                <Icon icon={act.icon} size={18} />
-              </span>
-              <span className="text-xs font-semibold text-white/90 group-hover:text-white truncate max-w-[80px]">
-                {act.label}
-              </span>
-            </button>
-          ))}
-        </div>
-      </div>
-
-      {/* KPI row with trends */}
-      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-4">
-        <KpiCard
-          subtitle={t('dashboard.openOrdersSub')}
-          title={t('dashboard.openOrders')}
-          value={data.kpis.openOrdersCount.toLocaleString('en-US')}
-          unit={t('dashboard.ordersUnit')}
-          icon={<Icon icon={Factory} size={18} />}
-          trend={{
-            value: String(data.ordersByDepartment.length),
-            direction: 'neutral',
-            label: t('dashboard.colDepartment')
-          }}
-        />
-        <KpiCard
-          subtitle={t('dashboard.monthlySalesSub')}
-          title={t('dashboard.monthlySales')}
-          value={formatMoney(data.kpis.monthlySalesInt)}
-          unit={t('app.currency')}
-          accentClass="text-primary"
-          icon={<Icon icon={TrendingUp} size={18} />}
-          trend={salesTrend}
-        />
-        <KpiCard
-          subtitle={t('dashboard.lowStockSub')}
-          title={t('dashboard.lowStock')}
-          value={data.kpis.lowStockCount.toLocaleString('en-US')}
-          unit={t('dashboard.criticalItemsUnit')}
-          accentClass={data.kpis.lowStockCount > 0 ? 'text-danger' : 'text-success'}
-          icon={<Icon icon={AlertTriangle} size={18} />}
-          trend={lowStockTrend}
-        />
-        <KpiCard
-          subtitle={t('dashboard.receivablesSub')}
-          title={t('dashboard.receivables')}
-          value={formatMoney(data.kpis.customerReceivablesInt)}
-          unit={t('app.currency')}
-          accentClass="text-warning"
-          icon={<Icon icon={Wallet} size={18} />}
-          trend={{
-            value: String(data.latestOrders.length),
-            direction: 'neutral',
-            label: t('dashboard.latestOrdersTitle')
-          }}
-        />
-      </div>
-
-      {/* Low-stock alerts strip */}
-      {data.lowStockAlerts.length > 0 && (
-        <div className="rounded-2xl bg-danger-container p-4 flex flex-col gap-3 border border-danger/30 shadow-sm">
-          <div className="flex items-center gap-2 text-sm font-bold text-on-danger-container">
-            <Icon icon={AlertTriangle} size={15} />
-            <span>
-              {t('dashboard.lowStockAlertTitle')} ({data.lowStockAlerts.length})
+          <div className="mt-auto pt-3 border-t border-border flex items-center justify-between text-[13px]">
+            <span className="text-text-muted">{t('dashboard.lowStock')}</span>
+            <span className="font-bold tabular-nums text-text">
+              {data.kpis.lowStockCount} {t('dashboard.criticalItemsUnit')}
             </span>
           </div>
-          <div className="flex flex-wrap gap-2 text-sm text-on-danger-container tabular-nums">
-            {data.lowStockAlerts.map((item) => (
-              <span
-                key={item.id}
-                className="bg-surface px-3 py-1 rounded-lg border border-danger/25 text-text"
-              >
-                {item.name}:{' '}
-                <strong className="text-danger">{formatQty(item.currentQtyInt)}</strong> /{' '}
-                {formatQty(item.minQtyInt)} {item.unit}
-              </span>
-            ))}
+        </div>
+
+        <div className="lg:col-span-7 sys-card p-[var(--card-p)] flex flex-col gap-1 order-1 lg:order-2">
+          <div className="flex items-start justify-between gap-2">
+            <div>
+              <h2 className="text-[16px] font-semibold text-text">
+                {t('dashboard.monthlyChartTitle')}
+              </h2>
+              <p className="text-[12px] text-text-subtle">{t('dashboard.monthlyChartSub')}</p>
+            </div>
+            <CountChip tone="neutral">{t('dashboard.sixMonths')}</CountChip>
           </div>
-        </div>
-      )}
-
-      {/* Charts grid */}
-      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-        <div className="lg:col-span-7 bg-surface rounded-2xl border border-border p-4 shadow-sm">
-          <h4 className="text-sm font-semibold text-text">{t('dashboard.monthlyChartTitle')}</h4>
-          <p className="text-xs text-text-subtle mb-3">{t('dashboard.monthlyChartSub')}</p>
           <div ref={barChartRef} className="w-full h-64" />
-        </div>
-
-        <div className="lg:col-span-5 bg-surface rounded-2xl border border-border p-4 shadow-sm">
-          <h4 className="text-sm font-semibold text-text">{t('dashboard.deptDonutTitle')}</h4>
-          <p className="text-xs text-text-subtle mb-3">{t('dashboard.deptDonutSub')}</p>
-          <div ref={donutChartRef} className="w-full h-64" />
         </div>
       </div>
 
-      {/* Latest orders — DataTable v2 */}
-      <div className="bg-surface rounded-2xl border border-border shadow-sm overflow-hidden">
-        <div className="px-4 pt-4 pb-3 border-b border-border">
-          <h3 className="text-sm font-semibold text-text">{t('dashboard.latestOrdersTitle')}</h3>
-          <p className="text-xs text-text-subtle">{t('dashboard.latestOrdersSub')}</p>
-        </div>
-        {data.latestOrders.length === 0 ? (
-          <div className="p-8">
-            <EmptyState title={t('common.noData')} />
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
+        <div className="lg:col-span-5 sys-card p-[var(--card-p)] flex flex-col gap-1">
+          <div>
+            <h2 className="text-[16px] font-semibold text-text">{t('dashboard.deptDonutTitle')}</h2>
+            <p className="text-[12px] text-text-subtle">{t('dashboard.deptDonutSub')}</p>
           </div>
-        ) : (
-          <DataTable<LatestOrderRow>
-            data={data.latestOrders}
-            columns={columns}
-            hideSearch
-            loading={isFetching}
-          />
-        )}
+          <div ref={donutChartRef} className="w-full h-64" />
+        </div>
+
+        <div className="lg:col-span-7 sys-card overflow-hidden flex flex-col">
+          <div className="px-4 pt-4 pb-3 border-b border-border">
+            <h3 className="text-[16px] font-semibold text-text">
+              {t('dashboard.latestOrdersTitle')}
+            </h3>
+            <p className="text-[12px] text-text-subtle">{t('dashboard.latestOrdersSub')}</p>
+          </div>
+          {data.latestOrders.length === 0 ? (
+            <div className="p-8">
+              <EmptyState title={t('common.noData')} />
+            </div>
+          ) : (
+            <DataTable<LatestOrderRow>
+              data={data.latestOrders}
+              columns={columns}
+              hideSearch
+              loading={isFetching}
+            />
+          )}
+        </div>
       </div>
     </div>
   )

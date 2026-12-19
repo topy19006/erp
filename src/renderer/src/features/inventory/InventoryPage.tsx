@@ -626,7 +626,7 @@ export function InventoryPage() {
           />
 
           {/* Filters Bar */}
-          <div className="bg-surface rounded-2xl border border-border shadow-sm p-3 flex flex-wrap items-center gap-3">
+          <div className="sys-card p-3 flex flex-wrap items-center gap-3">
             <div className="w-52">
               <Select
                 value={ownerFilter}
@@ -678,7 +678,7 @@ export function InventoryPage() {
 
           {/* Unit Subtotals & Valuation Note */}
           {unitSubtotals.length > 0 && (
-            <div className="bg-surface rounded-2xl border border-border shadow-sm p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
+            <div className="sys-card p-4 flex flex-wrap items-center justify-between gap-3 text-xs">
               <div className="flex flex-wrap items-center gap-3">
                 <span className="font-bold text-text">{t('inventory.subtotalsByUnit')}:</span>
                 {unitSubtotals.map(([u, q]) => (

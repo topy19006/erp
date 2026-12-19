@@ -69,7 +69,7 @@ export function AccPartBTab() {
 
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-sm">
           {isQ.data && (
-            <div className="p-3 border rounded-lg bg-slate-50 space-y-1">
+            <div className="p-3 border rounded-lg bg-surface-subtle space-y-1">
               <div className="font-bold border-b pb-1">{t('accounting.incomeStatement')}</div>
               <div>{t('accounting.totalRevenue')} <strong>{fromMoneyInt(isQ.data.totalRevenueInt).toFixed(2)} {t('common.currencyEgp')}</strong></div>
               <div>{t('accounting.totalExpense')} <strong>{fromMoneyInt(isQ.data.totalExpenseInt).toFixed(2)} {t('common.currencyEgp')}</strong></div>
@@ -77,7 +77,7 @@ export function AccPartBTab() {
             </div>
           )}
           {bsQ.data && (
-            <div className="p-3 border rounded-lg bg-slate-50 space-y-1">
+            <div className="p-3 border rounded-lg bg-surface-subtle space-y-1">
               <div className="font-bold border-b pb-1">{t('accounting.balanceSheet')}</div>
               <div>{t('accounting.totalAssets')} <strong>{fromMoneyInt(bsQ.data.totalAssetsInt).toFixed(2)} {t('common.currencyEgp')}</strong></div>
               <div>{t('accounting.totalLiabilities')} <strong>{fromMoneyInt(bsQ.data.totalLiabilitiesInt).toFixed(2)} {t('common.currencyEgp')}</strong></div>
@@ -162,7 +162,7 @@ export function AccPartBTab() {
                 )}
               </div>
               {intQ.data.issues.map((iss, i) => (
-                <div key={i} className="p-2 bg-rose-50 border border-rose-200 rounded text-rose-800">
+                <div key={i} className="sys-notice sys-notice-danger p-2">
                   [{iss.code}] {iss.message}
                 </div>
               ))}

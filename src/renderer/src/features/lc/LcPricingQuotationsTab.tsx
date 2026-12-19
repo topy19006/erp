@@ -167,7 +167,7 @@ export function LcPricingQuotationsTab() {
         </div>
 
         {priceRes && (
-          <div className="mt-4 p-4 rounded-lg bg-slate-50 border space-y-2 text-sm">
+          <div className="mt-4 p-4 rounded-lg bg-surface-subtle border space-y-2 text-sm">
             {(priceRes.belowCostWarning || priceRes.belowMinMarginWarning) && (
               <div className="flex items-center gap-2 text-rose-700 font-bold">
                 <AlertTriangle className="w-4 h-4" />
@@ -195,7 +195,7 @@ export function LcPricingQuotationsTab() {
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-right border-collapse">
             <thead>
-              <tr className="border-b border-slate-200 text-slate-600">
+              <tr className="border-b border-border text-text-muted">
                 <th className="p-2">{t('lc.colQuoteNo')}</th>
                 <th className="p-2">{t('lc.customerLabel')}</th>
                 <th className="p-2">{t('lc.colTotalWithVat')}</th>

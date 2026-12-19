@@ -15,7 +15,8 @@ import { formatMoney } from '@renderer/lib/format'
 import { Button } from '@renderer/components/ui/Button'
 import { Input, Select } from '@renderer/components/ui/FormControls'
 import { DataTable } from '@renderer/components/ui/DataTable'
-import { KpiCard, StatusBadge } from '@renderer/components/ui/Feedback'
+import { KpiCard } from '@renderer/components/ui/Feedback'
+import { StatusDot } from '@renderer/components/ui/System'
 import { ConfirmDialog, Drawer } from '@renderer/components/ui/Modal'
 import { PageHeader } from '@renderer/components/ui/PageHeader'
 import { useToastStore } from '@renderer/components/ui/Toast'
@@ -28,15 +29,6 @@ const NEXT_STATUS: Partial<Record<ProductionStatus, ProductionStatus>> = {
   completed: 'delivered'
 }
 
-function statusTone(st: ProductionStatus) {
-  return st === 'delivered'
-    ? ('success' as const)
-    : st === 'in_progress'
-      ? ('warning' as const)
-      : st === 'cancelled'
-        ? ('danger' as const)
-        : ('info' as const)
-}
 
 // ── component ──────────────────────────────────────────────────────────────────
 
@@ -221,9 +213,15 @@ export function ProductionOrdersPage() {
         header: () => t('production.status'),
         cell: (ctx) => {
           const st = ctx.getValue() as ProductionStatus
-          return (
-            <StatusBadge tone={statusTone(st)}>{t(`productionStatus.${st}`)}</StatusBadge>
-          )
+          const tone =
+            st === 'delivered'
+              ? ('success' as const)
+              : st === 'completed' || st === 'in_progress'
+                ? ('primary' as const)
+                : st === 'cancelled'
+                  ? ('danger' as const)
+                  : ('neutral' as const)
+          return <StatusDot tone={tone}>{t(`productionStatus.${st}`)}</StatusDot>
         }
       },
       {
@@ -291,33 +289,53 @@ export function ProductionOrdersPage() {
 
   // ── toolbar slot (dept + status filters) ────────────────────────────────────
 
-  const toolbar = (
-    <div className="flex flex-wrap gap-2">
-      <Select
-        value={deptFilter}
-        onChange={(e) => setDeptFilter(e.target.value as Department | '')}
-        className="text-sm"
-      >
-        <option value="">{t('reports.allDepartments')}</option>
-        {DEPARTMENTS.map((d) => (
-          <option key={d} value={d}>
-            {t(`departments.${d}`)}
-          </option>
-        ))}
-      </Select>
-      <Select
-        value={statusFilter}
-        onChange={(e) => setStatusFilter(e.target.value as ProductionStatus | '')}
-        className="text-sm"
-      >
-        <option value="">{t('production.allStatuses')}</option>
-        {PRODUCTION_STATUSES.map((s) => (
-          <option key={s} value={s}>
-            {t(`productionStatus.${s}`)}
-          </option>
-        ))}
-      </Select>
+  const statusCounts = useMemo(() => {
+    const counts: Record<string, number> = { '': data.length }
+    for (const o of data) counts[o.status] = (counts[o.status] ?? 0) + 1
+    return counts
+  }, [data])
+
+  const statusTabs = (
+    <div className="flex flex-wrap items-center gap-1">
+      {[
+        { value: '' as const, label: t('production.allStatuses') },
+        ...PRODUCTION_STATUSES.map((st) => ({
+          value: st,
+          label: t(`productionStatus.${st}`)
+        }))
+      ].map((tab) => (
+        <button
+          key={tab.value || 'all'}
+          type="button"
+          onClick={() => setStatusFilter(tab.value as ProductionStatus | '')}
+          className={`inline-flex items-center gap-1.5 h-8 px-3 rounded-full text-[13px] transition-colors duration-fast ${
+            statusFilter === tab.value
+              ? 'sys-nav-active font-semibold'
+              : 'text-text-muted hover:text-text hover:bg-surface-muted/60 border border-transparent font-medium'
+          }`}
+        >
+          <span>{tab.label}</span>
+          <span className="sys-nav-count text-[12px] tabular-nums text-text-subtle">
+            {statusCounts[tab.value] ?? 0}
+          </span>
+        </button>
+      ))}
     </div>
+  )
+
+  const toolbar = (
+    <Select
+      value={deptFilter}
+      onChange={(e) => setDeptFilter(e.target.value as Department | '')}
+      className="text-sm"
+    >
+      <option value="">{t('reports.allDepartments')}</option>
+      {DEPARTMENTS.map((d) => (
+        <option key={d} value={d}>
+          {t(`departments.${d}`)}
+        </option>
+      ))}
+    </Select>
   )
 
   // ── render ────────────────────────────────────────────────────────────────────
@@ -381,19 +399,24 @@ export function ProductionOrdersPage() {
 
       {/* Table or Cards view */}
       {viewMode === 'table' ? (
-        <DataTable
-          data={filtered}
-          columns={columns}
-          searchPlaceholder={t('production.searchPlaceholder')}
-          toolbarSlot={toolbar}
-          loading={isLoading}
-          error={isError ? t('common.loadError') : null}
-          onRetry={() => void refetch()}
-        />
+        <>
+          <div className="flex flex-wrap items-center justify-between gap-2">{statusTabs}</div>
+          <div className="sys-card overflow-hidden">
+            <DataTable
+              data={filtered}
+              columns={columns}
+              searchPlaceholder={t('production.searchPlaceholder')}
+              toolbarSlot={toolbar}
+              loading={isLoading}
+              error={isError ? t('common.loadError') : null}
+              onRetry={() => void refetch()}
+            />
+          </div>
+        </>
       ) : (
         <>
           {/* Search + filter bar for cards view */}
-          <div className="flex flex-wrap gap-2 bg-surface border border-border rounded-2xl shadow-sm p-3">
+          <div className="flex flex-wrap gap-2 sys-card p-3">
             <Input
               placeholder={t('production.searchPlaceholder')}
               value={cardSearch}
@@ -410,13 +433,23 @@ export function ProductionOrdersPage() {
               return (
                 <div
                   key={order.id}
-                  className="bg-surface rounded-2xl border border-border p-4 flex flex-col gap-3 shadow-sm hover:shadow-md hover:border-border-strong transition-all duration-fast ease-spring"
+                  className="sys-card p-4 flex flex-col gap-3 shadow-sm hover:shadow-md hover:border-border-strong transition-all duration-fast ease-spring"
                 >
                   <div className="flex items-center justify-between">
                     <strong className="text-sm font-bold text-primary">{order.orderNumber}</strong>
-                    <StatusBadge tone={statusTone(order.status)}>
+                    <StatusDot
+                      tone={
+                        order.status === 'delivered'
+                          ? 'success'
+                          : order.status === 'completed' || order.status === 'in_progress'
+                            ? 'primary'
+                            : order.status === 'cancelled'
+                              ? 'danger'
+                              : 'neutral'
+                      }
+                    >
                       {t(`productionStatus.${order.status}`)}
-                    </StatusBadge>
+                    </StatusDot>
                   </div>
                   <div className="text-sm text-text-muted">
                     {order.customerName} — {t(`departments.${order.department}`)}
