@@ -1108,6 +1108,12 @@ export const en = {
       finishing: 'Finishing'
     }
   },
+  dashboardOverdue: {
+    title: 'Overdue orders',
+    hint: 'Past their due date and still open',
+    open: 'Open workshop floor',
+    days: '{{days}} days late'
+  },
   floor: {
     title: 'Workshop floor',
     subtitle: 'A production order follows one clear path from draft to delivery. Nothing starts before a recorded approval, and materials and time are booked against the order itself.',

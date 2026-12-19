@@ -124,7 +124,7 @@ export function KpiCard({
           >
             {trend.direction === 'up' && <Icon icon={TrendingUp} size={12} />}
             {trend.direction === 'down' && <Icon icon={TrendingDown} size={12} />}
-            <span>{trend.value}</span>
+            <span dir="ltr">{trend.value}</span>
           </span>
         )}
       </div>

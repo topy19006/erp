@@ -1978,6 +1978,10 @@ export const ar = {
     lowStock: 'أرصدة خامات منخفضة',
     lowStockSub: 'مستودع الخامات',
     criticalItemsUnit: 'أصناف حرجة',
+    criticalItemsUnitOne: 'صنف حرج',
+    criticalItemsUnitTwo: 'صنفان حرجان',
+    criticalItemsUnitFew: 'أصناف حرجة',
+    criticalItemsUnitMany: 'صنف حرج',
     receivables: 'مستحقات العملاء',
     receivablesSub: 'التحصيل والمديونيات',
     monthlyChartTitle: 'مبيعات صالة الإنتاج الشهرية',
@@ -2170,6 +2174,12 @@ export const ar = {
       embroidery: 'تطريز',
       finishing: 'تشطيب'
     }
+  },
+  dashboardOverdue: {
+    title: 'أوامر متأخرة',
+    hint: 'فات معاد تسليمها ولسه مفتوحة',
+    open: 'افتح أرض الورشة',
+    days: 'متأخر {{days}} يوم'
   },
   floor: {
     title: 'أرض الورشة',
