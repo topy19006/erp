@@ -4,7 +4,10 @@ import { useTranslation } from 'react-i18next'
 import * as echarts from 'echarts'
 import { FileDown, FileSpreadsheet, Layers } from 'lucide-react'
 import { Button } from '@renderer/components/ui/Button'
-import { SectionExportBar } from '@renderer/components/shared/SectionExportBar'
+import {
+  SectionExportBar,
+  type ExportAction
+} from '@renderer/components/shared/SectionExportBar'
 import { Input, Select } from '@renderer/components/ui/FormControls'
 import { KpiCard } from '@renderer/components/ui/Feedback'
 import { Icon } from '@renderer/components/ui/Icon'
@@ -24,7 +27,7 @@ function cssVar(name: string, fallback = '#0b7a57') {
   return v || fallback
 }
 
-export function UnifiedExecutiveTab() {
+export function UnifiedExecutiveTab({ reportActions }: { reportActions?: ExportAction[] } = {}) {
   const { t } = useTranslation()
   const today = localIsoDate()
   const [fromDate, setFromDate] = useState(`${today.slice(0, 4)}-01-01`)
@@ -168,6 +171,13 @@ export function UnifiedExecutiveTab() {
   }, [repQ.data])
 
   const rep = repQ.data
+  // الرسم بمحور 0..1 من غير أعمدة بيبان كأن البرنامج بايظ — بنعرض رسالة بدل المحور
+  const hasDeptData = (rep?.departments ?? []).some(
+    (d) => d.revenueEgp !== 0 || d.profitEgp !== 0
+  )
+  const hasTrendData = (rep?.monthlyTrend ?? []).some(
+    (m) => m.revenueEgp !== 0 || m.expensesEgp !== 0 || (m.netEgp ?? 0) !== 0
+  )
 
   return (
     <Section
@@ -176,9 +186,10 @@ export function UnifiedExecutiveTab() {
       hint={t('reports.execHint')}
       bodyClassName="flex flex-col gap-4"
       actions={<SectionExportBar actions={[
+              ...(reportActions ?? []),
               {
                 key: 'excel',
-                label: t('export.excel'),
+                label: t('export.summaryExcel'),
                 icon: <FileSpreadsheet size={14} />,
                 onClick: () =>
                   void window.api.exportUnifiedReport(
@@ -193,7 +204,7 @@ export function UnifiedExecutiveTab() {
               },
               {
                 key: 'pdf',
-                label: t('export.pdf'),
+                label: t('export.summaryPdf'),
                 icon: <FileDown size={14} />,
                 onClick: () =>
                   void window.api.exportUnifiedReport(
@@ -208,7 +219,7 @@ export function UnifiedExecutiveTab() {
               },
               {
                 key: 'word',
-                label: t('export.word'),
+                label: t('export.summaryWord'),
                 icon: <FileDown size={14} />,
                 onClick: () =>
                   void window.api.exportUnifiedReport(
@@ -223,7 +234,7 @@ export function UnifiedExecutiveTab() {
               },
               {
                 key: 'pack',
-                label: 'الحزمة التنفيذية',
+                label: t('export.execPack'),
                 icon: <Layers size={14} />,
                 primary: true,
                 onClick: () =>
@@ -296,10 +307,11 @@ export function UnifiedExecutiveTab() {
               <h2 className="text-[16px] font-semibold text-text">الإيراد والربح حسب القسم</h2>
               <p className="text-[12px] text-text-subtle">مقارنة مباشرة بين إيراد كل قسم وربحه</p>
               <div className="relative">
-                <div ref={chartRef} className="w-full h-64" />
-                {rep.departments.length === 0 && (
-                  <div className="absolute inset-0 flex items-center justify-center text-[13px] text-text-subtle">
-                    لا توجد بيانات في هذه الفترة
+                {hasDeptData ? (
+                  <div ref={chartRef} className="w-full h-64" />
+                ) : (
+                  <div className="h-64 flex items-center justify-center text-[13px] text-text-subtle">
+                    {t('reports.noChartData')}
                   </div>
                 )}
               </div>
@@ -308,10 +320,11 @@ export function UnifiedExecutiveTab() {
               <h2 className="text-[16px] font-semibold text-text">الاتجاه الشهري</h2>
               <p className="text-[12px] text-text-subtle">الإيراد والمصروفات والصافي على مدى الأشهر</p>
               <div className="relative">
-                <div ref={trendChartRef} className="w-full h-64" />
-                {(rep.monthlyTrend ?? []).length === 0 && (
-                  <div className="absolute inset-0 flex items-center justify-center text-[13px] text-text-subtle">
-                    لا توجد بيانات في هذه الفترة
+                {hasTrendData ? (
+                  <div ref={trendChartRef} className="w-full h-64" />
+                ) : (
+                  <div className="h-64 flex items-center justify-center text-[13px] text-text-subtle">
+                    {t('reports.noChartData')}
                   </div>
                 )}
               </div>

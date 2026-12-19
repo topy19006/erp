@@ -8,7 +8,6 @@ import { DEPARTMENTS, REPORT_TYPES, type Department, type ReportType } from '@sh
 import type { ReportCellValue, ReportColumn } from '@shared/contracts'
 import { fromMoneyInt } from '@shared/money'
 import { formatMoney, formatPercent, formatQty, localIsoDate } from '@renderer/lib/format'
-import { Button } from '@renderer/components/ui/Button'
 import { Icon } from '@renderer/components/ui/Icon'
 import { Section } from '@renderer/components/ui/Layout'
 import { DataTable } from '@renderer/components/ui/DataTable'
@@ -18,6 +17,7 @@ import { PageHeader } from '@renderer/components/ui/PageHeader'
 import { Tabs } from '@renderer/components/ui/Tabs'
 import { useUiPrefsStore } from '@renderer/stores/uiPrefsStore'
 import { UnifiedExecutiveTab } from './UnifiedExecutiveTab'
+import type { ExportAction } from '@renderer/components/shared/SectionExportBar'
 
 function todayIso(): string {
   return localIsoDate()
@@ -104,8 +104,18 @@ export function ReportsPage() {
     (data?.rows.length ?? 0) > 0 &&
     !data?.redactedCostFields
 
+  // محور 0..1 من غير أعمدة (كل القيم صفر) بيبان كأن البرنامج بايظ — رسالة بدل المحور
+  const hasProfitChartData =
+    showProfitChart &&
+    (data?.rows ?? []).some((row) => {
+      const r = row as Record<string, unknown>
+      return [r.revenueInt, r.costInt, r.profitInt].some(
+        (v) => typeof v === 'number' && v !== 0
+      )
+    })
+
   useEffect(() => {
-    if (!showProfitChart || !chartRef.current || !data) return
+    if (!hasProfitChartData || !chartRef.current || !data) return
 
     const primaryColor = cssVar('--primary')
     const textMuted = cssVar('--text-muted')
@@ -232,33 +242,27 @@ export function ReportsPage() {
     }
   }
 
-  const exportActions = (
-    <>
-      <Button
-        variant="secondary"
-        size="sm"
-        type="button"
-        onClick={() => void handleExport('excel')}
-      >
-        <FileSpreadsheet size={14} />
-        <span>{t('reports.exportExcel')}</span>
-      </Button>
-      <Button variant="secondary" size="sm" type="button" onClick={() => void handleExport('pdf')}>
-        <Download size={14} />
-        <span>{t('reports.exportPdf')}</span>
-      </Button>
-    </>
-  )
+  const reportExportActions: ExportAction[] = [
+    {
+      key: 'report-excel',
+      label: t('export.reportExcel'),
+      icon: <FileSpreadsheet size={14} />,
+      onClick: () => void handleExport('excel')
+    },
+    {
+      key: 'report-pdf',
+      label: t('export.reportPdf'),
+      icon: <Download size={14} />,
+      onClick: () => void handleExport('pdf')
+    }
+  ]
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader
-        title={t('reports.title')}
-        subtitle={t('reports.subtitle')}
-        actions={exportActions}
-      />
+      <PageHeader title={t('reports.title')} subtitle={t('reports.subtitle')} />
 
-      <UnifiedExecutiveTab />
+      {/* شريط تصدير واحد للشاشة: تصدير التقرير المختار + تصدير الملخص التنفيذي */}
+      <UnifiedExecutiveTab reportActions={reportExportActions} />
 
       <Tabs
         value={reportType}
@@ -323,7 +327,13 @@ export function ReportsPage() {
 
       {showProfitChart && (
         <div className="sys-card p-4 shadow-sm">
-          <div ref={chartRef} className="w-full h-64" />
+          {hasProfitChartData ? (
+            <div ref={chartRef} className="w-full h-64" />
+          ) : (
+            <div className="h-64 flex items-center justify-center text-[13px] text-text-subtle">
+              {t('reports.noChartData')}
+            </div>
+          )}
         </div>
       )}
 

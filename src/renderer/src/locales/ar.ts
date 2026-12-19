@@ -975,6 +975,12 @@ export const ar = {
     excel: 'تصدير Excel',
     word: 'تصدير Word',
     pdf: 'تصدير PDF',
+    reportExcel: 'تصدير التقرير Excel',
+    reportPdf: 'تصدير التقرير PDF',
+    summaryExcel: 'تصدير الملخص Excel',
+    summaryPdf: 'تصدير الملخص PDF',
+    summaryWord: 'تصدير الملخص Word',
+    execPack: 'الحزمة التنفيذية',
     preview: 'معاينة',
     costSheetExcel: 'ورقة التكلفة Excel',
     costSheetPdf: 'ورقة التكلفة PDF',
@@ -2015,6 +2021,7 @@ export const ar = {
     needsReorderTrend: 'تحت الحد الأدنى'
   },
   reports: {
+    noChartData: 'مفيش بيانات في الفترة دي',
     execTitle: 'الملخص التنفيذي الموحّد',
     execHint: 'أرقام كل الأقسام في مكان واحد، مع المقاصة الداخلية ومؤشرات الاتجاه',
     execFrom: 'من',
