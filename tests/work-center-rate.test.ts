@@ -90,3 +90,42 @@ describe('بطاقة معدل مركز العمل', () => {
     ).toThrow(/رقم صحيح/)
   })
 })
+
+describe('توحيد فترة التكاليف', () => {
+  const monthly = {
+    monthlyDirectLaborEgp: 8000,
+    monthlyDepreciationEgp: 1850,
+    monthlyMaintenanceEgp: 900,
+    monthlyConsumablesEgp: 300,
+    monthlySpaceEgp: 5000,
+    billableHoursPerMonth: 1040
+  }
+
+  it('نفس أرقام الشهر مكتوبة كسنوي بتتقسم على ١٢ قبل القسمة على الساعات', () => {
+    const asMonthly = computeWorkCenterRate({ ...monthly, costPeriod: 'monthly' })
+    const asAnnual = computeWorkCenterRate({
+      monthlyDirectLaborEgp: 8000 * 12,
+      monthlyDepreciationEgp: 1850 * 12,
+      monthlyMaintenanceEgp: 900 * 12,
+      monthlyConsumablesEgp: 300 * 12,
+      monthlySpaceEgp: 5000 * 12,
+      billableHoursPerMonth: 1040,
+      costPeriod: 'annual'
+    })
+    expect(asAnnual.totalCostEgp).toBe(16050 * 12)
+    expect(asAnnual.totalMonthlyCostEgp).toBe(16050)
+    expect(asAnnual.hourlyRateEgp).toBe(asMonthly.hourlyRateEgp)
+  })
+
+  it('الفترة مكتوبة في المعادلة عشان الرقم يبقى قابل للمراجعة', () => {
+    const annual = computeWorkCenterRate({ ...monthly, costPeriod: 'annual' })
+    expect(annual.formula).toContain('÷ 12 شهر')
+    expect(annual.costPeriod).toBe('annual')
+  })
+
+  it('الافتراضي شهري', () => {
+    const res = computeWorkCenterRate(monthly)
+    expect(res.costPeriod).toBe('monthly')
+    expect(res.totalMonthlyCostEgp).toBe(16050)
+  })
+})

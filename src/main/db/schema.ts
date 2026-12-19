@@ -2361,6 +2361,8 @@ export const workCenters = sqliteTable('work_centers', {
   monthlyConsumablesInt: integer('monthly_consumables_int').notNull().default(0),
   monthlySpaceInt: integer('monthly_space_int').notNull().default(0),
   billableHoursPerMonth: integer('billable_hours_per_month').notNull().default(0),
+  /** فترة التكاليف: monthly أو annual — لازم تتوحد مع فترة الساعات. */
+  costPeriod: text('cost_period').notNull().default('monthly'),
   notes: text('notes').notNull().default(''),
   isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
   createdAt: text('created_at').notNull()

@@ -35,6 +35,12 @@ export type WorkCenterDepartment = (typeof WORK_CENTER_DEPARTMENTS)[number]
  */
 export const MAX_BILLABLE_HOURS_PER_MONTH = 7440
 
+/** فترة تكاليف المركز: شهرية أو سنوية. لازم تتوحد مع فترة الساعات قبل القسمة. */
+export type CostPeriod = 'monthly' | 'annual'
+export const COST_PERIODS = ['monthly', 'annual'] as const
+/** ثابت تقويمي مش رقم تسعير: عدد شهور السنة. */
+const MONTHS_PER_YEAR = 12
+
 export interface WorkCenterCostInput {
   /** أجر العمالة المباشرة للمركز في الشهر (بالجنيه). */
   monthlyDirectLaborEgp: number
@@ -48,10 +54,20 @@ export interface WorkCenterCostInput {
   monthlySpaceEgp: number
   /** الساعات القابلة للبيع في الشهر (بعد خصم الوقفات والصيانة). */
   billableHoursPerMonth: number
+  /**
+   * الفترة اللي التكاليف مكتوبة بيها. الافتراضي شهري.
+   * لو سنوي، بتتقسم على ١٢ قبل القسمة على ساعات الشهر — عشان مايطلعش سعر
+   * ساعة أقل من حقيقته ١٢ مرة بصمت.
+   */
+  costPeriod?: CostPeriod
 }
 
 export interface WorkCenterRateResult {
-  /** إجمالي تكاليف المركز الشهرية. */
+  /** إجمالي تكاليف المركز زي ما اتكتبت (بالفترة المختارة). */
+  totalCostEgp: number
+  /** الفترة اللي التكاليف اتكتبت بيها. */
+  costPeriod: CostPeriod
+  /** إجمالي تكاليف المركز بعد التوحيد على الشهر. */
   totalMonthlyCostEgp: number
   billableHoursPerMonth: number
   /** سعر الساعة بالجنيه، مقرّب لأربع أرقام عشرية. */
@@ -104,16 +120,24 @@ export function computeWorkCenterRate(input: WorkCenterCostInput): WorkCenterRat
     throw new Error('كل تكاليف المركز صفر: لازم تدخل تكلفة واحدة على الأقل عشان يطلع سعر ساعة')
   }
 
-  const hourly = total.div(hours).toDecimalPlaces(4, Decimal.ROUND_HALF_UP)
+  const period: CostPeriod = input.costPeriod === 'annual' ? 'annual' : 'monthly'
+  const monthly = period === 'annual' ? total.div(MONTHS_PER_YEAR) : total
+
+  const hourly = monthly.div(hours).toDecimalPlaces(4, Decimal.ROUND_HALF_UP)
   const hourlyInt = hourly.times(MONEY_SCALE).toDecimalPlaces(0, Decimal.ROUND_HALF_UP).toNumber()
 
   return {
-    totalMonthlyCostEgp: total.toNumber(),
+    totalCostEgp: total.toNumber(),
+    costPeriod: period,
+    totalMonthlyCostEgp: monthly.toDecimalPlaces(2, Decimal.ROUND_HALF_UP).toNumber(),
     billableHoursPerMonth: hours,
     hourlyRateEgp: hourly.toNumber(),
     hourlyRateInt: hourlyInt,
     minuteRateEgp: hourly.div(60).toDecimalPlaces(6, Decimal.ROUND_HALF_UP).toNumber(),
-    formula: `(${fmt(labor)} + ${fmt(depreciation)} + ${fmt(maintenance)} + ${fmt(consumables)} + ${fmt(space)}) ÷ ${hours} ساعة`
+    formula:
+      `(${fmt(labor)} + ${fmt(depreciation)} + ${fmt(maintenance)} + ${fmt(consumables)} + ${fmt(space)})` +
+      (period === 'annual' ? ` ÷ ${MONTHS_PER_YEAR} شهر` : '') +
+      ` ÷ ${hours} ساعة`
   }
 }
 

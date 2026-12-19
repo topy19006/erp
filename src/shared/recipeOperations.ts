@@ -117,3 +117,87 @@ export function computeOperationsCost(
     totalPerPieceEgp: perPiece.plus(orderShare).toDecimalPlaces(4, Decimal.ROUND_HALF_UP).toNumber()
   }
 }
+
+
+/**
+ * تحقق منع الحساب المزدوج.
+ *
+ * سعر ساعة المركز مبني أصلاً على أجر العمالة المباشرة ومستهلكات المركز (حل 1).
+ * فلو نفس الأمر بيستخدم عملية على مركز، ممنوع نضيف عمالة أو مستهلكات تاني
+ * كبند منفصل — وإلا التكلفة تطلع مضاعفة والربح يبان أقل من الحقيقة.
+ */
+export interface DoubleCountCheckInput {
+  operations: readonly RecipeOperationInput[]
+  /** دقائق عمالة مسجلة خارج مراكز العمل (على مستوى الوصفة). */
+  manualLaborMinutesPerPiece?: number
+  /** مستهلكات مسجلة كبند منفصل على مستوى الوصفة. */
+  separateConsumablesEgp?: number
+}
+
+export function assertNoDoubleCounting(input: DoubleCountCheckInput): void {
+  const centerOperations = input.operations.filter((op) => (op.workCenterId ?? null) !== null)
+  if (centerOperations.length === 0) return
+
+  if ((input.manualLaborMinutesPerPiece ?? 0) > 0) {
+    throw new Error(
+      'العمالة محسوبة مرتين: العملية على مركز عمل سعر ساعته داخل فيه الأجر، فمينفعش تضيف دقائق عمالة منفصلة لنفس الأمر'
+    )
+  }
+  if ((input.separateConsumablesEgp ?? 0) > 0) {
+    throw new Error(
+      'المستهلكات محسوبة مرتين: مستهلكات المركز داخلة في سعر الساعة، فمينفعش تتضاف كبند منفصل لنفس الأمر'
+    )
+  }
+}
+
+export interface RecipeFullCostInput {
+  operations: readonly RecipeOperationInput[]
+  qty: number
+  /** عمالة مسجلة خارج مراكز العمل (اختياري). */
+  manualLaborMinutesPerPiece?: number
+  manualLaborRatePerHourEgp?: number
+  /** مستهلكات مسجلة كبند منفصل (اختياري). */
+  separateConsumablesEgp?: number
+}
+
+export interface RecipeFullCostResult {
+  operations: RecipeOperationsResult
+  manualLaborPerPieceEgp: number
+  separateConsumablesPerPieceEgp: number
+  /** إجمالي تكلفة التشغيل للقطعة بعد منع الحساب المزدوج. */
+  totalPerPieceEgp: number
+}
+
+/**
+ * تكلفة تشغيل الوصفة كاملة: عمليات المراكز + (لو موجودة) عمالة/مستهلكات خارج
+ * المراكز. بترفض أي مدخل بيحسب نفس التكلفة مرتين.
+ */
+export function computeRecipeRunCost(input: RecipeFullCostInput): RecipeFullCostResult {
+  const operations = computeOperationsCost(input.operations, input.qty)
+
+  assertNoDoubleCounting({
+    operations: input.operations,
+    manualLaborMinutesPerPiece: input.manualLaborMinutesPerPiece,
+    separateConsumablesEgp: input.separateConsumablesEgp
+  })
+
+  const manualLabor = new Decimal(input.manualLaborMinutesPerPiece ?? 0)
+    .div(60)
+    .times(input.manualLaborRatePerHourEgp ?? 0)
+    .toDecimalPlaces(4, Decimal.ROUND_HALF_UP)
+  const consumables = new Decimal(input.separateConsumablesEgp ?? 0).toDecimalPlaces(
+    4,
+    Decimal.ROUND_HALF_UP
+  )
+
+  return {
+    operations,
+    manualLaborPerPieceEgp: manualLabor.toNumber(),
+    separateConsumablesPerPieceEgp: consumables.toNumber(),
+    totalPerPieceEgp: new Decimal(operations.totalPerPieceEgp)
+      .plus(manualLabor)
+      .plus(consumables)
+      .toDecimalPlaces(4, Decimal.ROUND_HALF_UP)
+      .toNumber()
+  }
+}

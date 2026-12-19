@@ -1,5 +1,9 @@
 import { describe, expect, it } from 'vitest'
-import { computeOperationsCost, type RecipeOperationInput } from '@shared/recipeOperations'
+import {
+  computeOperationsCost,
+  computeRecipeRunCost,
+  type RecipeOperationInput
+} from '@shared/recipeOperations'
 
 const print = (minutes: number, scope: 'per_piece' | 'per_order', rate = 15.4327): RecipeOperationInput => ({
   name: 'طباعة',
@@ -95,5 +99,50 @@ describe('عمليات الوصفة في قاعدة البيانات', () => {
       .prepare(`SELECT name FROM sqlite_master WHERE type='table' AND name='recipe_operations'`)
       .all() as Array<{ name: string }>
     expect(tables).toHaveLength(1)
+  })
+})
+
+describe('منع الحساب المزدوج', () => {
+  const centerOp = (minutes: number): RecipeOperationInput => ({
+    name: 'طباعة',
+    workCenterId: 1,
+    hourlyRateEgp: 15.4327,
+    minutes,
+    scope: 'per_piece'
+  })
+
+  it('أمر على مركز فيه عمالة ومستهلكات جواه: التكلفة محسوبة مرة واحدة بس', () => {
+    const res = computeRecipeRunCost({ operations: [centerOp(6)], qty: 500 })
+    expect(res.totalPerPieceEgp).toBe(1.5433)
+    expect(res.manualLaborPerPieceEgp).toBe(0)
+    expect(res.separateConsumablesPerPieceEgp).toBe(0)
+  })
+
+  it('يرفض إضافة عمالة منفصلة لما فيه عملية على مركز', () => {
+    expect(() =>
+      computeRecipeRunCost({
+        operations: [centerOp(6)],
+        qty: 500,
+        manualLaborMinutesPerPiece: 2,
+        manualLaborRatePerHourEgp: 40
+      })
+    ).toThrow(/العمالة محسوبة مرتين/)
+  })
+
+  it('يرفض إضافة مستهلكات منفصلة لما فيه عملية على مركز', () => {
+    expect(() =>
+      computeRecipeRunCost({ operations: [centerOp(6)], qty: 500, separateConsumablesEgp: 0.5 })
+    ).toThrow(/المستهلكات محسوبة مرتين/)
+  })
+
+  it('لو مفيش مراكز (شغل خارجي)، العمالة والمستهلكات المنفصلة بتتحسب عادي', () => {
+    const res = computeRecipeRunCost({
+      operations: [{ name: 'تشطيب خارجي', hourlyRateEgp: 40, minutes: 3, scope: 'per_piece' }],
+      qty: 100,
+      manualLaborMinutesPerPiece: 2,
+      manualLaborRatePerHourEgp: 30,
+      separateConsumablesEgp: 0.25
+    })
+    expect(res.totalPerPieceEgp).toBe(3.25)
   })
 })
