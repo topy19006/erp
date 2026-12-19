@@ -9,6 +9,7 @@ import {
   SaveCostRecipeSchema
 } from '@shared/contracts'
 import { createApprovedOrder } from '@main/modules/costing/approval'
+import { buildPriceMatrix } from '@main/modules/costing/priceMatrix'
 import {
   deleteRecipeOperation,
   listRecipeOperations,
@@ -35,6 +36,16 @@ const IdSchema = z.object({ id: z.number().int().positive() })
 const RecipeOperationsQuerySchema = z.object({
   recipeId: z.number().int().positive(),
   qty: z.number().int().positive().max(1_000_000).optional()
+})
+
+/** مصفوفة السعر (الحل 5): كميات × ألوان بهامش، مبنية على تكلفة الوصفة. */
+const PriceMatrixSchema = z.object({
+  recipeId: z.number().int().positive(),
+  marginPct: z.number().finite().min(0).max(99.99),
+  quantities: z.array(z.number().int().positive().max(1_000_000)).min(1).max(20),
+  colorCounts: z.array(z.number().int().min(0).max(20)).min(1).max(12),
+  setupPerColorEgp: z.number().finite().min(0).max(10_000_000),
+  minMarginPct: z.number().finite().min(0).max(100).optional()
 })
 
 const SaveRecipeOperationSchema = z.object({
@@ -92,6 +103,11 @@ export function costingHandlers(): IpcHandlerDef[] {
       channel: 'costing:compute',
       input: ComputeCostSchema,
       handler: ({ ctx, input }) => computeCost(ctx.sqlite, input)
+    }),
+    command({
+      channel: 'costing:price-matrix',
+      input: PriceMatrixSchema,
+      handler: ({ ctx, input }) => buildPriceMatrix(ctx.sqlite, input)
     }),
     command({
       channel: 'costing:recipe-operations',

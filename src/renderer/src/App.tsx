@@ -18,6 +18,7 @@ import { SewingPage } from './features/sewing/SewingPage'
 import { CostingPage } from './features/costing/CostingPage'
 import { WorkCentersPage } from './features/workCenters/WorkCentersPage'
 import { RecipeOperationsPage } from './features/costing/RecipeOperationsPage'
+import { PriceMatrixPage } from './features/costing/PriceMatrixPage'
 import { ProductionFloorPage } from './features/productionFloor/ProductionFloorPage'
 import { SilkScreenPage } from './features/silkscreen/SilkScreenPage'
 import { DtfPage } from './features/dtf/DtfPage'
@@ -105,6 +106,7 @@ export function App() {
           <Route path="/costing" element={<CostingPage />} />
           <Route path="/work-centers" element={<WorkCentersPage />} />
           <Route path="/recipe-operations" element={<RecipeOperationsPage />} />
+          <Route path="/price-matrix" element={<PriceMatrixPage />} />
           <Route path="/workshop-floor" element={<ProductionFloorPage />} />
           <Route path="/inventory" element={<InventoryPage />} />
           <Route path="/accounting" element={<AccountingPage />} />

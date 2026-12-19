@@ -2294,6 +2294,9 @@ export interface IpcApi {
   workCenterRateHistory: (input: {
     workCenterId: number
   }) => Promise<import('@main/modules/workCenters/service').WorkCenterRateHistoryRow[]>
+  priceMatrix: (
+    input: import('@main/modules/costing/priceMatrix').PriceMatrixQueryInput
+  ) => Promise<import('@main/modules/costing/priceMatrix').PriceMatrixViewDto>
   listRecipeOperations: (
     recipeId: number,
     qty?: number

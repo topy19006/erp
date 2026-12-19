@@ -1050,6 +1050,28 @@ export const en = {
     newOrderHint: 'Pick the department the order belongs to. Each department has its own screen and a create action in its orders tab.',
     openDepartment: 'Open'
   },
+  priceMatrix: {
+    title: 'Price matrix',
+    subtitle: 'Price per piece for every quantity and color count, computed from the recipe cost',
+    recipe: 'Recipe',
+    inputs: 'Inputs',
+    margin: 'Margin on price %',
+    setupPerColor: 'Setup per color (EGP)',
+    quantities: 'Quantities',
+    colors: 'Color counts',
+    minMargin: 'Floor margin %',
+    perPieceCost: 'Variable cost per piece',
+    fixedPerOrder: 'Fixed cost per order',
+    operationsPerPiece: 'of which operations:',
+    operationsPerOrder: 'of which operations:',
+    formula: 'Cell = cost per piece + (fixed per order + colors x setup {{setup}}) / quantity, price = cost / (1 - margin)',
+    matrix: 'Matrix',
+    colorsCol: 'Colors',
+    colorRow: '{{count}} colors',
+    cost: 'cost',
+    marginShort: 'margin',
+    footer: 'Highlighted cells fall below the floor margin. All prices are per piece in EGP.'
+  },
   recipeOps: {
     title: 'Recipe operations',
     subtitle: 'The run path from design to packing: each operation on a work center with its time, costed from the center hourly rate',
