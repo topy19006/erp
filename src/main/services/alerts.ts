@@ -37,7 +37,7 @@ export function getSmartAlerts(sqlite: Database.Database): SmartAlertDto[] {
        FROM production_orders po
        JOIN customers c ON c.id = po.customer_id
        WHERE po.deleted_at IS NULL
-         AND po.status IN ('new', 'in_progress')
+         AND po.status NOT IN ('delivered', 'cancelled')
          AND po.due_date < date('now', 'localtime')
        ORDER BY po.due_date ASC
        LIMIT 6`
@@ -51,7 +51,7 @@ export function getSmartAlerts(sqlite: Database.Database): SmartAlertDto[] {
       severity: 'danger',
       title: row.orderNumber,
       subtitle: `${row.customerName} • ${row.dueDate}`,
-      route: '/orders'
+      route: '/workshop-floor'
     })
   }
 

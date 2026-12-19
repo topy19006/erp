@@ -57,6 +57,14 @@ export function DashboardPage() {
     queryFn: () => window.api.getDashboard(6)
   })
 
+  // أوامر متأخرة: نفس مصدر لوحة أرض الورشة (مسودة/معتمد/على الماكينة/تشطيب وفات معادها).
+  // لازم تتحط مع باقي الـhooks قبل أي return مشروط، وإلا ترتيب الـhooks بيتكسر.
+  const floorBoardQ = useQuery({
+    queryKey: ['floor-board'],
+    queryFn: () => window.api.getFloorBoard()
+  })
+  const overdueOrders = floorBoardQ.data?.overdue ?? []
+
   const columns = useMemo<ColumnDef<LatestOrderRow, unknown>[]>(
     () => [
       {
@@ -261,6 +269,7 @@ export function DashboardPage() {
   const now = new Date()
   const monthLabel = now.toLocaleDateString('ar-EG', { month: 'long', year: 'numeric' })
 
+
   return (
     <div className="flex flex-col gap-5">
       <PageHeader
@@ -275,6 +284,8 @@ export function DashboardPage() {
           <>
             <Button type="button" size="md" onClick={() => navigate('/orders')}>
               <Icon icon={Factory} size={15} />
+
+
               <span>{t('dashboard.newOrder')}</span>
               <span className="inline-flex items-center justify-center min-w-5 h-5 px-1 rounded-md bg-white/15 text-[11px] font-semibold">
                 N
@@ -297,6 +308,50 @@ export function DashboardPage() {
           </>
         }
       />
+
+      {overdueOrders.length > 0 && (
+        <section className="sys-card overflow-hidden border-danger/30">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-[var(--card-p)] pt-[var(--card-p)] pb-2">
+            <div className="flex items-center gap-2">
+              <span className="w-7 h-7 rounded-full bg-danger-bg text-danger flex items-center justify-center">
+                <Icon icon={AlertTriangle} size={15} />
+              </span>
+              <div>
+                <div className="text-[13.5px] font-semibold text-text">
+                  {t('dashboardOverdue.title')} ({overdueOrders.length})
+                </div>
+                <div className="text-[11.5px] text-text-muted">{t('dashboardOverdue.hint')}</div>
+              </div>
+            </div>
+            <Button variant="secondary" size="md" type="button" onClick={() => navigate('/workshop-floor')}>
+              {t('dashboardOverdue.open')}
+            </Button>
+          </div>
+          <div className="flex flex-col divide-y divide-border px-[var(--card-p)] pb-[var(--card-p)]">
+            {overdueOrders.slice(0, 5).map((row) => (
+              <button
+                key={row.id}
+                type="button"
+                onClick={() => navigate('/workshop-floor')}
+                className="flex items-center justify-between gap-3 py-2 text-right"
+              >
+                <div className="min-w-0 flex flex-col gap-0.5">
+                  <span className="text-[12.5px] font-semibold text-text tabular-nums">
+                    {row.orderNumber}
+                  </span>
+                  <span className="text-[11.5px] text-text-subtle truncate">{row.customerName}</span>
+                </div>
+                <div className="flex items-center gap-3 shrink-0 text-[11.5px] tabular-nums">
+                  <span className="text-text-muted" dir="ltr">{row.dueDate}</span>
+                  <span className="text-danger font-semibold">
+                    {t('dashboardOverdue.days', { days: row.daysLate })}
+                  </span>
+                </div>
+              </button>
+            ))}
+          </div>
+        </section>
+      )}
 
       {/* Hero + KPI grid */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
