@@ -54,7 +54,7 @@ export function DtfReportsTab() {
             },
             {
               key: 'pdf',
-              label: 'PDF',
+              label: t('export.pdf'),
               icon: <FileDown className="w-3.5 h-3.5 ml-1" />,
               onClick: () => void handleExport('pdf')
             },
