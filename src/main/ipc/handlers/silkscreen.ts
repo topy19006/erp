@@ -3,6 +3,7 @@ import { command, query } from '../registry'
 import { dialog } from 'electron'
 import { z } from 'zod'
 import { getCompanyBranding } from '@main/modules/system/service'
+import { loadPrintSectionOptions } from '@main/services/printSections'
 import { ApplySilkCalibrationSchema, CloseSilkInkBatchSchema, CreateSilkOrderV2Schema, CreateSilkScreenOrderSchema, IssueSilkMaterialSchema, RecordSilkInkBatchSchema, RecordSilkStageLogSchema, SaveSilkColorRecipeSchema, SaveSilkInkDepositSchema, SaveSilkInkTypeSchema, SaveSilkPressRateSchema, SaveSilkScreenSchema, SilkCalculatorPreviewSchema, SilkScreenCostingInputSchema, TransitionSilkOrderSchema } from '@shared/contracts'
 import { canViewCostAndProfit } from '@shared/constants'
 import { redactCostLines } from '@main/modules/production/core'
@@ -314,7 +315,8 @@ export function silkscreenHandlers(): IpcHandlerDef[] {
         const data = await buildTechnicianPrintSheetData(ctx.sqlite, parsed.orderId)
         const html = renderTechnicianPrintSheetHtml(data, {
           includeTechnical: parsed.includeTechnical === true,
-          logoDataUrl: getCompanyBranding(ctx.sqlite).logoDataUrl
+          logoDataUrl: getCompanyBranding(ctx.sqlite).logoDataUrl,
+          sections: loadPrintSectionOptions(ctx.sqlite, 'silk_workshop_card')
         })
         return { data, html }
       }
@@ -339,7 +341,8 @@ export function silkscreenHandlers(): IpcHandlerDef[] {
           parsed.copies ?? 1,
           {
             includeTechnical: parsed.includeTechnical === true,
-            logoDataUrl: getCompanyBranding(ctx.sqlite).logoDataUrl
+            logoDataUrl: getCompanyBranding(ctx.sqlite).logoDataUrl,
+            sections: loadPrintSectionOptions(ctx.sqlite, 'silk_workshop_card')
           }
         )
         return { canceled: false, filePath: res.filePath }

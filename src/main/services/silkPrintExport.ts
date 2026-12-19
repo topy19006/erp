@@ -1,6 +1,13 @@
 import { PRINT_LOGO_CSS, PRINT_LOGO_HTML } from '../brand/printLogo'
 import type Database from 'better-sqlite3'
 import {
+  DEFAULT_SIZE_DROP,
+  renderOvenCriteriaHtml,
+  renderSignaturesHtml,
+  renderSizeDropTableHtml,
+  type PrintSectionOptions
+} from './printSections'
+import {
   buildPaymentReceiptHtml,
   getSilkPaymentReceipt,
   type PaymentReceiptDto
@@ -37,6 +44,8 @@ export interface TechnicianSheetOptions {
   includeTechnical?: boolean
   /** لوجو الشركة (أسود) في الترويسة. */
   logoDataUrl?: string
+  /** أقسام الكارت (سقوط المقاسات، معايير الفرن، الإخفاء المخصص). */
+  sections?: PrintSectionOptions
 }
 
 export function renderTechnicianPrintSheetHtml(
@@ -157,6 +166,21 @@ export function renderTechnicianPrintSheetHtml(
           })
           .join('')
 
+  // أقسام كارت الورشة القابلة للتخصيص: سقوط المقاسات + معايير الفرن + التوقيعات
+  const sections = options.sections
+  const hidden = new Set(sections?.hidden ?? [])
+  const extraSectionsHtml = [
+    !hidden.has('size_drop') && sections
+      ? renderSizeDropTableHtml(sections.sizeDrop)
+      : !hidden.has('size_drop')
+        ? renderSizeDropTableHtml(DEFAULT_SIZE_DROP)
+        : '',
+    !hidden.has('oven') && sections ? renderOvenCriteriaHtml(sections.oven) : '',
+    !hidden.has('signatures') ? renderSignaturesHtml() : ''
+  ]
+    .filter(Boolean)
+    .join('\n')
+
   const pagesHtml = data.positions
     .map((pos, pageIdx) => {
       const perSizeKeys = Object.keys(pos.perSizeOverrides)
@@ -265,9 +289,11 @@ export function renderTechnicianPrintSheetHtml(
         </div>
 
         <div class="card">
-          <div class="sec-title">ألوان الطباعة (${data.colors.length} لون — مرتبة مع الأرضية أولاً)</div>
+          <div class="sec-title">ألوان الطباعة والشبلونات (${data.colors.length} لون — مرتبة مع الأرضية أولاً)</div>
           ${colorsHtml}
         </div>
+
+        ${extraSectionsHtml}
 
         <div class="shopfloor-boxes">
           <div class="card">
