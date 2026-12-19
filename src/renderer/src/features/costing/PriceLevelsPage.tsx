@@ -7,6 +7,7 @@ import { Input, Select } from '@renderer/components/ui/FormControls'
 import { Section } from '@renderer/components/ui/Layout'
 import { PageHeader } from '@renderer/components/ui/PageHeader'
 import { useToastStore } from '@renderer/components/ui/Toast'
+import { arabicCount } from '@renderer/lib/plural'
 
 /**
  * مستويات التسعير (حل 8): جملة / تجزئة / مصنع / براند.
@@ -106,8 +107,15 @@ export function PriceLevelsPage(): JSX.Element {
                   <Input value={d.marginPct} onChange={set('marginPct')} inputMode="decimal" />
                 </label>
                 <div className="md:col-span-2 text-[11px] text-text-subtle">
-                  {t('priceLevels.partiesCount', { count: level.partiesCount })}
+                  {level.partiesCount}{' '}
+                  {arabicCount(level.partiesCount, {
+                    one: t('priceLevels.partyOne'),
+                    two: t('priceLevels.partyTwo'),
+                    few: t('priceLevels.partyFew'),
+                    many: t('priceLevels.partyMany')
+                  })}
                   {level.isDefault && <div className="text-primary">{t('priceLevels.default')}</div>}
+                  {level.marginPct === 0 && <div className="text-warn">{t('priceLevels.zeroMarginWarn')}</div>}
                 </div>
                 <div className="md:col-span-3 flex justify-end gap-1">
                   <Button variant="ghost" onClick={() => deleteMut.mutate(level.id)} disabled={deleteMut.isPending}>
