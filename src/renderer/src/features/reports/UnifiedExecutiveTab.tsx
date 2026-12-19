@@ -5,6 +5,8 @@ import { FileDown, FileSpreadsheet, Layers } from 'lucide-react'
 import { Button } from '@renderer/components/ui/Button'
 import { Input, Select } from '@renderer/components/ui/FormControls'
 import { KpiCard } from '@renderer/components/ui/Feedback'
+import { Icon } from '@renderer/components/ui/Icon'
+import { Section } from '@renderer/components/ui/Layout'
 import { localIsoDate } from '@renderer/lib/format'
 
 const DEPT_LABELS: Record<string, string> = {
@@ -165,8 +167,13 @@ export function UnifiedExecutiveTab() {
   const rep = repQ.data
 
   return (
-    <div className="flex flex-col gap-4">
-      <div className="sys-card p-[var(--card-p)] flex flex-wrap items-end gap-3">
+    <Section
+      icon={<Icon icon={Layers} size={15} />}
+      title="الملخص التنفيذي الموحّد"
+      hint="أرقام كل الأقسام في مكان واحد، مع المقاصة الداخلية ومؤشرات الاتجاه"
+      bodyClassName="flex flex-col gap-4"
+    >
+      <div className="flex flex-wrap items-end gap-3">
         <Input label="من" type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
         <Input label="إلى" type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
         <Select label="القسم" value={department} onChange={(e) => setDepartment(e.target.value)}>
@@ -354,6 +361,6 @@ export function UnifiedExecutiveTab() {
           )}
         </div>
       )}
-    </div>
+    </Section>
   )
 }
