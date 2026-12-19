@@ -181,7 +181,7 @@ export function CostApprovalPanel({
         <div className="p-2.5 rounded-lg bg-surface-muted text-xs">
           <div className="text-text-muted">{t('approval.margin')}</div>
           <div className="font-bold tabular-nums" dir="ltr">
-            {totals.marginPctInt === null ? '—' : `${(totals.marginPctInt / 100).toFixed(1)}%`}
+            {totals.marginPctInt === null ? '—' : `${(totals.marginPctInt / 10000).toFixed(1)}%`}
           </div>
         </div>
       </div>

@@ -7,6 +7,7 @@ import { Button } from '@renderer/components/ui/Button'
 import { Input, Select } from '@renderer/components/ui/FormControls'
 import { Section } from '@renderer/components/ui/Layout'
 import { PageHeader } from '@renderer/components/ui/PageHeader'
+import { ExcelExportButton } from '@renderer/components/shared/ExcelExportButton'
 import { Tabs } from '@renderer/components/ui/Tabs'
 import { StatusDot } from '@renderer/components/ui/System'
 import { useToastStore } from '@renderer/components/ui/Toast'
@@ -122,6 +123,7 @@ export function CustomersPage() {
       <PageHeader
         title={t('parties.pageTitle')}
         subtitle={t('parties.pageSubtitle')}
+        actions={<ExcelExportButton kind="customers" />}
       />
 
       {(remindersQ.data?.totalAlerts ?? 0) > 0 && (

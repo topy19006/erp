@@ -60,6 +60,9 @@ const api: IpcApi = {
   computeCost: (input) => invoke('costing:compute', input),
   getCostSnapshot: (refType, refId) => invoke('costing:snapshot', { refType, refId }),
   createApprovedDepartmentOrder: (input) => invoke('costing:create-approved-order', input),
+  exportTableXlsx: (kind, id) => invoke('export:table-xlsx', { kind, id }),
+  exportDocument: (kind, id, format) => invoke('export:document', { kind, id, format }),
+  previewDocument: (kind, id) => invoke('export:document-preview', { kind, id }),
   getSilkOrderSettlementSummary: (productionOrderId) =>
     invoke('silk:settlement-summary', { productionOrderId }),
   recordSilkOrderPayment: (input) => invoke('silk:record-payment', input),
@@ -145,10 +148,14 @@ const api: IpcApi = {
   closeSilkInkBatch: (input) => invoke('silkscreen:close-ink-batch', input),
   getSilkCalibrationSuggestions: () => invoke('silkscreen:get-calibration'),
   applySilkCalibration: (input) => invoke('silkscreen:apply-calibration', input),
-  previewSilkTechSheet: (orderId) =>
-    invoke('silkscreen:preview-tech-sheet', { orderId }),
-  printSilkTechSheetPdf: (orderId, copies) =>
-    invoke('silkscreen:print-tech-sheet', { orderId, copies }),
+  previewSilkTechSheet: (orderId, includeTechnical) =>
+    invoke('silkscreen:preview-tech-sheet', { orderId, includeTechnical: includeTechnical === true }),
+  printSilkTechSheetPdf: (orderId, copies, includeTechnical) =>
+    invoke('silkscreen:print-tech-sheet', {
+      orderId,
+      copies,
+      includeTechnical: includeTechnical === true
+    }),
   pickSilkDesignImage: () => invoke('silkscreen:pick-design-image'),
   previewDtfCost: (input) => invoke('dtf:preview-cost', input),
   createDtfOrder: (input) => invoke('dtf:create-order', input),

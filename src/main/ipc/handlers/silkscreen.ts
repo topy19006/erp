@@ -2,6 +2,7 @@ import type { IpcHandlerDef } from '../registry'
 import { command, query } from '../registry'
 import { dialog } from 'electron'
 import { z } from 'zod'
+import { getCompanyBranding } from '@main/modules/system/service'
 import { ApplySilkCalibrationSchema, CloseSilkInkBatchSchema, CreateSilkOrderV2Schema, CreateSilkScreenOrderSchema, IssueSilkMaterialSchema, RecordSilkInkBatchSchema, RecordSilkStageLogSchema, SaveSilkColorRecipeSchema, SaveSilkInkDepositSchema, SaveSilkInkTypeSchema, SaveSilkPressRateSchema, SaveSilkScreenSchema, SilkCalculatorPreviewSchema, SilkScreenCostingInputSchema, TransitionSilkOrderSchema } from '@shared/contracts'
 import { canViewCostAndProfit } from '@shared/constants'
 import { redactCostLines } from '@main/modules/production/core'
@@ -31,13 +32,17 @@ const SilkscreenGetVarianceInput = z.object({ orderId: z.number().int().positive
 const SilkscreenGetShopfloorInput = z.object({ orderId: z.number().int().positive() })
 
 /** مخطط تحقق لأمر SilkscreenPreviewTechSheetInput */
-const SilkscreenPreviewTechSheetInput = z.object({ orderId: z.number().int().positive() })
+const SilkscreenPreviewTechSheetInput = z.object({
+  orderId: z.number().int().positive(),
+  includeTechnical: z.boolean().optional()
+})
 
 /** مخطط تحقق لأمر SilkscreenPrintTechSheetInput */
 const SilkscreenPrintTechSheetInput =   z
   .object({
   orderId: z.number().int().positive(),
-  copies: z.number().int().min(1).max(20).optional()
+  copies: z.number().int().min(1).max(20).optional(),
+  includeTechnical: z.boolean().optional()
   })
 
 /** مخطط تحقق لأمر SilkSettlementSummaryInput */
@@ -302,7 +307,10 @@ export function silkscreenHandlers(): IpcHandlerDef[] {
       handler: async ({ ctx, input }) => {
         const parsed = input
         const data = await buildTechnicianPrintSheetData(ctx.sqlite, parsed.orderId)
-        const html = renderTechnicianPrintSheetHtml(data)
+        const html = renderTechnicianPrintSheetHtml(data, {
+          includeTechnical: parsed.includeTechnical === true,
+          logoDataUrl: getCompanyBranding(ctx.sqlite).logoDataUrl
+        })
         return { data, html }
       }
     }),
@@ -323,7 +331,11 @@ export function silkscreenHandlers(): IpcHandlerDef[] {
           session.userId,
           parsed.orderId,
           res.filePath,
-          parsed.copies ?? 1
+          parsed.copies ?? 1,
+          {
+            includeTechnical: parsed.includeTechnical === true,
+            logoDataUrl: getCompanyBranding(ctx.sqlite).logoDataUrl
+          }
         )
         return { canceled: false, filePath: res.filePath }
       }

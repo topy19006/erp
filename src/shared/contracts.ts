@@ -2338,9 +2338,14 @@ export interface IpcApi {
   getSilkCalibrationSuggestions: () => Promise<SilkCalibrationSuggestionDto[]>
   applySilkCalibration: (input: z.infer<typeof ApplySilkCalibrationSchema>) => Promise<void>
   previewSilkTechSheet: (
-    orderId: number
+    orderId: number,
+    includeTechnical?: boolean
   ) => Promise<{ data: SilkTechnicianPrintSheetDto; html: string }>
-  printSilkTechSheetPdf: (orderId: number, copies?: number) => Promise<ExportResult>
+  printSilkTechSheetPdf: (
+    orderId: number,
+    copies?: number,
+    includeTechnical?: boolean
+  ) => Promise<ExportResult>
   pickSilkDesignImage: () => Promise<string | null>
   previewDtfCost: (input: DtfCostingInput) => Promise<CostingPreviewDto>
   createDtfOrder: (input: z.infer<typeof CreateDtfOrderSchema>) => Promise<ProductionOrderDto>
@@ -2574,6 +2579,19 @@ export interface IpcApi {
   ) => Promise<CostEngineResult & { recipeId: number; recipeName: string; department: string }>
   getCostSnapshot: (refType: 'order' | 'invoice', refId: number) => Promise<CostSnapshotDto | null>
   createApprovedDepartmentOrder: (input: CreateApprovedOrderInput) => Promise<ApprovedOrderResultDto>
+  exportTableXlsx: (
+    kind: 'invoices' | 'production_orders' | 'cost_materials' | 'customers' | 'cost_sheet',
+    id?: number
+  ) => Promise<{ canceled: boolean; filePath?: string; rows?: number }>
+  exportDocument: (
+    kind: 'production_order' | 'invoice' | 'quotation' | 'credit_note' | 'customer_statement',
+    id: number,
+    format: 'docx' | 'pdf'
+  ) => Promise<{ canceled: boolean; filePath?: string }>
+  previewDocument: (
+    kind: 'production_order' | 'invoice' | 'quotation' | 'credit_note' | 'customer_statement',
+    id: number
+  ) => Promise<{ title: string; html: string }>
 }
 
 export const ORDER_STATUS_LIST = ORDER_STATUSES
