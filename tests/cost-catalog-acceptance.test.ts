@@ -5,6 +5,7 @@ import { toMoneyInt } from '@shared/money'
 import { catalogLinkedPriceInt } from '@main/db/costCatalogMigration'
 import { buildSilkScreenEngineInputFromDb } from '@main/modules/silkscreen/costEngine'
 import { listLcFinishingRates, listLcMachines } from '@main/modules/lc/master'
+import { listDtfPrinters } from '@main/modules/dtf/master'
 import { previewMatrixSewingOrder } from '@main/modules/sewing/service'
 
 function setup() {
@@ -312,6 +313,27 @@ describe('قبول: كل بند في التكلفة مصدره الكتالوج'
       .run(toMoneyInt(250), press.id)
     expect(lookup().machineCostPerHour).toBe(250)
     expect(before).not.toBe(250)
+    sqlite.close()
+  })
+
+  it('٨) ماكينات DTF: رأس الطباعة والقيمة والكهربا والصيانة من الكتالوج', () => {
+    const { sqlite } = setup()
+    const printer = sqlite
+      .prepare(`SELECT id, head_cost_int AS headInt FROM dtf_printers ORDER BY id LIMIT 1`)
+      .get() as { id: number; headInt: number }
+    expect(catalogLinkedPriceInt(sqlite, 'dtf_printers', printer.id, 'head')).toBe(printer.headInt)
+
+    const before = listDtfPrinters(sqlite).find((p) => p.id === printer.id)!
+    sqlite
+      .prepare(
+        `UPDATE cost_materials SET unit_price_int = ?
+         WHERE id = (SELECT material_id FROM cost_material_links
+                     WHERE source_table = 'dtf_printers' AND source_id = ? AND component = 'head')`
+      )
+      .run(printer.headInt + toMoneyInt(4000), printer.id)
+    const after = listDtfPrinters(sqlite).find((p) => p.id === printer.id)!
+    expect(after.headCostInt).toBe(printer.headInt + toMoneyInt(4000))
+    expect(after.derivedCostPerM2Int).not.toBe(before.derivedCostPerM2Int)
     sqlite.close()
   })
 })

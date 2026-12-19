@@ -47,6 +47,7 @@ type TabKey = 'materials' | 'recipes' | 'calculator'
 export function CostingPage() {
   const { t } = useTranslation()
   const [department, setDepartment] = useState<CostDepartmentKey>('silk_screen')
+  const [allDepartments, setAllDepartments] = useState(false)
   const [tab, setTab] = useState<TabKey>('materials')
 
   return (
@@ -61,7 +62,10 @@ export function CostingPage() {
           <button
             key={dept.key}
             type="button"
-            onClick={() => setDepartment(dept.key)}
+            onClick={() => {
+              setDepartment(dept.key)
+              setAllDepartments(false)
+            }}
             className={`h-[34px] px-3 rounded-full text-[13px] transition-colors ${
               department === dept.key
                 ? 'bg-primary text-on-primary font-semibold'
@@ -71,6 +75,19 @@ export function CostingPage() {
             {t(dept.labelKey)}
           </button>
         ))}
+        {tab === 'materials' && (
+          <button
+            type="button"
+            onClick={() => setAllDepartments((v) => !v)}
+            className={`h-[34px] px-3 rounded-full text-[13px] border transition-colors ${
+              allDepartments
+                ? 'border-primary text-primary font-semibold'
+                : 'border-border text-text-muted hover:text-text'
+            }`}
+          >
+            {t('costing.allDepartments')}
+          </button>
+        )}
       </div>
 
       <div className="flex items-center gap-2 border-b border-border">
@@ -97,20 +114,22 @@ export function CostingPage() {
         ))}
       </div>
 
-      {tab === 'materials' && <MaterialsTab department={department} />}
+      {tab === 'materials' && (
+        <MaterialsTab department={allDepartments ? null : department} />
+      )}
       {tab === 'recipes' && <RecipesTab department={department} />}
       {tab === 'calculator' && <CalculatorTab department={department} />}
     </div>
   )
 }
 
-function MaterialsTab({ department }: { department: CostDepartmentKey }) {
+function MaterialsTab({ department }: { department: CostDepartmentKey | null }) {
   const { t } = useTranslation()
   const qc = useQueryClient()
   const pushToast = useToastStore((s) => s.push)
   const materialsQ = useQuery({
-    queryKey: ['cost-materials', department],
-    queryFn: () => window.api.listCostMaterials(department)
+    queryKey: ['cost-materials', department ?? 'all'],
+    queryFn: () => window.api.listCostMaterials(department ?? undefined)
   })
   const [draft, setDraft] = useState<{
     nameAr: string
@@ -145,7 +164,7 @@ function MaterialsTab({ department }: { department: CostDepartmentKey }) {
     if (!draft.nameAr.trim()) return
     try {
       await window.api.saveCostMaterial({
-        department,
+        department: department ?? 'silk_screen',
         nameAr: draft.nameAr.trim(),
         nameEn: '',
         unit: draft.unit,
@@ -232,6 +251,9 @@ function MaterialsTab({ department }: { department: CostDepartmentKey }) {
             <thead>
               <tr className="text-text-muted text-[12px] bg-surface-subtle">
                 <th className="text-start font-medium px-3 h-[34px]">{t('costing.materialName')}</th>
+                {department === null && (
+                  <th className="text-start font-medium px-3 h-[34px]">{t('costing.department')}</th>
+                )}
                 <th className="text-start font-medium px-3 h-[34px]">{t('costing.unit')}</th>
                 <th className="text-start font-medium px-3 h-[34px]">{t('costing.unitPrice')}</th>
                 <th className="text-start font-medium px-3 h-[34px]">{t('costing.supplier')}</th>
@@ -244,13 +266,14 @@ function MaterialsTab({ department }: { department: CostDepartmentKey }) {
                 <MaterialRow
                   key={material.id}
                   material={material}
+                  showDepartment={department === null}
                   onSave={(patch) => saveMaterial(material, patch)}
                   onDelete={() => removeMaterial(material)}
                 />
               ))}
               {rows.length === 0 && (
                 <tr>
-                  <td colSpan={6} className="px-3 h-[34px] text-text-subtle">
+                  <td colSpan={department === null ? 7 : 6} className="px-3 h-[34px] text-text-subtle">
                     {t('costing.emptyMaterials')}
                   </td>
                 </tr>
@@ -265,19 +288,25 @@ function MaterialsTab({ department }: { department: CostDepartmentKey }) {
 
 function MaterialRow({
   material,
+  showDepartment,
   onSave,
   onDelete
 }: {
   material: CostMaterialDto
+  showDepartment?: boolean
   onSave: (patch: Partial<CostMaterialDto>) => void
   onDelete: () => void
 }) {
+  const { t } = useTranslation()
   const [price, setPrice] = useState(String(material.unitPriceEgp))
   const [supplier, setSupplier] = useState(material.supplier)
 
   return (
     <tr className="border-t border-border h-[34px]">
       <td className="px-3 font-medium">{material.nameAr}</td>
+      {showDepartment && (
+        <td className="px-3 text-text-muted">{t(`departments.${material.department}`)}</td>
+      )}
       <td className="px-3 text-text-muted">{UNIT_LABELS[material.unit] ?? material.unit}</td>
       <td className="px-3">
         <input

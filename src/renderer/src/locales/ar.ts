@@ -929,6 +929,8 @@ export const ar = {
     tabMaterials: 'الخامات والأسعار',
     tabRecipes: 'وصفة الاستهلاك',
     tabCalculator: 'الحاسبة',
+    allDepartments: 'كل الأقسام',
+    department: 'القسم',
     materialsTitle: 'الخامات والأسعار',
     materialsHint: 'سعر الوحدة اللي بتشتري بيها الخامة (كيلو/لتر/متر/متر مربع/قطعة/ورقة). أي تغيير هنا بينزل على التكلفة فورًا.',
     materialName: 'اسم الخامة',

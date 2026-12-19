@@ -362,6 +362,43 @@ export function linkCostCatalog(sqlite: Database.Database): void {
     })
   }
 
+  // ١٢) تكاليف ماكينات DTF (كهربا / قيمة / رأس الطباعة / صيانة)
+  const dtfPrinters = sqlite
+    .prepare(
+      `SELECT id, code, electricity_tariff_int AS tariffInt, purchase_cost_int AS purchaseInt,
+              head_cost_int AS headInt, monthly_maint_int AS maintInt
+       FROM dtf_printers`
+    )
+    .all() as Array<{
+    id: number
+    code: string
+    tariffInt: number
+    purchaseInt: number
+    headInt: number
+    maintInt: number
+  }>
+  for (const printer of dtfPrinters) {
+    const parts: Array<[string, string, string, number]> = [
+      ['electricity', `كهرباء ماكينة ${printer.code}`, 'piece', printer.tariffInt],
+      ['purchase', `قيمة ماكينة ${printer.code}`, 'piece', printer.purchaseInt],
+      ['head', `رأس طباعة ${printer.code}`, 'piece', printer.headInt],
+      ['maintenance', `صيانة ماكينة ${printer.code}`, 'hour', printer.maintInt]
+    ]
+    for (const [component, name, unit, priceInt] of parts) {
+      ensure({
+        department: 'dtf',
+        sourceTable: 'dtf_printers',
+        sourceId: printer.id,
+        component,
+        kind: 'machine',
+        name,
+        unit,
+        priceInt,
+        note: 'مرحّل من تكاليف ماكينة DTF'
+      })
+    }
+  }
+
   // ٨) أجور التشغيل لكل قسم من الإعدادات الحالية
   for (const [department, settingKey] of Object.entries(LABOR_SETTING_BY_DEPARTMENT)) {
     const setting = sqlite
