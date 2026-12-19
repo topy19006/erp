@@ -5,6 +5,7 @@ import { toMoneyInt, toQtyInt } from '@shared/money'
 import {
   FLOOR_APPROVAL_REQUIRED_MESSAGE,
   canonicalFloorStatus,
+  formatVariancePctInt,
   summarizeVariance
 } from '@shared/productionWorkflow'
 import {
@@ -22,7 +23,7 @@ import {
 } from '@main/modules/production/materials'
 import { createTimeTicket, getTimeSummary } from '@main/modules/production/timeTickets'
 import { closeOrder, computeOrderVariance } from '@main/modules/production/variance'
-import { buildVarianceReportHtml, collectVarianceReportData, escapeHtml, type VarianceReportData } from '@main/modules/production/varianceReport'
+import { buildVarianceReportHtml, buildVarianceWorkbookRows, collectVarianceReportData, escapeHtml, exportOrderVarianceXlsx, type VarianceReportData } from '@main/modules/production/varianceReport'
 
 function setup() {
   const ctx = openDatabase(':memory:')
@@ -674,5 +675,170 @@ describe('تقرير PDF — تماسك عدد البنود مع التكلفة 
     expect(html).toContain('MI-')
     expect(html).toContain('1,800.00')
     expect(withoutDataUrls(html)).not.toContain('NaN')
+  })
+})
+
+
+describe('تصدير Excel — جدول الفعلي مقابل المقدّر', () => {
+  it('٥) الصفوف فيها بيانات الأمر والبنود والإجمالي بأرقام مش نصوص منسّقة', () => {
+    const data: VarianceReportData = {
+      order: {
+        orderNumber: 'PO-2026-0202',
+        customerName: 'مصنع الدلتا',
+        departmentLabel: 'dtf',
+        status: 'completed',
+        qty: 500,
+        startDate: '2026-12-01',
+        dueDate: '2026-12-08'
+      },
+      variance: {
+        orderId: 202,
+        orderNumber: 'PO-2026-0202',
+        status: 'finishing',
+        rawStatus: 'completed',
+        estimatedInt: toMoneyInt(1000),
+        actualInt: toMoneyInt(1200),
+        varianceInt: toMoneyInt(200),
+        variancePctInt: 2000,
+        overBudget: true,
+        lines: [
+          {
+            category: 'materials',
+            estimatedInt: toMoneyInt(600),
+            actualInt: toMoneyInt(700),
+            varianceInt: toMoneyInt(100),
+            variancePctInt: 1667,
+            over: true
+          }
+        ],
+        closedAt: null,
+        materialIssueCount: 1,
+        ticketCount: 0
+      },
+      material: { estimatedInt: toMoneyInt(600), issuedInt: toMoneyInt(700), issuedPctInt: 11667 },
+      time: { estimatedMinutes: 120, actualMinutes: 90, actualVsEstimatedPctInt: 7500, actualLaborCostInt: toMoneyInt(300) },
+      issues: [
+        {
+          id: 5,
+          issueNumber: 'MI-2026-0005',
+          issueDate: '2026-12-02',
+          status: 'posted',
+          notes: '',
+          postedAt: null,
+          totalEstimatedInt: toMoneyInt(600),
+          totalActualInt: toMoneyInt(700),
+          lines: []
+        }
+      ],
+      tickets: [],
+      branding: { companyName: 'مطبعة علام', companyPhone: '', companyAddress: '', logoDataUrl: '', footerNote: '' },
+      generatedAt: '2026-12-19T21:00:00.000Z'
+    }
+
+    const rows = buildVarianceWorkbookRows(data)
+    const flat = rows.map((row) => row.join('|'))
+    expect(flat).toContain('أمر التشغيل|PO-2026-0202')
+    expect(flat).toContain('العميل|مصنع الدلتا')
+    expect(flat).toContain('القسم|طباعة DTF')
+
+    const headerIndex = rows.findIndex((row) => row[0] === 'البند')
+    expect(headerIndex).toBeGreaterThan(0)
+    expect(rows[headerIndex]).toEqual(['البند', 'المقدّر (ج.م)', 'الفعلي (ج.م)', 'الفرق (ج.م)', 'النسبة %'])
+    expect(rows[headerIndex + 1]).toEqual(['مواد', 600, 700, 100, 16.67])
+    expect(rows[headerIndex + 2]).toEqual(['الإجمالي', 1000, 1200, 200, 20])
+
+    // الأرقام بتطلع أرقام مش نصوص، ومفيش NaN
+    const numericCells = rows.flat().filter((cell) => typeof cell === 'number')
+    expect(numericCells.length).toBeGreaterThan(5)
+    expect(rows.flat().join('|')).not.toContain('NaN')
+
+    const issueRow = rows.find((row) => row[0] === 'MI-2026-0005')
+    expect(issueRow).toEqual(['MI-2026-0005', '2026-12-02', 'مُرحّل', 0, 700])
+  })
+})
+
+
+describe('تصدير Excel — الملف نفسه', () => {
+  it('٦) بيكتب ملف xlsx حقيقي بورقة RTL وصفوف مطابقة للبيانات', async () => {
+    const { sqlite, customerId, adminId, itemId } = setup()
+    const orderId = createOrder(sqlite, { customerId, status: 'completed' })
+    addCostLines(sqlite, orderId, [['ink', 400]])
+    const issue = createMaterialIssue(sqlite, adminId, 'storekeeper', {
+      orderId,
+      issueDate: '2026-12-19',
+      notes: '',
+      lines: [{ itemId, qty: 1, ownerType: 'own', locationCode: 'MAIN', note: '' }]
+    })
+    postMaterialIssue(sqlite, adminId, 'admin', issue.id) // 1 × 300 = 300
+
+    const { tmpdir } = await import('os')
+    const { join } = await import('path')
+    const filePath = join(tmpdir(), `variance-${Date.now()}.xlsx`)
+    await exportOrderVarianceXlsx(sqlite, 'admin', orderId, filePath)
+
+    const ExcelJS = (await import('exceljs')).default
+    const workbook = new ExcelJS.Workbook()
+    await workbook.xlsx.readFile(filePath)
+    const sheet = workbook.getWorksheet('الفعلي مقابل المقدّر')
+    expect(sheet).toBeTruthy()
+    expect(sheet!.views[0]?.rightToLeft).toBe(true)
+    const values: string[] = []
+    sheet!.eachRow((row) => {
+      const cells = row.values as unknown[]
+      values.push(
+        cells
+          .slice(1)
+          .map((cell) => String(cell ?? ''))
+          .join('|')
+      )
+    })
+    expect(values.some((line) => line.includes('أمر التشغيل'))).toBe(true)
+    expect(values.some((line) => line.startsWith('مواد|'))).toBe(true)
+    expect(values.some((line) => line.includes('الإجمالي'))).toBe(true)
+    const { unlinkSync } = await import('fs')
+    unlinkSync(filePath)
+    sqlite.close()
+  })
+})
+
+
+describe('نسبة الفرق — نفس الرقم في الشاشة والتقرير وExcel', () => {
+  it('٧) صيغة العرض واحدة: الإشارة على الموجب والنسبة من المخزّن ×10000', () => {
+    expect(formatVariancePctInt(21900)).toBe('+219.0%')
+    expect(formatVariancePctInt(2190)).toBe('+21.9%')
+    expect(formatVariancePctInt(-444)).toBe('-4.4%')
+    expect(formatVariancePctInt(0)).toBe('0.0%')
+    expect(formatVariancePctInt(10000)).toBe('+100.0%')
+  })
+
+  it('٨) أمر حقيقي: ١٠٠٠ مقدّر مقابل ٣١٩٠ فعلي = +٢١٩٪ في الحساب والتقرير وExcel', () => {
+    const { sqlite, customerId } = setup()
+    const orderId = createOrder(sqlite, { customerId, status: 'completed' })
+    addCostLines(sqlite, orderId, [['overhead', 1000]])
+    // مفيش صرف مواد ولا تذاكر: الفعلي كله مسجّل على الأمر (3,190 ج)
+    sqlite
+      .prepare(`UPDATE production_orders SET actual_cost_int = ? WHERE id = ?`)
+      .run(toMoneyInt(3190), orderId)
+
+    const variance = computeOrderVariance(sqlite, 'admin', orderId)
+    const otherLine = variance.lines.find((line) => line.category === 'other')!
+    expect(otherLine.estimatedInt).toBe(toMoneyInt(1000))
+    expect(otherLine.actualInt).toBe(toMoneyInt(3190))
+    expect(otherLine.varianceInt).toBe(toMoneyInt(2190))
+    // المخزّن ×10000: 219% = 21900
+    expect(otherLine.variancePctInt).toBe(21900)
+    // نفس الدالة اللي الشاشة بتستخدمها
+    expect(formatVariancePctInt(otherLine.variancePctInt)).toBe('+219.0%')
+
+    // ونفس الرقم في تقرير PDF
+    const html = buildVarianceReportHtml(collectVarianceReportData(sqlite, 'admin', orderId))
+    expect(html).toContain('+219.0%')
+    expect(html).not.toContain('+21.9%')
+
+    // وفي صفوف Excel (رقم مش نص): 219
+    const rows = buildVarianceWorkbookRows(collectVarianceReportData(sqlite, 'admin', orderId))
+    const otherRow = rows.find((row) => row[0] === 'بنود أخرى')!
+    expect(otherRow[4]).toBe(219)
+    sqlite.close()
   })
 })

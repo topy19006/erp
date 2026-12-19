@@ -2331,6 +2331,8 @@ export const ar = {
       notClosed: 'لسه مفتوح',
       closed: 'الأمر اتقفل بالتكلفة الفعلية',
       print: 'طباعة تقرير PDF',
+      exportXlsx: 'تصدير Excel',
+      exported: 'الجدول اتحفظ Excel',
       printed: 'التقرير اتحفظ PDF'
     }
   },

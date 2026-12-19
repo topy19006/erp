@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, CheckCircle2, ClipboardList, Clock, Factory, FileText, Layers, PackageMinus, Scale } from 'lucide-react'
+import { AlertTriangle, CheckCircle2, ClipboardList, Clock, Factory, FileText, Layers, PackageMinus, Scale, Table as TableIcon } from 'lucide-react'
 import type {
   FloorBoardDto,
   FloorOrderRowDto,
@@ -9,7 +9,7 @@ import type {
   OrderVarianceDto
 } from '@shared/productionFloorContracts'
 import type { ProductionOrderDto } from '@shared/contracts'
-import { canonicalFloorStatus, type FloorStatus } from '@shared/productionWorkflow'
+import { canonicalFloorStatus, formatVariancePctInt, type FloorStatus } from '@shared/productionWorkflow'
 import { formatMoney, formatQty } from '@renderer/lib/format'
 import { Button } from '@renderer/components/ui/Button'
 import { Input, Select } from '@renderer/components/ui/FormControls'
@@ -256,7 +256,7 @@ function VarianceTable({ variance }: { variance: OrderVarianceDto }): JSX.Elemen
                 {money(line.varianceInt)}
               </td>
               <td className={`px-2 py-1.5 ${line.over ? 'text-danger' : 'text-success'}`} dir="ltr">
-                {(line.variancePctInt / 100).toFixed(1)}%
+                {formatVariancePctInt(line.variancePctInt)}
               </td>
             </tr>
           ))}
@@ -268,7 +268,7 @@ function VarianceTable({ variance }: { variance: OrderVarianceDto }): JSX.Elemen
               {money(variance.varianceInt)}
             </td>
             <td className={`px-2 py-1.5 ${variance.overBudget ? 'text-danger' : 'text-success'}`} dir="ltr">
-              {variance.variancePctInt === null ? '—' : `${(variance.variancePctInt / 100).toFixed(1)}%`}
+              {variance.variancePctInt === null ? '—' : formatVariancePctInt(variance.variancePctInt)}
             </td>
           </tr>
         </tbody>
@@ -982,6 +982,14 @@ function VarianceTab({
     onError: (err) => pushToast('error', errorMessage(err))
   })
 
+  const exportMut = useMutation({
+    mutationFn: () => window.api.exportFloorVarianceXlsx(orderId as number),
+    onSuccess: (res) => {
+      if (!res.canceled) pushToast('success', t('floor.variance.exported'))
+    },
+    onError: (err) => pushToast('error', errorMessage(err))
+  })
+
   const variance = varianceQ.data
   return (
     <Section
@@ -1011,6 +1019,9 @@ function VarianceTab({
               )}
               <Button variant="secondary" onClick={() => printMut.mutate()} disabled={printMut.isPending}>
                 <FileText size={14} /> {t('floor.variance.print')}
+              </Button>
+              <Button variant="secondary" onClick={() => exportMut.mutate()} disabled={exportMut.isPending}>
+                <TableIcon size={14} /> {t('floor.variance.exportXlsx')}
               </Button>
             </span>
           </div>

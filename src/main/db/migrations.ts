@@ -205,6 +205,14 @@ export const STARTUP_MIGRATIONS: StartupMigration[] = [
     `
   },
   {
+    // حد التأخير اللي بعده بيطلع تنبيه تصاعدي في الجرس — من الإدخال مش من الكود.
+    id: '025_overdue_critical_days_setting',
+    sql: `
+      INSERT OR IGNORE INTO app_settings (key, value, unit, min, max, is_example)
+      VALUES ('overdue_critical_days', '7', 'يوم', '1', '365', 1);
+    `
+  },
+  {
     // إغلاق الأمر بالفعلي مقابل المقدّر (حل 24): أعمدة جديدة بقيم افتراضية آمنة.
     id: '024_production_order_close',
     apply: (sqlite) => {

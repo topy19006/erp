@@ -140,6 +140,7 @@ const api: IpcApi = {
   getFloorVariance: (orderId) => invoke('production-floor:variance', { orderId }),
   closeFloorOrder: (input) => invoke('production-floor:close-order', input),
   printFloorVariance: (orderId) => invoke('production-floor:print-variance', { orderId }),
+  exportFloorVarianceXlsx: (orderId) => invoke('production-floor:export-variance-xlsx', { orderId }),
   listFloorApprovals: (orderId) => invoke('production-floor:list-approvals', { orderId }),
   listExpenses: (month) => invoke('expenses:list', month),
   createExpense: (input) => invoke('expenses:create', input),
