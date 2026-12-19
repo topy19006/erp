@@ -34,10 +34,19 @@ import { PageHeader } from '@renderer/components/ui/PageHeader'
 import { Tabs } from '@renderer/components/ui/Tabs'
 import { useToastStore } from '@renderer/components/ui/Toast'
 import { AccPartATab } from './AccPartATab'
+import { AccCreditNotesTab } from './AccCreditNotesTab'
 import { AccPartBTab } from './AccPartBTab'
 import { InvoiceCostCell } from './InvoiceCostCell'
 
-type Tab = 'overview' | 'invoices' | 'journals' | 'accounts' | 'trial' | 'treasury_tax' | 'closing_statements'
+type Tab =
+  | 'overview'
+  | 'invoices'
+  | 'credit_notes'
+  | 'journals'
+  | 'accounts'
+  | 'trial'
+  | 'treasury_tax'
+  | 'closing_statements'
 type ManualLine = { accountCode: string; debit: string; credit: string }
 
 function todayIso(): string {
@@ -672,6 +681,10 @@ export function AccountingPage() {
             badge: invoicesQuery.data?.length
           },
           {
+            value: 'credit_notes',
+            label: t('accounting.creditNotesTab')
+          },
+          {
             value: 'journals',
             label: t('accounting.journalsTab'),
             badge: journalsQuery.data?.length
@@ -754,6 +767,8 @@ export function AccountingPage() {
             onRetry={() => void invoicesQuery.refetch()}
           />
         )}
+
+        {tab === 'credit_notes' && <AccCreditNotesTab />}
 
         {tab === 'journals' && (
           <DataTable

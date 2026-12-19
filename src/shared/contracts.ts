@@ -580,6 +580,23 @@ export interface InvoiceDto {
   dueDate: string
 }
 
+export interface CreditNoteDto {
+  id: number
+  noteNumber: string
+  invoiceId: number
+  invoiceNumber: string
+  customerId: number
+  customerName: string
+  issueDate: string
+  reason: string
+  subtotalInt: number
+  vatInt: number
+  totalInt: number
+  status: 'issued' | 'cancelled'
+  journalEntryId: number | null
+  createdAt: string
+}
+
 export interface JournalLineDto {
   id: number
   journalEntryId: number
@@ -700,6 +717,8 @@ export interface ItemDto {
 export interface StockMovementDto {
   id: number
   itemId: number
+  productionOrderId?: number | null
+  orderNumber?: string | null
   itemName: string
   sku: string
   movementType: InventoryMovementType
@@ -2391,6 +2410,14 @@ export interface IpcApi {
   createAndIssueInvoice: (input: z.infer<typeof CreateInvoiceSchema>) => Promise<InvoiceDto>
   recordInvoicePayment: (input: z.infer<typeof RecordInvoicePaymentSchema>) => Promise<InvoiceDto>
   reverseInvoice: (invoiceId: number) => Promise<InvoiceDto>
+  listCreditNotes: () => Promise<CreditNoteDto[]>
+  createCreditNote: (input: {
+    invoiceId: number
+    issueDate: string
+    reason: string
+    amount?: number
+  }) => Promise<CreditNoteDto>
+  printCreditNotePdf: (creditNoteId: number) => Promise<{ canceled: boolean; filePath?: string }>
   printInvoicePdf: (invoiceId: number) => Promise<ExportResult>
   listJournalEntries: () => Promise<JournalEntryDto[]>
   listJournalEntryLines: (journalEntryId: number) => Promise<JournalLineDto[]>

@@ -486,9 +486,11 @@ export function listStockMovements(
               c.name AS ownerCustomerName,
               fr.roll_no AS rollNo,
               sm.delivery_note_no AS deliveryNoteNo, sm.reason,
+              sm.production_order_id AS productionOrderId, po.order_number AS orderNumber,
               sm.qty_int AS qtyInt, sm.unit_cost_int AS unitCostInt, sm.created_at AS createdAt
        FROM stock_movements sm
        INNER JOIN items i ON i.id = sm.item_id
+       LEFT JOIN production_orders po ON po.id = sm.production_order_id
        LEFT JOIN stock_locations sl ON sl.id = sm.location_id
        LEFT JOIN stock_locations tl ON tl.id = sm.to_location_id
        LEFT JOIN customers c ON c.id = sm.owner_customer_id
@@ -513,6 +515,8 @@ export function listStockMovements(
     rollNo: string | null
     deliveryNoteNo: string
     reason: string
+    productionOrderId: number | null
+    orderNumber: string | null
     qtyInt: number
     unitCostInt: number
     createdAt: string

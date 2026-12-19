@@ -3,7 +3,15 @@ import { readFileSync, readdirSync, statSync } from 'fs'
 import { join, relative } from 'path'
 import { ar } from '../src/renderer/src/locales/ar'
 import { en } from '../src/renderer/src/locales/en'
-import { ORDER_STATUSES, REPORT_TYPES } from '@shared/constants'
+import {
+  DEPARTMENTS,
+  EXPENSE_CATEGORIES,
+  INVENTORY_MOVEMENT_TYPES,
+  ORDER_STATUSES,
+  REPORT_TYPES,
+  ROLES,
+  ROLL_STATUSES
+} from '@shared/constants'
 
 /**
  * Guards against raw i18n keys leaking into the UI.
@@ -67,6 +75,38 @@ describe('i18n catalogues', () => {
   it('defines a label for every production order status', () => {
     const missing = ORDER_STATUSES.filter((status) => !arKeys.has(`productionStatus.${status}`))
     expect(missing, `Order statuses without an Arabic label: ${missing.join(', ')}`).toEqual([])
+  })
+
+  it('defines a label for every department', () => {
+    const missing = DEPARTMENTS.filter((d) => !arKeys.has(`departments.${d}`))
+    expect(missing, `Departments without an Arabic label: ${missing.join(', ')}`).toEqual([])
+  })
+
+  it('defines a label for every department status the modules can write', () => {
+    // أوامر DTF والقص والنقش بتكتب حالات قسم إضافية (approved) فوق حالات النواة المشتركة.
+    const statuses = [...ORDER_STATUSES, 'approved']
+    const missing = statuses.filter((status) => !arKeys.has(`productionStatus.${status}`))
+    expect(missing, `Statuses without an Arabic label: ${missing.join(', ')}`).toEqual([])
+  })
+
+  it('defines a label for every inventory movement type', () => {
+    const missing = INVENTORY_MOVEMENT_TYPES.filter(
+      (t) => !arKeys.has(`inventory.operations.${t}`) && !arKeys.has(`inventory.${t}`)
+    )
+    expect(missing, `Movement types without an Arabic label: ${missing.join(', ')}`).toEqual([])
+  })
+
+  it('defines a label for every roll status and user role', () => {
+    const missing = [
+      ...ROLL_STATUSES.map((s) => `inventory.rollStatuses.${s}`),
+      ...ROLES.map((r) => `roles.${r}`)
+    ].filter((key) => !arKeys.has(key))
+    expect(missing, `Missing labels: ${missing.join(', ')}`).toEqual([])
+  })
+
+  it('defines a label for every expense category', () => {
+    const missing = EXPENSE_CATEGORIES.filter((c) => !arKeys.has(`expenses.categories.${c}`))
+    expect(missing, `Expense categories without an Arabic label: ${missing.join(', ')}`).toEqual([])
   })
 
   it('resolves every static t() key used by the renderer', () => {

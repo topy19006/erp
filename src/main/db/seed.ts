@@ -173,6 +173,34 @@ export function seedDatabaseIfEmpty(sqlite: Database.Database): void {
     )
     insertOrder.run('ORD-2026-005', c2, 'silk_screen', 'draft', toMoneyInt(15400), toMoneyInt(9900), isoDate(1))
 
+    // أوامر الإنتاج الحديثة (production_orders): نفس أوامر البذرة عشان شاشة أوامر الإنتاج
+    // وصرف الخامات المباشر يبقوا مربوطين بأمر حقيقي بدل ما يكونوا فاضيين.
+    const insertProdOrder = sqlite.prepare(
+      `INSERT INTO production_orders (
+         order_number, customer_id, department, status, start_date, due_date, qty,
+         estimated_cost_int, actual_cost_int, selling_price_int, profit_int, profit_margin_pct_int, created_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    const p1 = Number(
+      insertProdOrder.run('PO-2026-0001', c1, 'silk_screen', 'in_progress', isoDate(3), isoDate(-10), 1200, toMoneyInt(31200), toMoneyInt(29800), toMoneyInt(48000), toMoneyInt(16800), 350000, isoDate(2)).lastInsertRowid
+    )
+    const p2 = Number(
+      insertProdOrder.run('PO-2026-0002', c2, 'dtf', 'in_progress', isoDate(6), isoDate(-8), 900, toMoneyInt(14100), toMoneyInt(13600), toMoneyInt(22500), toMoneyInt(8400), 373300, isoDate(5)).lastInsertRowid
+    )
+    const p3 = Number(
+      insertProdOrder.run('PO-2026-0003', c3, 'sewing_own', 'completed', isoDate(13), isoDate(-4), 600, toMoneyInt(45500), toMoneyInt(44100), toMoneyInt(67000), toMoneyInt(21500), 320900, isoDate(12)).lastInsertRowid
+    )
+    const p4 = Number(
+      insertProdOrder.run('PO-2026-0004', c1, 'sewing_cmt', 'delivered', isoDate(36), isoDate(6), 350, toMoneyInt(19800), toMoneyInt(19200), toMoneyInt(31000), toMoneyInt(11200), 361300, isoDate(35)).lastInsertRowid
+    )
+    insertProdOrder.run('PO-2026-0005', c2, 'silk_screen', 'new', isoDate(1), isoDate(-14), 400, toMoneyInt(9900), 0, toMoneyInt(15400), toMoneyInt(5500), 357100, isoDate(1))
+
+    const orderByDepartment: Record<string, number> = {
+      SILKSCREEN: p1,
+      DTF: p2,
+      SEWING: p3
+    }
+
     const insertInvoice = sqlite.prepare(
       `INSERT INTO invoices (invoice_number, order_id, customer_id, status, total_amount_int, paid_amount_int, issued_at, due_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
     )
@@ -283,6 +311,7 @@ export function seedDatabaseIfEmpty(sqlite: Database.Database): void {
         itemId: line.itemId,
         locationCode: line.departmentCode,
         ownerType: 'own',
+        productionOrderId: orderByDepartment[line.departmentCode] ?? p4,
         qty: line.issueQty,
         unitCost: line.unitCost,
         deliveryNoteNo: '',

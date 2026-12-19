@@ -156,3 +156,39 @@ export function createCreditNote(
 
   return getCreditNote(sqlite, id)
 }
+
+function escapeHtml(value: string): string {
+  return value
+    .replaceAll('&', '&amp;')
+    .replaceAll('<', '&lt;')
+    .replaceAll('>', '&gt;')
+    .replaceAll('"', '&quot;')
+}
+
+function money(value: number): string {
+  return (value / 100).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+}
+
+/** طبع إشعار دائن A4 PDF بنفس هوية الفواتير. */
+export async function printCreditNoteToPdf(note: CreditNoteDto, filePath: string): Promise<void> {
+  const { BrowserWindow } = await import('electron')
+  const { writeFile } = await import('fs/promises')
+  const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8" />
+<style>@page { size:A4; margin:16mm; } body { font-family:'Cairo','Tahoma',Arial,sans-serif;color:#14213d;direction:rtl;font-size:13px; } .head { display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #b91c1c;padding-bottom:12px;margin-bottom:20px; } .brand { font-size:22px;font-weight:800;color:#7f1d1d; } .muted { color:#64748b;margin-top:4px; } .status { display:inline-block;padding:4px 9px;border-radius:999px;background:#fee2e2;color:#991b1b;font-weight:700; } table { width:100%;border-collapse:collapse;margin-top:18px; } th,td { border:1px solid #cbd5e1;padding:9px;text-align:right;font-variant-numeric:tabular-nums; } th { background:#fef2f2;color:#991b1b; } .total td { font-weight:800;background:#f8fafc; }</style></head><body>
+<div class="head"><div><div class="brand">ALLAM Textile ERP</div><div class="muted">إشعار دائن (مرتجع مبيعات)</div></div><div><div>رقم الإشعار: <strong>${escapeHtml(note.noteNumber)}</strong></div><div class="muted">التاريخ: ${escapeHtml(note.issueDate)}</div></div></div>
+<p>العميل: <strong>${escapeHtml(note.customerName)}</strong> &nbsp; <span class="status">${note.status === 'cancelled' ? 'ملغي' : 'مُصدر'}</span></p>
+<p class="muted">الفاتورة المرجعية: ${escapeHtml(note.invoiceNumber)} — السبب: ${escapeHtml(note.reason)}</p>
+<table><thead><tr><th>البيان</th><th>القيمة (ج.م)</th></tr></thead><tbody>
+<tr><td>قيمة المبيعات قبل الضريبة</td><td>${money(note.subtotalInt)}</td></tr>
+<tr><td>ضريبة القيمة المضافة</td><td>${money(note.vatInt)}</td></tr>
+<tr class="total"><td>إجمالي الإشعار الدائن</td><td>${money(note.totalInt)}</td></tr>
+</tbody></table></body></html>`
+  const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } })
+  try {
+    await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
+    const pdf = await win.webContents.printToPDF({ pageSize: 'A4', printBackground: true })
+    await writeFile(filePath, pdf)
+  } finally {
+    win.destroy()
+  }
+}

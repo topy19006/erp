@@ -446,6 +446,8 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
   ensureColumn('items', 'tracked_by_roll', `INTEGER NOT NULL DEFAULT 0`)
 
   ensureColumn('stock_movements', 'production_order_id', `INTEGER`)
+  // الفواتير بترتبط بأمر إنتاج حقيقي: order_id القديم بيفضل للجدول القديم orders
+  ensureColumn('invoices', 'production_order_id', `INTEGER REFERENCES production_orders(id)`)
   ensureColumn('stock_movements', 'location_id', `INTEGER`)
   ensureColumn('stock_movements', 'to_location_id', `INTEGER`)
   ensureColumn('stock_movements', 'owner_type', `TEXT NOT NULL DEFAULT 'own'`)
