@@ -471,6 +471,7 @@ export const ar = {
   },
   nav: {
     workCenters: 'مراكز العمل',
+    priceMatrix: 'مصفوفة السعر',
     recipeOperations: 'عمليات الوصفة',
     workshopFloor: 'أرض الورشة',
     costing: 'الخامات والتكلفة',
@@ -2122,6 +2123,28 @@ export const ar = {
     adminOnly: 'تنفيذ التحديثات متاح لصلاحية مدير النظام (admin) فقط.',
     success: 'تم تطبيق التحديث بنجاح (عدد التحديثات المطبقة: {{count}}). مسار النسخة الاحتياطية: {{path}}',
     failed: 'فشل التحديث وتمت استعادة قاعدة البيانات تلقائياً: {{error}}'
+  },
+  priceMatrix: {
+    title: 'مصفوفة السعر',
+    subtitle: 'سعر القطعة لكل كمية ولكل عدد ألوان — محسوب من تكلفة الوصفة، مش رقم مكتوب',
+    recipe: 'الوصفة',
+    inputs: 'المدخلات',
+    margin: 'الهامش على السعر ٪',
+    setupPerColor: 'تجهيز اللون (ج)',
+    quantities: 'الكميات',
+    colors: 'عدد الألوان',
+    minMargin: 'أقل هامش مسموح ٪',
+    perPieceCost: 'تكلفة القطعة المتغيرة',
+    fixedPerOrder: 'ثابت الأمر',
+    operationsPerPiece: 'منها عمليات:',
+    operationsPerOrder: 'منها عمليات:',
+    formula: 'الخلية = ({{margin}}٪ هامش) تكلفة القطعة + (ثابت الأمر + عدد الألوان × تجهيز اللون {{setup}} ج) ÷ الكمية، والسعر = التكلفة ÷ (١ − الهامش)',
+    matrix: 'المصفوفة',
+    colorsCol: 'الألوان',
+    colorRow: '{{count}} لون',
+    cost: 'تكلفة',
+    marginShort: 'هامش',
+    footer: 'الخلية الملوّنة هامشها تحت الحد المسموح. كل الأسعار للقطعة بالجنيه.'
   },
   recipeOps: {
     title: 'عمليات الوصفة',

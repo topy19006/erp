@@ -64,6 +64,7 @@ const api: IpcApi = {
   listCostRecipes: (department) => invoke('costing:recipes', department ? { department } : {}),
   saveCostRecipe: (input) => invoke('costing:save-recipe', input),
   deleteCostRecipe: (id) => invoke('costing:delete-recipe', { id }),
+  priceMatrix: (input) => invoke('costing:price-matrix', input),
   listRecipeOperations: (recipeId, qty) =>
     invoke('costing:recipe-operations', qty ? { recipeId, qty } : { recipeId }),
   saveRecipeOperation: (input) => invoke('costing:save-recipe-operation', input),
