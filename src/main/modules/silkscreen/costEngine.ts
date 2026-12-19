@@ -531,7 +531,7 @@ export function buildSilkScreenEngineInputFromDb(
   const colorCount = req.colors.length
   const pressRow = sqlite
     .prepare(
-      `SELECT pieces_per_hour AS piecesPerHour, setup_minutes_per_screen AS setupMinutes,
+      `SELECT id, pieces_per_hour AS piecesPerHour, setup_minutes_per_screen AS setupMinutes,
               machine_cost_per_hour_int AS machineCostInt, crew_size AS crewSize
        FROM silk_press_rates
        WHERE press_type = ?
@@ -540,6 +540,7 @@ export function buildSilkScreenEngineInputFromDb(
     )
     .get(req.pressType, colorCount) as
     | {
+        id: number
         piecesPerHour: number
         setupMinutes: number
         machineCostInt: number
@@ -553,7 +554,10 @@ export function buildSilkScreenEngineInputFromDb(
   let blankUnitCost = 0
   if (req.blanksSource === 'own' && req.blankItemId) {
     const item = sqlite
-      .prepare(`SELECT avg_cost_int AS avgCostInt FROM items WHERE id = ?`)
+      .prepare(
+        `SELECT COALESCE((SELECT cm.unit_price_int FROM cost_material_links l JOIN cost_materials cm ON cm.id = l.material_id WHERE l.source_table = 'items' AND l.source_id = items.id AND l.component = '' AND cm.is_active = 1), avg_cost_int) AS avgCostInt
+         FROM items WHERE id = ?`
+      )
       .get(req.blankItemId) as { avgCostInt: number } | undefined
     if (item) blankUnitCost = new Decimal(item.avgCostInt).div(MONEY_SCALE).toNumber()
   }
@@ -704,7 +708,11 @@ export function buildSilkScreenEngineInputFromDb(
     reclaimCostPerScreen,
     setupMinutesPerScreen: pressRow.setupMinutes,
     piecesPerHour: req.piecesPerHourOverride ?? pressRow.piecesPerHour,
-    machineCostPerHour: new Decimal(pressRow.machineCostInt).div(MONEY_SCALE).toNumber(),
+    machineCostPerHour: new Decimal(
+      catalogLinkedPriceInt(sqlite, 'silk_press_rates', pressRow.id) ?? pressRow.machineCostInt
+    )
+      .div(MONEY_SCALE)
+      .toNumber(),
     crewSize: pressRow.crewSize,
     laborRatePerHour,
     finishingMinutesPerPiece,

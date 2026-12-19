@@ -267,6 +267,52 @@ export function linkCostCatalog(sqlite: Database.Database): void {
     })
   }
 
+  // ٧-ب) أجور الخياطة بالمستوى (أساسي / ماهر / محترف) — السعر لكل ساعة
+  const samSetting = (key: string, fallback: number): number => {
+    const row = sqlite.prepare(`SELECT value FROM app_settings WHERE key = ?`).get(key) as
+      | { value: string }
+      | undefined
+    const value = row ? Number(row.value) : fallback
+    return Number.isFinite(value) && value > 0 ? value : fallback
+  }
+  const samRates: Array<[string, string, number]> = [
+    ['basic', 'أساسي', samSetting('sewing_sam_rate_basic', 1.2)],
+    ['skilled', 'ماهر', samSetting('sewing_sam_rate_skilled', 1.8)],
+    ['master', 'محترف', samSetting('sewing_sam_rate_master', 2.5)]
+  ]
+  for (const [code, label, perMinute] of samRates) {
+    ensure({
+      department: 'sewing',
+      sourceTable: 'app_settings',
+      sourceId: 0,
+      component: `sam_${code}`,
+      kind: 'labor',
+      name: `أجر ساعة خياطة — ${label}`,
+      unit: 'hour',
+      priceInt: Math.round(perMinute * 60 * 10000),
+      note: `مرحّل من الإعداد sewing_sam_rate_${code}`
+    })
+  }
+
+  // ٩) تكلفة ساعة ماكينة الضغط في السلك سكرين
+  const pressRates = sqlite
+    .prepare(
+      `SELECT id, name, press_type AS pressType, machine_cost_per_hour_int AS priceInt FROM silk_press_rates`
+    )
+    .all() as Array<{ id: number; name: string; pressType: string; priceInt: number }>
+  for (const rate of pressRates) {
+    ensure({
+      department: 'silk_screen',
+      sourceTable: 'silk_press_rates',
+      sourceId: rate.id,
+      kind: 'machine',
+      name: `تشغيل ماكينة — ${rate.name}`,
+      unit: 'hour',
+      priceInt: rate.priceInt,
+      note: 'مرحّل من معدلات ماكينة الضغط'
+    })
+  }
+
   // ٨) أجور التشغيل لكل قسم من الإعدادات الحالية
   for (const [department, settingKey] of Object.entries(LABOR_SETTING_BY_DEPARTMENT)) {
     const setting = sqlite

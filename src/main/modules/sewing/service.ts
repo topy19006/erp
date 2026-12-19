@@ -366,6 +366,23 @@ export function saveStyle(
   return listStyles(sqlite, role).find((s) => s.id === styleId)!
 }
 
+/** أجر الدقيقة للخياطة من كتالوج الخامات (سعر الساعة ÷ ٦٠)، وإلا الإعداد القديم. */
+function sewingSamRatePerMinute(
+  sqlite: Database.Database,
+  code: 'basic' | 'skilled' | 'master',
+  fallback: number
+): number {
+  const row = sqlite
+    .prepare(
+      `SELECT cm.unit_price_int AS priceInt FROM cost_material_links l
+       JOIN cost_materials cm ON cm.id = l.material_id
+       WHERE l.source_table = 'app_settings' AND l.source_id = 0 AND l.component = ? AND cm.is_active = 1`
+    )
+    .get('sam_' + code) as { priceInt: number } | undefined
+  if (row && row.priceInt > 0) return row.priceInt / 10000 / 60
+  return fallback
+}
+
 export function previewMatrixSewingOrder(
   sqlite: Database.Database,
   role: UserRole,
@@ -375,9 +392,9 @@ export function previewMatrixSewingOrder(
   const wasteMethod = getSetting(sqlite, 'sewing_waste_method', 'additive') as WasteMethod
   const laborMethod = getSetting(sqlite, 'sewing_labor_method', 'sam') as LaborMethod
   const samRates: Record<SkillLevel, number> = {
-    basic: Number(getSetting(sqlite, 'sewing_sam_rate_basic', '1.2')) || 1.2,
-    skilled: Number(getSetting(sqlite, 'sewing_sam_rate_skilled', '1.8')) || 1.8,
-    master: Number(getSetting(sqlite, 'sewing_sam_rate_master', '2.5')) || 2.5
+    basic: sewingSamRatePerMinute(sqlite, 'basic', Number(getSetting(sqlite, 'sewing_sam_rate_basic', '1.2')) || 1.2),
+    skilled: sewingSamRatePerMinute(sqlite, 'skilled', Number(getSetting(sqlite, 'sewing_sam_rate_skilled', '1.8')) || 1.8),
+    master: sewingSamRatePerMinute(sqlite, 'master', Number(getSetting(sqlite, 'sewing_sam_rate_master', '2.5')) || 2.5)
   }
   const overheadMethod = getSetting(sqlite, 'sewing_overhead_method', 'per_piece') as OverheadMethod
   const overheadValue = Number(getSetting(sqlite, 'sewing_overhead_value', '8')) || 0

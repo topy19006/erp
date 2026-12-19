@@ -217,4 +217,101 @@ describe('قبول: كل بند في التكلفة مصدره الكتالوج'
     expect(after.materialCostInt ?? 0).toBeGreaterThan(before.materialCostInt ?? 0)
     sqlite.close()
   })
+
+  it('٦) أجور الخياطة (SAM): سعر الدقيقة من الكتالوج', () => {
+    const { sqlite } = setup()
+    const nowIso = new Date().toISOString()
+    const customer = sqlite.prepare(`SELECT id FROM customers LIMIT 1`).get() as { id: number }
+
+    const styleInfo = sqlite
+      .prepare(`INSERT INTO styles (code, name, created_at) VALUES ('ST-LAB', 'تيشيرت أجور', ?)`)
+      .run(nowIso)
+    const styleId = Number(styleInfo.lastInsertRowid)
+    const versionInfo = sqlite
+      .prepare(`INSERT INTO style_versions (style_id, version_no, created_at) VALUES (?, 'v1', ?)`)
+      .run(styleId, nowIso)
+    const versionId = Number(versionInfo.lastInsertRowid)
+    const opInfo = sqlite
+      .prepare(
+        `INSERT INTO sewing_operations (code, name, sam_minutes_x100, skill_level, piece_rate_int, created_at)
+         VALUES ('OP-TEST', 'خياطة كتف', 1000, 'skilled', 0, ?)`
+      )
+      .run(nowIso)
+    sqlite
+      .prepare(`INSERT INTO style_routing_steps (style_version_id, operation_id, step_order) VALUES (?, ?, 1)`)
+      .run(versionId, Number(opInfo.lastInsertRowid))
+
+    const preview = () =>
+      previewMatrixSewingOrder(sqlite, 'admin', {
+        customerId: customer.id,
+        styleId,
+        styleVersionId: versionId,
+        mode: 'own',
+        startDate: '2026-12-20',
+        dueDate: '2026-12-25',
+        notes: '',
+        matrix: [{ size: 'L', color: 'أبيض', qty: 100 }],
+        sourceOverrides: {},
+        serviceFeePerPiece: 0,
+        chargeOwnTrims: true,
+        sellingPricePerPiece: 0,
+        initialStatus: 'draft'
+      })
+
+    const before = preview()
+    const material = sqlite
+      .prepare(
+        `SELECT id FROM cost_materials WHERE department = 'sewing' AND kind = 'labor' AND name_ar LIKE '%ماهر%' LIMIT 1`
+      )
+      .get() as { id: number }
+    expect(material).toBeTruthy()
+    sqlite.prepare(`UPDATE cost_materials SET unit_price_int = ? WHERE id = ?`).run(toMoneyInt(180), material.id)
+    const after = preview()
+    // ١٠ دقايق × (٣ ج/دقيقة بدل ١٫٨) = +١٢ ج للقطعة × ١٠٠ = +١٢٠٠ ج
+    expect((after.laborCostInt ?? 0) - (before.laborCostInt ?? 0)).toBe(toMoneyInt(1200))
+    sqlite.close()
+  })
+
+  it('٧) ماكينة الضغط في السلك سكرين: تكلفة الساعة من الكتالوج', () => {
+    const { sqlite } = setup()
+    const press = sqlite
+      .prepare(`SELECT id, machine_cost_per_hour_int AS priceInt FROM silk_press_rates ORDER BY id LIMIT 1`)
+      .get() as { id: number; priceInt: number }
+    expect(catalogLinkedPriceInt(sqlite, 'silk_press_rates', press.id)).toBe(press.priceInt)
+
+    const ink = sqlite.prepare(`SELECT id FROM silk_ink_types LIMIT 1`).get() as { id: number }
+    const lookup = () =>
+      buildSilkScreenEngineInputFromDb(sqlite, {
+        goodQty: 100,
+        fabricType: 'cotton',
+        pressType: 'manual_carousel',
+        blanksSource: 'customer',
+        blankItemId: null,
+        isRush: false,
+        sellingPricePerPiece: 95,
+        colors: [
+          {
+            name: 'أسود',
+            isUnderbase: false,
+            inkTypeId: ink.id,
+            meshCount: 55,
+            areaCm2: 300,
+            coveragePct: 60,
+            screenMode: 'new'
+          }
+        ]
+      } as never)
+
+    const before = lookup().machineCostPerHour
+    sqlite
+      .prepare(
+        `UPDATE cost_materials SET unit_price_int = ?
+         WHERE id = (SELECT material_id FROM cost_material_links
+                     WHERE source_table = 'silk_press_rates' AND source_id = ?)`
+      )
+      .run(toMoneyInt(250), press.id)
+    expect(lookup().machineCostPerHour).toBe(250)
+    expect(before).not.toBe(250)
+    sqlite.close()
+  })
 })
