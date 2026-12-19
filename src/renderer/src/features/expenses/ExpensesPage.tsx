@@ -306,6 +306,13 @@ export function ExpensesPage() {
               </tr>
             </thead>
             <tbody>
+              {(expensesQ.data ?? []).length === 0 && (
+                <tr>
+                  <td colSpan={7} className="px-3 py-10 text-center text-[13px] text-text-muted">
+                    {t('common.noData')}
+                  </td>
+                </tr>
+              )}
               {(expensesQ.data ?? []).map((r) => (
                 <tr key={r.id} className="border-b">
                   <td className="p-2">{r.expenseDate}</td>

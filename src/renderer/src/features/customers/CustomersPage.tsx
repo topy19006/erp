@@ -230,6 +230,13 @@ export function CustomersPage() {
                   </tr>
                 </thead>
                 <tbody>
+                  {list.length === 0 && (
+                    <tr>
+                      <td colSpan={8} className="px-3 py-10 text-center text-[13px] text-text-muted">
+                        {t('common.noData')}
+                      </td>
+                    </tr>
+                  )}
                   {list.map((r) => (
                     <tr key={String(r.id)} className="border-b border-slate-100">
                       <td className="p-2 font-mono font-bold">{String(r.code)}</td>
