@@ -126,10 +126,20 @@ export interface SilkSettlementSummaryDto {
   orderNumber: string
   customerName: string
   sourceType: 'internal_sewing' | 'external'
+  /** الكمية المطلوبة على الأمر. */
   qty: number
+  /** الكمية المطبوعة فعليًا من سجلات التشغيل. */
+  printedQty: number
+  /** الكمية اللي بتتحاسب عليها الفاتورة: المطبوع لو أكبر من صفر، وإلا المطلوب. */
+  billableQty: number
+  unitPriceInt: number
   totalDueInt: number
   totalPaidInt: number
   remainingInt: number
+  /** حالة السداد الثلاثية: غير مدفوع / جزئي / كامل. */
+  paymentStatus: 'unpaid' | 'partial' | 'paid'
+  /** اتسدد بالكامل (مدفوع ≥ المستحق والمستحق أكبر من صفر). */
+  isSettled: boolean
   payments: SilkSettlementPaymentDto[]
 }
 
@@ -160,6 +170,19 @@ export function getSilkOrderSettlementSummary(
     | undefined
   if (!row) throw new Error('أمر السلك سكرين غير موجود')
 
+  // الفوترة على الكمية المنتجة فعليًا: لو الفني سجّل إنتاج، المستحق بيتحسب على المطبوع،
+  // وإلا بيرجع للكمية المطلوبة. المتبقي بيتحسب على نفس الأساس.
+  const printed = sqlite
+    .prepare(
+      `SELECT COALESCE(SUM(good_qty), 0) AS printedQty
+       FROM silk_stage_logs WHERE production_order_id = ?`
+    )
+    .get(productionOrderId) as { printedQty: number }
+  const printedQty = Math.max(0, printed.printedQty ?? 0)
+  const billableQty = printedQty > 0 ? printedQty : row.qty
+  const unitPriceInt = row.qty > 0 ? Math.round(row.totalDueInt / row.qty) : 0
+  const totalDueInt = unitPriceInt * billableQty
+
   const payments = sqlite
     .prepare(
       `SELECT p.id, p.cash_box_id AS cashBoxId, COALESCE(b.name, '') AS cashBoxName,
@@ -174,12 +197,21 @@ export function getSilkOrderSettlementSummary(
     .all(productionOrderId) as SilkSettlementPaymentDto[]
 
   const totalPaidInt = payments.reduce((s, p) => s + p.amountInt, 0)
-  const remainingInt = Math.max(0, row.totalDueInt - totalPaidInt)
+  const remainingInt = Math.max(0, totalDueInt - totalPaidInt)
+
+  const paymentStatus: 'unpaid' | 'partial' | 'paid' =
+    totalPaidInt <= 0 ? 'unpaid' : totalDueInt > 0 && totalPaidInt >= totalDueInt ? 'paid' : 'partial'
 
   return {
     ...row,
+    printedQty,
+    billableQty,
+    unitPriceInt,
+    totalDueInt,
     totalPaidInt,
     remainingInt,
+    paymentStatus,
+    isSettled: totalDueInt > 0 && totalPaidInt >= totalDueInt,
     payments
   }
 }

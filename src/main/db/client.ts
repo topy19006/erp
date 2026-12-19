@@ -343,6 +343,17 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
     );
     CREATE INDEX IF NOT EXISTS idx_hr_adj_month ON hr_attendance_advances(month);
 
+    CREATE TABLE IF NOT EXISTS hr_payroll_debts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      employee_id INTEGER NOT NULL REFERENCES employees(id),
+      origin_month TEXT NOT NULL,
+      amount_int INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT 'pending',
+      settled_in_month TEXT,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_hr_payroll_debts_emp ON hr_payroll_debts(employee_id, status);
+
     CREATE TABLE IF NOT EXISTS hr_daily_attendance (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       employee_id INTEGER NOT NULL REFERENCES employees(id),
@@ -445,6 +456,12 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
 
   ensureColumn('items', 'category', `TEXT NOT NULL DEFAULT 'general'`)
   ensureColumn('items', 'tracked_by_roll', `INTEGER NOT NULL DEFAULT 0`)
+
+  // شروط الدفع المرحلية وشرط فحص الجودة على أمر الإنتاج (بتتطبع على عرض السعر وكارت التشغيل)
+  ensureColumn('production_orders', 'deposit_pct_int', `INTEGER NOT NULL DEFAULT 300000`)
+  ensureColumn('production_orders', 'mid_pct_int', `INTEGER NOT NULL DEFAULT 400000`)
+  ensureColumn('production_orders', 'final_pct_int', `INTEGER NOT NULL DEFAULT 300000`)
+  ensureColumn('production_orders', 'quality_clause', `TEXT NOT NULL DEFAULT ''`)
 
   ensureColumn('stock_movements', 'production_order_id', `INTEGER`)
   // الفواتير بترتبط بأمر إنتاج حقيقي: order_id القديم بيفضل للجدول القديم orders
@@ -677,6 +694,16 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
     );
     CREATE INDEX IF NOT EXISTS idx_sew_op_logs_order_stage ON sewing_operation_logs(production_order_id, stage);
     CREATE INDEX IF NOT EXISTS idx_sew_op_logs_emp_date ON sewing_operation_logs(employee_id, work_date);
+
+    CREATE TABLE IF NOT EXISTS employee_stage_rates (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      employee_id INTEGER NOT NULL REFERENCES employees(id),
+      stage TEXT NOT NULL,
+      piece_rate_int INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      UNIQUE(employee_id, stage)
+    );
 
     CREATE TABLE IF NOT EXISTS sewing_packing_cartons (
       id INTEGER PRIMARY KEY AUTOINCREMENT,

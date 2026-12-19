@@ -3,6 +3,7 @@ import { command, query } from '../registry'
 import { dialog } from 'electron'
 import { z } from 'zod'
 import { getCompanyBranding } from '@main/modules/system/service'
+import { loadPrintSectionOptions } from '@main/services/printSections'
 import { ApplySilkCalibrationSchema, CloseSilkInkBatchSchema, CreateSilkOrderV2Schema, CreateSilkScreenOrderSchema, IssueSilkMaterialSchema, RecordSilkInkBatchSchema, RecordSilkStageLogSchema, SaveSilkColorRecipeSchema, SaveSilkInkDepositSchema, SaveSilkInkTypeSchema, SaveSilkPressRateSchema, SaveSilkScreenSchema, SilkCalculatorPreviewSchema, SilkScreenCostingInputSchema, TransitionSilkOrderSchema } from '@shared/contracts'
 import { canViewCostAndProfit } from '@shared/constants'
 import { redactCostLines } from '@main/modules/production/core'
@@ -13,7 +14,12 @@ import { listColorRecipes, listInkDeposits, listInkTypes, listPressRates, listSc
 import { addSilkOrderNote, createSilkOrderV2, deleteSilkOrder, getSilkOrderDetailV2, getSilkOrderVariance, issueSilkMaterial, listSilkOrdersV2, transitionSilkOrderStatus } from '@main/modules/silkscreen/orders'
 import { applyCalibrationSuggestion, closeInkBatch, getSilkCalibrationSuggestions, getSilkShopFloorSnapshot, recordInkBatch, recordSilkStageLog } from '@main/modules/silkscreen/shopfloor'
 import { buildTechnicianPrintSheetData } from '@main/modules/silkscreen/printSheet'
-import { printTechnicianSheetToPdf, renderTechnicianPrintSheetHtml } from '@main/services/silkPrintExport'
+import {
+  printPaymentReceiptToPdf,
+  printTechnicianSheetToPdf,
+  renderTechnicianPrintSheetHtml
+} from '@main/services/silkPrintExport'
+import { getSilkPaymentReceipt } from '@main/modules/silkscreen/receipt'
 
 /** مخطط تحقق لأمر SilkscreenGetOrderV2Input */
 const SilkscreenGetOrderV2Input = z.object({ orderId: z.number().int().positive() })
@@ -309,7 +315,8 @@ export function silkscreenHandlers(): IpcHandlerDef[] {
         const data = await buildTechnicianPrintSheetData(ctx.sqlite, parsed.orderId)
         const html = renderTechnicianPrintSheetHtml(data, {
           includeTechnical: parsed.includeTechnical === true,
-          logoDataUrl: getCompanyBranding(ctx.sqlite).logoDataUrl
+          logoDataUrl: getCompanyBranding(ctx.sqlite).logoDataUrl,
+          sections: loadPrintSectionOptions(ctx.sqlite, 'silk_workshop_card')
         })
         return { data, html }
       }
@@ -334,10 +341,40 @@ export function silkscreenHandlers(): IpcHandlerDef[] {
           parsed.copies ?? 1,
           {
             includeTechnical: parsed.includeTechnical === true,
-            logoDataUrl: getCompanyBranding(ctx.sqlite).logoDataUrl
+            logoDataUrl: getCompanyBranding(ctx.sqlite).logoDataUrl,
+            sections: loadPrintSectionOptions(ctx.sqlite, 'silk_workshop_card')
           }
         )
         return { canceled: false, filePath: res.filePath }
+      }
+    }),
+    command({
+      channel: 'silkscreen:payment-receipt',
+      input: z.object({ paymentId: z.number().int().positive() }),
+      handler: async ({ ctx, input }) => {
+        const parsed = input
+        return getSilkPaymentReceipt(ctx.sqlite, parsed.paymentId)
+      }
+    }),
+    command({
+      channel: 'silkscreen:payment-receipt-pdf',
+      input: z.object({ paymentId: z.number().int().positive() }),
+      handler: async ({ ctx, session, input }) => {
+        const win = ctx.getMainWindow()
+        const res = await dialog.showSaveDialog(win!, {
+          title: 'حفظ سند التحصيل (PDF A4)',
+          defaultPath: `payment-receipt-${input.paymentId}.pdf`,
+          filters: [{ name: 'PDF', extensions: ['pdf'] }]
+        })
+        if (res.canceled || !res.filePath) return { canceled: true }
+        const receipt = await printPaymentReceiptToPdf(
+          ctx.sqlite,
+          session.userId,
+          input.paymentId,
+          res.filePath,
+          getCompanyBranding(ctx.sqlite).companyName
+        )
+        return { canceled: false, filePath: res.filePath, receiptNumber: receipt.receiptNumber }
       }
     }),
     query({

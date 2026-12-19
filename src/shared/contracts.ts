@@ -1511,6 +1511,13 @@ export interface SilkOrderSummaryDto {
   sourceType: 'internal_sewing' | 'external'
   priority: 'normal' | 'urgent' | 'critical'
   hasActualData: boolean
+  /** الكمية اللي بتتحاسب عليها الفاتورة (المطبوع لو > 0 وإلا المطلوب). */
+  billableQty?: number
+  totalDueInt?: number
+  paidInt?: number
+  remainingInt?: number
+  /** حالة السداد الثلاثية على أمر الطباعة. */
+  paymentStatus?: 'unpaid' | 'partial' | 'paid'
 }
 
 export interface SilkOrderDetailV2Dto extends SilkOrderSummaryDto {
@@ -2351,6 +2358,10 @@ export interface IpcApi {
     copies?: number,
     includeTechnical?: boolean
   ) => Promise<ExportResult>
+  getSilkPaymentReceipt: (paymentId: number) => Promise<import('@main/modules/silkscreen/receipt').PaymentReceiptDto>
+  printSilkPaymentReceiptPdf: (
+    paymentId: number
+  ) => Promise<{ canceled: boolean; filePath?: string; receiptNumber?: string }>
   pickSilkDesignImage: () => Promise<string | null>
   previewDtfCost: (input: DtfCostingInput) => Promise<CostingPreviewDto>
   createDtfOrder: (input: z.infer<typeof CreateDtfOrderSchema>) => Promise<ProductionOrderDto>
@@ -2570,7 +2581,16 @@ export interface IpcApi {
     productionOrderId: number
     workDate: string
     entries: import('@main/modules/sewing/shopfloor').BatchFiveStageEntryInput[]
-  }) => Promise<{ insertedCount: number; totalWageInt: number }>
+  }) => Promise<import('@main/modules/sewing/shopfloor').BatchSheetResult>
+  getSewingWorkerCards: (
+    workDate: string
+  ) => Promise<import('@main/modules/sewing/shopfloor').SewingWorkerCardDto[]>
+  listEmployeeStageRates: () => Promise<import('@main/modules/sewing/stageRates').EmployeeStageRateDto[]>
+  saveEmployeeStageRate: (input: {
+    employeeId: number
+    stage: import('@shared/constants').SewingStage
+    pieceRateEgp: number
+  }) => Promise<import('@main/modules/sewing/stageRates').EmployeeStageRateDto>
   getSilkOrderSettlementSummary: (productionOrderId: number) => Promise<import('@main/modules/silkscreen/postings').SilkSettlementSummaryDto>
   recordSilkOrderPayment: (input: Parameters<typeof import('@main/modules/silkscreen/postings').recordSilkOrderPayment>[3]) => Promise<import('@main/modules/silkscreen/postings').SilkSettlementSummaryDto>
   listCostMaterials: (department?: CostDepartmentKey) => Promise<CostMaterialDto[]>

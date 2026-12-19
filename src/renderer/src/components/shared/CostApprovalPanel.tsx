@@ -38,6 +38,8 @@ interface Props {
   approveDisabledReason?: string | null
   onApprove: () => Promise<{ orderNumber: string } | null>
   onOpenOrders?: () => void
+  /** لو اتمررت، بتظهر شريط هامش (١٠–٦٠٪) بيحل السعر = التكلفة ÷ (١ − الهامش). */
+  onApplyMarginPrice?: (sellingTotalEgp: number, sellingPerUnitEgp: number | null) => void
 }
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -84,7 +86,8 @@ export function CostApprovalPanel({
   children,
   approveDisabledReason,
   onApprove,
-  onOpenOrders
+  onOpenOrders,
+  onApplyMarginPrice
 }: Props) {
   const { t } = useTranslation()
   const [phase, setPhase] = useState<'edit' | 'confirm' | 'creating' | 'done'>('edit')
@@ -122,6 +125,25 @@ export function CostApprovalPanel({
       ? null
       : totals.marginPctInt / 10000
 
+  const costEgp = totals.totalCostInt === null ? null : fromMoneyInt(totals.totalCostInt).toNumber()
+  const costPerUnitEgp =
+    totals.unitCostInt !== null && totals.unitCostInt !== undefined
+      ? fromMoneyInt(totals.unitCostInt).toNumber()
+      : costEgp !== null && totals.qty > 0
+        ? costEgp / totals.qty
+        : null
+  const roiPct =
+    costEgp !== null && costEgp > 0 && totals.profitInt !== null
+      ? (fromMoneyInt(totals.profitInt).toNumber() / costEgp) * 100
+      : null
+
+  const [marginTarget, setMarginTarget] = useState(30)
+  const marginFactor = marginTarget < 100 ? 1 - marginTarget / 100 : 1
+  const suggestedTotalEgp = costEgp === null ? null : costEgp / marginFactor
+  const suggestedPerUnitEgp = costPerUnitEgp === null ? null : costPerUnitEgp / marginFactor
+  const egpFmt = (v: number): string =>
+    new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(v)
+
   const summaryTiles = (
     <>
       <KpiTile label={t('approval.unitCost')} value={egp(totals.unitCostInt)} unit={totals.unitLabel} />
@@ -131,6 +153,7 @@ export function CostApprovalPanel({
         label={t('approval.margin')}
         value={marginPct === null ? '—' : `${marginPct.toFixed(1)}%`}
       />
+      <KpiTile label={t('approval.roi')} value={roiPct === null ? '—' : `${roiPct.toFixed(1)}%`} />
     </>
   )
 
@@ -201,7 +224,47 @@ export function CostApprovalPanel({
         ]}
       />
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 mt-3">{summaryTiles}</div>
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-2 mt-3">{summaryTiles}</div>
+
+      {onApplyMarginPrice && costEgp !== null && (
+        <div className="mt-3 rounded-lg border border-border p-3">
+          <div className="flex items-center justify-between text-xs mb-2 gap-3">
+            <span className="font-semibold">{t('approval.marginSlider')}</span>
+            <span className="tabular-nums text-left">
+              {marginTarget}% · {t('approval.suggestedPrice')}{' '}
+              <b>{suggestedPerUnitEgp === null ? '—' : `${egpFmt(suggestedPerUnitEgp)} ج`}</b>
+              {suggestedTotalEgp !== null && (
+                <>
+                  {' '}
+                  ({t('approval.suggestedTotal')} <b>{egpFmt(suggestedTotalEgp)} ج</b>)
+                </>
+              )}
+            </span>
+          </div>
+          <div className="flex items-center gap-2">
+            <input
+              type="range"
+              min={10}
+              max={60}
+              step={1}
+              value={marginTarget}
+              onChange={(e) => setMarginTarget(Number(e.target.value))}
+              className="flex-1"
+              aria-label={t('approval.marginSlider')}
+            />
+            <Button
+              type="button"
+              variant="secondary"
+              onClick={() =>
+                suggestedTotalEgp !== null &&
+                onApplyMarginPrice(suggestedTotalEgp, suggestedPerUnitEgp)
+              }
+            >
+              {t('approval.applyPrice')}
+            </Button>
+          </div>
+        </div>
+      )}
 
       <div className="mt-3">
         <GateCard eyebrow={t('approval.review')} icon={<Icon icon={ShieldCheck} size={13} />}>

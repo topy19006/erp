@@ -1,4 +1,5 @@
 import type { IpcHandlerDef } from '../registry'
+import { listEmployeeStageRates, saveEmployeeStageRate } from '@main/modules/sewing/stageRates'
 import { command, query } from '../registry'
 import { dialog } from 'electron'
 import { z } from 'zod'
@@ -7,7 +8,9 @@ import { SEWING_STAGES, canViewCostAndProfit } from '@shared/constants'
 import { redactCostLines } from '@main/modules/production/core'
 import { createSewingOrder, SewingCostingStrategy } from '@main/modules/sewing/strategy'
 import { createMatrixSewingOrder, deleteSewingOrder, getSewingOrderFullDetail, issueSewingMaterial, listSewingOperations, listStyles, previewMatrixSewingOrder, saveSewingOperation, saveStyle, transitionSewingOrderStatus } from '@main/modules/sewing/service'
-import { addPackingCarton, getSewingPipelineFlow, getSewingShopFloorSnapshot, listDefectReasons, recordBatchFiveStages, recordCuttingLog, recordSewingDelivery, recordStageEntry, saveDefectReason } from '@main/modules/sewing/shopfloor'
+import { addPackingCarton, getSewingPipelineFlow, getSewingShopFloorSnapshot, listDefectReasons, recordBatchFiveStages, recordCuttingLog, recordSewingDelivery, recordStageEntry, saveDefectReason,
+  getSewingWorkerCards
+} from '@main/modules/sewing/shopfloor'
 import { exportSewingReportToFile, printSewingPdfToFile } from '@main/services/sewingExport'
 
 /** مخطط تحقق لأمر SewingOrderDetailInput */
@@ -28,7 +31,7 @@ const SewingRecordBatchFiveStagesInput =   z
   z.object({
   stage: z.enum(SEWING_STAGES),
   employeeId: z.number().int().positive(),
-  pieceRateEgp: z.number().min(0),
+  pieceRateEgp: z.number().min(0).optional(),
   qtyGood: z.number().int().min(0),
   qtyDefect: z.number().int().min(0),
   defectReasonId: z.number().int().positive().nullable().optional(),
@@ -246,6 +249,25 @@ export function sewingHandlers(): IpcHandlerDef[] {
       handler: ({ ctx }) => {
         return getSewingPipelineFlow(ctx.sqlite)
       }
+    }),
+    command({
+      channel: 'sewing:worker-cards',
+      input: z.object({ workDate: z.string().min(8).max(10) }),
+      handler: ({ ctx, input }) => getSewingWorkerCards(ctx.sqlite, input.workDate)
+    }),
+    query({
+      channel: 'sewing:employee-stage-rates',
+      handler: ({ ctx }) => listEmployeeStageRates(ctx.sqlite)
+    }),
+    command({
+      channel: 'sewing:save-employee-stage-rate',
+      input: z.object({
+        employeeId: z.number().int().positive(),
+        stage: z.enum(SEWING_STAGES),
+        pieceRateEgp: z.number().min(0)
+      }),
+      handler: ({ ctx, session, input }) =>
+        saveEmployeeStageRate(ctx.sqlite, session.userId, input)
     }),
     command({
       channel: 'sewing:record-batch-five-stages',

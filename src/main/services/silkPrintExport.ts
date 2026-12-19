@@ -1,5 +1,17 @@
 import { PRINT_LOGO_CSS, PRINT_LOGO_HTML } from '../brand/printLogo'
 import type Database from 'better-sqlite3'
+import {
+  DEFAULT_SIZE_DROP,
+  renderOvenCriteriaHtml,
+  renderSignaturesHtml,
+  renderSizeDropTableHtml,
+  type PrintSectionOptions
+} from './printSections'
+import {
+  buildPaymentReceiptHtml,
+  getSilkPaymentReceipt,
+  type PaymentReceiptDto
+} from '@main/modules/silkscreen/receipt'
 import { writeFile } from 'fs/promises'
 import type { SilkTechnicianPrintSheetDto } from '@shared/contracts'
 import { writeAuditLog } from '@main/services/audit'
@@ -32,6 +44,8 @@ export interface TechnicianSheetOptions {
   includeTechnical?: boolean
   /** لوجو الشركة (أسود) في الترويسة. */
   logoDataUrl?: string
+  /** أقسام الكارت (سقوط المقاسات، معايير الفرن، الإخفاء المخصص). */
+  sections?: PrintSectionOptions
 }
 
 export function renderTechnicianPrintSheetHtml(
@@ -152,6 +166,21 @@ export function renderTechnicianPrintSheetHtml(
           })
           .join('')
 
+  // أقسام كارت الورشة القابلة للتخصيص: سقوط المقاسات + معايير الفرن + التوقيعات
+  const sections = options.sections
+  const hidden = new Set(sections?.hidden ?? [])
+  const extraSectionsHtml = [
+    !hidden.has('size_drop') && sections
+      ? renderSizeDropTableHtml(sections.sizeDrop)
+      : !hidden.has('size_drop')
+        ? renderSizeDropTableHtml(DEFAULT_SIZE_DROP)
+        : '',
+    !hidden.has('oven') && sections ? renderOvenCriteriaHtml(sections.oven) : '',
+    !hidden.has('signatures') ? renderSignaturesHtml() : ''
+  ]
+    .filter(Boolean)
+    .join('\n')
+
   const pagesHtml = data.positions
     .map((pos, pageIdx) => {
       const perSizeKeys = Object.keys(pos.perSizeOverrides)
@@ -260,9 +289,11 @@ export function renderTechnicianPrintSheetHtml(
         </div>
 
         <div class="card">
-          <div class="sec-title">ألوان الطباعة (${data.colors.length} لون — مرتبة مع الأرضية أولاً)</div>
+          <div class="sec-title">ألوان الطباعة والشبلونات (${data.colors.length} لون — مرتبة مع الأرضية أولاً)</div>
           ${colorsHtml}
         </div>
+
+        ${extraSectionsHtml}
 
         <div class="shopfloor-boxes">
           <div class="card">
@@ -472,4 +503,39 @@ export async function printTechnicianSheetToPdf(
   })
 
   return data
+}
+
+/** سند التحصيل: بيبني الـHTML من الدفعة ويحفظه PDF A4. */
+export async function printPaymentReceiptToPdf(
+  sqlite: Database.Database,
+  actorUserId: number,
+  paymentId: number,
+  filePath: string,
+  companyName?: string
+): Promise<PaymentReceiptDto> {
+  const html = buildPaymentReceiptHtml(sqlite, paymentId, companyName)
+  const receipt = getSilkPaymentReceipt(sqlite, paymentId)
+
+  const { BrowserWindow } = await import('electron')
+  const win = new BrowserWindow({
+    show: false,
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false }
+  })
+  try {
+    await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
+    const pdf = await win.webContents.printToPDF({ pageSize: 'A4', printBackground: true })
+    await writeFile(filePath, pdf)
+  } finally {
+    win.destroy()
+  }
+
+  writeAuditLog(sqlite, {
+    userId: actorUserId,
+    action: 'PRINT_PAYMENT_RECEIPT',
+    tableName: 'silk_order_payments',
+    recordId: String(paymentId),
+    newValue: { receiptNumber: receipt.receiptNumber, amountInt: receipt.amountInt, filePath }
+  })
+
+  return receipt
 }

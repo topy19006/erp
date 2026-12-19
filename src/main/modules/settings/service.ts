@@ -60,9 +60,25 @@ export function updateSetting(
     }
   }
 
+  if (key === 'cogs_mode') {
+    const allowed = ['estimated', 'actual', 'hybrid']
+    if (!allowed.includes(value.trim().toLowerCase())) {
+      throw new Error('وضع تكلفة البضاعة لازم يكون: estimated أو actual أو hybrid')
+    }
+  }
+  if (key === 'payroll_absence_basis') {
+    const allowed = ['26', '30', 'month', 'work']
+    if (!allowed.includes(value.trim().toLowerCase())) {
+      throw new Error('أساس خصم الغياب لازم يكون واحد من: 26 أو 30 أو month (أيام الشهر) أو work (أيام العمل)')
+    }
+  }
+
   sqlite
     .prepare(`UPDATE app_settings SET value = ?, is_example = 0 WHERE key = ?`)
-    .run(value, key)
+    .run(
+      key === 'payroll_absence_basis' || key === 'cogs_mode' ? value.trim().toLowerCase() : value,
+      key
+    )
 
   writeAuditLog(sqlite, {
     userId: actorUserId,

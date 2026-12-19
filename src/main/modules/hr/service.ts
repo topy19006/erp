@@ -33,6 +33,69 @@ export interface PayrollCalcInput {
  * - piecework: pieceworkEarnedInt from production_logs
  * - overtime: overtimeHours * hourlyRateEgp * overtimeMultiplier
  */
+export type AbsenceBasis = '26' | '30' | 'month' | 'work'
+
+/**
+ * أساس خصم الغياب:
+ * - 26: ٢٦ يومًا (الجمعة عطلة أسبوعية في الورش المصرية)
+ * - 30: ٣٠ يومًا (الافتراضي القديم)
+ * - month: عدد أيام الشهر نفسه
+ * - work: أيام العمل الفعلية في الشهر (بدون الجُمَع)
+ */
+export function resolveAbsenceBasisDays(basis: AbsenceBasis, month: string): number {
+  const parts = month.split('-')
+  const y = Number(parts[0])
+  const m = Number(parts[1])
+  const year = Number.isFinite(y) && y > 1900 ? y : new Date().getFullYear()
+  const monthIdx = Number.isFinite(m) && m >= 1 && m <= 12 ? m - 1 : new Date().getMonth()
+  const daysInMonth = new Date(year, monthIdx + 1, 0).getDate()
+
+  if (basis === '26') return 26
+  if (basis === 'month') return daysInMonth
+  if (basis === 'work') {
+    let work = 0
+    for (let d = 1; d <= daysInMonth; d++) {
+      // 5 = الجمعة
+      if (new Date(year, monthIdx, d).getDay() !== 5) work++
+    }
+    return work > 0 ? work : daysInMonth
+  }
+  return 30
+}
+
+export function normalizeAbsenceBasis(raw: string | null | undefined): AbsenceBasis {
+  const v = (raw ?? '').trim().toLowerCase()
+  if (v === '26' || v === '30' || v === 'month' || v === 'work') return v as AbsenceBasis
+  return '30'
+}
+
+/**
+ * خصم الغياب = أقل من (أيام الغياب، أيام الأساس) × أجر اليوم، ومش بيتجاوز الراتب الشهري.
+ * الغياب فوق أيام الأساس مش بيخصم تاني — اليوم اللي بره الأساس أصلًا مش مدفوع.
+ */
+export function computeAbsenceDeduction(input: {
+  basis: AbsenceBasis
+  month: string
+  salaryInt: number
+  absentDays: number
+}): { basisDays: number; dayRateInt: number; deductionInt: number; cappedAbsentDays: number } {
+  const basisDays = resolveAbsenceBasisDays(input.basis, input.month)
+  const cappedAbsentDays = Math.max(0, Math.min(input.absentDays, basisDays))
+  if (basisDays <= 0 || cappedAbsentDays <= 0 || input.salaryInt <= 0) {
+    return { basisDays, dayRateInt: 0, deductionInt: 0, cappedAbsentDays }
+  }
+  const dayRate = fromMoneyInt(input.salaryInt).div(basisDays)
+  const deduction = Decimal.min(fromMoneyInt(input.salaryInt), dayRate.times(cappedAbsentDays))
+  const toInt = (d: Decimal) =>
+    d.times(MONEY_SCALE).toDecimalPlaces(0, Decimal.ROUND_HALF_UP).toNumber()
+  return {
+    basisDays,
+    dayRateInt: toInt(dayRate),
+    deductionInt: toInt(deduction),
+    cappedAbsentDays
+  }
+}
+
 export function calculatePayrollLine(input: PayrollCalcInput): {
   baseAmountInt: number
   pieceworkAmountInt: number
@@ -340,6 +403,12 @@ export function generatePayrollRun(
 
   const hourlyRateEgp = getSettingNum('hourly_rate_egp', 45)
   const overtimeMultiplier = getSettingNum('overtime_multiplier', 1.5)
+  const absenceBasisRaw = (
+    sqlite.prepare(`SELECT value FROM app_settings WHERE key = 'payroll_absence_basis'`).get() as
+      | { value: string }
+      | undefined
+  )?.value
+  const absenceBasis = normalizeAbsenceBasis(absenceBasisRaw)
   const nowIso = new Date().toISOString()
 
   sqlite.transaction(() => {
@@ -461,20 +530,27 @@ export function generatePayrollRun(
       const effectiveAbsentDays =
         ((adj?.absentDays ?? 0) > 0 ? adj!.absentDays : dailyAgg.dailyAbsentDays) +
         (unpaidLeaveRow.unpaidDays ?? 0)
-      const absentDeductionEgp =
-        emp.payType === 'monthly' && effectiveAbsentDays > 0
-          ? fromMoneyInt(emp.baseSalaryOrRateInt)
-              .div(30)
-              .times(effectiveAbsentDays)
-              .toDecimalPlaces(2, Decimal.ROUND_HALF_UP)
-              .toNumber()
-          : 0
+      const absence = computeAbsenceDeduction({
+        basis: absenceBasis,
+        month: input.month,
+        salaryInt: emp.payType === 'monthly' ? emp.baseSalaryOrRateInt : 0,
+        absentDays: effectiveAbsentDays
+      })
+      const absentDeductionEgp = fromMoneyInt(absence.deductionInt).toNumber()
       const advanceEgp = adj?.advanceAmountInt ? fromMoneyInt(adj.advanceAmountInt).toNumber() : 0
       const dailyDeductionEgp = fromMoneyInt(dailyAgg.dailyDeductionsInt).toNumber()
       const lateDedEgp = fromMoneyInt(dailyAgg.dailyLateMinutes * emp.lateDedPerMinInt).toNumber()
       const penaltyEgp = fromMoneyInt(penaltyInt).toNumber()
 
-      const totalDeductionsEgp =
+      // مديونية مرحّلة من شهور سابقة: بتتخصم الأول قبل أي خصم جديد
+      const carriedRows = sqlite
+        .prepare(
+          `SELECT id, amount_int AS amountInt FROM hr_payroll_debts
+           WHERE employee_id = ? AND status = 'pending' ORDER BY id ASC`
+        )
+        .all(emp.id) as Array<{ id: number; amountInt: number }>
+
+      const deductionsOtherEgp =
         (input.deductionsByEmployee[String(emp.id)] ?? 0) +
         absentDeductionEgp +
         advanceEgp +
@@ -492,13 +568,38 @@ export function generatePayrollRun(
         overtimeHours: totalOvertimeHours,
         hourlyRateEgp,
         overtimeMultiplier,
-        deductionsEgp: totalDeductionsEgp
+        deductionsEgp: deductionsOtherEgp
       })
 
       const allowanceInt = emp.fixedAllowanceInt ?? 0
       const grossPlusExtrasInt =
         calc.baseAmountInt + calc.pieceworkAmountInt + calc.overtimeAmountInt + allowanceInt + bonusInt
-      const preLoanNetInt = Math.max(0, grossPlusExtrasInt - calc.deductionsInt)
+
+      // المديونية المرحّلة بتتسدد بالأولوية من المتاح بعد خصومات الشهر؛ اللي ميتسددش يفضل مرحّل
+      const availableForCarryInt = Math.max(0, grossPlusExtrasInt - calc.deductionsInt)
+      let settledCarryInt = 0
+      const settle = sqlite.prepare(
+        `UPDATE hr_payroll_debts SET status = 'settled', settled_in_month = ? WHERE id = ?`
+      )
+      for (const row of carriedRows) {
+        if (settledCarryInt + row.amountInt > availableForCarryInt) break
+        settledCarryInt += row.amountInt
+        settle.run(input.month, row.id)
+      }
+
+      // لو خصومات الشهر لوحدها أكبر من المستحق، الصافي صفر والباقي يترحّل مديونية على الشهر الجاي
+      const shortfallInt = Math.max(0, calc.deductionsInt - grossPlusExtrasInt)
+      const actualDeductionsInt = calc.deductionsInt + settledCarryInt
+      const preLoanNetInt = Math.max(0, grossPlusExtrasInt - actualDeductionsInt)
+
+      if (shortfallInt > 0) {
+        sqlite
+          .prepare(
+            `INSERT INTO hr_payroll_debts (employee_id, origin_month, amount_int, status, created_at)
+             VALUES (?, ?, ?, 'pending', ?)`
+          )
+          .run(emp.id, input.month, shortfallInt, nowIso)
+      }
 
       const pendingInsts = sqlite
         .prepare(
@@ -528,7 +629,7 @@ export function generatePayrollRun(
         allowanceInt,
         bonusInt,
         loanDeductionInt,
-        calc.deductionsInt,
+        actualDeductionsInt,
         netPayInt,
         nowIso
       )

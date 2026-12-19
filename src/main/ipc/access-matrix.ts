@@ -215,6 +215,9 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'sewing:print-pdf': { kind: 'permission', module: 'production', action: 'export' },
   'sewing:export-report': { kind: 'permission', module: 'production', action: 'export' },
   'sewing:pipeline-flow': { kind: 'permission', module: 'production', action: 'view' },
+  'sewing:employee-stage-rates': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'sewing:worker-cards': { kind: 'roles', roles: ['admin', 'manager', 'accountant', 'operator'] },
+  'sewing:save-employee-stage-rate': { kind: 'roles', roles: ['admin', 'manager'] },
   'sewing:record-batch-five-stages': { kind: 'permission', module: 'production', action: 'create' },
 
   // أوامر الإنتاج
@@ -254,6 +257,8 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'silkscreen:apply-calibration': { kind: 'roles', roles: ['admin', 'manager'] },
   'silkscreen:preview-tech-sheet': { kind: 'permission', module: 'production', action: 'view' },
   'silkscreen:print-tech-sheet': { kind: 'permission', module: 'production', action: 'export' },
+  'silkscreen:payment-receipt': { kind: 'permission', module: 'production', action: 'view' },
+  'silkscreen:payment-receipt-pdf': { kind: 'permission', module: 'production', action: 'export' },
   'silkscreen:pick-design-image': { kind: 'permission', module: 'production', action: 'view' },
 
   // DTF

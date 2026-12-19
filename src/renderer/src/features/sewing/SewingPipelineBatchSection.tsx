@@ -9,6 +9,7 @@ import { Section } from '@renderer/components/ui/Layout'
 import { Modal } from '@renderer/components/ui/Modal'
 import { useToastStore } from '@renderer/components/ui/Toast'
 import { localIsoDate } from '@renderer/lib/format'
+import { fromMoneyInt } from '@shared/money'
 
 interface BatchRowDraft {
   stage: SewingStage
@@ -46,6 +47,15 @@ export function SewingPipelineBatchSection({
 
   const [batchOrderId, setBatchOrderId] = useState<number | null>(null)
   const [workDate, setWorkDate] = useState(today)
+  const workerCardsQ = useQuery({
+    queryKey: ['sewing-worker-cards', workDate],
+    queryFn: () => window.api.getSewingWorkerCards(workDate)
+  })
+  const workerCardById = useMemo(() => {
+    const map = new Map<number, NonNullable<typeof workerCardsQ.data>[number]>()
+    for (const c of workerCardsQ.data ?? []) map.set(c.employeeId, c)
+    return map
+  }, [workerCardsQ.data])
   const [rows, setRows] = useState<BatchRowDraft[]>([])
 
   function openBatchForOrder(orderId: number, totalQty: number) {
@@ -79,6 +89,38 @@ export function SewingPipelineBatchSection({
     () => rowEarnings.reduce((s, v) => s + v, 0),
     [rowEarnings]
   )
+
+  // تجهيز صف لكل مرحلة من الخمس بكمية تارجت الأوردر
+  function prepareFiveStages(): void {
+    const qty = currentOrderQty()
+    setRows(
+      SEWING_STAGES.map((st) => ({
+        stage: st,
+        employeeId: 0,
+        pieceRateEgp: '',
+        qtyGood: String(qty),
+        qtyDefect: '0',
+        deductDefects: false,
+        notes: ''
+      }))
+    )
+  }
+
+  // ملء تارجت الأوردر في كل الصفوف الحالية (الكمية المطلوبة لكل مرحلة)
+  function fillOrderTarget(): void {
+    const qty = currentOrderQty()
+    if (qty <= 0) {
+      pushToast('warning', 'اختر أوردر الأول عشان نملأ التارجت')
+      return
+    }
+    setRows((prev) => prev.map((r) => ({ ...r, qtyGood: String(qty) })))
+    pushToast('success', `اتملأ التارجت: ${qty} قطعة في كل صف`)
+  }
+
+  function currentOrderQty(): number {
+    const order = (flowQ.data ?? []).find((o) => o.orderId === batchOrderId)
+    return Math.max(0, Math.round(order?.totalQty ?? 0))
+  }
 
   const saveBatchMut = useMutation({
     mutationFn: () =>
@@ -254,6 +296,18 @@ export function SewingPipelineBatchSection({
                           </option>
                         ))}
                       </select>
+                      {r.employeeId > 0 && workerCardById.get(r.employeeId) && (
+                        <div className="mt-1 text-[10.5px] leading-tight text-text-muted tabular-nums">
+                          <div>
+                            اليوم: <b>{workerCardById.get(r.employeeId)!.todayPieces}</b> قطعة ·{' '}
+                            <b>{fromMoneyInt(workerCardById.get(r.employeeId)!.todayWageInt).toFixed(2)}</b> ج
+                          </div>
+                          <div>
+                            الشهر: <b>{workerCardById.get(r.employeeId)!.monthPieces}</b> قطعة ·{' '}
+                            <b>{fromMoneyInt(workerCardById.get(r.employeeId)!.monthWageInt).toFixed(2)}</b> ج
+                          </div>
+                        </div>
+                      )}
                     </td>
                     <td className="p-1.5">
                       <input
@@ -325,7 +379,24 @@ export function SewingPipelineBatchSection({
             </table>
           </div>
 
-          <div className="flex items-center justify-between pt-2">
+          <div className="flex flex-wrap items-center gap-2 pt-2">
+            <Button
+              size="sm"
+              variant="secondary"
+              type="button"
+              onClick={() => prepareFiveStages()}
+            >
+              <Layers size={13} />
+              تجهيز المراحل الخمسة
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              type="button"
+              onClick={() => fillOrderTarget()}
+            >
+              ملء تارجت الأوردر
+            </Button>
             <Button
               size="sm"
               variant="secondary"

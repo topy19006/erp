@@ -486,6 +486,7 @@ export function DtfPage() {
                   approveDisabledReason={designs.length === 0 ? t('dtf.designRequired') : null}
                   onApprove={approveDtfOrder}
                   onOpenOrders={() => setTab('orders')}
+                  onApplyMarginPrice={(total) => setSellingTotal(total.toFixed(2))}
                 >
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
                     <Select

@@ -31,6 +31,7 @@ export const REPORT_TYPES = [
   'profit_by_order',
   'profit_by_department',
   'production_profitability',
+  'cogs_summary',
   'financial_summary',
   'top_customers',
   'monthly_sales',

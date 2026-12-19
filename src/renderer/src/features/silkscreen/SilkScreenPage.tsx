@@ -3,6 +3,15 @@ import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, ChevronUp, Calculator, Plus, Trash2 } from 'lucide-react'
 import type { SilkCalculatorPreviewDto } from '@shared/contracts'
+import {
+  ALL_SIZES,
+  DEFAULT_SIZE_PRESET,
+  applyDistribution,
+  pctsFromQtys,
+  setRowPct,
+  totalPct,
+  type SizeDistributionRow
+} from '@shared/sizeDistribution'
 import { fromMoneyInt } from '@shared/money'
 import { Button } from '@renderer/components/ui/Button'
 import { readLastUsed, writeLastUsed } from '@renderer/lib/lastUsed'
@@ -14,6 +23,7 @@ import { Tabs } from '@renderer/components/ui/Tabs'
 import { ProfitBreakEvenCard } from '@renderer/components/shared/ProfitBreakEvenCard'
 import { CostApprovalPanel } from '@renderer/components/shared/CostApprovalPanel'
 import { localIsoDate } from '@renderer/lib/format'
+import { useToastStore } from '@renderer/components/ui/Toast'
 import { CostCurveChart } from './CostCurveChart'
 import {
   SilkScreenInksTab,
@@ -62,6 +72,7 @@ export function SilkScreenPage() {
   })
   const itemsQ = useQuery({ queryKey: ['items'], queryFn: () => window.api.listItems() })
 
+  const pushToast = useToastStore((s) => s.push)
   const [goodQty, setGoodQty] = useState('')
   const [fabricType, setFabricType] = useState('cotton')
   const [pressType, setPressType] = useState<'manual_carousel' | 'automatic'>('manual_carousel')
@@ -114,6 +125,10 @@ export function SilkScreenPage() {
   const [productName, setProductName] = useState('تيشيرت')
   const [designName, setDesignName] = useState('تصميم')
   const [sizeLabel, setSizeLabel] = useState('M')
+  // مصفوفة المقاسات بنسبة توزيع: كل صف مقاس ونسبته والكمية المحسوبة منه
+  const [sizeRows, setSizeRows] = useState<SizeDistributionRow[]>(
+    DEFAULT_SIZE_PRESET.map((r) => ({ ...r, qty: 0 }))
+  )
   const [dueDate, setDueDate] = useState(localIsoDate())
 
   const [preview, setPreview] = useState<SilkCalculatorPreviewDto | null>(null)
@@ -202,16 +217,27 @@ export function SilkScreenPage() {
         isRush,
         sellingPricePerPiece: Number(sellingPrice) || 0,
         approveImmediately: true,
-        matrix: [
-          {
-            size: sizeLabel.trim() || 'M',
-            garmentColor: garmentColors[0]?.name || 'أسود',
-            garmentHex: garmentColors[0]?.hex || '#111827',
-            qty: Math.max(1, Math.round(Number(goodQty) || 1)),
-            blanksSource,
-            blankItemId: blanksSource === 'own' && blankItemId > 0 ? blankItemId : null
-          }
-        ],
+        matrix: (sizeRows.some((r) => r.qty > 0)
+          ? sizeRows
+              .filter((r) => r.qty > 0)
+              .map((r) => ({
+                size: r.size,
+                garmentColor: garmentColors[0]?.name || 'أسود',
+                garmentHex: garmentColors[0]?.hex || '#111827',
+                qty: Math.max(1, r.qty),
+                blanksSource,
+                blankItemId: blanksSource === 'own' && blankItemId > 0 ? blankItemId : null
+              }))
+          : [
+              {
+                size: sizeLabel.trim() || 'M',
+                garmentColor: garmentColors[0]?.name || 'أسود',
+                garmentHex: garmentColors[0]?.hex || '#111827',
+                qty: Math.max(1, Math.round(Number(goodQty) || 1)),
+                blanksSource,
+                blankItemId: blanksSource === 'own' && blankItemId > 0 ? blankItemId : null
+              }
+            ]),
         positions: [
           {
             positionType: 'front',
@@ -288,25 +314,19 @@ export function SilkScreenPage() {
       />
 
       {tab === 'calculator' && (
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-4">
-          {/* Left: Calculator Form + Colors + Sensitivity */}
-          <div className="lg:col-span-6 space-y-4">
-            <Section title={t('silkscreen.tabCalculator')}>
+        <div className="flex flex-col gap-4">
+          {/* شاشة واحدة بالترتيب: نوع الأمر → الكمية والمقاسات → الألوان والشبلونات → العمالة → الخامات → المصاريف → النتيجة */}
+          <div className="space-y-4">
+            <Section title={t('silkscreen.step1Title')}>
               <div className="grid grid-cols-2 gap-3">
-                <Input
-                  label={t('silkscreen.goodQtyLabel')}
-                  type="number"
-                  value={goodQty}
-                  onChange={(e) => setGoodQty(e.target.value)}
-                />
-                <Input
-                  label={t('silkscreen.sellingPrice')}
-                  type="number"
-                  step="0.5"
-                  value={sellingPrice}
-                  onChange={(e) => setSellingPrice(e.target.value)}
-                />
                 <Select
+                  label={t('silkscreen.pressTypeLabel')}
+                  value={pressType}
+                  onChange={(e) => setPressType(e.target.value as 'manual_carousel' | 'automatic')}
+                >
+                  <option value="manual_carousel">{t('silkscreen.pressManual')}</option>
+                  <option value="automatic">{t('silkscreen.pressAutomatic')}</option>
+                </Select>                <Select
                   label={t('silkscreen.fabricTypeLabel')}
                   value={fabricType}
                   onChange={(e) => setFabricType(e.target.value)}
@@ -315,16 +335,7 @@ export function SilkScreenPage() {
                   <option value="poly">{t('silkscreen.fabricPoly')}</option>
                   <option value="blend">{t('silkscreen.fabricBlend')}</option>
                   <option value="fleece">{t('silkscreen.fabricFleece')}</option>
-                </Select>
-                <Select
-                  label={t('silkscreen.pressTypeLabel')}
-                  value={pressType}
-                  onChange={(e) => setPressType(e.target.value as 'manual_carousel' | 'automatic')}
-                >
-                  <option value="manual_carousel">{t('silkscreen.pressManual')}</option>
-                  <option value="automatic">{t('silkscreen.pressAutomatic')}</option>
-                </Select>
-                <Select
+                </Select>                <Select
                   label={t('silkscreen.blanksSourceLabel')}
                   value={blanksSource}
                   onChange={(e) => setBlanksSource(e.target.value as 'own' | 'customer')}
@@ -345,44 +356,110 @@ export function SilkScreenPage() {
                       </option>
                     ))}
                   </Select>
-                )}
-              </div>
-              <div className="mt-3">
-                <ProfitBreakEvenCard
-                  qty={Math.max(1, Number(goodQty) || 1)}
-                  unitLabel="قطعة"
-                  materialCostTotalEgp={
-                    manualMaterialCost ??
-                    (preview?.variableCostInt !== null &&
-                    preview?.variableCostInt !== undefined &&
-                    preview.variableCostInt > 0
-                      ? fromMoneyInt(preview.variableCostInt).toNumber()
-                      : null)
-                  }
-                  onMaterialCostChange={setManualMaterialCost}
-                  fixedSetupCostEgp={
-                    preview?.fixedCostInt !== null && preview?.fixedCostInt !== undefined
-                      ? fromMoneyInt(preview.fixedCostInt).toNumber()
-                      : 0
-                  }
-                  otherVariableCostTotalEgp={0}
-                  profitPct={profitPct}
-                  onProfitPctChange={setProfitPct}
-                  onApplySellingPrice={handleApplySelling}
-                />
-              </div>
-              <label className="mt-3 flex items-center gap-2 text-xs font-semibold cursor-pointer">
-                <input
-                  type="checkbox"
-                  checked={isRush}
-                  onChange={(e) => setIsRush(e.target.checked)}
-                />
-                <span>{t('silkscreen.rushFlagLabel')}</span>
-              </label>
+                )}              </div>
+            </Section>
+
+            <Section title={t('silkscreen.step2Title')}>
+              <div className="grid grid-cols-2 gap-3">
+                <Input
+                  label={t('silkscreen.goodQtyLabel')}
+                  type="number"
+                  value={goodQty}
+                  onChange={(e) => {
+                    const next = e.target.value
+                    setGoodQty(next)
+                    setSizeRows((rows) =>
+                      applyDistribution(Number(next) || 0, rows.map((r) => ({ size: r.size, pct: r.pct })))
+                    )
+                  }}
+                />                <div className="col-span-2 rounded-lg border border-border p-2.5">
+                  <div className="flex items-center justify-between mb-2">
+                    <span className="text-[12px] font-semibold">{t('silkscreen.sizeMatrixTitle')}</span>
+                    <span className="text-[11.5px] text-text-muted tabular-nums">
+                      {t('silkscreen.distTotal')} <b>{totalPct(sizeRows)}%</b> ·{' '}
+                      {sizeRows.reduce((sum, r) => sum + r.qty, 0)} {t('silkscreen.pieces')}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-4 gap-1.5 text-[11px] text-text-muted mb-1">
+                    <span>{t('silkscreen.sizeCol')}</span>
+                    <span>{t('silkscreen.distPctCol')}</span>
+                    <span>{t('silkscreen.distQtyCol')}</span>
+                    <span />
+                  </div>
+                  {sizeRows.map((row, idx) => (
+                    <div key={`${row.size}-${idx}`} className="grid grid-cols-4 gap-1.5 items-center mb-1">
+                      <Select
+                        value={row.size}
+                        onChange={(e) =>
+                          setSizeRows((rows) =>
+                            rows.map((r, i) => (i === idx ? { ...r, size: e.target.value } : r))
+                          )
+                        }
+                      >
+                        {ALL_SIZES.map((sz) => (
+                          <option key={sz} value={sz}>
+                            {sz}
+                          </option>
+                        ))}
+                      </Select>
+                      <input
+                        type="number"
+                        min={0}
+                        max={100}
+                        value={row.pct}
+                        onChange={(e) =>
+                          setSizeRows((rows) =>
+                            setRowPct(
+                              Number(goodQty) || 0,
+                              rows.map((r) => ({ size: r.size, pct: r.pct })),
+                              idx,
+                              Number(e.target.value) || 0
+                            )
+                          )
+                        }
+                        className="h-[var(--control-h)] w-full px-2 rounded-lg bg-surface border border-border-strong text-sm text-text tabular-nums"
+                      />
+                      <input
+                        type="number"
+                        min={0}
+                        value={row.qty}
+                        onChange={(e) => {
+                          const qty = Number(e.target.value) || 0
+                          setSizeRows((rows) =>
+                            pctsFromQtys(
+                              rows.map((r, i) => ({ size: r.size, qty: i === idx ? qty : r.qty }))
+                            )
+                          )
+                        }}
+                        className="h-[var(--control-h)] w-full px-2 rounded-lg bg-surface border border-border-strong text-sm text-text tabular-nums"
+                      />
+                      <button
+                        type="button"
+                        className="text-[11.5px] text-danger"
+                        onClick={() => setSizeRows((rows) => rows.filter((_, i) => i !== idx))}
+                      >
+                        {t('common.delete')}
+                      </button>
+                    </div>
+                  ))}
+                  <Button
+                    type="button"
+                    size="sm"
+                    variant="secondary"
+                    onClick={() =>
+                      setSizeRows((rows) => [
+                        ...rows,
+                        { size: ALL_SIZES.find((s) => !rows.some((r) => r.size === s)) ?? '2XL', pct: 0, qty: 0 }
+                      ])
+                    }
+                  >
+                    {t('silkscreen.addSizeRow')}
+                  </Button>
+                </div>              </div>
             </Section>
 
             <Section
-              title={t('silkscreen.colorsTitle')}
+              title={t('silkscreen.step3Title')}
               actions={
                 <Button size="sm" variant="secondary" type="button" onClick={addColor}>
                   <Plus className="w-3.5 h-3.5 ml-1" />
@@ -587,36 +664,168 @@ export function SilkScreenPage() {
               </div>
             </Section>
 
-            <Section title={t('silkscreen.sensitivityTitle')}>
-              <div className="grid grid-cols-3 gap-3">
-                <Input
-                  label={t('silkscreen.defectOverrideLabel')}
-                  type="number"
-                  step="0.5"
-                  placeholder="3"
-                  value={defectOverride}
-                  onChange={(e) => setDefectOverride(e.target.value)}
-                />
-                <Input
-                  label={t('silkscreen.inkPriceOverrideLabel')}
-                  type="number"
-                  placeholder="320"
-                  value={inkPriceOverride}
-                  onChange={(e) => setInkPriceOverride(e.target.value)}
-                />
+            <Section title={t('silkscreen.step4Title')}>
+              <div className="grid grid-cols-2 gap-3">
                 <Input
                   label={t('silkscreen.speedOverrideLabel')}
                   type="number"
                   placeholder="140"
                   value={speedOverride}
                   onChange={(e) => setSpeedOverride(e.target.value)}
+                />                <Input
+                  label={t('silkscreen.defectOverrideLabel')}
+                  type="number"
+                  step="0.5"
+                  placeholder="3"
+                  value={defectOverride}
+                  onChange={(e) => setDefectOverride(e.target.value)}
+                />              </div>
+            </Section>
+
+            <Section title={t('silkscreen.step5Title')}>
+              <div className="grid grid-cols-2 gap-3">
+                <Input
+                  label={t('silkscreen.inkPriceOverrideLabel')}
+                  type="number"
+                  placeholder="320"
+                  value={inkPriceOverride}
+                  onChange={(e) => setInkPriceOverride(e.target.value)}
+                />              </div>
+              <div className="mt-3">
+                <ProfitBreakEvenCard
+                  qty={Math.max(1, Number(goodQty) || 1)}
+                  unitLabel="قطعة"
+                  materialCostTotalEgp={
+                    manualMaterialCost ??
+                    (preview?.variableCostInt !== null &&
+                    preview?.variableCostInt !== undefined &&
+                    preview.variableCostInt > 0
+                      ? fromMoneyInt(preview.variableCostInt).toNumber()
+                      : null)
+                  }
+                  onMaterialCostChange={setManualMaterialCost}
+                  fixedSetupCostEgp={
+                    preview?.fixedCostInt !== null && preview?.fixedCostInt !== undefined
+                      ? fromMoneyInt(preview.fixedCostInt).toNumber()
+                      : 0
+                  }
+                  otherVariableCostTotalEgp={0}
+                  profitPct={profitPct}
+                  onProfitPctChange={setProfitPct}
+                  onApplySellingPrice={handleApplySelling}
                 />
               </div>
             </Section>
+
+            <Section title={t('silkscreen.step6Title')}>
+              <label className="mt-3 flex items-center gap-2 text-xs font-semibold cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={isRush}
+                  onChange={(e) => setIsRush(e.target.checked)}
+                />
+                <span>{t('silkscreen.rushFlagLabel')}</span>
+              </label>
+            </Section>
           </div>
 
-          {/* Right: Live Breakdown + Expandable How Calculated + ECharts Cost Curve */}
-          <div className="lg:col-span-6 space-y-4">
+          {/* النتيجة: شريط ثابت + صندوق ربحية + تفصيل التكلفة والموافقة */}
+          <div className="space-y-4">
+            <Section title={t('silkscreen.step7Title')}>
+              <div className="grid grid-cols-2 gap-3">
+                <Input
+                  label={t('silkscreen.sellingPrice')}
+                  type="number"
+                  step="0.5"
+                  value={sellingPrice}
+                  onChange={(e) => setSellingPrice(e.target.value)}
+                />
+              </div>
+            </Section>
+            {/* شريط النتيجة الثابت: أهم ٥ أرقام دايمًا في النص قدام المستخدم */}
+            {preview && (
+              <div className="sticky top-0 z-10 rounded-lg border border-border bg-surface/95 backdrop-blur px-3 py-2">
+                <div className="grid grid-cols-5 gap-2 text-center text-[11px]">
+                  <div>
+                    <div className="text-text-muted">{t('silkscreen.goodQtyLabel')}</div>
+                    <div className="font-bold tabular-nums">{Number(goodQty) || 0}</div>
+                  </div>
+                  <div>
+                    <div className="text-text-muted">{t('silkscreen.stickyUnitCost')}</div>
+                    <div className="font-bold tabular-nums">
+                      {preview.costPerGoodPieceInt !== null
+                        ? fromMoneyInt(preview.costPerGoodPieceInt).toFixed(2)
+                        : '—'}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-text-muted">{t('silkscreen.stickySelling')}</div>
+                    <div className="font-bold tabular-nums">
+                      {Number(sellingPrice) ? Number(sellingPrice).toFixed(2) : '—'}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-text-muted">{t('silkscreen.stickyProfit')}</div>
+                    <div
+                      className={`font-bold tabular-nums ${(preview.profitInt ?? 0) < 0 ? 'text-danger' : 'text-primary'}`}
+                    >
+                      {preview.profitInt !== null ? fromMoneyInt(preview.profitInt).toFixed(2) : '—'}
+                    </div>
+                  </div>
+                  <div>
+                    <div className="text-text-muted">{t('silkscreen.stickyMargin')}</div>
+                    <div className="font-bold tabular-nums">
+                      {preview.profitMarginPctInt !== null
+                        ? `${(preview.profitMarginPctInt / 10000).toFixed(1)}%`
+                        : '—'}
+                    </div>
+                  </div>
+                </div>
+              </div>
+            )}
+
+            {preview && (
+              <div className="rounded-lg border-2 border-primary/40 bg-primary-fixed/30 px-3.5 py-3">
+                <div className="text-[12px] font-bold mb-1">{t('silkscreen.profitBoxTitle')}</div>
+                <p className="text-[12.5px] leading-relaxed">
+                  {preview.costPerGoodPieceInt !== null && Number(sellingPrice) > 0
+                    ? t('silkscreen.profitBoxSentence', {
+                        cost: fromMoneyInt(preview.costPerGoodPieceInt).toFixed(2),
+                        price: Number(sellingPrice).toFixed(2),
+                        unitProfit: (
+                          Number(sellingPrice) - fromMoneyInt(preview.costPerGoodPieceInt).toNumber()
+                        ).toFixed(2),
+                        qty: Number(goodQty) || 0,
+                        totalProfit: fromMoneyInt(preview.profitInt ?? 0).toFixed(2),
+                        margin:
+                          preview.profitMarginPctInt !== null
+                            ? (preview.profitMarginPctInt / 10000).toFixed(1)
+                            : '0'
+                      })
+                    : t('silkscreen.profitBoxEmpty')}
+                </p>
+                <div className="flex flex-wrap items-center gap-2 mt-2">
+                  <Button
+                    type="button"
+                    variant="accent"
+                    size="sm"
+                    disabled={preview.costPerGoodPieceInt === null}
+                    onClick={() => {
+                      if (preview.costPerGoodPieceInt === null) return
+                      const suggested = (
+                        fromMoneyInt(preview.costPerGoodPieceInt).toNumber() / 0.7
+                      ).toFixed(2)
+                      setSellingPrice(suggested)
+                      pushToast('success', `${t('silkscreen.priceApplied')} ${suggested} ج`)
+                    }}
+                  >
+                    {t('approval.applyPrice')}
+                  </Button>
+                  <span className="text-[11px] text-text-muted">{t('silkscreen.applyPriceHint')}</span>
+                </div>
+              </div>
+            )}
+
             {!preview && (
               <Section icon={<Calculator size={15} />} title={t('sewing.summaryTitle')}>
                 <div className="sys-guide">
@@ -818,6 +1027,9 @@ export function SilkScreenPage() {
                   approveDisabledReason={!Number(goodQty) ? t('silkscreen.qtyRequired') : null}
                   onApprove={approveSilkOrder}
                   onOpenOrders={() => setTab('orders')}
+                  onApplyMarginPrice={(_total, perUnit) => {
+                    if (perUnit !== null) setSellingPrice(perUnit.toFixed(2))
+                  }}
                 >
                   <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
                     <Select

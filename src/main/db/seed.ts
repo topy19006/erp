@@ -57,7 +57,14 @@ export function seedDatabaseIfEmpty(sqlite: Database.Database): void {
       ['electricity_cost_per_hr', '25', 'ج.م/ساعة', '0', '500'],
       ['min_profit_margin_pct', '20', '%', '0', '200'],
       ['approval_limit_egp', '25000', 'ج.م', '1000', '1000000'],
-      ['low_stock_alert_days', '7', 'يوم', '1', '90']
+      ['low_stock_alert_days', '7', 'يوم', '1', '90'],
+      ['payroll_absence_basis', '30', '26 | 30 | month | work', null, null],
+      ['payment_terms_default', '30/40/30', 'نسب الدفع المرحلية', null, null],
+      ['quality_clause_text', '', 'شرط فحص الجودة', null, null],
+      ['cogs_mode', 'hybrid', 'estimated | actual | hybrid', null, null],
+      ['size_drop_table', 'S:6.5,M:7.5,L:8.5,XL:9.5,2XL:10.5', 'سقوط الطباعة (سم)', null, null],
+      ['oven_criteria_json', '', 'معايير الفرن (JSON)', null, null],
+      ['document_hidden_sections', '{}', 'أقسام المستندات المخفية (JSON)', null, null]
     ]
     for (const [k, v, u, min, max] of exampleSettings) {
       insertSetting.run(k, v, u, min, max)

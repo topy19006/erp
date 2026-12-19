@@ -50,6 +50,9 @@ const api: IpcApi = {
   getCompanyBranding: () => invoke('system:branding'),
   getSewingPipelineFlow: () => invoke('sewing:pipeline-flow'),
   recordBatchFiveStages: (input) => invoke('sewing:record-batch-five-stages', input),
+  getSewingWorkerCards: (workDate) => invoke('sewing:worker-cards', { workDate }),
+  listEmployeeStageRates: () => invoke('sewing:employee-stage-rates'),
+  saveEmployeeStageRate: (input) => invoke('sewing:save-employee-stage-rate', input),
   listCostMaterials: (department) =>
     invoke('costing:materials', department ? { department } : {}),
   saveCostMaterial: (input) => invoke('costing:save-material', input),
@@ -156,6 +159,9 @@ const api: IpcApi = {
       copies,
       includeTechnical: includeTechnical === true
     }),
+  getSilkPaymentReceipt: (paymentId) => invoke('silkscreen:payment-receipt', { paymentId }),
+  printSilkPaymentReceiptPdf: (paymentId) =>
+    invoke('silkscreen:payment-receipt-pdf', { paymentId }),
   pickSilkDesignImage: () => invoke('silkscreen:pick-design-image'),
   previewDtfCost: (input) => invoke('dtf:preview-cost', input),
   createDtfOrder: (input) => invoke('dtf:create-order', input),

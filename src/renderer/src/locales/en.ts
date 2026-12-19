@@ -939,6 +939,7 @@ export const en = {
       profit_by_order: 'Profit by order',
       profit_by_department: 'Profit by department',
       production_profitability: 'Production order profitability',
+      cogs_summary: 'Cost of goods sold (estimated / actual / hybrid)',
       financial_summary: 'Full financial report',
       top_customers: 'Top customers and profitability',
       monthly_sales: 'Monthly sales and profit',

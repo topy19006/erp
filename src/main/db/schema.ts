@@ -3,6 +3,7 @@ import {
   integer,
   text,
   index,
+  uniqueIndex,
   primaryKey
 } from 'drizzle-orm/sqlite-core'
 
@@ -695,6 +696,23 @@ export const sewingDefectReasons = sqliteTable('sewing_defect_reasons', {
   nameAr: text('name_ar').notNull(),
   isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true)
 })
+
+export const employeeStageRates = sqliteTable(
+  'employee_stage_rates',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    employeeId: integer('employee_id')
+      .notNull()
+      .references(() => employees.id),
+    stage: text('stage').notNull(),
+    pieceRateInt: integer('piece_rate_int').notNull().default(0),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull()
+  },
+  (table) => ({
+    uniq: uniqueIndex('employee_stage_rates_employee_stage').on(table.employeeId, table.stage)
+  })
+)
 
 export const sewingOperationLogs = sqliteTable(
   'sewing_operation_logs',
@@ -2113,6 +2131,24 @@ export const hrAttendanceAdvances = sqliteTable(
   },
   (table) => ({
     monthIdx: index('idx_hr_adj_month').on(table.month)
+  })
+)
+
+export const hrPayrollDebts = sqliteTable(
+  'hr_payroll_debts',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    employeeId: integer('employee_id')
+      .notNull()
+      .references(() => employees.id),
+    originMonth: text('origin_month').notNull(), // YYYY-MM اللي اتولدت فيه المديونية
+    amountInt: integer('amount_int').notNull(),
+    status: text('status').notNull().default('pending'), // pending | settled
+    settledInMonth: text('settled_in_month'),
+    createdAt: text('created_at').notNull()
+  },
+  (table) => ({
+    empIdx: index('idx_hr_payroll_debts_emp').on(table.employeeId, table.status)
   })
 )
 
