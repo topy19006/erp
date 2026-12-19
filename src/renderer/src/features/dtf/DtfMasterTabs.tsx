@@ -61,9 +61,9 @@ export function DtfPrintersTab() {
       <form onSubmit={handleSave} className="grid grid-cols-2 md:grid-cols-4 gap-3 items-end mb-4">
         <Input label={t('common.code')} value={code} onChange={(e) => setCode(e.target.value)} required />
         <Input label={t('common.name')} value={name} onChange={(e) => setName(e.target.value)} required />
-        <Input label="العرض (سم)" type="number" value={widthCm} onChange={(e) => setWidthCm(e.target.value)} />
+        <Input label={t('dtf.widthCmLabel')} type="number" value={widthCm} onChange={(e) => setWidthCm(e.target.value)} />
         <div className="flex gap-2 items-end">
-          <Input label="السرعة م²/س" type="number" step="0.5" value={speedNormal} onChange={(e) => setSpeedNormal(e.target.value)} />
+          <Input label={t('dtf.speedLabel')} type="number" step="0.5" value={speedNormal} onChange={(e) => setSpeedNormal(e.target.value)} />
           <Button type="submit" size="sm">{t('common.save')}</Button>
         </div>
       </form>
@@ -74,10 +74,10 @@ export function DtfPrintersTab() {
             <tr className="border-b border-border text-text-muted">
               <th className="py-2 px-3">{t('common.code')}</th>
               <th className="py-2 px-3">{t('common.name')}</th>
-              <th className="py-2 px-3">العرض</th>
-              <th className="py-2 px-3">السرعة (ق/م/ع)</th>
-              <th className="py-2 px-3">تكلفة/ساعة</th>
-              <th className="py-2 px-3">تكلفة/م²</th>
+              <th className="py-2 px-3">{t('dtf.colWidth')}</th>
+              <th className="py-2 px-3">{t('dtf.colSpeed')}</th>
+              <th className="py-2 px-3">{t('dtf.colCostPerHour')}</th>
+              <th className="py-2 px-3">{t('dtf.colCostPerSqm')}</th>
             </tr>
           </thead>
           <tbody>
@@ -85,7 +85,7 @@ export function DtfPrintersTab() {
               <tr key={p.id} className="border-b border-border/40">
                 <td className="py-2 px-3 font-mono">{p.code}</td>
                 <td className="py-2 px-3 font-semibold">{p.name}</td>
-                <td className="py-2 px-3 tabular-nums">{p.printableWidthCm} سم</td>
+                <td className="py-2 px-3 tabular-nums">{p.printableWidthCm} {t('dtf.cmUnit')}</td>
                 <td className="py-2 px-3 tabular-nums">{p.speedDraftM2Hr} / {p.speedNormalM2Hr} / {p.speedHighM2Hr}</td>
                 <td className="py-2 px-3 tabular-nums">{fromMoneyInt(p.derivedCostPerHourInt).toFixed(2)}</td>
                 <td className="py-2 px-3 tabular-nums font-bold">{fromMoneyInt(p.derivedCostPerM2Int).toFixed(2)}</td>
@@ -113,9 +113,9 @@ export function DtfConsumablesTab() {
             <tr className="border-b border-border text-text-muted">
               <th className="py-2 px-3">{t('common.code')}</th>
               <th className="py-2 px-3">{t('common.name')}</th>
-              <th className="py-2 px-3">النوع</th>
-              <th className="py-2 px-3">السعر الفعلي</th>
-              <th className="py-2 px-3">سعر المل / الجرام</th>
+              <th className="py-2 px-3">{t('dtf.colType')}</th>
+              <th className="py-2 px-3">{t('dtf.colActualPrice')}</th>
+              <th className="py-2 px-3">{t('dtf.colPricePerMlGram')}</th>
             </tr>
           </thead>
           <tbody>
@@ -180,11 +180,11 @@ export function DtfRatesTab() {
           <option value="normal">{t('dtf.qualityNormal')}</option>
           <option value="high">{t('dtf.qualityHigh')}</option>
         </Select>
-        <Input label="CMYK مل/م²" type="number" step="0.5" value={cmyk} onChange={(e) => setCmyk(e.target.value)} />
-        <Input label="أبيض مل/م²" type="number" step="0.5" value={white} onChange={(e) => setWhite(e.target.value)} />
-        <Input label="بودرة جم/م²" type="number" step="0.5" value={powder} onChange={(e) => setPowder(e.target.value)} />
+        <Input label={t('dtf.cmykMl')} type="number" step="0.5" value={cmyk} onChange={(e) => setCmyk(e.target.value)} />
+        <Input label={t('dtf.whiteMl')} type="number" step="0.5" value={white} onChange={(e) => setWhite(e.target.value)} />
+        <Input label={t('dtf.powderG')} type="number" step="0.5" value={powder} onChange={(e) => setPowder(e.target.value)} />
         <div className="flex gap-2 items-end">
-          <Input label="المصدر" value={source} onChange={(e) => setSource(e.target.value)} />
+          <Input label={t('dtf.source')} value={source} onChange={(e) => setSource(e.target.value)} />
           <Button type="submit" size="sm">{t('common.save')}</Button>
         </div>
       </form>
@@ -193,11 +193,11 @@ export function DtfRatesTab() {
         <table className="w-full text-right border-collapse">
           <thead>
             <tr className="border-b border-border text-text-muted">
-              <th className="py-2 px-3">الجودة</th>
-              <th className="py-2 px-3">CMYK مل/م²</th>
-              <th className="py-2 px-3">أبيض مل/م²</th>
-              <th className="py-2 px-3">بودرة جم/م²</th>
-              <th className="py-2 px-3">المصدر</th>
+              <th className="py-2 px-3">{t('dtf.colQuality')}</th>
+              <th className="py-2 px-3">{t('dtf.cmykMl')}</th>
+              <th className="py-2 px-3">{t('dtf.whiteMl')}</th>
+              <th className="py-2 px-3">{t('dtf.powderG')}</th>
+              <th className="py-2 px-3">{t('dtf.source')}</th>
               <th className="py-2 px-3">{t('common.date')}</th>
             </tr>
           </thead>
