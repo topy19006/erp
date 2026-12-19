@@ -8,6 +8,7 @@ import { Input, Select } from '@renderer/components/ui/FormControls'
 import { Badge } from '@renderer/components/ui/Feedback'
 import { Section } from '@renderer/components/ui/Layout'
 import { useToastStore } from '@renderer/components/ui/Toast'
+import { localIsoDate } from '@renderer/lib/format'
 
 export function DtfPricingQuotationsTab() {
   const { t } = useTranslation()
@@ -55,7 +56,7 @@ export function DtfPricingQuotationsTab() {
     return () => clearTimeout(timer)
   }, [customerId, pricingMode, qty, widthCm, heightCm, manualTotal, includeSetupFee, isRush])
 
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localIsoDate()
 
   const handleCreateQuote = async () => {
     try {

@@ -8,6 +8,7 @@ import { Badge } from '@renderer/components/ui/Feedback'
 import { Input } from '@renderer/components/ui/FormControls'
 import { Section } from '@renderer/components/ui/Layout'
 import { useToastStore } from '@renderer/components/ui/Toast'
+import { localIsoDate } from '@renderer/lib/format'
 
 export function AccPartATab() {
   const { t } = useTranslation()
@@ -17,7 +18,7 @@ export function AccPartATab() {
   const periodsQ = useQuery({ queryKey: ['acc-periods'], queryFn: () => window.api.listFiscalPeriods() })
   const boxesQ = useQuery({ queryKey: ['acc-boxes'], queryFn: () => window.api.listCashBoxes() })
 
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localIsoDate()
   const [fromDate, setFromDate] = useState(`${today.slice(0, 4)}-01-01`)
   const [toDate, setToDate] = useState(today)
   const taxQ = useQuery({

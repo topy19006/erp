@@ -18,7 +18,7 @@ import type {
   StyleDto
 } from '@shared/contracts'
 import { fromMoneyInt, fromQtyInt } from '@shared/money'
-import { formatMoney, formatPercent, formatQty } from '@renderer/lib/format'
+import { formatMoney, formatPercent, formatQty, localIsoDate } from '@renderer/lib/format'
 import { Button } from '@renderer/components/ui/Button'
 import { Input, Select } from '@renderer/components/ui/FormControls'
 import { DataTable } from '@renderer/components/ui/DataTable'
@@ -56,8 +56,8 @@ export function SewingPage() {
   const [customerId, setCustomerId] = useState<number>(0)
   const [styleId, setStyleId] = useState<number>(0)
   const [styleVersionId, setStyleVersionId] = useState<number>(0)
-  const [startDate, setStartDate] = useState(new Date().toISOString().slice(0, 10))
-  const [dueDate, setDueDate] = useState(new Date().toISOString().slice(0, 10))
+  const [startDate, setStartDate] = useState(localIsoDate())
+  const [dueDate, setDueDate] = useState(localIsoDate())
   const [notes, setNotes] = useState('')
   const [sellingPrice, setSellingPrice] = useState('')
   const [profitPct, setProfitPct] = useState<number | null>(null)

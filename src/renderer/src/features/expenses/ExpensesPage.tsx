@@ -10,13 +10,14 @@ import { Input, Select } from '@renderer/components/ui/FormControls'
 import { Section } from '@renderer/components/ui/Layout'
 import { PageHeader } from '@renderer/components/ui/PageHeader'
 import { useToastStore } from '@renderer/components/ui/Toast'
+import { localIsoDate } from '@renderer/lib/format'
 
 export function ExpensesPage() {
   const { t } = useTranslation()
   const qc = useQueryClient()
   const pushToast = useToastStore((s) => s.push)
 
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localIsoDate()
   const [month, setMonth] = useState(today.slice(0, 7))
   const [filterDept, setFilterDept] = useState('')
   const [title, setTitle] = useState('')

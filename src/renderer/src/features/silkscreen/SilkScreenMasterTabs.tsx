@@ -8,6 +8,7 @@ import { Input, Select } from '@renderer/components/ui/FormControls'
 import { Badge } from '@renderer/components/ui/Feedback'
 import { Section } from '@renderer/components/ui/Layout'
 import { useToastStore } from '@renderer/components/ui/Toast'
+import { localIsoDate } from '@renderer/lib/format'
 
 export function SilkScreenInksTab() {
   const { t } = useTranslation()
@@ -73,7 +74,7 @@ export function SilkScreenInksTab() {
         fabricType: depFabric,
         gramsPerCm2: Number(depGrams),
         source: depSource,
-        calibratedAt: new Date().toISOString().slice(0, 10),
+        calibratedAt: localIsoDate(),
         notes: ''
       })
       pushToast('success', t('common.saved'))

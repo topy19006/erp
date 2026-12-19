@@ -8,6 +8,7 @@ import { Button } from '@renderer/components/ui/Button'
 import { Badge } from '@renderer/components/ui/Feedback'
 import { Input, Select } from '@renderer/components/ui/FormControls'
 import { Section } from '@renderer/components/ui/Layout'
+import { localIsoDate } from '@renderer/lib/format'
 
 export function LcOrdersTab() {
   const { t } = useTranslation()
@@ -24,7 +25,7 @@ export function LcOrdersTab() {
   const [materialId, setMaterialId] = useRememberedId('lc.order.materialId', materialsQ.data ?? [])
   const [sourceType, setSourceType] = useState<'external' | 'internal'>('external')
   const [priority, setPriority] = useState<'normal' | 'urgent' | 'critical'>('normal')
-  const [dueDate, setDueDate] = useState(new Date(Date.now() + 86400000 * 3).toISOString().slice(0, 10))
+  const [dueDate, setDueDate] = useState(localIsoDate(new Date(Date.now() + 86400000 * 3)))
   const [designName, setDesignName] = useState('')
   const [previewPath, setPreviewPath] = useState('')
   const [widthMm, setWidthMm] = useState('')

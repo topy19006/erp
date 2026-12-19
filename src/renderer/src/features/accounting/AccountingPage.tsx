@@ -22,7 +22,7 @@ import type {
   TrialBalanceRowDto
 } from '@shared/contracts'
 import { fromMoneyInt, toMoneyInt } from '@shared/money'
-import { formatDate, formatMoney } from '@renderer/lib/format'
+import { formatDate, formatMoney, localIsoDate } from '@renderer/lib/format'
 import { Button } from '@renderer/components/ui/Button'
 import { DataTable } from '@renderer/components/ui/DataTable'
 import { Input, Select } from '@renderer/components/ui/FormControls'
@@ -40,15 +40,15 @@ type Tab = 'overview' | 'invoices' | 'journals' | 'accounts' | 'trial' | 'treasu
 type ManualLine = { accountCode: string; debit: string; credit: string }
 
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10)
+  return localIsoDate()
 }
 
 function nextInvoiceNumber(): string {
-  return `INV-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}-${Date.now().toString().slice(-4)}`
+  return `INV-${localIsoDate().replaceAll('-', '')}-${Date.now().toString().slice(-4)}`
 }
 
 function nextJournalNumber(): string {
-  return `JE-${new Date().toISOString().slice(0, 10).replaceAll('-', '')}-${Date.now().toString().slice(-4)}`
+  return `JE-${localIsoDate().replaceAll('-', '')}-${Date.now().toString().slice(-4)}`
 }
 
 const invoiceSchema = z.object({

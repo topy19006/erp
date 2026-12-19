@@ -5,9 +5,10 @@ import { FileDown, FileSpreadsheet, Layers } from 'lucide-react'
 import { Button } from '@renderer/components/ui/Button'
 import { Input, Select } from '@renderer/components/ui/FormControls'
 import { Section } from '@renderer/components/ui/Layout'
+import { localIsoDate } from '@renderer/lib/format'
 
 export function UnifiedExecutiveTab() {
-  const today = new Date().toISOString().slice(0, 10)
+  const today = localIsoDate()
   const [fromDate, setFromDate] = useState(`${today.slice(0, 4)}-01-01`)
   const [toDate, setToDate] = useState(today)
   const [department, setDepartment] = useState('')

@@ -10,6 +10,13 @@ export const ar = {
     unexpected: 'حدث خطأ غير متوقع. أعد المحاولة، وإذا تكرر الخطأ تواصل مع الدعم الفني.'
   },
   common: {
+    code: 'الكود',
+    name: 'الاسم',
+    date: 'التاريخ',
+    status: 'الحالة',
+    error: 'حدث خطأ، حاول مرة أخرى',
+    saved: 'تم الحفظ بنجاح',
+    exportedOk: 'تم التصدير بنجاح',
     search: 'بحث...',
     rows: 'صف',
     noData: 'لا توجد بيانات للعرض',
@@ -42,6 +49,7 @@ export const ar = {
     system: 'النظام'
   },
   shell: {
+    localTime: 'التوقيت المحلي للجهاز',
     toggleSidebar: 'طيّ / توسيع القائمة (Ctrl+B)',
     searchPlaceholder: 'بحث أو انتقال سريع...',
     notifications: 'الإشعارات',
@@ -635,6 +643,8 @@ export const ar = {
     lc: 'قسم القص والنقش'
   },
   productionStatus: {
+    draft: 'مسودة',
+    confirmed: 'مؤكد',
     new: 'جديد',
     in_progress: 'قيد التنفيذ',
     completed: 'مكتمل',
@@ -906,6 +916,7 @@ export const ar = {
     exportPdf: 'PDF'
   },
   costing: {
+    unitPiece: 'قطعة',
     realPricingTitle: 'التسعير الحقيقي من تكلفة المواد ونقطة التعادل (ربح 10% – 100%)',
     materialCost: 'تكلفة المواد الفعلية (ج.م)',
     materialCostPlaceholder: 'أدخل تكلفة المواد...',
@@ -1543,7 +1554,8 @@ export const ar = {
       expense: 'مصروف',
       expense_reversal: 'عكس مصروف',
       payroll: 'استحقاق رواتب',
-      manual_journal: 'قيد يدوي'
+      manual_journal: 'قيد يدوي',
+      stock_movement: 'حركة مخزون'
     },
     issuedOk: 'تم إصدار الفاتورة وترحيل القيد بنجاح',
     paidOk: 'تم تسجيل الدفعة وترحيل القيد بنجاح',
@@ -1775,7 +1787,10 @@ export const ar = {
       inventory_valuation: 'تقييم المخزون',
       receivables: 'مديونيات العملاء',
       productivity: 'إنتاجية العمال',
-      piecework: 'حساب القطعة (Piecework)'
+      piecework: 'حساب القطعة (Piecework)',
+      stock_by_location: 'المخزون حسب الموقع',
+      stock_by_owner: 'المخزون حسب الملكية',
+      custody_reconciliation: 'تسوية عهدة خامات العملاء'
     },
     col: {
       orderNumber: 'رقم الأمر',

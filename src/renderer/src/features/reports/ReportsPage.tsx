@@ -7,7 +7,7 @@ import { Download, FileSpreadsheet } from 'lucide-react'
 import { DEPARTMENTS, REPORT_TYPES, type Department, type ReportType } from '@shared/constants'
 import type { ReportCellValue, ReportColumn } from '@shared/contracts'
 import { fromMoneyInt } from '@shared/money'
-import { formatMoney, formatPercent, formatQty } from '@renderer/lib/format'
+import { formatMoney, formatPercent, formatQty, localIsoDate } from '@renderer/lib/format'
 import { Button } from '@renderer/components/ui/Button'
 import { DataTable } from '@renderer/components/ui/DataTable'
 import { Input, Select } from '@renderer/components/ui/FormControls'
@@ -18,13 +18,13 @@ import { useUiPrefsStore } from '@renderer/stores/uiPrefsStore'
 import { UnifiedExecutiveTab } from './UnifiedExecutiveTab'
 
 function todayIso(): string {
-  return new Date().toISOString().slice(0, 10)
+  return localIsoDate()
 }
 
 function daysAgoIso(days: number): string {
   const d = new Date()
   d.setDate(d.getDate() - days)
-  return d.toISOString().slice(0, 10)
+  return localIsoDate(d)
 }
 
 /** Read a CSS custom-property value from :root */

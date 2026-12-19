@@ -6,6 +6,7 @@ import {
   BarChart3,
   Bell,
   BookOpen,
+  Clock,
   Boxes,
   Columns3,
   DatabaseBackup,
@@ -42,8 +43,33 @@ import {
 import { Badge } from '@renderer/components/ui/Feedback'
 import { Icon } from '@renderer/components/ui/Icon'
 import { Popover, Tooltip } from '@renderer/components/ui/Overlay'
-import { formatDateTime } from '@renderer/lib/format'
+import { formatClock, formatDateTime, localIsoDate } from '@renderer/lib/format'
 import { useUiPrefsStore } from '@renderer/stores/uiPrefsStore'
+
+/** Live wall-clock in the device time zone, refreshed every second. */
+function LiveClock() {
+  const { t } = useTranslation()
+  const [now, setNow] = useState(() => new Date())
+
+  useEffect(() => {
+    const id = window.setInterval(() => setNow(new Date()), 1000)
+    return () => window.clearInterval(id)
+  }, [])
+
+  return (
+    <div
+      title={t('shell.localTime')}
+      aria-label={t('shell.localTime')}
+      className="hidden lg:flex items-center gap-1.5 h-7 px-2.5 rounded-full bg-surface-muted/50 border border-border text-xs text-text-muted tabular-nums"
+    >
+      <Icon icon={Clock} size={13} className="text-text-subtle shrink-0" />
+      <span dir="ltr">{formatClock(now)}</span>
+      <span className="text-text-subtle" dir="ltr">
+        {localIsoDate(now)}
+      </span>
+    </div>
+  )
+}
 
 interface AppShellProps {
   session: AppSessionInfo
@@ -297,6 +323,7 @@ export function AppShell({ session, license, onLogout, children }: AppShellProps
 
         {/* Utilities + Window Controls */}
         <div className="flex items-center gap-1 shrink-0">
+          <LiveClock />
           <div
             title={t('app.lastBackup', { time: lastBackupText })}
             className="hidden xl:flex items-center gap-1.5 h-7 px-2.5 rounded-full bg-surface-muted/50 border border-border text-xs text-text-muted tabular-nums"

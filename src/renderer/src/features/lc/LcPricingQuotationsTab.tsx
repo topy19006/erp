@@ -8,6 +8,7 @@ import { Button } from '@renderer/components/ui/Button'
 import { Badge } from '@renderer/components/ui/Feedback'
 import { Input, Select } from '@renderer/components/ui/FormControls'
 import { Section } from '@renderer/components/ui/Layout'
+import { localIsoDate } from '@renderer/lib/format'
 
 export function LcPricingQuotationsTab() {
   const { t } = useTranslation()
@@ -30,7 +31,7 @@ export function LcPricingQuotationsTab() {
   const [isRush, setIsRush] = useState(false)
   const [isSpecial, setIsSpecial] = useState(false)
   const [designName, setDesignName] = useState(t('lc.defaultQuoteName'))
-  const [validUntil, setValidUntil] = useState(new Date(Date.now() + 86400000 * 7).toISOString().slice(0, 10))
+  const [validUntil, setValidUntil] = useState(localIsoDate(new Date(Date.now() + 86400000 * 7)))
   const [priceRes, setPriceRes] = useState<Awaited<ReturnType<typeof window.api.calculateLcCommercialPrice>> | null>(null)
   const [msg, setMsg] = useState<string | null>(null)
 
