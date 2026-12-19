@@ -135,7 +135,7 @@ export function getDtfReportData(
       designAreaX10000: number
     }>
     const filmPriceRow = sqlite
-      .prepare(`SELECT fallback_unit_cost_int AS priceInt FROM dtf_consumables WHERE kind = 'film' LIMIT 1`)
+      .prepare(`SELECT unit_cost_int AS priceInt FROM v_dtf_consumable_price WHERE consumable_id = (SELECT id FROM dtf_consumables WHERE kind = 'film' LIMIT 1)`)
       .get() as { priceInt: number } | undefined
     const filmPriceEgp = fromMoneyInt(filmPriceRow?.priceInt ?? 450000).toNumber()
 

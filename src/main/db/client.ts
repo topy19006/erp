@@ -2,6 +2,7 @@ import Database from 'better-sqlite3'
 import { drizzle, type BetterSQLite3Database } from 'drizzle-orm/better-sqlite3'
 import { toMoneyInt, toQtyInt } from '@shared/money'
 import * as schema from './schema'
+import { linkCostCatalog } from './costCatalogMigration'
 
 export type AppDb = BetterSQLite3Database<typeof schema>
 
@@ -2798,9 +2799,37 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
       created_by INTEGER
     );
     CREATE UNIQUE INDEX IF NOT EXISTS idx_cost_snapshots_ref ON cost_snapshots(ref_type, ref_id);
+
+    CREATE TABLE IF NOT EXISTS cost_material_links (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      department TEXT NOT NULL,
+      source_table TEXT NOT NULL,
+      source_id INTEGER NOT NULL,
+      material_id INTEGER NOT NULL REFERENCES cost_materials(id),
+      created_at TEXT NOT NULL,
+      UNIQUE(source_table, source_id)
+    );
+
+    CREATE VIEW IF NOT EXISTS v_lc_material_price AS
+    SELECT m.id AS material_id,
+           COALESCE(cm.unit_price_int, m.fallback_unit_cost_int) AS unit_cost_int
+    FROM lc_materials m
+    LEFT JOIN cost_material_links l ON l.source_table = 'lc_materials' AND l.source_id = m.id
+    LEFT JOIN cost_materials cm ON cm.id = l.material_id AND cm.is_active = 1;
+
+    CREATE VIEW IF NOT EXISTS v_dtf_consumable_price AS
+    SELECT c.id AS consumable_id,
+           COALESCE(
+             cm.unit_price_int * (CASE WHEN c.kind = 'film' THEN c.roll_length_m ELSE c.unit_volume_ml_or_g END),
+             c.fallback_unit_cost_int
+           ) AS unit_cost_int
+    FROM dtf_consumables c
+    LEFT JOIN cost_material_links l ON l.source_table = 'dtf_consumables' AND l.source_id = c.id
+    LEFT JOIN cost_materials cm ON cm.id = l.material_id AND cm.is_active = 1;
   `)
 
   seedCostCatalog(sqlite)
+  linkCostCatalog(sqlite)
 
   const rpCount = (sqlite.prepare(`SELECT COUNT(*) AS cnt FROM role_permissions`).get() as { cnt: number }).cnt
   if (rpCount === 0) {

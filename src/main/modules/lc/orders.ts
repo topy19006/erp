@@ -314,7 +314,7 @@ export function issueLcOrderMaterial(
   const lines = sqlite
     .prepare(
       `SELECT l.owner_type AS ownerType, l.est_material_qty_x100 AS estQtyX100,
-              m.fallback_unit_cost_int AS unitCostInt
+              (SELECT unit_cost_int FROM v_lc_material_price WHERE material_id = m.id) AS unitCostInt
        FROM lc_order_lines l
        JOIN lc_materials m ON m.id = l.material_id
        WHERE l.production_order_id = ?`

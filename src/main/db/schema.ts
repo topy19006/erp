@@ -2287,3 +2287,18 @@ export const costSnapshots = sqliteTable(
     refIdx: index('idx_cost_snapshots_ref').on(table.refType, table.refId)
   })
 )
+
+/** ربط جدول أسعار قديم في قسم بخامة في الكتالوج الموحّد. */
+export const costMaterialLinks = sqliteTable(
+  'cost_material_links',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    department: text('department').notNull(),
+    sourceTable: text('source_table').notNull(),
+    sourceId: integer('source_id').notNull(),
+    materialId: integer('material_id')
+      .notNull()
+      .references(() => costMaterials.id),
+    createdAt: text('created_at').notNull()
+  }
+)

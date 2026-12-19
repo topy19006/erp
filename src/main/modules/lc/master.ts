@@ -192,7 +192,7 @@ export function listLcMaterials(sqlite: Database.Database): LcMaterialDto[] {
       `SELECT m.id, m.sku, m.name, m.category, m.item_id AS itemId,
               m.format_type AS formatType, m.thickness_mm_x10 AS thickX10,
               m.width_mm AS widthMm, m.length_mm AS lengthMm,
-              m.color_finish AS colorFinish, m.fallback_unit_cost_int AS fallbackInt,
+              m.color_finish AS colorFinish, m.fallback_unit_cost_int AS fallbackInt, (SELECT unit_cost_int FROM v_lc_material_price WHERE material_id = m.id) AS catalogInt,
               i.avg_cost_int AS itemCostInt, m.is_example AS isExample
        FROM lc_materials m
        LEFT JOIN items i ON i.id = m.item_id
@@ -210,6 +210,7 @@ export function listLcMaterials(sqlite: Database.Database): LcMaterialDto[] {
     lengthMm: number
     colorFinish: string
     fallbackInt: number
+    catalogInt: number | null
     itemCostInt: number | null
     isExample: number
   }>
@@ -225,7 +226,7 @@ export function listLcMaterials(sqlite: Database.Database): LcMaterialDto[] {
     widthMm: r.widthMm,
     lengthMm: r.lengthMm,
     colorFinish: r.colorFinish,
-    effectiveUnitCostInt: r.itemCostInt && r.itemCostInt > 0 ? r.itemCostInt : r.fallbackInt,
+    effectiveUnitCostInt: r.catalogInt && r.catalogInt > 0 ? r.catalogInt : r.itemCostInt && r.itemCostInt > 0 ? r.itemCostInt : r.fallbackInt,
     isExample: Boolean(r.isExample)
   }))
 }

@@ -456,19 +456,14 @@ export interface SilkCalculatorLookupRequest {
  * الكتالوج هو المرجع لسعر الحبر، ومحرك السلك سكرين بيقرأ منه بدل رقم ثابت في الكود.
  */
 function catalogInkPricePerKg(sqlite: Database.Database, inkTypeId: number): number | null {
-  const ink = sqlite.prepare(`SELECT name FROM silk_ink_types WHERE id = ?`).get(inkTypeId) as
-    | { name: string }
-    | undefined
-  if (!ink) return null
-  const token = ink.name.split(/[\s(]/).filter(Boolean)[0]
-  if (!token) return null
   const row = sqlite
     .prepare(
-      `SELECT unit_price_int AS priceInt FROM cost_materials
-       WHERE department = 'silk_screen' AND is_active = 1 AND name_ar LIKE ?
-       ORDER BY id LIMIT 1`
+      `SELECT cm.unit_price_int AS priceInt
+       FROM cost_material_links l
+       JOIN cost_materials cm ON cm.id = l.material_id
+       WHERE l.source_table = 'silk_ink_types' AND l.source_id = ? AND cm.is_active = 1`
     )
-    .get('%' + token + '%') as { priceInt: number } | undefined
+    .get(inkTypeId) as { priceInt: number } | undefined
   return row ? new Decimal(row.priceInt).div(MONEY_SCALE).toNumber() : null
 }
 
