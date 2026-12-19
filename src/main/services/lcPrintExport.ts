@@ -1,3 +1,4 @@
+import { PRINT_PAGE_CSS } from './printShell'
 import type Database from 'better-sqlite3'
 import { writeFile } from 'fs/promises'
 import { writeAuditLog } from '@main/services/audit'
@@ -85,7 +86,7 @@ export function renderLcTechnicianSheetHtml(data: LcTechnicianSheetDto): string 
 <html lang="ar" dir="rtl">
 <head>
 <meta charset="utf-8" />
-<style>
+<style>${PRINT_PAGE_CSS}
   @page { size: A4; margin: 10mm; }
   body { font-family: 'Cairo', 'Segoe UI', Tahoma, sans-serif; color: #0f172a; font-size: 11px; margin: 0; }
   .header { display: flex; justify-content: space-between; align-items: center; border-bottom: 2px solid #0f172a; padding-bottom: 8px; margin-bottom: 10px; }

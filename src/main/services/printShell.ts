@@ -106,8 +106,11 @@ export const PRINT_CSS = `
     padding: 5px 8px;
     text-align: right;
     vertical-align: top;
+    font-size: 13px;
     font-variant-numeric: tabular-nums;
   }
+  /* الأرقام والمبالغ: خط أكبر وأثقل — ٥ و٠ في العربي-هندي بيتلخبطوا في الحجم الصغير */
+  td.num { font-size: 13.5px; font-weight: 700; }
   th { background: #e2e8f0; font-weight: 700; }
   tbody tr:nth-child(even) td { background: #f8fafc; }
   tfoot td { background: #f1f5f9; font-weight: 700; }
@@ -119,6 +122,20 @@ export const PRINT_CSS = `
   .sign-box { flex: 1; border: 1px solid #94a3b8; border-radius: 4px; padding: 6px; }
   .sign-box .lbl { font-size: 10.5px; color: #4b5563; }
   .sign-box .line { height: 34px; }
+`
+
+/**
+ * القواعد البنيوية بس (من غير ألوان أو خطوط) — بتتحقن في مطبوعات الأقسام
+ * اللي عندها HTML خاص بيها، عشان كل الورق يلتزم بنفس قواعد A4.
+ */
+export const PRINT_PAGE_CSS = `
+  @page { size: A4; margin: 12mm; }
+  body { direction: rtl; }
+  thead { display: table-header-group; }
+  tfoot { display: table-footer-group; }
+  tr { break-inside: avoid; page-break-inside: avoid; }
+  h1, h2, h3 { break-after: avoid; page-break-after: avoid; }
+  td, th { vertical-align: top; font-variant-numeric: tabular-nums; }
 `
 
 /** رأس المستند: اسم الشركة والعنوان واللوجو. */
@@ -173,7 +190,12 @@ export function printTable(rows: string[][], opts: { footRows?: number } = {}): 
   const foot = footCount > 0 ? rows.slice(bodyEnd) : []
 
   const cells = (row: string[], tag: 'th' | 'td'): string =>
-    Array.from({ length: cols }, (_, i) => `<${tag}>${printText(row[i] ?? '')}</${tag}>`).join('')
+    Array.from({ length: cols }, (_, i) => {
+      const raw = String(row[i] ?? '').trim()
+      // أرقام ومبالغ: عريضة وواضحة، عشان ٥ ما تتقريش ٠
+      const numeric = tag === 'td' && raw !== '' && /^[\d٠-٩][\d٠-٩.,\/\s-]*$/.test(raw)
+      return `<${tag}${numeric ? ' class="num"' : ''}>${printText(raw)}</${tag}>`
+    }).join('')
 
   return `<table>
     <thead><tr>${cells(head, 'th')}</tr></thead>
