@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="86" height="97.5" viewBox="0 0 86 97.5" version="1.1">
+<g id="surface36">
+<path style=" stroke:none;fill-rule:nonzero;fill:rgb(4.313725%,47.843137%,34.117647%);fill-opacity:1;" d="M 43 4.75 L 82 26.75 L 43 48.75 L 4 26.75 Z M 43 4.75 "/>
+<path style="fill:none;stroke-width:8;stroke-linecap:butt;stroke-linejoin:miter;stroke:rgb(4.313725%,47.843137%,34.117647%);stroke-opacity:1;stroke-miterlimit:6;" d="M 50 6 L 89 28 L 89 72 L 50 94 L 11 72 L 11 28 Z M 50 6 " transform="matrix(1,0,0,1,-7,-1.25)"/>
+<path style="fill:none;stroke-width:8;stroke-linecap:butt;stroke-linejoin:miter;stroke:rgb(4.313725%,47.843137%,34.117647%);stroke-opacity:1;stroke-miterlimit:6;" d="M 11 28 L 50 50 L 89 28 " transform="matrix(1,0,0,1,-7,-1.25)"/>
+<path style="fill:none;stroke-width:8;stroke-linecap:butt;stroke-linejoin:miter;stroke:rgb(4.313725%,47.843137%,34.117647%);stroke-opacity:1;stroke-miterlimit:6;" d="M 50 50 L 50 94 " transform="matrix(1,0,0,1,-7,-1.25)"/>
+</g>
+</svg>
