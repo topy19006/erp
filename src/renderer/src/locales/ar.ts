@@ -469,6 +469,7 @@ export const ar = {
   },
   nav: {
     workCenters: 'مراكز العمل',
+    workshopFloor: 'أرض الورشة',
     costing: 'الخامات والتكلفة',
     invoices: 'الفواتير',
     dashboard: 'لوحة التحكم',
@@ -2131,6 +2132,157 @@ export const ar = {
       sewing: 'خياطة',
       embroidery: 'تطريز',
       finishing: 'تشطيب'
+    }
+  },
+  floor: {
+    title: 'أرض الورشة',
+    subtitle: 'أمر التشغيل بيمشي على مسار واضح من المسودة للتسليم، ومفيش تشغيل قبل موافقة مسجّلة، والمواد والوقت بيتسجلوا على الأمر نفسه.',
+    loadError: 'تعذر تحميل لوحة الإنتاج',
+    selectOrder: 'اختر أمر تشغيل',
+    needOrder: 'اختار أمر تشغيل الأول عشان تسجل عليه.',
+    statusUpdated: 'حالة الأمر اتحدّثت',
+    tabs: {
+      board: 'لوحة الإنتاج',
+      orders: 'أوامر التشغيل',
+      materials: 'صرف المواد',
+      tickets: 'تذاكر الوقت',
+      variance: 'الفعلي مقابل المقدّر'
+    },
+    kpi: {
+      overdue: 'أوامر متأخرة',
+      overdueSub: 'فات تاريخ تسليمها ولسه مفتوحة',
+      onMachine: 'على الماكينة',
+      onMachineSub: 'شغال عليها دلوقتي',
+      waitingMaterials: 'مستنية مواد',
+      waitingMaterialsSub: 'المواد المصروفة أقل من المقدّر',
+      finishing: 'في التشطيب',
+      finishingSub: 'خلصت الطباعة ومستنية التسليم'
+    },
+    board: {
+      overdueTitle: 'متأخر',
+      overdueHint: 'أوامر فات معادها ولسه مفتوحة — ابدأ بيهم.',
+      onMachineTitle: 'على الماكينة الآن',
+      onMachineHint: 'الأوامر اللي بتتشغّل حالياً.',
+      waitingTitle: 'مستني مواد',
+      waitingHint: 'المصروف من المخزن أقل من المقدّر — راجع إذن الصرف.',
+      finishingTitle: 'تشطيب',
+      finishingHint: 'خلصت ومستنية التسليم للعميل.',
+      empty: 'مفيش أوامر في الخانة دي',
+      daysLate: 'متأخر {{days}} يوم',
+      issuedPct: 'اتصرف {{pct}}٪ من المواد',
+      waitingNoIssue: 'لسه مفيش صرف مواد',
+      waitingShortfall: 'الصرف ناقص'
+    },
+    status: {
+      draft: 'مسودة',
+      approved: 'معتمد',
+      on_machine: 'على الماكينة',
+      finishing: 'تشطيب',
+      delivered: 'مسلَّم',
+      cancelled: 'ملغي'
+    },
+    orders: {
+      title: 'أوامر التشغيل',
+      hint: 'اضغط على الأمر تشوف مساره وموافقته وتكلفته الفعلية.',
+      searchPlaceholder: 'رقم الأمر أو العميل',
+      empty: 'مفيش أوامر تشغيل'
+    },
+    actions: {
+      approve: 'اعتماد',
+      start: 'ابدأ التشغيل',
+      finish: 'خلصت — تشطيب',
+      deliver: 'تسليم',
+      backToMachine: 'رجوع للماكينة',
+      cancel: 'إلغاء الأمر',
+      revoke: 'إلغاء الموافقة',
+      close: 'إغلاق الأمر'
+    },
+    approval: {
+      title: 'الموافقة قبل التشغيل',
+      hint: 'مفيش أمر بيبدأ على الماكينة قبل موافقة مسجّلة باسم المعتمد وتاريخه.',
+      none: 'مفيش موافقة مسجّلة',
+      saved: 'الموافقة اتسجلت',
+      revoked: 'الموافقة اتلغت',
+      approved: 'معتمد',
+      notApproved: 'من غير موافقة',
+      type: 'نوع الموافقة',
+      customer: 'موافقة العميل',
+      manager: 'اعتماد المدير',
+      approverName: 'اسم المعتمد',
+      note: 'ملاحظة',
+      save: 'تسجيل الموافقة',
+      inactive: 'ملغية'
+    },
+    timeline: {
+      title: 'مسار الأمر',
+      hint: 'كل حركة مسجّلة بمين عملها وامتى.',
+      empty: 'لسه مفيش حركات على الأمر'
+    },
+    drawer: {
+      title: 'تفاصيل الأمر',
+      qty: 'الكمية'
+    },
+    materials: {
+      title: 'صرف المواد للأمر',
+      hint: 'الإذن بيربط المخزون بالأمر، وبعد الترحيل التكلفة الفعلية بتتقارن بالمقدّرة.',
+      summary: 'المصروف الفعلي {{issued}} ج · المقدّر {{estimated}} ج · {{pct}}٪ من المقدّر',
+      issueDate: 'تاريخ الصرف',
+      item: 'الصنف',
+      qty: 'الكمية',
+      ownerType: 'ملكية الخامة',
+      own: 'خامة المصنع',
+      customer: 'أمانة العميل',
+      addLine: 'إضافة بند',
+      createIssue: 'إنشاء إذن الصرف',
+      created: 'إذن الصرف اتفتح — رحّله عشان يخصم من المخزون',
+      empty: 'مفيش أذون صرف على الأمر',
+      posted: 'الإذن اترحّل واتخصم من المخزون',
+      post: 'ترحيل',
+      cancelIssue: 'إلغاء الإذن',
+      cancelled: 'الإذن اتلغى',
+      actual: 'التكلفة الفعلية',
+      units: 'وحدة',
+      status: {
+        draft: 'معلّق',
+        posted: 'مُرحّل',
+        cancelled: 'ملغي'
+      }
+    },
+    tickets: {
+      title: 'تذاكر وقت العمالة',
+      hint: 'سجّل وقت كل عامل على الأمر، والزمن الفعلي بيتقارن بالمقدّر من الوصفة.',
+      summary: 'المقدّر {{estimated}} دقيقة · الفعلي {{actual}} دقيقة · {{pct}}٪ من المقدّر',
+      worker: 'العامل',
+      stage: 'المرحلة',
+      date: 'التاريخ',
+      minutes: 'الدقائق',
+      pieces: 'القطع',
+      hourlyCost: 'تكلفة الساعة',
+      pieceRate: 'سعر القطعة',
+      add: 'تسجيل التذكرة',
+      saved: 'التذكرة اتسجلت',
+      deleted: 'التذكرة اتحذفت',
+      empty: 'مفيش تذاكر وقت على الأمر',
+      cost: 'تكلفة العمالة'
+    },
+    variance: {
+      title: 'الفعلي مقابل المقدّر',
+      hint: 'بعد التشطيب بيتقفل الأمر بالتكلفة الفعلية والفرق.',
+      hintLong: 'مقارنة المقدّر في دفتر الأمر بالمواد المصروفة وتذاكر الوقت، والفرق ونسبته لكل بند.',
+      bucket: 'البند',
+      estimated: 'المقدّر',
+      actual: 'الفعلي',
+      variance: 'الفرق',
+      pct: 'النسبة',
+      total: 'الإجمالي',
+      materials: 'مواد',
+      labor: 'عمالة',
+      other: 'بنود أخرى',
+      issuesCount: 'أذون صرف: {{count}}',
+      ticketsCount: 'تذاكر وقت: {{count}}',
+      isClosed: 'الأمر مقفول',
+      notClosed: 'لسه مفتوح',
+      closed: 'الأمر اتقفل بالتكلفة الفعلية'
     }
   },
 } as const

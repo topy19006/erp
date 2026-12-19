@@ -1080,4 +1080,155 @@ export const en = {
       finishing: 'Finishing'
     }
   },
+  floor: {
+    title: 'Workshop floor',
+    subtitle: 'A production order follows one clear path from draft to delivery. Nothing starts before a recorded approval, and materials and time are booked against the order itself.',
+    loadError: 'Could not load the production board',
+    selectOrder: 'Select a production order',
+    needOrder: 'Pick a production order first.',
+    statusUpdated: 'Order status updated',
+    tabs: {
+      board: 'Production board',
+      orders: 'Production orders',
+      materials: 'Material issue',
+      tickets: 'Time tickets',
+      variance: 'Actual vs estimated'
+    },
+    kpi: {
+      overdue: 'Overdue orders',
+      overdueSub: 'Past the due date and still open',
+      onMachine: 'On the machine',
+      onMachineSub: 'Running right now',
+      waitingMaterials: 'Waiting for materials',
+      waitingMaterialsSub: 'Issued below the estimated value',
+      finishing: 'In finishing',
+      finishingSub: 'Printed and waiting for delivery'
+    },
+    board: {
+      overdueTitle: 'Overdue',
+      overdueHint: 'Past the due date and still open — start here.',
+      onMachineTitle: 'On the machine now',
+      onMachineHint: 'Orders currently running.',
+      waitingTitle: 'Waiting for materials',
+      waitingHint: 'Issued value is below the estimate — check the issue note.',
+      finishingTitle: 'Finishing',
+      finishingHint: 'Done and waiting for delivery.',
+      empty: 'Nothing in this column',
+      daysLate: '{{days}} days late',
+      issuedPct: '{{pct}}% of materials issued',
+      waitingNoIssue: 'Nothing issued yet',
+      waitingShortfall: 'Issue is short'
+    },
+    status: {
+      draft: 'Draft',
+      approved: 'Approved',
+      on_machine: 'On the machine',
+      finishing: 'Finishing',
+      delivered: 'Delivered',
+      cancelled: 'Cancelled'
+    },
+    orders: {
+      title: 'Production orders',
+      hint: 'Open an order to see its path, approval and actual cost.',
+      searchPlaceholder: 'Order number or customer',
+      empty: 'No production orders'
+    },
+    actions: {
+      approve: 'Approve',
+      start: 'Start production',
+      finish: 'Done — finishing',
+      deliver: 'Deliver',
+      backToMachine: 'Back to machine',
+      cancel: 'Cancel order',
+      revoke: 'Revoke approval',
+      close: 'Close order'
+    },
+    approval: {
+      title: 'Approval before production',
+      hint: 'No order starts on the machine before an approval is recorded with the approver name and date.',
+      none: 'No approval recorded',
+      saved: 'Approval recorded',
+      revoked: 'Approval revoked',
+      approved: 'Approved',
+      notApproved: 'Not approved',
+      type: 'Approval type',
+      customer: 'Customer approval',
+      manager: 'Manager approval',
+      approverName: 'Approver name',
+      note: 'Note',
+      save: 'Record approval',
+      inactive: 'Revoked'
+    },
+    timeline: {
+      title: 'Order timeline',
+      hint: 'Every move records who did it and when.',
+      empty: 'No movements yet'
+    },
+    drawer: {
+      title: 'Order details',
+      qty: 'Quantity'
+    },
+    materials: {
+      title: 'Issue materials to the order',
+      hint: 'The issue note links stock to the order; once posted, the actual cost is compared with the estimate.',
+      summary: 'Issued {{issued}} EGP against an estimate of {{estimated}} EGP ({{pct}}%)',
+      issueDate: 'Issue date',
+      item: 'Item',
+      qty: 'Quantity',
+      ownerType: 'Material ownership',
+      own: 'Factory material',
+      customer: 'Customer custody',
+      addLine: 'Add line',
+      createIssue: 'Create issue note',
+      created: 'Issue note created — post it to deduct stock',
+      empty: 'No issue notes for this order',
+      posted: 'Issue note posted and stock deducted',
+      post: 'Post',
+      cancelIssue: 'Cancel note',
+      cancelled: 'Issue note cancelled',
+      actual: 'Actual cost',
+      units: 'unit',
+      status: {
+        draft: 'Draft',
+        posted: 'Posted',
+        cancelled: 'Cancelled'
+      }
+    },
+    tickets: {
+      title: 'Labour time tickets',
+      hint: 'Log each worker time on the order; actual time is compared with the recipe estimate.',
+      summary: 'Estimated {{estimated}} min · actual {{actual}} min · {{pct}}% of estimate',
+      worker: 'Worker',
+      stage: 'Stage',
+      date: 'Date',
+      minutes: 'Minutes',
+      pieces: 'Pieces',
+      hourlyCost: 'Hourly cost',
+      pieceRate: 'Piece rate',
+      add: 'Record ticket',
+      saved: 'Ticket recorded',
+      deleted: 'Ticket deleted',
+      empty: 'No time tickets for this order',
+      cost: 'Labour cost'
+    },
+    variance: {
+      title: 'Actual vs estimated',
+      hint: 'After finishing, the order closes with its actual cost and variance.',
+      hintLong: 'Compares the order cost lines estimate with issued materials and time tickets, per bucket.',
+      bucket: 'Bucket',
+      estimated: 'Estimated',
+      actual: 'Actual',
+      variance: 'Variance',
+      pct: 'Percent',
+      total: 'Total',
+      materials: 'Materials',
+      labor: 'Labour',
+      other: 'Other',
+      issuesCount: 'Issue notes: {{count}}',
+      ticketsCount: 'Time tickets: {{count}}',
+      isClosed: 'Order is closed',
+      notClosed: 'Still open',
+      closed: 'Order closed with its actual cost'
+    }
+  },
 }

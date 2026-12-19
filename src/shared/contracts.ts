@@ -1,4 +1,20 @@
 import { z } from 'zod'
+import type {
+  FloorBoardDto,
+  MaterialIssueDto,
+  OrderFloorDetailDto,
+  OrderVarianceDto,
+  ProductionApprovalDto,
+  TimeTicketDto
+} from './productionFloorContracts'
+import {
+  CloseOrderInput,
+  CreateMaterialIssueInput,
+  CreateTimeTicketInput,
+  FloorTransitionInput,
+  RecordOrderApprovalInput,
+  RevokeOrderApprovalInput
+} from './productionFloorContracts'
 import {
   BOM_GROUPS,
   DEPARTMENTS,
@@ -2334,6 +2350,21 @@ export interface IpcApi {
   updateProductionOrderActualCost: (input: z.infer<typeof UpdateActualCostSchema>) => Promise<ProductionOrderDto>
   printProductionJobCard: (orderId: number) => Promise<ExportResult>
   transitionProductionOrderStatus: (orderId: number, nextStatus: ProductionStatus) => Promise<ProductionOrderDto>
+  getFloorBoard: () => Promise<FloorBoardDto>
+  getFloorOrderDetail: (orderId: number) => Promise<OrderFloorDetailDto>
+  transitionFloorStatus: (input: z.infer<typeof FloorTransitionInput>) => Promise<OrderFloorDetailDto>
+  recordFloorApproval: (input: z.infer<typeof RecordOrderApprovalInput>) => Promise<OrderFloorDetailDto>
+  revokeFloorApproval: (input: z.infer<typeof RevokeOrderApprovalInput>) => Promise<{ revoked: boolean }>
+  listFloorIssues: (orderId: number) => Promise<MaterialIssueDto[]>
+  createFloorIssue: (input: z.infer<typeof CreateMaterialIssueInput>) => Promise<MaterialIssueDto>
+  postFloorIssue: (issueId: number) => Promise<MaterialIssueDto>
+  cancelFloorIssue: (issueId: number) => Promise<MaterialIssueDto>
+  listFloorTickets: (orderId: number) => Promise<TimeTicketDto[]>
+  createFloorTicket: (input: z.infer<typeof CreateTimeTicketInput>) => Promise<TimeTicketDto>
+  deleteFloorTicket: (ticketId: number) => Promise<{ deleted: boolean; orderId: number }>
+  getFloorVariance: (orderId: number) => Promise<OrderVarianceDto>
+  closeFloorOrder: (input: z.infer<typeof CloseOrderInput>) => Promise<OrderVarianceDto>
+  listFloorApprovals: (orderId: number) => Promise<ProductionApprovalDto[]>
   listExpenses: (month?: string) => Promise<ExpenseDto[]>
   createExpense: (input: z.infer<typeof CreateExpenseSchema>) => Promise<ExpenseDto>
   softDeleteExpense: (id: number) => Promise<void>
