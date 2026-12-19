@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Barcode, ClipboardCheck, FileDown, FileSpreadsheet, QrCode, Search } from 'lucide-react'
 import { Button } from '@renderer/components/ui/Button'
+import { SectionExportBar } from '@renderer/components/shared/SectionExportBar'
 import { Input, Select } from '@renderer/components/ui/FormControls'
 import { Section } from '@renderer/components/ui/Layout'
 import { useToastStore } from '@renderer/components/ui/Toast'
@@ -268,15 +269,28 @@ export function Inv2PartBTab() {
             <option value="expiring_lots">{t('inventory.inv2RepExpiring')}</option>
             <option value="quarantine_rejected">{t('inventory.inv2RepQuarantine')}</option>
           </Select>
-          <Button variant="secondary" onClick={() => void window.api.exportInv2Report(repKind, 'xlsx')}>
-            <FileSpreadsheet className="w-4 h-4 ml-1" /> Excel
-          </Button>
-          <Button variant="secondary" onClick={() => void window.api.exportInv2Report(repKind, 'pdf')}>
-            <FileDown className="w-4 h-4 ml-1" /> PDF
-          </Button>
-          <Button variant="secondary" onClick={() => void window.api.exportInv2Report(repKind, 'word')}>
-            <FileDown className="w-4 h-4 ml-1" /> Word
-          </Button>
+          <SectionExportBar
+            actions={[
+              {
+                key: 'excel',
+                label: t('export.excel'),
+                icon: <FileSpreadsheet className="w-4 h-4 ml-1" />,
+                onClick: () => void window.api.exportInv2Report(repKind, 'xlsx')
+              },
+              {
+                key: 'pdf',
+                label: 'PDF',
+                icon: <FileDown className="w-4 h-4 ml-1" />,
+                onClick: () => void window.api.exportInv2Report(repKind, 'pdf')
+              },
+              {
+                key: 'word',
+                label: t('export.word'),
+                icon: <FileDown className="w-4 h-4 ml-1" />,
+                onClick: () => void window.api.exportInv2Report(repKind, 'word')
+              }
+            ]}
+          />
         </div>
         {repQ.data && (
           <table className="w-full text-xs text-right border-collapse">

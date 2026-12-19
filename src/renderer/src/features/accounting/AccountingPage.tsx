@@ -439,14 +439,6 @@ export function AccountingPage() {
                 variant="ghost"
                 size="sm"
                 type="button"
-                onClick={() => void window.api.printInvoicePdf(invoice.id)}
-              >
-                {t('accounting.printPdf')}
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                type="button"
                 onClick={() => setInvoiceDocsId(invoice.id)}
               >
                 {t('accounting.invoiceDocs')}

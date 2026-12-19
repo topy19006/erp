@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { FileDown } from 'lucide-react'
-import { Button } from '@renderer/components/ui/Button'
+import { SectionExportBar } from '@renderer/components/shared/SectionExportBar'
 import { Select } from '@renderer/components/ui/FormControls'
 import { Section } from '@renderer/components/ui/Layout'
 import { useToastStore } from '@renderer/components/ui/Toast'
@@ -44,17 +44,28 @@ export function DtfReportsTab() {
     <Section
       title={q.data?.title ?? t('dtf.tabReports')}
       actions={
-        <div className="flex gap-2">
-          <Button size="sm" variant="secondary" onClick={() => void handleExport('excel')}>
-            <FileDown className="w-3.5 h-3.5 ml-1" /> Excel
-          </Button>
-          <Button size="sm" variant="secondary" onClick={() => void handleExport('pdf')}>
-            <FileDown className="w-3.5 h-3.5 ml-1" /> PDF
-          </Button>
-          <Button size="sm" variant="secondary" onClick={() => void handleExport('word')}>
-            <FileDown className="w-3.5 h-3.5 ml-1" /> Word
-          </Button>
-        </div>
+        <SectionExportBar
+          actions={[
+            {
+              key: 'excel',
+              label: t('export.excel'),
+              icon: <FileDown className="w-3.5 h-3.5 ml-1" />,
+              onClick: () => void handleExport('excel')
+            },
+            {
+              key: 'pdf',
+              label: 'PDF',
+              icon: <FileDown className="w-3.5 h-3.5 ml-1" />,
+              onClick: () => void handleExport('pdf')
+            },
+            {
+              key: 'word',
+              label: t('export.word'),
+              icon: <FileDown className="w-3.5 h-3.5 ml-1" />,
+              onClick: () => void handleExport('word')
+            }
+          ]}
+        />
       }
     >
       <div className="mb-4 max-w-sm">
