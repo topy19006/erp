@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
+import { useSettings } from '@renderer/lib/settings'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import type { ColumnDef } from '@tanstack/react-table'
 import { useTranslation } from 'react-i18next'
@@ -68,6 +69,7 @@ const journalSchema = z.object({
 })
 
 export function AccountingPage() {
+  const settings = useSettings()
   const { t } = useTranslation()
   const queryClient = useQueryClient()
   const pushToast = useToastStore((state) => state.push)
@@ -83,7 +85,12 @@ export function AccountingPage() {
   const [invoiceNumber, setInvoiceNumber] = useState(nextInvoiceNumber)
   const [customerId, setCustomerId] = useState(0)
   const [subtotal, setSubtotal] = useState('')
-  const [vatRate, setVatRate] = useState('14')
+  const [vatRate, setVatRate] = useState('')
+  // نسبة الضريبة الافتراضية من إعدادات التشغيل (default_vat_pct)
+  useEffect(() => {
+    if (settings.all.length === 0) return
+    setVatRate((prev) => (prev === '' ? String(settings.num('default_vat_pct', 14)) : prev))
+  }, [settings.all.length, settings])
   const [dueDate, setDueDate] = useState(todayIso)
   const [invoiceErrors, setInvoiceErrors] = useState<Record<string, string>>({})
 
@@ -170,7 +177,7 @@ export function AccountingPage() {
     setInvoiceNumber(nextInvoiceNumber())
     setCustomerId(0)
     setSubtotal('')
-    setVatRate('14')
+    setVatRate(String(settings.num('default_vat_pct', 14)))
     setDueDate(todayIso())
     setInvoiceErrors({})
   }

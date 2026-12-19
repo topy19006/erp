@@ -189,6 +189,7 @@ export function SilkScreenPressesTab() {
   const { t } = useTranslation()
   const qc = useQueryClient()
   const pushToast = useToastStore((s) => s.push)
+  const settings = useSettings()
   const q = useQuery({ queryKey: ['silk-presses'], queryFn: () => window.api.listSilkPressRates() })
 
   const [code, setCode] = useState('')
@@ -197,7 +198,12 @@ export function SilkScreenPressesTab() {
   const [colors, setColors] = useState('4')
   const [pph, setPph] = useState('100')
   const [setupMin, setSetupMin] = useState('15')
-  const [machCost, setMachCost] = useState('45')
+  const [machCost, setMachCost] = useState('')
+  // تكلفة ساعة الماكينة الافتراضية من إعدادات التشغيل (hourly_rate_egp)
+  useEffect(() => {
+    if (settings.all.length === 0) return
+    setMachCost((prev) => (prev === '' ? String(settings.num('hourly_rate_egp', 45)) : prev))
+  }, [settings.all.length, settings])
   const [crew, setCrew] = useState('2')
 
   const handleSave = async (e: React.FormEvent) => {
