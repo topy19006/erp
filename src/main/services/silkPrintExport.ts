@@ -217,6 +217,80 @@ export function renderTechnicianPrintSheetHtml(data: SilkTechnicianPrintSheetDto
           ${colorsHtml}
         </div>
 
+        <div class="grid-two">
+          <div class="card">
+            <div class="sec-title">ضبط الشبلونات على الأذرع والسكويجي</div>
+            <table>
+              <thead>
+                <tr><th>الذراع</th><th>اللون</th><th>الشبك (mesh)</th><th>الشبلونة</th><th>فلاش بعدها</th></tr>
+              </thead>
+              <tbody>
+                ${data.colors
+                  .map(
+                    (c, i) => `<tr>
+                      <td><strong>${i + 1}</strong></td>
+                      <td>${esc(c.colorName)}${c.isUnderbase ? ' (أرضية)' : ''}</td>
+                      <td>${c.meshCount}</td>
+                      <td>${esc(c.screenCode || '—')}</td>
+                      <td>${c.flashAfter ? 'نعم — تشخين' : 'لا'}</td>
+                    </tr>`
+                  )
+                  .join('')}
+              </tbody>
+            </table>
+            <div class="write-line">ضغط السكويجي: ............ كجم/بار &nbsp; زاوية السكويجي: ............° &nbsp; عدد المشاوير: ............</div>
+            <div class="write-line">شدة الشبك (نيوتن/سم): ............ &nbsp; نوع الشبك: ............ &nbsp; نوع السكويجي: ............</div>
+            <div class="write-line">ملاحظات الاسكويجي المسجلة على الأمر: ${esc(data.squeegeeNotes || '—')}</div>
+          </div>
+
+          <div class="card">
+            <div class="sec-title">الإيمولشن والشبلونة</div>
+            <div class="write-line">نوع الإيمولشن: ................................ عدد الشبلونات: <strong>${data.colors.length}</strong></div>
+            <div class="write-line">طبقات الوش: ............ &nbsp; طبقات الضهر: ............</div>
+            <div class="write-line">درجة التحميض: ............°م &nbsp; وقت التحميض: ............ دقيقة</div>
+            <div class="write-line">طريقة التطوير: ................................</div>
+            <div class="write-line">درجة/زمن التجفيف النهائي (كيورينج): <strong>${data.curingTempC}°م / ${data.curingTimeSec} ثانية</strong></div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="sec-title">الحبر والخلط للكمية دي</div>
+          <table>
+            <thead>
+              <tr><th>#</th><th>اللون</th><th>نوع الحبر / الوصفة</th><th>التغطية</th><th>كمية الحبر التقديرية</th><th>لزوجة الحبر</th></tr>
+            </thead>
+            <tbody>
+              ${data.colors
+                .map(
+                  (c, i) => `<tr>
+                    <td><strong>${i + 1}</strong></td>
+                    <td>${esc(c.colorName)}</td>
+                    <td>${esc(c.inkTypeName || '—')}${c.recipeName ? ` — ${esc(c.recipeName)}` : ''}</td>
+                    <td>${c.coveragePct}%</td>
+                    <td>............ جرام</td>
+                    <td>............ ثانية (كوب)</td>
+                  </tr>`
+                )
+                .join('')}
+            </tbody>
+          </table>
+          <div class="write-line">نسب الخلط — بيندر: ...... / بست: ...... / مخفف: ...... / ريتاردر: ......</div>
+        </div>
+
+        <div class="card">
+          <div class="sec-title">نقط فحص الجودة قبل التسليم</div>
+          <div class="check-grid">
+            <div class="check">☐ تسجيل الألوان مظبوط على السقوط</div>
+            <div class="check">☐ تغطية الحبر كاملة من غير نقط فاضية</div>
+            <div class="check">☐ ثبات الطباعة بعد الغسيل</div>
+            <div class="check">☐ نظافة الحواف ومفيش تسريب حبر</div>
+            <div class="check">☐ الأندر بيس متساوي ومفيش تشقق</div>
+            <div class="check">☐ القطعة الأولى معتمدة قبل التشغيل الكامل</div>
+          </div>
+          <div class="write-line">ملاحظات الفحص: ................................................................................</div>
+          <div class="write-line">توقيع الفني: .................... &nbsp; توقيع المشرف: .................... &nbsp; التاريخ: ....................</div>
+        </div>
+
         <div class="shopfloor-boxes">
           <div class="card">
             <div class="sec-title">اعتماد القطعة الأولى & ملاحظات الفني</div>
@@ -268,6 +342,9 @@ export function renderTechnicianPrintSheetHtml(data: SilkTechnicianPrintSheetDto
   .ub { background: #0f172a; color: #fff; font-size: 9px; padding: 1px 4px; border-radius: 4px; margin-right: 3px; }
   .shopfloor-boxes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
   .write-line { font-size: 11px; padding: 5px 0; color: #334155; }
+  .grid-two { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-bottom: 10px; }
+  .check-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 12px; font-size: 11px; padding: 4px 0; }
+  .check { padding: 2px 0; }
   .missing-box { border: 2px dashed #d97706; background: #fffbeb; color: #92400e; padding: 8px; border-radius: 6px; font-weight: 700; text-align: center; }
 </style></head>
 <body>${pagesHtml}</body></html>`
@@ -295,10 +372,18 @@ export async function printTechnicianSheetToPdf(
 
   try {
     await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
+    const printedAt = new Date().toLocaleString('ar-EG')
     const pdfBuffer = await win.webContents.printToPDF({
       pageSize: 'A4',
       landscape: false,
-      printBackground: true
+      printBackground: true,
+      displayHeaderFooter: true,
+      headerTemplate: '<div></div>',
+      footerTemplate: `<div style="width:100%;font-size:8px;color:#475569;padding:0 10mm;display:flex;justify-content:space-between;direction:rtl;font-family:Tahoma,Arial,sans-serif;">
+        <span>${data.orderNumber} — أمر تشغيل سلك سكرين</span>
+        <span>طُبع: ${printedAt}</span>
+        <span>صفحة <span class="pageNumber"></span> من <span class="totalPages"></span></span>
+      </div>`
     })
     await writeFile(filePath, pdfBuffer)
   } finally {
