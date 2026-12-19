@@ -3,7 +3,7 @@ import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import * as echarts from 'echarts'
 import { FileDown, FileSpreadsheet } from 'lucide-react'
-import { Button } from '@renderer/components/ui/Button'
+import { SectionExportBar } from '@renderer/components/shared/SectionExportBar'
 import { Select } from '@renderer/components/ui/FormControls'
 import { Section } from '@renderer/components/ui/Layout'
 
@@ -57,15 +57,28 @@ export function LcReportsTab() {
               </option>
             ))}
           </Select>
-          <Button variant="secondary" onClick={() => void window.api.exportLcReport(kind, 'xlsx')}>
-            <FileSpreadsheet className="w-4 h-4 ml-1" />{t('lc.exportExcel')}
-          </Button>
-          <Button variant="secondary" onClick={() => void window.api.exportLcReport(kind, 'pdf')}>
-            <FileDown className="w-4 h-4 ml-1" />{t('lc.exportPdf')}
-          </Button>
-          <Button variant="secondary" onClick={() => void window.api.exportLcReport(kind, 'word')}>
-            <FileDown className="w-4 h-4 ml-1" />{t('lc.exportWord')}
-          </Button>
+          <SectionExportBar
+            actions={[
+              {
+                key: 'excel',
+                label: t('lc.exportExcel'),
+                icon: <FileSpreadsheet className="w-4 h-4 ml-1" />,
+                onClick: () => void window.api.exportLcReport(kind, 'xlsx')
+              },
+              {
+                key: 'pdf',
+                label: t('lc.exportPdf'),
+                icon: <FileDown className="w-4 h-4 ml-1" />,
+                onClick: () => void window.api.exportLcReport(kind, 'pdf')
+              },
+              {
+                key: 'word',
+                label: t('lc.exportWord'),
+                icon: <FileDown className="w-4 h-4 ml-1" />,
+                onClick: () => void window.api.exportLcReport(kind, 'word')
+              }
+            ]}
+          />
         </div>
 
         {(payload?.chartSeries?.length ?? 0) > 0 && (

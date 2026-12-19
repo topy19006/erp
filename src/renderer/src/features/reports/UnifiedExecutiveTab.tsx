@@ -4,6 +4,7 @@ import { useTranslation } from 'react-i18next'
 import * as echarts from 'echarts'
 import { FileDown, FileSpreadsheet, Layers } from 'lucide-react'
 import { Button } from '@renderer/components/ui/Button'
+import { SectionExportBar } from '@renderer/components/shared/SectionExportBar'
 import { Input, Select } from '@renderer/components/ui/FormControls'
 import { KpiCard } from '@renderer/components/ui/Feedback'
 import { Icon } from '@renderer/components/ui/Icon'
@@ -194,52 +195,69 @@ export function UnifiedExecutiveTab() {
           />
           {t('reports.execIncludeElimination')}
         </label>
-        <div className="flex items-center gap-2 pb-0.5">
-          <Button
-            variant="secondary"
-            onClick={() =>
-              void window.api.exportUnifiedReport(
-                { fromDate, toDate, department: department || undefined, includeElimination: includeElim },
-                'xlsx'
-              )
-            }
-          >
-            <FileSpreadsheet size={14} /> Excel
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={() =>
-              void window.api.exportUnifiedReport(
-                { fromDate, toDate, department: department || undefined, includeElimination: includeElim },
-                'pdf'
-              )
-            }
-          >
-            <FileDown size={14} /> PDF
-          </Button>
-          <Button
-            variant="secondary"
-            onClick={() =>
-              void window.api.exportUnifiedReport(
-                { fromDate, toDate, department: department || undefined, includeElimination: includeElim },
-                'word'
-              )
-            }
-          >
-            <FileDown size={14} /> Word
-          </Button>
-          <Button
-            onClick={() =>
-              void window.api.exportExecutiveExcelPack({
-                fromDate,
-                toDate,
-                department: department || undefined,
-                includeElimination: includeElim
-              })
-            }
-          >
-            <Layers size={14} /> الحزمة التنفيذية
-          </Button>
+        <div className="pb-0.5">
+          <SectionExportBar
+            actions={[
+              {
+                key: 'excel',
+                label: t('export.excel'),
+                icon: <FileSpreadsheet size={14} />,
+                onClick: () =>
+                  void window.api.exportUnifiedReport(
+                    {
+                      fromDate,
+                      toDate,
+                      department: department || undefined,
+                      includeElimination: includeElim
+                    },
+                    'xlsx'
+                  )
+              },
+              {
+                key: 'pdf',
+                label: 'PDF',
+                icon: <FileDown size={14} />,
+                onClick: () =>
+                  void window.api.exportUnifiedReport(
+                    {
+                      fromDate,
+                      toDate,
+                      department: department || undefined,
+                      includeElimination: includeElim
+                    },
+                    'pdf'
+                  )
+              },
+              {
+                key: 'word',
+                label: t('export.word'),
+                icon: <FileDown size={14} />,
+                onClick: () =>
+                  void window.api.exportUnifiedReport(
+                    {
+                      fromDate,
+                      toDate,
+                      department: department || undefined,
+                      includeElimination: includeElim
+                    },
+                    'word'
+                  )
+              },
+              {
+                key: 'pack',
+                label: 'الحزمة التنفيذية',
+                icon: <Layers size={14} />,
+                primary: true,
+                onClick: () =>
+                  void window.api.exportExecutiveExcelPack({
+                    fromDate,
+                    toDate,
+                    department: department || undefined,
+                    includeElimination: includeElim
+                  })
+              }
+            ]}
+          />
         </div>
       </div>
 
