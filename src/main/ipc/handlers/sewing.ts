@@ -1,4 +1,5 @@
 import type { IpcHandlerDef } from '../registry'
+import { listEmployeeStageRates, saveEmployeeStageRate } from '@main/modules/sewing/stageRates'
 import { command, query } from '../registry'
 import { dialog } from 'electron'
 import { z } from 'zod'
@@ -28,7 +29,7 @@ const SewingRecordBatchFiveStagesInput =   z
   z.object({
   stage: z.enum(SEWING_STAGES),
   employeeId: z.number().int().positive(),
-  pieceRateEgp: z.number().min(0),
+  pieceRateEgp: z.number().min(0).optional(),
   qtyGood: z.number().int().min(0),
   qtyDefect: z.number().int().min(0),
   defectReasonId: z.number().int().positive().nullable().optional(),
@@ -246,6 +247,20 @@ export function sewingHandlers(): IpcHandlerDef[] {
       handler: ({ ctx }) => {
         return getSewingPipelineFlow(ctx.sqlite)
       }
+    }),
+    query({
+      channel: 'sewing:employee-stage-rates',
+      handler: ({ ctx }) => listEmployeeStageRates(ctx.sqlite)
+    }),
+    command({
+      channel: 'sewing:save-employee-stage-rate',
+      input: z.object({
+        employeeId: z.number().int().positive(),
+        stage: z.enum(SEWING_STAGES),
+        pieceRateEgp: z.number().min(0)
+      }),
+      handler: ({ ctx, session, input }) =>
+        saveEmployeeStageRate(ctx.sqlite, session.userId, input)
     }),
     command({
       channel: 'sewing:record-batch-five-stages',

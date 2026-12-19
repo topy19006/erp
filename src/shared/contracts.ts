@@ -2570,7 +2570,13 @@ export interface IpcApi {
     productionOrderId: number
     workDate: string
     entries: import('@main/modules/sewing/shopfloor').BatchFiveStageEntryInput[]
-  }) => Promise<{ insertedCount: number; totalWageInt: number }>
+  }) => Promise<import('@main/modules/sewing/shopfloor').BatchSheetResult>
+  listEmployeeStageRates: () => Promise<import('@main/modules/sewing/stageRates').EmployeeStageRateDto[]>
+  saveEmployeeStageRate: (input: {
+    employeeId: number
+    stage: import('@shared/constants').SewingStage
+    pieceRateEgp: number
+  }) => Promise<import('@main/modules/sewing/stageRates').EmployeeStageRateDto>
   getSilkOrderSettlementSummary: (productionOrderId: number) => Promise<import('@main/modules/silkscreen/postings').SilkSettlementSummaryDto>
   recordSilkOrderPayment: (input: Parameters<typeof import('@main/modules/silkscreen/postings').recordSilkOrderPayment>[3]) => Promise<import('@main/modules/silkscreen/postings').SilkSettlementSummaryDto>
   listCostMaterials: (department?: CostDepartmentKey) => Promise<CostMaterialDto[]>

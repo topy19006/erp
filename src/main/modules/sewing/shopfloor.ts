@@ -1,4 +1,5 @@
 import type Database from 'better-sqlite3'
+import { resolveStageRate } from './stageRates'
 import { z } from 'zod'
 import {
   canViewCostAndProfit,
@@ -21,7 +22,7 @@ import type {
   SewingStageEntryResultDto,
   SewingWorkerOrderCardDto
 } from '@shared/contracts'
-import { fromMoneyInt, fromQtyInt, multiplyQtyByMoney, toMoneyInt, toQtyInt } from '@shared/money'
+import { fromMoneyInt, fromQtyInt, multiplyQtyByMoney, toQtyInt } from '@shared/money'
 import { writeAuditLog } from '@main/services/audit'
 import { executeInventoryOperation } from '@main/modules/inventory/service'
 
@@ -1061,13 +1062,28 @@ export function getSewingPipelineFlow(sqlite: Database.Database): SewingPipeline
 export interface BatchFiveStageEntryInput {
   stage: SewingStage
   employeeId: number
-  pieceRateEgp: number
+  /** لو فاضي أو صفر، السعر بيتحدد تلقائيًا من ملف الموظف (مرحلة/قطعة/شهري). */
+  pieceRateEgp?: number
   qtyGood: number
   qtyDefect: number
   defectReasonId?: number | null
   deductDefects?: boolean
   minutesWorked?: number
   notes?: string
+}
+
+export interface SkippedBatchRow {
+  employeeId: number
+  employeeName: string
+  stage: SewingStage
+  reason: string
+}
+
+export interface BatchSheetResult {
+  insertedCount: number
+  totalWageInt: number
+  /** الصفوف اللي اتخطّت مع سببها بالعربي — الكشف بيقبل الجزء السليم. */
+  skipped: SkippedBatchRow[]
 }
 
 export function recordBatchFiveStages(
@@ -1078,19 +1094,19 @@ export function recordBatchFiveStages(
     workDate: string
     entries: BatchFiveStageEntryInput[]
   }
-): { insertedCount: number; totalWageInt: number } {
+): BatchSheetResult {
   if (input.entries.length === 0) {
     throw new Error('يجب إدخال سجل واحد على الأقل في كشف خط المراحل')
   }
 
   const order = sqlite
     .prepare(
-      `SELECT po.id, po.order_number AS orderNumber
+      `SELECT po.id, po.order_number AS orderNumber, po.qty
        FROM production_orders po
        JOIN sewing_order_details sod ON sod.production_order_id = po.id
        WHERE po.id = ?`
     )
-    .get(input.productionOrderId) as { id: number; orderNumber: string } | undefined
+    .get(input.productionOrderId) as { id: number; orderNumber: string; qty: number } | undefined
   if (!order) throw new Error('أمر التشغيل غير موجود')
 
   const month = input.workDate.slice(0, 7)
@@ -1108,9 +1124,27 @@ export function recordBatchFiveStages(
     throw new Error('تم اعتماد مسير الرواتب لهذا الشهر ولا يمكن إضافة سجلات إنتاج جديدة')
   }
 
+  const employeeRows = sqlite
+    .prepare(`SELECT id, full_name AS fullName FROM employees WHERE deleted_at IS NULL`)
+    .all() as Array<{ id: number; fullName: string }>
+  const employeeNames = new Map(employeeRows.map((e) => [e.id, e.fullName]))
+
+  const stageRows = sqlite
+    .prepare(
+      `SELECT stage, SUM(qty_good) AS qty FROM sewing_operation_logs
+       WHERE production_order_id = ? GROUP BY stage`
+    )
+    .all(order.id) as Array<{ stage: string; qty: number }>
+  const doneByStage = new Map<string, number>(stageRows.map((r) => [r.stage, r.qty ?? 0]))
+  const doneTotal = stageRows.reduce((sum, r) => sum + (r.qty ?? 0), 0)
+
+  const pendingByStage = new Map<string, number>()
+  let pendingTotal = 0
+
   const now = new Date().toISOString()
   let insertedCount = 0
   let totalWageInt = 0
+  const skipped: SkippedBatchRow[] = []
 
   sqlite.transaction(() => {
     const ins = sqlite.prepare(
@@ -1121,37 +1155,101 @@ export function recordBatchFiveStages(
        VALUES (?, ?, ?, ?, NULL, '', ?, ?, 0, NULL, ?, ?, ?, ?, 0, ?, ?)`
     )
 
-    for (const e of input.entries) {
-      const rateInt = toMoneyInt(Math.max(0, e.pieceRateEgp))
-      const payablePcs = e.deductDefects ? Math.max(0, e.qtyGood - e.qtyDefect) : Math.max(0, e.qtyGood)
-      const wageInt = payablePcs * rateInt
+    input.entries.forEach((e, index) => {
+      const employeeName = employeeNames.get(e.employeeId) ?? ''
+      const skip = (reason: string): void => {
+        skipped.push({
+          employeeId: e.employeeId,
+          employeeName: employeeName || `عامل #${index + 1}`,
+          stage: e.stage,
+          reason
+        })
+      }
+
+      if (!employeeName) {
+        skip('الموظف المحدد غير موجود أو غير نشط')
+        return
+      }
+
+      const qtyGood = Math.max(0, Math.round(e.qtyGood))
+      const qtyDefect = Math.max(0, Math.round(e.qtyDefect))
+      if (qtyGood <= 0) {
+        skip('كمية الإنتاج يجب أن تكون أكبر من صفر')
+        return
+      }
+
+      const resolved = resolveStageRate(sqlite, e.employeeId, e.stage, e.pieceRateEgp)
+      if (resolved.missingReason) {
+        skip(resolved.missingReason)
+        return
+      }
+
+      const stageDone = (doneByStage.get(e.stage) ?? 0) + (pendingByStage.get(e.stage) ?? 0)
+      const stageRemaining = Math.max(0, order.qty - stageDone)
+      if (stageDone >= order.qty) {
+        skip(
+          `هذه المرحلة مكتملة بالفعل لهذا الأوردر (تم إنجاز ${stageDone} من ${order.qty} قطعة)`
+        )
+        return
+      }
+      if (qtyGood > stageRemaining) {
+        skip(
+          `الكمية المدخلة (${qtyGood}) تتجاوز الكمية المتبقية لإكمال هذه المرحلة في الأوردر (${stageRemaining})`
+        )
+        return
+      }
+
+      // سعة الأوردر الكلية بتُفحص لعمال الأجر بالقطعة الكاملة (بيشتغلوا على القطعة نفسها مرة واحدة)،
+      // أما خط المراحل الخمسة فالقطعة بتعدي على كل مرحلة، والسعة بتتحسب لكل مرحلة لوحدها.
+      const orderRemaining = resolved.source === 'full_piece' ? Math.max(0, order.qty - (doneTotal + pendingTotal)) : Number.POSITIVE_INFINITY
+      if (resolved.source === 'full_piece' && orderRemaining <= 0) {
+        skip(`الأوردر مكتمل بالفعل (${doneTotal} قطعة مسجلة من أصل ${order.qty}) — لا يمكن تسجيل إنتاج إضافي`)
+        return
+      }
+      if (resolved.source === 'full_piece' && qtyGood > orderRemaining) {
+        skip(`الكمية المدخلة (${qtyGood}) تتجاوز الكمية المتبقية لهذا الأوردر (${orderRemaining})`)
+        return
+      }
+
+      const payablePcs = e.deductDefects
+        ? Math.max(0, qtyGood - qtyDefect)
+        : Math.max(0, qtyGood)
+      const wageInt = payablePcs * resolved.rateInt
 
       ins.run(
         order.id,
         input.workDate,
         e.stage,
         e.employeeId,
-        Math.max(0, e.qtyGood),
-        Math.max(0, e.qtyDefect),
+        qtyGood,
+        qtyDefect,
         e.defectReasonId ?? null,
         Math.max(0, e.minutesWorked ?? 0),
-        rateInt,
+        resolved.rateInt,
         wageInt,
         e.notes ?? '',
         now
       )
       insertedCount++
       totalWageInt += wageInt
-    }
+      pendingByStage.set(e.stage, (pendingByStage.get(e.stage) ?? 0) + qtyGood)
+      pendingTotal += qtyGood
+    })
 
     writeAuditLog(sqlite, {
       userId: actorUserId,
       action: 'RECORD_BATCH_FIVE_STAGES',
       tableName: 'sewing_operation_logs',
       recordId: String(order.id),
-      newValue: { orderId: order.id, workDate: input.workDate, insertedCount, totalWageInt }
+      newValue: {
+        orderId: order.id,
+        workDate: input.workDate,
+        insertedCount,
+        totalWageInt,
+        skippedCount: skipped.length
+      }
     })
   })()
 
-  return { insertedCount, totalWageInt }
+  return { insertedCount, totalWageInt, skipped }
 }

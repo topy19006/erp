@@ -3,6 +3,7 @@ import {
   integer,
   text,
   index,
+  uniqueIndex,
   primaryKey
 } from 'drizzle-orm/sqlite-core'
 
@@ -695,6 +696,23 @@ export const sewingDefectReasons = sqliteTable('sewing_defect_reasons', {
   nameAr: text('name_ar').notNull(),
   isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true)
 })
+
+export const employeeStageRates = sqliteTable(
+  'employee_stage_rates',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    employeeId: integer('employee_id')
+      .notNull()
+      .references(() => employees.id),
+    stage: text('stage').notNull(),
+    pieceRateInt: integer('piece_rate_int').notNull().default(0),
+    createdAt: text('created_at').notNull(),
+    updatedAt: text('updated_at').notNull()
+  },
+  (table) => ({
+    uniq: uniqueIndex('employee_stage_rates_employee_stage').on(table.employeeId, table.stage)
+  })
+)
 
 export const sewingOperationLogs = sqliteTable(
   'sewing_operation_logs',

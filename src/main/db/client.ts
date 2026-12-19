@@ -678,6 +678,16 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
     CREATE INDEX IF NOT EXISTS idx_sew_op_logs_order_stage ON sewing_operation_logs(production_order_id, stage);
     CREATE INDEX IF NOT EXISTS idx_sew_op_logs_emp_date ON sewing_operation_logs(employee_id, work_date);
 
+    CREATE TABLE IF NOT EXISTS employee_stage_rates (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      employee_id INTEGER NOT NULL REFERENCES employees(id),
+      stage TEXT NOT NULL,
+      piece_rate_int INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      UNIQUE(employee_id, stage)
+    );
+
     CREATE TABLE IF NOT EXISTS sewing_packing_cartons (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
