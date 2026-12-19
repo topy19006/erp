@@ -28,6 +28,13 @@ const DEPARTMENTS: Array<{ key: CostDepartmentKey; labelKey: string }> = [
   { key: 'sewing', labelKey: 'departments.sewing_own' }
 ]
 
+const DEPARTMENT_LABEL_KEYS: Record<CostDepartmentKey, string> = {
+  silk_screen: 'departments.silk_screen',
+  dtf: 'departments.dtf',
+  lc: 'departments.lc',
+  sewing: 'departments.sewing_own'
+}
+
 const UNIT_LABELS: Record<string, string> = {
   kg: 'كجم',
   g: 'جرام',
@@ -305,7 +312,7 @@ function MaterialRow({
     <tr className="border-t border-border h-[34px]">
       <td className="px-3 font-medium">{material.nameAr}</td>
       {showDepartment && (
-        <td className="px-3 text-text-muted">{t(`departments.${material.department}`)}</td>
+        <td className="px-3 text-text-muted">{t(DEPARTMENT_LABEL_KEYS[material.department] ?? 'departments.silk_screen')}</td>
       )}
       <td className="px-3 text-text-muted">{UNIT_LABELS[material.unit] ?? material.unit}</td>
       <td className="px-3">
