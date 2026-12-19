@@ -1,6 +1,8 @@
 import { scryptSync, randomBytes } from 'crypto'
 import type Database from 'better-sqlite3'
+import type { StockLocationCode } from '@shared/constants'
 import { toMoneyInt, toQtyInt } from '@shared/money'
+import { executeInventoryOperation } from '@main/modules/inventory/service'
 
 export function hashPassword(password: string): string {
   const salt = randomBytes(16).toString('hex')
@@ -61,18 +63,57 @@ export function seedDatabaseIfEmpty(sqlite: Database.Database): void {
       insertSetting.run(k, v, u, min, max)
     }
 
-    // 3. Default Admin (forced password change on first login) + sample role accounts
+    // 3. حسابات البداية: كلمات السر دي منشورة في الكود وأي حد يعرفها، عشان كده كل الحسابات
+    //    الخمسة عليها إجبار تغيير كلمة السر عند أول دخول (must_change_password = 1)،
+    //    فكلمة السر المنشورة بتفتح تسجيل دخول واحد بس وبعدها لازم المستخدم يختار واحدة بنفسه.
+    //    اخترنا ده بدل توليد باسورد عشوائي يتعرض مرة واحدة لأن البرنامج desktop ومفيش console
+    //    يتعرض فيه الباسورد، وعرضه مرة واحدة محتاج شاشة/IPC، وكتابته في ملف نصي على الجهاز
+    //    أضعف من إجبار التغيير لأنه بيفضل موجود على الديسك.
     const insertUser = sqlite.prepare(
       `INSERT INTO users (username, full_name, role, password_hash, must_change_password, created_at)
        VALUES (?, ?, ?, ?, ?, ?)`
     )
     insertUser.run('admin', 'مدير النظام', 'admin', hashPassword('admin123'), 1, nowIso)
-    insertUser.run('manager', 'مدير المصنع', 'manager', hashPassword('manager123'), 0, nowIso)
-    insertUser.run('accountant', 'المحاسب', 'accountant', hashPassword('acc123'), 0, nowIso)
-    insertUser.run('storekeeper', 'أمين المخزن', 'storekeeper', hashPassword('store123'), 0, nowIso)
-    insertUser.run('operator', 'مشرف التشغيل', 'operator', hashPassword('op123'), 0, nowIso)
+    insertUser.run('manager', 'مدير المصنع', 'manager', hashPassword('manager123'), 1, nowIso)
+    insertUser.run('accountant', 'المحاسب', 'accountant', hashPassword('acc123'), 1, nowIso)
+    insertUser.run('storekeeper', 'أمين المخزن', 'storekeeper', hashPassword('store123'), 1, nowIso)
+    insertUser.run('operator', 'مشرف التشغيل', 'operator', hashPassword('op123'), 1, nowIso)
+    const adminUserId = Number(
+      (sqlite.prepare(`SELECT id FROM users WHERE username = 'admin' LIMIT 1`).get() as { id: number })
+        .id
+    )
 
-    // 4. Sample operational records for Dashboard & Reports
+    // 4. Chart of Accounts — قبل أي حركة مخزون، لأن قيود التوريد والصرف بتفتح الحسابات
+    //    وبتضيف على أرصدتها، فلو الحسابات اتزرعت بعد الحركات كانت الأرصدة الافتتاحية هتضيع.
+    const insertAccount = sqlite.prepare(
+      `INSERT OR IGNORE INTO accounts (code, name, account_type, balance_int) VALUES (?, ?, ?, ?)`
+    )
+    // أرصدة افتتاحية متوازنة مع دليل حسابات قابل للتوسع.
+    const chartOfAccounts: Array<[string, string, string, number]> = [
+      ['1100', 'الخزينة النقدية', 'asset', toMoneyInt(97600)],
+      ['1110', 'الحسابات البنكية', 'asset', 0],
+      ['1200', 'ذمم العملاء', 'asset', toMoneyInt(70900)],
+      ['1300', 'المخزون والخامات', 'asset', 0],
+      ['2100', 'ذمم الموردين', 'liability', 0],
+      ['2200', 'رواتب وأجور مستحقة', 'liability', 0],
+      ['2300', 'ضريبة القيمة المضافة المستحقة', 'liability', 0],
+      ['3100', 'رأس المال وحقوق الملكية', 'equity', 0],
+      ['4100', 'إيرادات المبيعات', 'revenue', toMoneyInt(168500)],
+      ['4200', 'إيرادات أخرى', 'revenue', 0],
+      ['5100', 'تكلفة المبيعات والإنتاج', 'expense', 0],
+      ['5210', 'مصروف الإيجار', 'expense', 0],
+      ['5220', 'مصروف الكهرباء والمرافق', 'expense', 0],
+      ['5230', 'مصروف الصيانة', 'expense', 0],
+      ['5240', 'مصروف النقل والشحن', 'expense', 0],
+      ['5250', 'مصروف المستلزمات', 'expense', 0],
+      ['5260', 'مصروفات تشغيلية متنوعة', 'expense', 0],
+      ['5300', 'مصروف الرواتب والأجور', 'expense', 0]
+    ]
+    for (const [code, name, accountType, balanceInt] of chartOfAccounts) {
+      insertAccount.run(code, name, accountType, balanceInt)
+    }
+
+    // 5. Sample operational records for Dashboard & Reports
     const insertCustomer = sqlite.prepare(
       `INSERT INTO customers (code, name, phone, balance_int, created_at) VALUES (?, ?, ?, ?, ?)`
     )
@@ -89,49 +130,27 @@ export function seedDatabaseIfEmpty(sqlite: Database.Database): void {
         .lastInsertRowid
     )
 
+    // الأصناف بتتزرع بكمية صفر، والرصيد الافتتاحي بيتسجل بعدين كحركة توريد حقيقية،
+    // عشان stock_balances وitems.current_qty_int يفضلوا متطابقين مع stock_movements.
     const insertItem = sqlite.prepare(
-      `INSERT INTO items (sku, name, unit, current_qty_int, min_qty_int, avg_cost_int, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`
+      `INSERT INTO items (sku, name, unit, current_qty_int, min_qty_int, avg_cost_int, created_at) VALUES (?, ?, ?, 0, ?, ?, ?)`
     )
-    const i1QtyInt = toQtyInt(85)
-    const i2QtyInt = toQtyInt(14)
-    const i3QtyInt = toQtyInt(240)
-    const i4QtyInt = toQtyInt(18)
     const i1 = Number(
-      insertItem.run('FAB-001', 'قماش سنجل ليكرا قطن', 'كجم', i1QtyInt, toQtyInt(120), toMoneyInt(245), nowIso)
+      insertItem.run('FAB-001', 'قماش سنجل ليكرا قطن', 'كجم', toQtyInt(120), toMoneyInt(245), nowIso)
         .lastInsertRowid
     )
     const i2 = Number(
-      insertItem.run('INK-002', 'حبر بلاستيزول أبيض', 'كجم', i2QtyInt, toQtyInt(20), toMoneyInt(380), nowIso)
+      insertItem.run('INK-002', 'حبر بلاستيزول أبيض', 'كجم', toQtyInt(20), toMoneyInt(380), nowIso)
         .lastInsertRowid
     )
     const i3 = Number(
-      insertItem.run('DTF-003', 'فيلم DTF رول 60 سم', 'متر', i3QtyInt, toQtyInt(100), toMoneyInt(32), nowIso)
+      insertItem.run('DTF-003', 'فيلم DTF رول 60 سم', 'متر', toQtyInt(100), toMoneyInt(32), nowIso)
         .lastInsertRowid
     )
     const i4 = Number(
-      insertItem.run('THR-004', 'خيط أوفر 40/2 أسود', 'بكرة', i4QtyInt, toQtyInt(30), toMoneyInt(28), nowIso)
+      insertItem.run('THR-004', 'خيط أوفر 40/2 أسود', 'بكرة', toQtyInt(30), toMoneyInt(28), nowIso)
         .lastInsertRowid
     )
-
-    // رصيد المخزون الفعلي بيتقرأ من stock_balances مش من items.current_qty_int،
-    // فلازم البذرة تنشئ رصيد افتتاحي في المخزن الرئيسي وإلا تقرير تقييم المخزون يطلع فاضي.
-    const mainLocation = sqlite
-      .prepare(`SELECT id FROM stock_locations WHERE code = 'MAIN' LIMIT 1`)
-      .get() as { id: number } | undefined
-    if (mainLocation) {
-      const insertBalance = sqlite.prepare(
-        `INSERT INTO stock_balances (item_id, location_id, owner_type, owner_customer_id, qty_int, updated_at)
-         VALUES (?, ?, 'own', NULL, ?, ?)`
-      )
-      for (const [itemId, qtyInt] of [
-        [i1, i1QtyInt],
-        [i2, i2QtyInt],
-        [i3, i3QtyInt],
-        [i4, i4QtyInt]
-      ] as Array<[number, number]>) {
-        insertBalance.run(itemId, mainLocation.id, qtyInt, nowIso)
-      }
-    }
 
     const insertOrder = sqlite.prepare(
       `INSERT INTO orders (order_number, customer_id, department, status, total_amount_int, total_cost_int, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`
@@ -162,13 +181,117 @@ export function seedDatabaseIfEmpty(sqlite: Database.Database): void {
     insertInvoice.run('INV-2026-003', o3, c3, 'issued', toMoneyInt(67000), toMoneyInt(57500), isoDate(12), isoDate(-5))
     insertInvoice.run('INV-2026-004', o4, c1, 'issued', toMoneyInt(31000), toMoneyInt(16500), isoDate(35), isoDate(5))
 
-    const insertMove = sqlite.prepare(
-      `INSERT INTO stock_movements (item_id, order_id, movement_type, qty_int, unit_cost_int, created_at) VALUES (?, ?, ?, ?, ?, ?)`
-    )
-    insertMove.run(i1, o3, 'out', toQtyInt(95), toMoneyInt(245), isoDate(12))
-    insertMove.run(i2, o1, 'out', toQtyInt(12), toMoneyInt(380), isoDate(2))
-    insertMove.run(i3, o2, 'out', toQtyInt(80), toMoneyInt(32), isoDate(5))
-    insertMove.run(i4, o4, 'out', toQtyInt(22), toMoneyInt(28), isoDate(35))
+    // 6. حركات المخزون: كلها بتتولد عبر executeInventoryOperation (توريد افتتاحي ← تحويل
+    //    للمخزن الفرعي ← صرف لأمر إنتاج) عشان تمر على فحص الرصيد وتحدّث stock_balances
+    //    وitems.current_qty_int في نفس الترانزاكشن. ممنوع الكتابة المباشرة في stock_movements
+    //    أو stock_balances، لأن ده اللي كان بيخلي البذرة تصرف 95 كجم قماش من رصيد افتتاحي 85 كجم.
+    interface SeedStockLine {
+      itemId: number
+      unitCost: number
+      /** رصيد افتتاحي في المخزن الرئيسي، لازم يكون أكبر من أو يساوي الكمية المصروفة */
+      openingQty: number
+      issueQty: number
+      departmentCode: StockLocationCode
+      receivedOn: string
+      transferredOn: string
+      issuedOn: string
+      deliveryNoteNo: string
+    }
+
+    const stockLines: SeedStockLine[] = [
+      {
+        itemId: i1,
+        unitCost: 245,
+        openingQty: 150,
+        issueQty: 95,
+        departmentCode: 'SEWING',
+        receivedOn: isoDate(45),
+        transferredOn: isoDate(13),
+        issuedOn: isoDate(12),
+        deliveryNoteNo: 'GRN-2026-001'
+      },
+      {
+        itemId: i2,
+        unitCost: 380,
+        openingQty: 30,
+        issueQty: 12,
+        departmentCode: 'SILKSCREEN',
+        receivedOn: isoDate(45),
+        transferredOn: isoDate(3),
+        issuedOn: isoDate(2),
+        deliveryNoteNo: 'GRN-2026-002'
+      },
+      {
+        itemId: i3,
+        unitCost: 32,
+        openingQty: 300,
+        issueQty: 80,
+        departmentCode: 'DTF',
+        receivedOn: isoDate(45),
+        transferredOn: isoDate(6),
+        issuedOn: isoDate(5),
+        deliveryNoteNo: 'GRN-2026-003'
+      },
+      {
+        itemId: i4,
+        unitCost: 28,
+        openingQty: 40,
+        issueQty: 22,
+        departmentCode: 'SEWING',
+        receivedOn: isoDate(45),
+        transferredOn: isoDate(36),
+        issuedOn: isoDate(35),
+        deliveryNoteNo: 'GRN-2026-004'
+      }
+    ]
+
+    for (const line of stockLines) {
+      // الرصيد الافتتاحي بيدخل كتوريد حقيقي: بيعمل stock_balances وبيعيد حساب متوسط التكلفة.
+      executeInventoryOperation(sqlite, adminUserId, 'admin', {
+        operation: 'purchase_receipt',
+        itemId: line.itemId,
+        locationCode: 'MAIN',
+        ownerType: 'own',
+        qty: line.openingQty,
+        unitCost: line.unitCost,
+        deliveryNoteNo: line.deliveryNoteNo,
+        reason: 'رصيد افتتاحي',
+        colorLot: '',
+        paymentMethod: 'credit',
+        date: line.receivedOn
+      })
+
+      // تحويل الكمية المصروفة لمخزن القسم (الصرف المباشر من المخزن الرئيسي ممنوع).
+      executeInventoryOperation(sqlite, adminUserId, 'admin', {
+        operation: 'transfer',
+        itemId: line.itemId,
+        locationCode: 'MAIN',
+        toLocationCode: line.departmentCode,
+        ownerType: 'own',
+        qty: line.issueQty,
+        unitCost: line.unitCost,
+        deliveryNoteNo: '',
+        reason: 'تحويل خامات لمخزن القسم',
+        colorLot: '',
+        paymentMethod: 'credit',
+        date: line.transferredOn
+      })
+
+      // صرف الخامات لأمر الإنتاج من مخزن القسم — بيفحص الرصيد ويرحّل على حساب الإنتاج تحت التشغيل.
+      executeInventoryOperation(sqlite, adminUserId, 'admin', {
+        operation: 'issue_to_order',
+        itemId: line.itemId,
+        locationCode: line.departmentCode,
+        ownerType: 'own',
+        qty: line.issueQty,
+        unitCost: line.unitCost,
+        deliveryNoteNo: '',
+        reason: 'صرف خامات لأمر إنتاج',
+        colorLot: '',
+        paymentMethod: 'credit',
+        date: line.issuedOn
+      })
+    }
 
     const insertProd = sqlite.prepare(
       `INSERT INTO production_logs (order_id, worker_name, department, pieces_completed, hours_worked_int, piece_rate_int, work_date) VALUES (?, ?, ?, ?, ?, ?, ?)`
@@ -178,36 +301,7 @@ export function seedDatabaseIfEmpty(sqlite: Database.Database): void {
     insertProd.run(o3, 'فاطمة السيد', 'sewing_own', 800, toQtyInt(24), toMoneyInt(12.0), isoDate(12))
     insertProd.run(o4, 'سارة إبراهيم', 'sewing_cmt', 540, toQtyInt(18), toMoneyInt(9.5), isoDate(35))
 
-    // 5. Chart of Accounts
-    const insertAccount = sqlite.prepare(
-      `INSERT OR IGNORE INTO accounts (code, name, account_type, balance_int) VALUES (?, ?, ?, ?)`
-    )
-    // أرصدة افتتاحية متوازنة مع دليل حسابات قابل للتوسع.
-    const chartOfAccounts: Array<[string, string, string, number]> = [
-      ['1100', 'الخزينة النقدية', 'asset', toMoneyInt(97600)],
-      ['1110', 'الحسابات البنكية', 'asset', 0],
-      ['1200', 'ذمم العملاء', 'asset', toMoneyInt(70900)],
-      ['1300', 'المخزون والخامات', 'asset', 0],
-      ['2100', 'ذمم الموردين', 'liability', 0],
-      ['2200', 'رواتب وأجور مستحقة', 'liability', 0],
-      ['2300', 'ضريبة القيمة المضافة المستحقة', 'liability', 0],
-      ['3100', 'رأس المال وحقوق الملكية', 'equity', 0],
-      ['4100', 'إيرادات المبيعات', 'revenue', toMoneyInt(168500)],
-      ['4200', 'إيرادات أخرى', 'revenue', 0],
-      ['5100', 'تكلفة المبيعات والإنتاج', 'expense', 0],
-      ['5210', 'مصروف الإيجار', 'expense', 0],
-      ['5220', 'مصروف الكهرباء والمرافق', 'expense', 0],
-      ['5230', 'مصروف الصيانة', 'expense', 0],
-      ['5240', 'مصروف النقل والشحن', 'expense', 0],
-      ['5250', 'مصروف المستلزمات', 'expense', 0],
-      ['5260', 'مصروفات تشغيلية متنوعة', 'expense', 0],
-      ['5300', 'مصروف الرواتب والأجور', 'expense', 0]
-    ]
-    for (const [code, name, accountType, balanceInt] of chartOfAccounts) {
-      insertAccount.run(code, name, accountType, balanceInt)
-    }
-
-    // 6. Sample Employees
+    // 7. Sample Employees
     const insertEmp = sqlite.prepare(
       `INSERT OR IGNORE INTO employees (code, full_name, department, pay_type, base_salary_or_rate_int, created_at)
        VALUES (?, ?, ?, ?, ?, ?)`
