@@ -8,7 +8,6 @@ import { DEPARTMENTS, REPORT_TYPES, type Department, type ReportType } from '@sh
 import type { ReportCellValue, ReportColumn } from '@shared/contracts'
 import { fromMoneyInt } from '@shared/money'
 import { formatMoney, formatPercent, formatQty, localIsoDate } from '@renderer/lib/format'
-import { Button } from '@renderer/components/ui/Button'
 import { Icon } from '@renderer/components/ui/Icon'
 import { Section } from '@renderer/components/ui/Layout'
 import { DataTable } from '@renderer/components/ui/DataTable'
@@ -18,6 +17,7 @@ import { PageHeader } from '@renderer/components/ui/PageHeader'
 import { Tabs } from '@renderer/components/ui/Tabs'
 import { useUiPrefsStore } from '@renderer/stores/uiPrefsStore'
 import { UnifiedExecutiveTab } from './UnifiedExecutiveTab'
+import type { ExportAction } from '@renderer/components/shared/SectionExportBar'
 
 function todayIso(): string {
   return localIsoDate()
@@ -232,33 +232,27 @@ export function ReportsPage() {
     }
   }
 
-  const exportActions = (
-    <>
-      <Button
-        variant="secondary"
-        size="sm"
-        type="button"
-        onClick={() => void handleExport('excel')}
-      >
-        <FileSpreadsheet size={14} />
-        <span>{t('reports.exportExcel')}</span>
-      </Button>
-      <Button variant="secondary" size="sm" type="button" onClick={() => void handleExport('pdf')}>
-        <Download size={14} />
-        <span>{t('reports.exportPdf')}</span>
-      </Button>
-    </>
-  )
+  const reportExportActions: ExportAction[] = [
+    {
+      key: 'report-excel',
+      label: t('export.reportExcel'),
+      icon: <FileSpreadsheet size={14} />,
+      onClick: () => void handleExport('excel')
+    },
+    {
+      key: 'report-pdf',
+      label: t('export.reportPdf'),
+      icon: <Download size={14} />,
+      onClick: () => void handleExport('pdf')
+    }
+  ]
 
   return (
     <div className="flex flex-col gap-6">
-      <PageHeader
-        title={t('reports.title')}
-        subtitle={t('reports.subtitle')}
-        actions={exportActions}
-      />
+      <PageHeader title={t('reports.title')} subtitle={t('reports.subtitle')} />
 
-      <UnifiedExecutiveTab />
+      {/* شريط تصدير واحد للشاشة: تصدير التقرير المختار + تصدير الملخص التنفيذي */}
+      <UnifiedExecutiveTab reportActions={reportExportActions} />
 
       <Tabs
         value={reportType}

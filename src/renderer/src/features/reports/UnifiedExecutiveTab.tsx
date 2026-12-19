@@ -4,7 +4,10 @@ import { useTranslation } from 'react-i18next'
 import * as echarts from 'echarts'
 import { FileDown, FileSpreadsheet, Layers } from 'lucide-react'
 import { Button } from '@renderer/components/ui/Button'
-import { SectionExportBar } from '@renderer/components/shared/SectionExportBar'
+import {
+  SectionExportBar,
+  type ExportAction
+} from '@renderer/components/shared/SectionExportBar'
 import { Input, Select } from '@renderer/components/ui/FormControls'
 import { KpiCard } from '@renderer/components/ui/Feedback'
 import { Icon } from '@renderer/components/ui/Icon'
@@ -24,7 +27,7 @@ function cssVar(name: string, fallback = '#0b7a57') {
   return v || fallback
 }
 
-export function UnifiedExecutiveTab() {
+export function UnifiedExecutiveTab({ reportActions }: { reportActions?: ExportAction[] } = {}) {
   const { t } = useTranslation()
   const today = localIsoDate()
   const [fromDate, setFromDate] = useState(`${today.slice(0, 4)}-01-01`)
@@ -176,9 +179,10 @@ export function UnifiedExecutiveTab() {
       hint={t('reports.execHint')}
       bodyClassName="flex flex-col gap-4"
       actions={<SectionExportBar actions={[
+              ...(reportActions ?? []),
               {
                 key: 'excel',
-                label: t('export.excel'),
+                label: t('export.summaryExcel'),
                 icon: <FileSpreadsheet size={14} />,
                 onClick: () =>
                   void window.api.exportUnifiedReport(
@@ -193,7 +197,7 @@ export function UnifiedExecutiveTab() {
               },
               {
                 key: 'pdf',
-                label: t('export.pdf'),
+                label: t('export.summaryPdf'),
                 icon: <FileDown size={14} />,
                 onClick: () =>
                   void window.api.exportUnifiedReport(
@@ -208,7 +212,7 @@ export function UnifiedExecutiveTab() {
               },
               {
                 key: 'word',
-                label: t('export.word'),
+                label: t('export.summaryWord'),
                 icon: <FileDown size={14} />,
                 onClick: () =>
                   void window.api.exportUnifiedReport(
@@ -223,7 +227,7 @@ export function UnifiedExecutiveTab() {
               },
               {
                 key: 'pack',
-                label: 'الحزمة التنفيذية',
+                label: t('export.execPack'),
                 icon: <Layers size={14} />,
                 primary: true,
                 onClick: () =>
