@@ -2604,6 +2604,20 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
   addJeCol('reversed_entry_id', `INTEGER`)
   addJeCol('attachment_path', `TEXT NOT NULL DEFAULT ''`)
 
+  // الفواتير: خصم وإضافة. ترحيل إضافي فقط (أعمدة بقيم افتراضية)، فالفواتير
+  // القديمة تفضل زي ما هي وبتظهر بخصم صفر وإضافة صفر.
+  const invCols = (
+    sqlite.prepare(`PRAGMA table_info(invoices)`).all() as Array<{ name: string }>
+  ).map((c) => c.name)
+  const addInvCol = (col: string, ddl: string) => {
+    if (!invCols.includes(col)) sqlite.exec(`ALTER TABLE invoices ADD COLUMN ${col} ${ddl}`)
+  }
+  addInvCol('discount_kind', `TEXT NOT NULL DEFAULT 'none'`)
+  addInvCol('discount_value_int', `INTEGER NOT NULL DEFAULT 0`)
+  addInvCol('discount_amount_int', `INTEGER NOT NULL DEFAULT 0`)
+  addInvCol('addition_amount_int', `INTEGER NOT NULL DEFAULT 0`)
+  addInvCol('addition_note', `TEXT NOT NULL DEFAULT ''`)
+
   sqlite.exec(`
     CREATE TABLE IF NOT EXISTS account_mapping (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2798,6 +2812,7 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
     ['accrued_expense', '2400', 'مصروفات مستحقة'],
     ['opening_equity', '3100', 'رأس المال / الأرصدة الافتتاحية'],
     ['sales_revenue', '4100', 'إيرادات المبيعات'],
+    ['sales_additions', '4200', 'إيرادات خدمات وشحن على الفواتير'],
     ['internal_elimination', '4900', 'مقاصة الخدمات الداخلية'],
     ['asset_gain', '4300', 'أرباح بيع أصول'],
     ['depreciation_expense', '5270', 'مصروف الإهلاك'],
