@@ -2,6 +2,11 @@ name: Build Windows
 
 on:
   workflow_dispatch:
+  # الوسم (tag) بيدّي طريقة تانية لتشغيل البناء من غير ما نفتح صلاحية workflow
+  # على التوكن: ادفع وسم بيبدأ بـ build- والبناء يشتغل على نفس الكوميت.
+  push:
+    tags:
+      - 'build-*'
 
 concurrency:
   group: build-windows-${{ github.ref }}
