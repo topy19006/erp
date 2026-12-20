@@ -12,7 +12,6 @@ import {
 import { createApprovedOrder } from '@main/modules/costing/approval'
 import { buildPriceMatrix } from '@main/modules/costing/priceMatrix'
 import { getQuoteConversionStats, listQuotesForFollowUp } from '@main/modules/costing/quoteValidity'
-import { listQuotesForFollowUp } from '@main/modules/costing/quoteValidity'
 import {
   deleteUnitConversion,
   listMissingConversions,
