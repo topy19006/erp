@@ -104,10 +104,16 @@ jobs:
           # ٣) نفس الملف على بصمة جهاز تانية — لازم يطلع hardware_mismatch
           $r3 = Invoke-Maker $exe "$out\other.json" "--cli --key `"$keys\test-private.pem`" --customer `"Test Factory`" --fp ALLAM-1111-2222-3333-4444 --days 365 --grace 7 --out `"$out\other.lic`" --result-json `"$out\other.json`""
           if (-not $r3.ok) { throw "توليد ترخيص الجهاز التاني فشل: $($r3.error)" }
-          $env:VERIFY_FP = 'ALLAM-1111-2222-3333-4444'
+          # الترخيص ده اتعمل لبصمة ALLAM-1111-… — بنتحقق منه على بصمة الرَنَّر الحقيقية
+          $env:VERIFY_FP = $fp
           $s3 = (npx tsx tools/license-maker/tests/verify-license.ts "$out\other.lic" | Out-String) | ConvertFrom-Json
           $s3 | ConvertTo-Json -Depth 5 | Write-Host
           if ($s3.status -ne 'hardware_mismatch') { throw "متوقع hardware_mismatch — طلع $($s3.status)" }
+
+          # وكمان: ترخيص الرَنَّر نفسه على بصمة تانية — لازم يطلع hardware_mismatch
+          $env:VERIFY_FP = 'ALLAM-1111-2222-3333-4444'
+          $s3b = (npx tsx tools/license-maker/tests/verify-license.ts "$out\tool.lic" | Out-String) | ConvertFrom-Json
+          if ($s3b.status -ne 'hardware_mismatch') { throw "متوقع hardware_mismatch — طلع $($s3b.status)" }
 
           # ٤) بصمة بصيغة غلط — لازم تترفض
           $r4 = Invoke-Maker $exe "$out\bad.json" "--cli --key `"$keys\test-private.pem`" --customer `"س`" --fp ALLAM-123 --days 30 --out `"$out\bad.lic`" --result-json `"$out\bad.json`""
