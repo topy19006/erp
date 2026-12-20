@@ -48,6 +48,8 @@ const PAGES = [
   ['/costing', 'الخامات والتكلفة'],
   ['/inventory', 'المخزن'],
   ['/accounting', 'الحسابات والفواتير'],
+  ['/accounting', 'الحسابات — المطابقة البنكية', 'المطابقة البنكية'],
+  ['/accounting', 'الحسابات — التدفقات النقدية', 'التدفقات النقدية'],
   ['/expenses', 'المصروفات'],
   ['/hr', 'الموارد البشرية والرواتب'],
   ['/reports', 'التقارير'],
@@ -144,7 +146,7 @@ const main = async () => {
   })
 
   const shots = []
-  for (const [route, label] of PAGES) {
+  for (const [route, label, tabText] of PAGES) {
     if (route === '/login') {
       // شاشة الدخول: نصورها قبل تسجيل الدخول
       await ev(`window.api && window.api.logout ? window.api.logout() : null`)
@@ -161,9 +163,19 @@ const main = async () => {
       }
       await ev(`location.hash = '#${route}'`)
       await sleep(1800)
+      // تاب جوه صفحة (زي المطابقة البنكية والتدفقات النقدية): نضغط على التاب قبل التصوير
+      if (tabText) {
+        await ev(
+          `(() => { const target = ${JSON.stringify(tabText)}; const el = [...document.querySelectorAll('[role=tab], button')].find(b => (b.textContent || '').includes(target)); if (!el) return false; el.click(); return true })()`
+        )
+        await sleep(1500)
+      }
     }
     const data = await send('Page.captureScreenshot', { format: 'png', fromSurface: true })
-    const file = path.join(OUT, `${route.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'dashboard'}.png`)
+    const slug = `${route}${tabText ? `-${tabText}` : ''}`
+      .replace(/[^a-z0-9]+/gi, '-')
+      .replace(/^-|-$/g, '')
+    const file = path.join(OUT, `${slug || 'dashboard'}.png`)
     await writeFile(file, Buffer.from(data.data, 'base64'))
     shots.push({ file, label })
     console.log('captured', label)
