@@ -327,6 +327,9 @@ export function listPayrollRuns(
               pr.bonus_amount_int AS bonusAmountInt,
               pr.loan_deduction_int AS loanDeductionInt,
               pr.deductions_int AS deductionsInt,
+              pr.employee_insurance_int AS employeeInsuranceInt,
+              pr.employer_insurance_int AS employerInsuranceInt,
+              pr.income_tax_int AS incomeTaxInt,
               pr.net_pay_int AS netPayInt,
               pr.disbursed_amount_int AS disbursedAmountInt,
               pr.disbursed_at AS disbursedAt,
@@ -352,6 +355,9 @@ export function listPayrollRuns(
     bonusAmountInt: number
     loanDeductionInt: number
     deductionsInt: number
+    employeeInsuranceInt: number
+    employerInsuranceInt: number
+    incomeTaxInt: number
     netPayInt: number
     disbursedAmountInt: number
     disbursedAt: string | null
@@ -374,6 +380,9 @@ export function listPayrollRuns(
     bonusAmountInt: showSalary ? r.bonusAmountInt : null,
     loanDeductionInt: showSalary ? r.loanDeductionInt : null,
     deductionsInt: showSalary ? r.deductionsInt : null,
+    employeeInsuranceInt: showSalary ? (r.employeeInsuranceInt ?? 0) : null,
+    employerInsuranceInt: showSalary ? (r.employerInsuranceInt ?? 0) : null,
+    incomeTaxInt: showSalary ? (r.incomeTaxInt ?? 0) : null,
     netPayInt: showSalary ? r.netPayInt : null,
     disbursedAmountInt: showSalary ? r.disbursedAmountInt : null,
     disbursedAt: r.disbursedAt,
@@ -1118,7 +1127,8 @@ export function getPaySlipData(
               e.department, e.pay_type AS payType
        FROM payroll_runs pr
        JOIN employees e ON e.id = pr.employee_id
-       WHERE pr.month = ? AND pr.employee_id = ?
+       WHERE pr.month = ? AND pr.employee_id = ? AND pr.status != 'reversed'
+       ORDER BY pr.id DESC
        LIMIT 1`
     )
     .get(month, employeeId) as

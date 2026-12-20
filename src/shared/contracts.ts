@@ -592,6 +592,9 @@ export interface PayrollRunDto {
   bonusAmountInt?: number | null
   loanDeductionInt?: number | null
   deductionsInt: number | null
+  employeeInsuranceInt?: number | null
+  employerInsuranceInt?: number | null
+  incomeTaxInt?: number | null
   netPayInt: number | null
   disbursedAmountInt?: number | null
   disbursedAt?: string | null
