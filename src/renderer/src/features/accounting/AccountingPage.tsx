@@ -42,6 +42,7 @@ import { AccPartBTab } from './AccPartBTab'
 import { AccBankReconTab } from './AccBankReconTab'
 import { AccCashFlowTab } from './AccCashFlowTab'
 import { AccCostCentersTab } from './AccCostCentersTab'
+import { AccGeneralLedgerTab } from './AccGeneralLedgerTab'
 import { InvoiceCostCell } from './InvoiceCostCell'
 
 type Tab =
@@ -56,6 +57,7 @@ type Tab =
   | 'bank_recon'
   | 'cash_flow'
   | 'cost_centers'
+  | 'general_ledger'
 type ManualLine = { accountCode: string; debit: string; credit: string }
 
 function todayIso(): string {
@@ -101,6 +103,7 @@ export function AccountingPage() {
   const [invoiceDocsId, setInvoiceDocsId] = useState<number | null>(null)
   const [journalTarget, setJournalTarget] = useState<JournalEntryDto | null>(null)
   const [ledgerTarget, setLedgerTarget] = useState<AccountDto | null>(null)
+  const [glAccountCode, setGlAccountCode] = useState<string>('')
 
   const [invoiceNumber, setInvoiceNumber] = useState(nextInvoiceNumber)
   const [customerId, setCustomerId] = useState(0)
@@ -608,8 +611,27 @@ export function AccountingPage() {
         cell: (cell) => (
           <span className="font-bold">{formatMoney(cell.getValue() as number)}</span>
         )
+      },
+      {
+        id: 'drilldown',
+        header: () => '',
+        enableHiding: false,
+        cell: ({ row }) => (
+          <Button
+            variant="ghost"
+            size="sm"
+            type="button"
+            onClick={() => {
+              setGlAccountCode(row.original.code)
+              setTab('general_ledger')
+            }}
+          >
+            {t('accounting.openLedger')}
+          </Button>
+        )
       }
     ],
+    // eslint-disable-next-line react-hooks/exhaustive-deps
     [t]
   )
 
@@ -724,6 +746,7 @@ export function AccountingPage() {
           { value: 'bank_recon', label: t('accounting.bankReconTab') },
           { value: 'cash_flow', label: t('accounting.cashFlowTab') },
           { value: 'cost_centers', label: t('accounting.costCentersTab') },
+          { value: 'general_ledger', label: t('accounting.generalLedgerTab') },
           { value: 'closing_statements', label: 'القوائم المالية والإقفال وفحص السلامة' }
         ]}
       >
@@ -852,6 +875,7 @@ export function AccountingPage() {
         {tab === 'bank_recon' && <AccBankReconTab />}
         {tab === 'cash_flow' && <AccCashFlowTab />}
         {tab === 'cost_centers' && <AccCostCentersTab />}
+        {tab === 'general_ledger' && <AccGeneralLedgerTab initialAccountCode={glAccountCode} />}
         {tab === 'closing_statements' && <AccPartBTab />}
       </Tabs>
 

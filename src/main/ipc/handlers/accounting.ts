@@ -7,7 +7,7 @@ import { listAccountMapping, listAccountTree, listFiscalPeriods, reverseJournalE
 import { createCheque, createVoucher, listCashBoxes, transitionChequeStatus } from '@main/modules/accounting/accTreasury'
 import { getPeriodTaxSummary, registerFixedAsset, runMonthlyDepreciation } from '@main/modules/accounting/accAssetsTax'
 import { getMonthEndCloseChecklist, lockPeriodWithChecklist, runYearEndClose } from '@main/modules/accounting/accClosing'
-import { getAccountingControlsReport, getBalanceSheet, getFullTrialBalance, getIncomeStatement, runAccountingIntegrityCheck } from '@main/modules/accounting/accStatements'
+import { getAccountingControlsReport, getBalanceSheet, getFullTrialBalance, getGeneralLedger, getIncomeStatement, runAccountingIntegrityCheck } from '@main/modules/accounting/accStatements'
 import { exportFinancialStatementsPdf } from '@main/services/accPrintExport'
 import { createCreditNote, listCreditNotes, printCreditNoteToPdf } from '@main/modules/accounting/creditNotes'
 import { getCashFlowStatement } from '@main/modules/accounting/cashFlow'
@@ -123,6 +123,15 @@ const AccBankImportInput = z.object({
 })
 
 /** مخطط تحقق لأمر AccBankDetailInput */
+/** مخطط تحقق لأمر AccGeneralLedgerInput */
+const AccGeneralLedgerInput = z.object({
+  fromDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  toDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  opts: z
+    .object({ accountCode: z.string().max(24).optional(), department: z.string().max(40).optional() })
+    .optional()
+})
+
 /** مخطط تحقق لأمر AccCostCenterSaveInput */
 const AccCostCenterSaveInput = z.object({
   id: z.number().int().positive().optional(),
@@ -494,6 +503,12 @@ export function accountingHandlers(): IpcHandlerDef[] {
       handler: ({ ctx }) => {
         return getAccountingSummary(ctx.sqlite)
       }
+    }),
+    command({
+      channel: 'acc:general-ledger',
+      input: AccGeneralLedgerInput,
+      handler: ({ ctx, input }) =>
+        getGeneralLedger(ctx.sqlite, input.fromDate, input.toDate, input.opts)
     }),
     query({
       channel: 'acc:cost-centers',

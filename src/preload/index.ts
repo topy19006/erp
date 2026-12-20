@@ -419,6 +419,8 @@ const api: IpcApi = {
   lockPeriodWithChecklist: (periodId) => invoke('acc:lock-period', { periodId }),
   runYearEndClose: (yearCode) => invoke('acc:year-end-close', { yearCode }),
   getCashFlowStatement: (fromDate, toDate) => invoke('acc:cash-flow', { fromDate, toDate }),
+  getGeneralLedger: (fromDate, toDate, opts) =>
+    invoke('acc:general-ledger', { fromDate, toDate, opts }),
   listCostCenters: () => invoke('acc:cost-centers'),
   saveCostCenter: (input) => invoke('acc:save-cost-center', input),
   archiveCostCenter: (id) => invoke('acc:archive-cost-center', { id }),

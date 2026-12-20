@@ -3142,6 +3142,11 @@ export interface IpcApi {
   lockPeriodWithChecklist: (periodId: number) => Promise<void>
   runYearEndClose: (yearCode: number) => Promise<ReturnType<typeof import('@main/modules/accounting/accClosing').runYearEndClose>>
   getCashFlowStatement: (fromDate: string, toDate: string) => Promise<ReturnType<typeof import('@main/modules/accounting/cashFlow').getCashFlowStatement>>
+  getGeneralLedger: (
+    fromDate: string,
+    toDate: string,
+    opts?: { accountCode?: string; department?: string }
+  ) => Promise<ReturnType<typeof import('@main/modules/accounting/accStatements').getGeneralLedger>>
   listCostCenters: () => Promise<ReturnType<typeof import('@main/modules/accounting/costCenters').listCostCenters>>
   saveCostCenter: (input: {
     id?: number

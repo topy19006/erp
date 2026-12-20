@@ -205,6 +205,7 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'acc:controls-report': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
   'acc:export-statements-pdf': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
   // المطابقة البنكية
+  'acc:general-ledger': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
   'acc:cost-centers': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
   'acc:save-cost-center': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
   'acc:archive-cost-center': { kind: 'roles', roles: ['admin', 'manager'] },
