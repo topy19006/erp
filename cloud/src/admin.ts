@@ -1,4 +1,5 @@
 import {
+  deactivateDeviceByFingerprint,
   deactivateDeviceById,
   getLicenseById,
   getStats,
@@ -240,10 +241,20 @@ export async function adminSetFingerprint(
   }
   const license = await getLicenseById(env.DB, id)
   if (!license) return { status: 404, body: { ok: false, error: 'not_found', message: 'الترخيص غير موجود' } }
-  await updateLicense(env.DB, id, {
-    expected_fingerprint: expected,
-    updated_at: meta.now.toISOString()
-  })
+  const nowIso = meta.now.toISOString()
+  await updateLicense(env.DB, id, { expected_fingerprint: expected, updated_at: nowIso })
+
+  // لو البصمة اتغيّرت لجهاز جديد، بنفكّ ربط الأجهزة القديمة عشان الجهاز الجديد
+  // يلاقي مكان فاضي بدل ما يترفض بـ device_limit.
+  if (expected) {
+    const devices = await listDevices(env.DB, id)
+    for (const device of devices) {
+      if (!device.deactivated_at && device.fingerprint !== expected) {
+        await deactivateDeviceByFingerprint(env.DB, id, device.fingerprint, nowIso)
+      }
+    }
+  }
+
   return { status: 200, body: { ok: true, expectedFingerprint: expected } }
 }
 
