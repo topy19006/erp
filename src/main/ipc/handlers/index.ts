@@ -31,7 +31,6 @@ import { scheduleHandlers } from './schedule'
 import { vatHandlers } from './vat'
 import { custodyHandlers } from './custody'
 import { auditViewHandlers } from './auditView'
-import { localHandlers } from './local'
 
 /** كل أوامر IPC في النظام، مجمّعة من ملفات النطاقات. */
 export function allIpcHandlers(): IpcHandlerDef[] {
@@ -67,7 +66,6 @@ export function allIpcHandlers(): IpcHandlerDef[] {
     ...scheduleHandlers(),
     ...vatHandlers(),
     ...custodyHandlers(),
-    ...auditViewHandlers(),
-    ...localHandlers()
+    ...auditViewHandlers()
   ]
 }
