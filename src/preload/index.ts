@@ -199,6 +199,11 @@ const api: IpcApi = {
   getSilkShopFloorSnapshot: (orderId) =>
     invoke('silkscreen:get-shopfloor', { orderId }),
   recordSilkStageLog: (input) => invoke('silkscreen:record-stage-log', input),
+  getSilkDailyPlan: (input) => invoke('silkscreen:daily-plan', input),
+  printSilkDailyPlan: (input) => invoke('silkscreen:print-daily-plan', input),
+  recordSilkQualityIssue: (input) => invoke('silkscreen:record-quality-issue', input),
+  listSilkQualityIssues: (orderId) => invoke('silkscreen:list-quality-issues', { orderId }),
+  getSilkQualitySummary: (input) => invoke('silkscreen:quality-summary', input),
   recordSilkInkBatch: (input) => invoke('silkscreen:record-ink-batch', input),
   closeSilkInkBatch: (input) => invoke('silkscreen:close-ink-batch', input),
   getSilkCalibrationSuggestions: () => invoke('silkscreen:get-calibration'),

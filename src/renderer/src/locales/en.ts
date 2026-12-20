@@ -1353,6 +1353,7 @@ export const en = {
       total: 'Total',
       materials: 'Materials',
       labor: 'Labour',
+      quality: 'Quality / rework cost',
       other: 'Other',
       issuesCount: 'Issue notes: {{count}}',
       ticketsCount: 'Time tickets: {{count}}',

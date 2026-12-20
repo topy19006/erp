@@ -56,11 +56,29 @@ function estimatedBuckets(
     )
     .all(orderId) as Array<{ category: string; estimatedInt: number }>
 
-  const buckets: Record<VarianceCategory, number> = { materials: 0, labor: 0, other: 0 }
+  const buckets: Record<VarianceCategory, number> = { materials: 0, labor: 0, quality: 0, other: 0 }
   for (const row of rows) {
     buckets[categorizeCostLine(row.category)] += row.estimatedInt
   }
   return buckets
+}
+
+/**
+ * تكلفة الجودة/إعادة التشغيل المسجلة على الأمر (حل 27) — بتطلع بند منفصل
+ * في التقرير، ومش بتتحسب في المخزون ولا في سعر الوحدة المطبوعة.
+ */
+function getQualityCostInt(sqlite: Database.Database, orderId: number): number {
+  const exists = sqlite
+    .prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'silk_quality_issues'`)
+    .get() as { name: string } | undefined
+  if (!exists) return 0
+  const row = sqlite
+    .prepare(
+      `SELECT COALESCE(SUM(cost_int), 0) AS costInt FROM silk_quality_issues
+       WHERE production_order_id = ? AND charged_to = 'shop'`
+    )
+    .get(orderId) as { costInt: number }
+  return row.costInt
 }
 
 export function computeOrderVariance(
@@ -75,9 +93,13 @@ export function computeOrderVariance(
   const materialsActualInt = getIssuedMaterialInt(sqlite, orderId)
   const laborActualInt = getActualLaborCostInt(sqlite, orderId)
 
+  // تكلفة الجودة/إعادة التشغيل بتتسجل على الأمر ومندمجة في التكلفة الفعلية،
+  // فبنشيلها من «الباقي» وبنطلعها بند لوحده عشان الحساب يبان صح.
+  const qualityActualInt = getQualityCostInt(sqlite, orderId)
+
   // الباقي: لو المستخدم سجّل تكلفة فعلية إجمالية على الأمر أكبر من المواد + العمالة
   const recordedActualInt = order.actualCostInt
-  const knownActualInt = materialsActualInt + laborActualInt
+  const knownActualInt = materialsActualInt + laborActualInt + qualityActualInt
   const otherActualInt = recordedActualInt > knownActualInt ? recordedActualInt - knownActualInt : 0
 
   const lines: VarianceLineInput[] = [
@@ -85,6 +107,10 @@ export function computeOrderVariance(
     { category: 'labor', estimatedInt: buckets.labor, actualInt: laborActualInt },
     { category: 'other', estimatedInt: buckets.other, actualInt: otherActualInt }
   ]
+  if (qualityActualInt > 0) {
+    // مفيش تقدير للتكلفة دي في دفتر الأمر، فالمقدّر صفر والفرق = الفعلي
+    lines.splice(2, 0, { category: 'quality', estimatedInt: 0, actualInt: qualityActualInt })
+  }
   const summary = summarizeVariance(lines)
 
   const issueCount = (

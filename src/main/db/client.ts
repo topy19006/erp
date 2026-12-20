@@ -689,6 +689,22 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
     );
     CREATE INDEX IF NOT EXISTS idx_prod_approvals_order ON production_order_approvals(production_order_id);
 
+    CREATE TABLE IF NOT EXISTS silk_quality_issues (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+      kind TEXT NOT NULL DEFAULT 'rework',
+      issue_date TEXT NOT NULL,
+      reason TEXT NOT NULL DEFAULT '',
+      qty INTEGER NOT NULL DEFAULT 0,
+      cost_int INTEGER NOT NULL DEFAULT 0,
+      charged_to TEXT NOT NULL DEFAULT 'shop',
+      note TEXT NOT NULL DEFAULT '',
+      created_by_user_id INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_silk_quality_order ON silk_quality_issues(production_order_id);
+    CREATE INDEX IF NOT EXISTS idx_silk_quality_date ON silk_quality_issues(issue_date);
+
     CREATE TABLE IF NOT EXISTS production_material_issues (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       production_order_id INTEGER NOT NULL REFERENCES production_orders(id),

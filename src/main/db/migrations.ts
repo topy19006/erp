@@ -404,6 +404,31 @@ export const STARTUP_MIGRATIONS: StartupMigration[] = [
         sqlite.exec(`ALTER TABLE production_orders ADD COLUMN closed_by_user_id INTEGER`)
       }
     }
+  },
+  {
+    // شكاوى وإعادة تشغيل السلك سكرين (حل 27): جدول جديد بس، مفيش أي تعديل على
+    // بيانات موجودة. التكلفة بتتسجل من الشاشة وبتتضاف على التكلفة الفعلية للأمر.
+    id: '028_silk_quality_issues',
+    sql: `
+      CREATE TABLE IF NOT EXISTS silk_quality_issues (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+        kind TEXT NOT NULL DEFAULT 'rework',
+        issue_date TEXT NOT NULL,
+        reason TEXT NOT NULL DEFAULT '',
+        qty INTEGER NOT NULL DEFAULT 0,
+        cost_int INTEGER NOT NULL DEFAULT 0,
+        charged_to TEXT NOT NULL DEFAULT 'shop',
+        note TEXT NOT NULL DEFAULT '',
+        created_by_user_id INTEGER REFERENCES users(id),
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_silk_quality_order ON silk_quality_issues(production_order_id);
+      CREATE INDEX IF NOT EXISTS idx_silk_quality_date ON silk_quality_issues(issue_date);
+
+      INSERT OR IGNORE INTO app_settings (key, value, unit, min, max, is_example)
+      VALUES ('silk_repeat_complaint_threshold', '2', 'شكوى', '1', '20', 1);
+    `
   }
 ]
 

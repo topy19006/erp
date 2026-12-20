@@ -33,11 +33,15 @@ import {
 } from './SilkScreenMasterTabs'
 import { SilkScreenOrdersTab } from './SilkScreenOrdersTab'
 import { SilkScreenCalibrationTab, SilkScreenShopFloorTab } from './SilkScreenShopFloorTab'
+import { SilkDailyPlanTab } from './SilkDailyPlanTab'
+import { SilkQualityTab } from './SilkQualityTab'
 
 type SilkTab =
   | 'calculator'
   | 'orders'
   | 'shopfloor'
+  | 'daily'
+  | 'quality'
   | 'calibration'
   | 'inks'
   | 'presses'
@@ -305,6 +309,8 @@ export function SilkScreenPage() {
           { value: 'calculator', label: t('silkscreen.tabCalculator') },
           { value: 'orders', label: t('silkscreen.tabOrders') },
           { value: 'shopfloor', label: t('silkscreen.tabShopFloor') },
+          { value: 'daily', label: t('silkscreen.tabDailyPlan') },
+          { value: 'quality', label: t('silkscreen.tabQuality') },
           { value: 'calibration', label: t('silkscreen.tabCalibration') },
           { value: 'inks', label: t('silkscreen.tabInks'), badge: inksQ.data?.length },
           { value: 'presses', label: t('silkscreen.tabPresses') },
@@ -1086,6 +1092,8 @@ export function SilkScreenPage() {
 
       {tab === 'orders' && <SilkScreenOrdersTab />}
       {tab === 'shopfloor' && <SilkScreenShopFloorTab />}
+      {tab === 'daily' && <SilkDailyPlanTab />}
+      {tab === 'quality' && <SilkQualityTab />}
       {tab === 'calibration' && <SilkScreenCalibrationTab />}
       {tab === 'inks' && <SilkScreenInksTab />}
       {tab === 'presses' && <SilkScreenPressesTab />}
