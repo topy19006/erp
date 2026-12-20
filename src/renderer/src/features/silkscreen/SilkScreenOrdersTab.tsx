@@ -15,6 +15,8 @@ import { DEFAULT_SIZES, gridToMatrix, matrixTotals, normalizeQty } from '@shared
 import { ProfitBreakEvenCard } from '@renderer/components/shared/ProfitBreakEvenCard'
 import { localIsoDate } from '@renderer/lib/format'
 
+import { SilkDeliveryPanel } from './SilkDeliveryPanel'
+
 export function SilkScreenOrdersTab() {
   const { t } = useTranslation()
   const qc = useQueryClient()
@@ -369,6 +371,8 @@ export function SilkScreenOrdersTab() {
           )}
         </Section>
       )}
+
+      {detail && <SilkDeliveryPanel orderId={detail.id} />}
 
       {detail && <TechPackPanel orderId={detail.id} />}
 

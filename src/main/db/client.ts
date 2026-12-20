@@ -1105,8 +1105,35 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
       spoiled_own_qty INTEGER NOT NULL DEFAULT 0,
       spoiled_customer_qty INTEGER NOT NULL DEFAULT 0,
       defect_reason TEXT NOT NULL DEFAULT '',
+      piece_rate_int INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS silk_delivery_notes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      delivery_number TEXT NOT NULL UNIQUE,
+      production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+      delivered_date TEXT NOT NULL,
+      delivered_qty INTEGER NOT NULL DEFAULT 0,
+      receiver_name TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_silk_delivery_order ON silk_delivery_notes(production_order_id);
+
+    CREATE TABLE IF NOT EXISTS silk_machine_stops (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      production_order_id INTEGER REFERENCES production_orders(id),
+      machine_name TEXT NOT NULL DEFAULT '',
+      reason TEXT NOT NULL DEFAULT 'other',
+      started_at TEXT NOT NULL,
+      ended_at TEXT,
+      minutes INTEGER NOT NULL DEFAULT 0,
+      note TEXT NOT NULL DEFAULT '',
+      created_by_user_id INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_silk_stops_started ON silk_machine_stops(started_at);
 
     CREATE TABLE IF NOT EXISTS silk_ink_batches (
       id INTEGER PRIMARY KEY AUTOINCREMENT,

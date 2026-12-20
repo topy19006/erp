@@ -941,6 +941,34 @@ export const silkStageLogs = sqliteTable('silk_stage_logs', {
   spoiledOwnQty: integer('spoiled_own_qty').notNull().default(0),
   spoiledCustomerQty: integer('spoiled_customer_qty').notNull().default(0),
   defectReason: text('defect_reason').notNull().default(''),
+  /** أجر القطعة المسجّل على السطر ده (حل 17) — من الإدخال، ومش بيتحسب لو صفر. */
+  pieceRateInt: integer('piece_rate_int').notNull().default(0),
+  createdAt: text('created_at').notNull()
+})
+
+export const silkDeliveryNotes = sqliteTable('silk_delivery_notes', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  deliveryNumber: text('delivery_number').notNull().unique(),
+  productionOrderId: integer('production_order_id')
+    .notNull()
+    .references(() => productionOrders.id),
+  deliveredDate: text('delivered_date').notNull(),
+  deliveredQty: integer('delivered_qty').notNull().default(0),
+  receiverName: text('receiver_name').notNull().default(''),
+  notes: text('notes').notNull().default(''),
+  createdAt: text('created_at').notNull()
+})
+
+export const silkMachineStops = sqliteTable('silk_machine_stops', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  productionOrderId: integer('production_order_id').references(() => productionOrders.id),
+  machineName: text('machine_name').notNull().default(''),
+  reason: text('reason').notNull().default('other'),
+  startedAt: text('started_at').notNull(),
+  endedAt: text('ended_at'),
+  minutes: integer('minutes').notNull().default(0),
+  note: text('note').notNull().default(''),
+  createdByUserId: integer('created_by_user_id').references(() => users.id),
   createdAt: text('created_at').notNull()
 })
 

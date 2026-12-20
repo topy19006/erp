@@ -17,6 +17,15 @@ import {
 } from './productionFloorContracts'
 import { ProfitabilityQueryInput, type ProfitabilityReportDto } from './profitabilityContracts'
 import {
+  SilkDeliveryInput,
+  SilkEndStopInput,
+  SilkStartStopInput,
+  SilkStopsQuery,
+  type SilkDeliverySummaryDto,
+  type SilkDowntimeSummaryDto,
+  type SilkMachineStopDto
+} from './silkOpsContracts'
+import {
   BOM_GROUPS,
   DEPARTMENTS,
   EXPENSE_CATEGORIES,
@@ -1498,7 +1507,9 @@ export const RecordSilkStageLogSchema = z.object({
   inkReturnedG: z.number().int().min(0).default(0),
   spoiledOwnQty: z.number().int().min(0).default(0),
   spoiledCustomerQty: z.number().int().min(0).default(0),
-  defectReason: z.string().max(250).default('')
+  defectReason: z.string().max(250).default(''),
+  /** أجر القطعة المسجّل على السطر (حل 17) — بيتبعت كعدد صحيح مُقاس ×10000. */
+  pieceRateInt: z.number().int().min(0).default(0)
 })
 
 export const RecordSilkInkBatchSchema = z.object({
@@ -2391,6 +2402,16 @@ export interface IpcApi {
   updateProductionOrderActualCost: (input: z.infer<typeof UpdateActualCostSchema>) => Promise<ProductionOrderDto>
   printProductionJobCard: (orderId: number) => Promise<ExportResult>
   transitionProductionOrderStatus: (orderId: number, nextStatus: ProductionStatus) => Promise<ProductionOrderDto>
+  getSilkDeliverySummary: (orderId: number) => Promise<SilkDeliverySummaryDto>
+  createSilkDelivery: (
+    input: z.infer<typeof SilkDeliveryInput>
+  ) => Promise<SilkDeliverySummaryDto & { deliveryNumber: string }>
+  listSilkMachineStops: (input: z.infer<typeof SilkStopsQuery>) => Promise<SilkMachineStopDto[]>
+  getSilkDowntimeSummary: (
+    input: z.infer<typeof SilkStopsQuery>
+  ) => Promise<SilkDowntimeSummaryDto>
+  startSilkMachineStop: (input: z.infer<typeof SilkStartStopInput>) => Promise<SilkMachineStopDto>
+  endSilkMachineStop: (input: z.infer<typeof SilkEndStopInput>) => Promise<SilkMachineStopDto>
   getProfitabilityReport: (
     input: z.infer<typeof ProfitabilityQueryInput>
   ) => Promise<ProfitabilityReportDto>
