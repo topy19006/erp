@@ -25,7 +25,7 @@ type = "Text"
 [[d1_databases]]
 binding = "DB"
 database_name = "allam-license"
-database_id = "REPLACE_WITH_D1_DATABASE_ID"
+database_id = "9839fc88-3428-4b81-bb91-df4f8c23eace"
 migrations_dir = "migrations"
 
 [vars]

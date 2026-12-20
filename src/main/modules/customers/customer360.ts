@@ -131,7 +131,19 @@ export function getCustomer360(
               payment_terms_days AS paymentTermsDays, credit_limit_int AS creditLimitInt,
               opening_balance_int AS openingBalanceInt, opening_balance_type AS openingBalanceType,
               opening_balance_date AS openingBalanceDate, balance_int AS balanceInt,
-              legacy_customer_id AS custId, created_at AS createdAt
+              legacy_customer_id AS custId, created_at AS createdAt,
+              COALESCE((SELECT pc.email FROM party_contacts pc
+                         WHERE pc.party_id = parties.id AND pc.email <> ''
+                         ORDER BY pc.is_primary DESC, pc.id LIMIT 1), '') AS email,
+              COALESCE((SELECT pa.address_line FROM party_addresses pa
+                         WHERE pa.party_id = parties.id AND pa.address_line <> ''
+                         ORDER BY pa.is_primary DESC, pa.id LIMIT 1), '') AS addressLine,
+              COALESCE((SELECT pa.city FROM party_addresses pa
+                         WHERE pa.party_id = parties.id AND pa.address_line <> ''
+                         ORDER BY pa.is_primary DESC, pa.id LIMIT 1), '') AS addressCity,
+              COALESCE((SELECT pa.governorate FROM party_addresses pa
+                         WHERE pa.party_id = parties.id AND pa.address_line <> ''
+                         ORDER BY pa.is_primary DESC, pa.id LIMIT 1), '') AS addressGovernorate
        FROM parties WHERE id = ?`
     )
     .get(partyId) as
@@ -156,6 +168,10 @@ export function getCustomer360(
         balanceInt: number
         custId: number | null
         createdAt: string
+        email: string
+        addressLine: string
+        addressCity: string
+        addressGovernorate: string
       }
     | undefined
   if (!party) throw new Error('العميل غير موجود')

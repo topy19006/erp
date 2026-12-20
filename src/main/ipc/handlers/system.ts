@@ -15,16 +15,24 @@ import { exportAuditLogsExcel, exportBackupToPath, getCompanyBranding, getLoginH
 import { listDeletedRecords, restoreDeletedRecord } from '@main/modules/system/recycleBin'
 import { createDatabaseBackup, getBackupDirectory, getBackupHealth, getBackupKeyFile, listBackups, restoreDatabaseBackup } from '@main/services/backup'
 import { ensureBackupKey } from '@main/services/backupCrypto'
-import { loadLicenseOrStartTrial, saveAndVerifyLicenseFile } from '@main/services/license'
+import {
+  importBundledLicense,
+  loadLicenseFromFile,
+  loadLicenseOrStartTrial,
+  saveAndVerifyLicenseFile
+} from '@main/services/license'
+import { defaultTrialStorages, resolveTrialStatus } from '@main/services/trialGuard'
 import {
   activateWithCode,
   detachCloudLicense,
+  getLicensePlans,
   resolveCloudLicenseStatus
 } from '@main/services/cloudLicense'
 import { applyOfflineUpdate, loadUpdatePackageFromFile } from '@main/services/updater'
 import { writeAuditLog } from '@main/services/audit'
 import { dirname, join } from 'path'
-import { readFileSync, writeFileSync } from 'fs'
+import { readFileSync, writeFileSync, existsSync } from 'fs'
+import { saveDialog } from '@main/services/saveFile'
 
 /** مخطط تحقق لأمر SystemAuditLogsInput */
 const SystemAuditLogsInput =   z
@@ -90,6 +98,45 @@ function getGraceDaysFromSettings(sqlite: Database.Database): number {
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 7
 }
 
+/**
+ * تسجيل محاولة تلاعب في السيرفر (best-effort) عشان تبان في لوحة التراخيص.
+ * مش بيوقف البرنامج لو النت مقطوع.
+ */
+async function reportTrialTamper(kind: string, detail: string): Promise<void> {
+  try {
+    const { LICENSE_API_BASE, LICENSE_CLIENT_KEY } = await import('@shared/licenseConfig')
+    const { getMachineFingerprint } = await import('@main/services/license')
+    await fetch(`${LICENSE_API_BASE}/v1/tamper`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': LICENSE_CLIENT_KEY },
+      body: JSON.stringify({ fingerprint: getMachineFingerprint(), kind, detail }),
+      signal: AbortSignal.timeout(5000)
+    })
+  } catch {
+    // مفيش نت — المحاولة هتتسجل لما النت يرجع (والسيرفر كمان بيمنع تجربة تانية)
+  }
+}
+
+/**
+ * أماكن تدوير ترخيص التثبيت: ملف `license.lic` جوه مجلد البرنامج أو جوار الـexe.
+ * ده بيخلّي النسخة اللي جاية من المورد تتفعّل من غير أي خطوة يدوية.
+ */
+function bundledLicenseDirs(): string[] {
+  const dirs: string[] = []
+  try {
+    if (process.resourcesPath) dirs.push(process.resourcesPath)
+  } catch {
+    // مش متاح في بعض البيئات
+  }
+  try {
+    dirs.push(dirname(app.getPath('exe')))
+  } catch {
+    // في الاختبارات مفيش electron
+  }
+  dirs.push(process.cwd())
+  return dirs
+}
+
 /** أيام النسخة التجريبية على الجهاز (0 = مفيش تجربة، لازم ملف ترخيص). */
 function getTrialDaysFromSettings(sqlite: Database.Database): number {
   const row = sqlite
@@ -151,7 +198,7 @@ export function systemHandlers(): IpcHandlerDef[] {
       handler: async ({ ctx, input }) => {
         const parsed = input
         const win = ctx.getMainWindow()
-        const res = await dialog.showSaveDialog(win!, {
+        const res = await saveDialog(ctx, win, {
           title: 'تصدير سجل التدقيق',
           defaultPath: `audit-log-${new Date().toISOString().slice(0, 10)}.xlsx`,
           filters: [{ name: 'Excel', extensions: ['xlsx'] }]
@@ -179,7 +226,7 @@ export function systemHandlers(): IpcHandlerDef[] {
         const win = ctx.getMainWindow()
         const keyPath = getBackupKeyFile(ctx.sqlite, ctx.backupDir)
         const { key } = ensureBackupKey(keyPath)
-        const res = await dialog.showSaveDialog(win!, {
+        const res = await saveDialog(ctx, win, {
           title: 'حفظ نسخة من مفتاح تشفير النسخ',
           defaultPath: `allam-backup-key-${new Date().toISOString().slice(0, 10)}.key`,
           filters: [{ name: 'Backup Key', extensions: ['key'] }]
@@ -221,7 +268,7 @@ export function systemHandlers(): IpcHandlerDef[] {
       channel: 'system:export-backup-to',
       handler: async ({ ctx, session }) => {
         const win = ctx.getMainWindow()
-        const res = await dialog.showSaveDialog(win!, {
+        const res = await saveDialog(ctx, win, {
           title: 'حفظ نسخة احتياطية في مسار خارجي',
           defaultPath: `allam-erp-backup-${new Date().toISOString().slice(0, 10)}.db`,
           filters: [{ name: 'SQLite Database', extensions: ['db', 'sqlite'] }]
@@ -270,10 +317,21 @@ export function systemHandlers(): IpcHandlerDef[] {
       }
     }),
     publicQuery({
+      // أسعار الخطط من السيرفر (كاش ٦ ساعات) — الواجهة بتستخدم الأرقام
+      // المحفوظة جواها لو رجعت null.
+      channel: 'license:get-plans',
+      handler: () => getLicensePlans()
+    }),
+    publicQuery({
       channel: 'license:status',
       handler: async ({ ctx }) => {
         const graceDays = getGraceDaysFromSettings(ctx.sqlite)
         const trialDays = getTrialDaysFromSettings(ctx.sqlite)
+
+        // ترخيص جاي مع التثبيت؟ بيتنسخ لمكانه الدائم ويتفعّل من غير أي سؤال.
+        const bundled = importBundledLicense(ctx.licensePath, bundledLicenseDirs(), graceDays)
+        if (bundled) return bundled
+
         // ترخيص سحابي متفعّل؟ القرار بيتاخد من السيرفر (نبضة كل ٧ أيام) + الملف الموقّع محليًا.
         const cloud = await resolveCloudLicenseStatus({
           licensePath: ctx.licensePath,
@@ -281,6 +339,25 @@ export function systemHandlers(): IpcHandlerDef[] {
           appVersion: APP_VERSION
         })
         if (cloud) return cloud
+
+        // ملف ترخيص موقّع؟ هو الأولوية.
+        if (existsSync(ctx.licensePath)) {
+          return loadLicenseFromFile(ctx.licensePath, graceDays)
+        }
+
+        // النسخة التجريبية المحصّنة: ١٤ يوم، تجربة واحدة لكل جهاز،
+        // بتقفل لو الساعة رجعت لورا أو بياناتها اتعدلت/اتمسحت.
+        const trial = await resolveTrialStatus({
+          storages: defaultTrialStorages(app.getPath('userData')),
+          trialDays,
+          now: new Date(),
+          allowNetwork: Boolean(app.isPackaged) || process.env.ALLAM_TRIAL_NETWORK === '1',
+          onTamper: (kind, detail) => {
+            void reportTrialTamper(kind, detail)
+          }
+        })
+        if (trial) return trial
+
         return loadLicenseOrStartTrial(
           ctx.licensePath,
           join(dirname(ctx.licensePath), 'trial.json'),

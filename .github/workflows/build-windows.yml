@@ -42,6 +42,13 @@ jobs:
         shell: pwsh
         run: Get-ChildItem release | Format-Table Name,Length
 
+      # التحصين بيتفحص على النسخة المتغلّفة نفسها: الأقفال (fuses) + asar
+      # integrity + إن موديول الترخيص اللي جوه app.asar هو النسخة المشوّشة.
+      # أي واحدة تفشل = البناء يفشل قبل ما نوصل للـsmoke.
+      - name: Verify hardening (fuses + asar integrity + obfuscated license)
+        shell: pwsh
+        run: node scripts/verify-hardening.cjs release/win-unpacked
+
       - name: Smoke test - شغّل الـportable وصوّر الشاشة
         shell: pwsh
         run: |
@@ -65,6 +72,21 @@ jobs:
           $bmp.Save($shot, [System.Drawing.Imaging.ImageFormat]::Png)
           $gfx.Dispose(); $bmp.Dispose()
           Write-Host "screenshot: $shot"
+
+          # هوية الجهاز: أول تشغيل لازم يكتب machine-id.json — ده بيثبت إن كود
+          # البصمة المركّبة (لوحة + هارد + ماك) اشتغل على ويندوز فعلاً.
+          $machineId = Join-Path $ud 'machine-id.json'
+          if (Test-Path $machineId) {
+            Write-Host "machine-id: $(Get-Content $machineId -Raw)"
+          } else {
+            throw "machine-id.json مش اتكتب — كود بصمة الجهاز مش شغال"
+          }
+          $trial = Join-Path $ud 'trial-guard.dat'
+          if (Test-Path $trial) {
+            Write-Host 'trial-guard: اتكتب ✔'
+          } else {
+            Write-Host 'trial-guard: مش موجود (ممكن يكون لسه محتاج طلب ترخيص)'
+          }
 
           $app = Get-Process -Name AllamTextileERP -ErrorAction SilentlyContinue |
             Where-Object { $_.MainWindowTitle }

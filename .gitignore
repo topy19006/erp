@@ -32,3 +32,7 @@ cloud/node_modules/
 cloud/.wrangler/
 release-license-maker/
 tools/license-maker/core/embedded-key.js
+
+# متغيّرات بيئة محلية (بيانات اعتماد ETA وغيرها) — ممنوع تدخل الريبو
+.env
+.env.*

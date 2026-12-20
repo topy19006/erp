@@ -47,6 +47,7 @@ import {
   renderTechnicianPrintSheetHtml
 } from '@main/services/silkPrintExport'
 import { getSilkPaymentReceipt } from '@main/modules/silkscreen/receipt'
+import { saveDialog } from '@main/services/saveFile'
 
 /** مخطط تحقق لأمر SilkscreenGetOrderV2Input */
 const SilkscreenGetOrderV2Input = z.object({ orderId: z.number().int().positive() })
@@ -280,7 +281,7 @@ export function silkscreenHandlers(): IpcHandlerDef[] {
         // عشان المستخدم يرفق الملف في المحادثة (واتساب مش بياخد مرفقات من رابط).
         if (input.mode === 'pdf') {
           const win = ctx.getMainWindow()
-          const res = await dialog.showSaveDialog(win!, {
+          const res = await saveDialog(ctx, win, {
             title: 'حفظ أمر التشغيل للمشاركة (PDF A4)',
             defaultPath: `silk-order-${share.orderNumber}.pdf`,
             filters: [{ name: 'PDF', extensions: ['pdf'] }]
@@ -436,7 +437,7 @@ export function silkscreenHandlers(): IpcHandlerDef[] {
       handler: async ({ ctx, session, input }) => {
         const parsed = input
         const win = ctx.getMainWindow()
-        const res = await dialog.showSaveDialog(win!, {
+        const res = await saveDialog(ctx, win, {
           title: 'حفظ أمر الطباعة الفني (PDF A4)',
           defaultPath: `silk-tech-sheet-${parsed.orderId}.pdf`,
           filters: [{ name: 'PDF', extensions: ['pdf'] }]
@@ -470,7 +471,7 @@ export function silkscreenHandlers(): IpcHandlerDef[] {
       input: z.object({ paymentId: z.number().int().positive() }),
       handler: async ({ ctx, session, input }) => {
         const win = ctx.getMainWindow()
-        const res = await dialog.showSaveDialog(win!, {
+        const res = await saveDialog(ctx, win, {
           title: 'حفظ سند التحصيل (PDF A4)',
           defaultPath: `payment-receipt-${input.paymentId}.pdf`,
           filters: [{ name: 'PDF', extensions: ['pdf'] }]
@@ -665,7 +666,7 @@ export function silkscreenHandlers(): IpcHandlerDef[] {
       input: z.object({ workDate: z.string().min(1) }),
       handler: async ({ ctx, session, input }) => {
         const win = ctx.getMainWindow()
-        const res = await dialog.showSaveDialog(win!, {
+        const res = await saveDialog(ctx, win, {
           title: 'حفظ خطة التشغيل اليومية (PDF A4)',
           defaultPath: `silk-daily-plan-${input.workDate}.pdf`,
           filters: [{ name: 'PDF', extensions: ['pdf'] }]

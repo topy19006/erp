@@ -1,6 +1,6 @@
 import type { IpcHandlerDef } from '../registry'
 import { command, query } from '../registry'
-import { dialog } from 'electron'
+
 import { z } from 'zod'
 import { ApplyDtfCalibrationSchema, CreateDtfOrderSchema, CreateDtfOrderV2Schema, CreateDtfQuotationSchema, CreateDtfSheetSchema, DtfCommercialPriceSchema, DtfPreviewV2Schema, DtfReportKindSchema, DtfCostingInputSchema, RecordDtfMaintenanceSchema, RecordDtfSheetLogSchema, SaveDtfConsumptionRateSchema, SaveDtfPrinterSchema, SaveDtfPricingTierSchema, TransitionDtfOrderSchema } from '@shared/contracts'
 import { canViewCostAndProfit } from '@shared/constants'
@@ -15,6 +15,7 @@ import { printDtfTechnicianSheetToPdf, renderDtfTechnicianSheetHtml } from '@mai
 import { calculateDtfCommercialPrice, convertQuotationToDtfOrder, createDtfQuotation, listDtfPricingTiers, listDtfQuotations, saveDtfPricingTier } from '@main/modules/dtf/pricing'
 import { getDtfReportData } from '@main/modules/dtf/reports'
 import { exportDtfQuotationPdf, exportDtfReportToFile } from '@main/services/dtfReportsExport'
+import { saveDialog } from '@main/services/saveFile'
 
 /** مخطط تحقق لأمر DtfPreviewTechSheetInput */
 const DtfPreviewTechSheetInput = z.object({ orderId: z.number().int().positive() })
@@ -239,7 +240,7 @@ export function dtfHandlers(): IpcHandlerDef[] {
       handler: async ({ ctx, session, input }) => {
         const parsed = input
         const win = ctx.getMainWindow()
-        const res = await dialog.showSaveDialog(win!, {
+        const res = await saveDialog(ctx, win, {
           title: 'حفظ أمر طباعة DTF الفني (PDF A4)',
           defaultPath: `dtf-tech-sheet-${parsed.orderId}.pdf`,
           filters: [{ name: 'PDF', extensions: ['pdf'] }]
@@ -305,7 +306,7 @@ export function dtfHandlers(): IpcHandlerDef[] {
       handler: async ({ ctx, input }) => {
         const parsed = input
         const win = ctx.getMainWindow()
-        const res = await dialog.showSaveDialog(win!, {
+        const res = await saveDialog(ctx, win, {
           title: 'حفظ عرض السعر DTF (PDF)',
           defaultPath: `dtf-quotation-${parsed.quotationId}.pdf`,
           filters: [{ name: 'PDF', extensions: ['pdf'] }]
@@ -332,7 +333,7 @@ export function dtfHandlers(): IpcHandlerDef[] {
         const filterName =
           parsed.format === 'excel' ? 'Excel' : parsed.format === 'word' ? 'Word' : 'PDF'
         const win = ctx.getMainWindow()
-        const res = await dialog.showSaveDialog(win!, {
+        const res = await saveDialog(ctx, win, {
           title: 'تصدير تقرير DTF',
           defaultPath: `dtf-report-${parsed.kind}.${ext}`,
           filters: [{ name: filterName, extensions: [ext] }]

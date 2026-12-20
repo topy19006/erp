@@ -268,6 +268,7 @@ export function ProfitabilityPage() {
       >
         <DataTable
           data={rep?.customers ?? []}
+          emptyDescription={t('common.noDataHint')}
           columns={columns}
           loading={q.isLoading}
           error={
@@ -312,6 +313,18 @@ export function ProfitabilityPage() {
             few: 'عملاء',
             many: 'عميلًا'
           })} ${t('profitability.lowMarginHint', { pct: lowMarginPct })}`}
+        </div>
+      )}
+
+      {rep && rep.kpis.missingCostCount > 0 && (
+        <div className="flex items-center gap-2 text-xs text-warning">
+          <Icon icon={AlertTriangle} size={14} />
+          {`${rep.kpis.missingCostCount} ${arabicCount(rep.kpis.missingCostCount, {
+            one: 'أمر',
+            two: 'أمران',
+            few: 'أوامر',
+            many: 'أمرًا'
+          })} ${t('profitability.missingCostHint')}`}
         </div>
       )}
 

@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { ExportReportRequest, IpcApi, ReportRequest, UserRole } from '@shared/contracts'
+import type { WasteReportInput } from '@shared/wasteReport'
 
 /**
  * كل نداءات IPC بتمر من هنا: بنشيل غلاف Electron من رسالة الخطأ
@@ -109,6 +110,9 @@ const api: IpcApi = {
   attachTechPack: (orderId) => invoke('silkscreen:attach-tech-pack', { orderId }),
   approveTechPack: (orderId, kind, note) =>
     invoke('silkscreen:approve-tech-pack', { orderId, kind, note }),
+  getVatReturn: (input: { fromDate: string; toDate: string }) => invoke('tax:vat-return', input),
+  exportVatReturn: (input: { fromDate: string; toDate: string; format: 'pdf' | 'xlsx' }) =>
+    invoke('tax:export-vat-return', input),
   exportDataset: (input: {
     title: string
     subtitle?: string
@@ -142,6 +146,12 @@ const api: IpcApi = {
   listCustomerCustody: (customerId) => invoke('inventory:customer-custody', { customerId }),
   getCustodyReconciliation: (customerId) =>
     invoke('inventory:custody-reconciliation', { customerId }),
+  getCustodyOverview: (partyId: number) => invoke('customers:custody-overview', { partyId }),
+  recordCustodyReceipt: (input) => invoke('customers:custody-receipt', input),
+  issueCustodyToOrder: (input) => invoke('customers:custody-issue', input),
+  returnCustody: (input) => invoke('customers:custody-return', input),
+  getAuditView: (filters) => invoke('system:audit-view', filters ?? {}),
+  exportAuditView: (filters) => invoke('system:audit-view-export', filters ?? {}),
   exportInventoryReport: (req) => invoke('inventory:export-report', req),
   previewSewingCost: (input) => invoke('sewing:preview-cost', input),
   createSewingOrder: (input) => invoke('sewing:create-order', input),
@@ -175,6 +185,8 @@ const api: IpcApi = {
     invoke('production:print-job-card', { orderId }),
   transitionProductionOrderStatus: (orderId, nextStatus) =>
     invoke('production:transition-status', { orderId, nextStatus }),
+  logProductionOutput: (input) => invoke('production:log-output', input),
+  listProductionLogs: (orderId) => invoke('production:list-logs', { orderId }),
   getProfitabilityReport: (input) => invoke('profitability:report', input),
   getSilkDeliverySummary: (orderId) => invoke('silkscreen:delivery-summary', { orderId }),
   createSilkDelivery: (input) => invoke('silkscreen:create-delivery', input),
@@ -370,6 +382,10 @@ const api: IpcApi = {
   listInvCategories: () => invoke('inv2:list-categories'),
   saveInvCategory: (input) => invoke('inv2:save-category', input),
   listItemMaster: () => invoke('inv2:list-items'),
+  listPurchaseOrders: () => invoke('inv2:list-purchase-orders'),
+  updatePurchaseOrder: (input) => invoke('inv2:update-purchase-order', input),
+  approvePurchaseOrder: (id) => invoke('inv2:approve-purchase-order', { id }),
+  cancelPurchaseOrder: (id) => invoke('inv2:cancel-purchase-order', { id }),
   saveItemMaster: (input) => invoke('inv2:save-item', input),
   archiveItem: (itemId) => invoke('inv2:archive-item', { itemId }),
   generateItemVariants: (input) => invoke('inv2:generate-variants', input),
@@ -412,6 +428,27 @@ const api: IpcApi = {
   getMonthEndCloseChecklist: (periodId) => invoke('acc:close-checklist', { periodId }),
   lockPeriodWithChecklist: (periodId) => invoke('acc:lock-period', { periodId }),
   runYearEndClose: (yearCode) => invoke('acc:year-end-close', { yearCode }),
+  getCashFlowStatement: (fromDate, toDate) => invoke('acc:cash-flow', { fromDate, toDate }),
+  getGeneralLedger: (fromDate, toDate, opts) =>
+    invoke('acc:general-ledger', { fromDate, toDate, opts }),
+  listCostCenters: () => invoke('acc:cost-centers'),
+  saveCostCenter: (input) => invoke('acc:save-cost-center', input),
+  archiveCostCenter: (id) => invoke('acc:archive-cost-center', { id }),
+  getCostCenterReport: (fromDate, toDate) =>
+    invoke('acc:cost-center-report', { fromDate, toDate }),
+  getCostCenterLines: (code, fromDate, toDate) =>
+    invoke('acc:cost-center-lines', { code, fromDate, toDate }),
+  pickBankStatementFile: () => invoke('acc:bank-pick-statement'),
+  importBankStatement: (input) => invoke('acc:bank-import-statement', input),
+  listBankReconciliations: () => invoke('acc:bank-list-reconciliations'),
+  getBankReconciliationDetail: (reconciliationId) =>
+    invoke('acc:bank-reconciliation-detail', { reconciliationId }),
+  autoMatchBankReconciliation: (reconciliationId) =>
+    invoke('acc:bank-auto-match', { reconciliationId }),
+  matchBankStatementLine: (lineId, journalEntryId) =>
+    invoke('acc:bank-match-line', { lineId, journalEntryId }),
+  unmatchBankStatementLine: (lineId) => invoke('acc:bank-unmatch-line', { lineId }),
+  postBankReconciliationAdjustment: (input) => invoke('acc:bank-post-adjustment', input),
   getFullTrialBalance: (fromDate, toDate) =>
     invoke('acc:full-trial-balance', { fromDate, toDate }),
   getIncomeStatement: (fromDate, toDate, opts) =>
@@ -448,6 +485,9 @@ const api: IpcApi = {
   recordInvoicePayment: (input) => invoke('accounting:record-payment', input),
   reverseInvoice: (invoiceId) => invoke('accounting:reverse-invoice', { invoiceId }),
   printInvoicePdf: (invoiceId) => invoke('accounting:print-invoice', { invoiceId }),
+  getEtaConfig: () => invoke('eta:get-config'),
+  saveEtaConfig: (input) => invoke('eta:save-config', input),
+  testEtaConnection: () => invoke('eta:test-connection'),
   listCreditNotes: () => invoke('accounting:list-credit-notes'),
   createCreditNote: (input) => invoke('accounting:create-credit-note', input),
   printCreditNotePdf: (creditNoteId) =>
@@ -488,6 +528,36 @@ const api: IpcApi = {
   disbursePayrollRun: (input) => invoke('hr:disburse-payroll', input),
   reversePayrollRun: (month, reason) => invoke('hr:reverse-payroll', { month, reason }),
   getHrAnalytics: (month) => invoke('hr:analytics', { month }),
+  listEmployeeShifts: (employeeId) => invoke('hr:list-employee-shifts', { employeeId }),
+  saveEmployeeShift: (input) => invoke('hr:save-employee-shift', input),
+  deleteEmployeeShift: (id) => invoke('hr:delete-employee-shift', { id }),
+  listHrHolidays: () => invoke('hr:list-holidays'),
+  saveHrHoliday: (input) => invoke('hr:save-holiday', input),
+  deleteHrHoliday: (id) => invoke('hr:delete-holiday', { id }),
+  runHrLeaveAccrual: (throughMonth) => invoke('hr:run-leave-accrual', { throughMonth }),
+  applyHrLeaveCarryover: (year) => invoke('hr:apply-leave-carryover', { year }),
+  listHrLeaveLedger: (employeeId) => invoke('hr:list-leave-ledger', { employeeId }),
+  previewHrGratuity: (input) => invoke('hr:preview-gratuity', input),
+  saveHrEndOfService: (input) => invoke('hr:save-end-of-service', input),
+  listHrAlerts: () => invoke('hr:list-alerts'),
+  printEmploymentContract: (employeeId) => invoke('hr:print-employment-contract', { employeeId }),
+  listHrDevices: () => invoke('hr:list-devices'),
+  saveHrDevice: (input) => invoke('hr:save-device', input),
+  deleteHrDevice: (id) => invoke('hr:delete-device', { id }),
+  testHrDevice: (id) => invoke('hr:test-device', { id }),
+  syncHrDevice: (input) => invoke('hr:sync-device', input),
+  importHrAttendanceFile: (input) => invoke('hr:import-attendance-file', input),
+  listHrDeviceUsers: (deviceId) => invoke('hr:list-device-users', { deviceId }),
+  mapHrDeviceUser: (input) => invoke('hr:map-device-user', input),
+  autoMapHrDeviceUsers: (deviceId) => invoke('hr:auto-map-device-users', { deviceId }),
+  listHrPunches: (filter) => invoke('hr:list-punches', filter ?? {}),
+  proposeHrAttendance: (input) => invoke('hr:propose-attendance', input),
+  applyHrDeviceAttendance: (input) => invoke('hr:apply-device-attendance', input),
+  applyHrAttendanceProposal: (input) => invoke('hr:apply-attendance-proposal', input),
+  getHrAdmsStatus: () => invoke('hr:adms-status'),
+  startHrAdms: (port) => invoke('hr:start-adms', { port }),
+  stopHrAdms: () => invoke('hr:stop-adms'),
+  testHrAdmsPort: (port) => invoke('hr:test-adms-port', { port }),
   getDashboard: (months?: number) => invoke('dashboard:get', { months }),
   getSmartAlerts: () => invoke('alerts:list'),
   getSilkMaterialForecast: (input) => invoke('silkscreen:material-forecast', input ?? {}),
@@ -498,13 +568,51 @@ const api: IpcApi = {
   testNetworkConnection: (input) => invoke('network:test', input),
   getReport: (req: ReportRequest) => invoke('reports:get', req),
   exportReport: (req: ExportReportRequest) => invoke('reports:export', req),
+  getWasteReport: (input: WasteReportInput) => invoke('reports:waste', input),
+  getProductionEntryDefaults: (input) => invoke('production:entry-defaults', input),
+  exportWasteReport: (input: WasteReportInput, format: 'excel' | 'pdf') =>
+    invoke('reports:export-waste', { ...input, format }),
   getLicenseStatus: () => invoke('license:status'),
   activateLicense: (licenseJson: string) =>
     invoke('license:activate', { licenseJson }),
   activateLicenseCode: (code: string) => invoke('license:activate-code', { code }),
+  getLicensePlans: () => invoke('license:get-plans'),
   selectLicenseFile: () => invoke('license:select-file'),
   runOfflineUpdate: (packagePath?: string) =>
-    invoke('updater:run', { packagePath })
+    invoke('updater:run', { packagePath }),
+  // أمر البيع (بيع مباشر) وجدولة الآلات
+  listSalesOrders: () => invoke('sales:list-orders'),
+  getSalesOrder: (salesOrderId) => invoke('sales:get-order', { salesOrderId }),
+  createSalesOrderFromQuote: (input) => invoke('sales:create-from-quote', input),
+  setSalesOrderStatus: (input) => invoke('sales:set-status', input),
+  getMachineSchedule: (input) => invoke('schedule:get', input ?? {}),
+  saveSchedulePlan: (input) => invoke('schedule:save-plan', input),
+  saveScheduleConfig: (input) => invoke('schedule:save-config', input),
+  // ——— الشبكة: إعداد الجهاز وحالة الاتصال (حل 26) ———
+  getNetworkSetupState: () => invoke('network:setup-state'),
+  saveNetworkSetup: (input) => invoke('network:setup-save', input),
+  testNetworkSetup: (input) => invoke('network:setup-test', input),
+  getNetworkConnectionStatus: () => invoke('network:connection-status'),
+  retryNetworkConnection: () => invoke('network:retry'),
+  relaunchApp: () => invoke('app:relaunch'),
+  onNetworkStatus: (listener) => {
+    const handler = (_event: unknown, status: unknown): void =>
+      listener(status as Parameters<typeof listener>[0])
+    ipcRenderer.on('network:connection-status', handler)
+    return () => {
+      ipcRenderer.removeListener('network:connection-status', handler)
+    }
+  },
+  getBackupSchedule: () => invoke('backup:schedule'),
+  saveBackupSchedule: (input) => invoke('backup:save-schedule', input),
+  pickBackupDestination: (kind) => invoke('backup:pick-destination', { kind }),
+  testBackupDestination: (folder) => invoke('backup:test-destination', { folder }),
+  detectGoogleDriveFolders: () => invoke('backup:detect-drive'),
+  getUpdateState: () => invoke('update:state'),
+  checkForUpdates: () => invoke('update:check'),
+  downloadUpdate: () => invoke('update:download'),
+  installUpdate: () => invoke('update:install'),
+  saveUpdatePrefs: (input) => invoke('update:save-prefs', input)
 }
 
 const windowControls = {

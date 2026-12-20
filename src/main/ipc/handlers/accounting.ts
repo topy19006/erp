@@ -7,12 +7,33 @@ import { listAccountMapping, listAccountTree, listFiscalPeriods, reverseJournalE
 import { createCheque, createVoucher, listCashBoxes, transitionChequeStatus } from '@main/modules/accounting/accTreasury'
 import { getPeriodTaxSummary, registerFixedAsset, runMonthlyDepreciation } from '@main/modules/accounting/accAssetsTax'
 import { getMonthEndCloseChecklist, lockPeriodWithChecklist, runYearEndClose } from '@main/modules/accounting/accClosing'
-import { getAccountingControlsReport, getBalanceSheet, getFullTrialBalance, getIncomeStatement, runAccountingIntegrityCheck } from '@main/modules/accounting/accStatements'
+import { getAccountingControlsReport, getBalanceSheet, getFullTrialBalance, getGeneralLedger, getIncomeStatement, runAccountingIntegrityCheck } from '@main/modules/accounting/accStatements'
+import { getCashFlowStatement } from '@main/modules/accounting/cashFlow'
+import {
+  archiveCostCenter,
+  getCostCenterLines,
+  getCostCenterReport,
+  listCostCenters,
+  saveCostCenter
+} from '@main/modules/accounting/costCenters'
+import {
+  autoMatchReconciliation,
+  getReconciliationSummary,
+  importBankStatement,
+  listBookCandidates,
+  listReconciliationLines,
+  listReconciliations,
+  matchStatementLine,
+  parseBankStatementFile,
+  postReconciliationAdjustment,
+  unmatchStatementLine
+} from '@main/modules/accounting/bankReconciliation'
 import { exportFinancialStatementsPdf } from '@main/services/accPrintExport'
 import { createCreditNote, listCreditNotes, printCreditNoteToPdf } from '@main/modules/accounting/creditNotes'
 import { getCompanyBranding } from '@main/modules/system/service'
 import { createAndIssueInvoice, createManualJournal, getAccountLedger, getAccountingSummary, getTrialBalance, listAccounts, listInvoices, listJournalEntryLines, listJournalEntries, printInvoiceToPdf, recordInvoicePayment, reverseInvoice } from '@main/modules/accounting/service'
 import { AccCreateChequeInputSchema, AccCreateVoucherInputSchema, AccRegisterAssetInputSchema, AccTransitionChequeInputSchema } from '../schemas/legacy'
+import { saveDialog } from '@main/services/saveFile'
 
 /** مخطط تحقق لأمر AccSetPeriodStatusInput */
 const AccSetPeriodStatusInput =   z
@@ -80,6 +101,66 @@ const AccountingListJournalLinesInput = z.object({ journalEntryId: z.number().in
 
 /** مخطط تحقق لأمر AccountingGetLedgerInput */
 const AccountingGetLedgerInput = z.object({ accountId: z.number().int().positive() })
+
+/** مخططات تحقق أوامر المطابقة البنكية والتدفقات ومراكز التكلفة ودفتر الأستاذ */
+const AccBankImportInput = z.object({
+  bankAccountCode: z.string().min(1).max(24),
+  periodFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  periodTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  statementOpeningEgp: z.number().min(-1_000_000_000).max(1_000_000_000),
+  statementClosingEgp: z.number().min(-1_000_000_000).max(1_000_000_000),
+  fileName: z.string().max(260).optional(),
+  rows: z
+    .array(
+      z.object({
+        txDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        description: z.string().max(500).default(''),
+        reference: z.string().max(200).default(''),
+        amountEgp: z.number().min(-1_000_000_000).max(1_000_000_000)
+      })
+    )
+    .min(1)
+    .max(20000)
+})
+const AccBankDetailInput = z.object({ reconciliationId: z.number().int().positive() })
+const AccBankLineInput = z.object({ lineId: z.number().int().positive() })
+const AccBankMatchInput = z.object({
+  lineId: z.number().int().positive(),
+  journalEntryId: z.number().int().positive()
+})
+const AccBankAdjustmentInput = z.object({
+  lineId: z.number().int().positive(),
+  accountCode: z.string().min(2).max(24),
+  description: z.string().max(300).default('')
+})
+const AccCashFlowInput = z.object({
+  fromDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  toDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+})
+const AccGeneralLedgerInput = z.object({
+  fromDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  toDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  opts: z
+    .object({ accountCode: z.string().max(24).optional(), department: z.string().max(40).optional() })
+    .optional()
+})
+const AccCostCenterSaveInput = z.object({
+  id: z.number().int().positive().optional(),
+  code: z.string().trim().min(2).max(40),
+  name: z.string().trim().min(2).max(120),
+  isActive: z.boolean().optional(),
+  notes: z.string().max(300).optional()
+})
+const AccCostCenterIdInput = z.object({ id: z.number().int().positive() })
+const AccCostCenterPeriodInput = z.object({
+  fromDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  toDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+})
+const AccCostCenterLinesInput = z.object({
+  code: z.string().max(40),
+  fromDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  toDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+})
 
 /** أوامر accounting. الصلاحية والتحقق مفروضان مركزياً من السجل. */
 export function accountingHandlers(): IpcHandlerDef[] {
@@ -268,7 +349,7 @@ export function accountingHandlers(): IpcHandlerDef[] {
       handler: async ({ ctx, input }) => {
         const parsed = input
         const win = ctx.getMainWindow()
-        const res = await dialog.showSaveDialog(win!, {
+        const res = await saveDialog(ctx, win, {
           title: 'حفظ القوائم المالية (PDF)',
           defaultPath: `financial-statements-${parsed.toDate}.pdf`,
           filters: [{ name: 'PDF', extensions: ['pdf'] }]
@@ -322,13 +403,21 @@ export function accountingHandlers(): IpcHandlerDef[] {
         const inv = listInvoices(ctx.sqlite).find((i) => i.id === parsed.invoiceId)
         if (!inv) throw new Error('الفاتورة غير موجودة')
         const win = ctx.getMainWindow()
-        const saveRes = await dialog.showSaveDialog(win ?? undefined!, {
+        const saveRes = await saveDialog(ctx, win, {
           title: 'حفظ الفاتورة PDF',
           defaultPath: `${inv.invoiceNumber}.pdf`,
           filters: [{ name: 'PDF Document', extensions: ['pdf'] }]
         })
         if (saveRes.canceled || !saveRes.filePath) return { canceled: true }
-        await printInvoiceToPdf(inv, saveRes.filePath, getCompanyBranding(ctx.sqlite))
+        // إعداد: إجمالي السطر يشمل توزيع خصم الفاتورة والإضافات (افتراضي: نعم)
+        const lineMode = (
+          ctx.sqlite
+            .prepare(`SELECT value FROM app_settings WHERE key = 'invoice_line_total_mode'`)
+            .get() as { value: string } | undefined
+        )?.value
+        await printInvoiceToPdf(inv, saveRes.filePath, getCompanyBranding(ctx.sqlite), {
+          lineTotalsIncludeAdjustments: lineMode !== 'gross'
+        })
         return { canceled: false, filePath: saveRes.filePath }
       }
     }),
@@ -352,7 +441,7 @@ export function accountingHandlers(): IpcHandlerDef[] {
         const note = listCreditNotes(ctx.sqlite).find((row) => row.id === parsed.creditNoteId)
         if (!note) throw new Error('إشعار الدائن غير موجود')
         const win = ctx.getMainWindow()
-        const saveRes = await dialog.showSaveDialog(win ?? undefined!, {
+        const saveRes = await saveDialog(ctx, win, {
           title: 'حفظ إشعار الدائن PDF',
           defaultPath: `${note.noteNumber}.pdf`,
           filters: [{ name: 'PDF Document', extensions: ['pdf'] }]
@@ -403,6 +492,112 @@ export function accountingHandlers(): IpcHandlerDef[] {
       handler: ({ ctx }) => {
         return getAccountingSummary(ctx.sqlite)
       }
+    }),
+    // ---- التدفقات النقدية ----
+    command({
+      channel: 'acc:cash-flow',
+      input: AccCashFlowInput,
+      handler: ({ ctx, input }) => getCashFlowStatement(ctx.sqlite, input.fromDate, input.toDate)
+    }),
+    // ---- دفتر الأستاذ الكامل ----
+    command({
+      channel: 'acc:general-ledger',
+      input: AccGeneralLedgerInput,
+      handler: ({ ctx, input }) =>
+        getGeneralLedger(ctx.sqlite, input.fromDate, input.toDate, input.opts)
+    }),
+    // ---- مراكز التكلفة ----
+    query({
+      channel: 'acc:cost-centers',
+      handler: ({ ctx }) => listCostCenters(ctx.sqlite)
+    }),
+    command({
+      channel: 'acc:save-cost-center',
+      input: AccCostCenterSaveInput,
+      handler: ({ ctx, session, input }) =>
+        saveCostCenter(ctx.sqlite, session.userId, session.role, input)
+    }),
+    command({
+      channel: 'acc:archive-cost-center',
+      input: AccCostCenterIdInput,
+      handler: ({ ctx, session, input }) =>
+        archiveCostCenter(ctx.sqlite, session.userId, session.role, input.id)
+    }),
+    command({
+      channel: 'acc:cost-center-report',
+      input: AccCostCenterPeriodInput,
+      handler: ({ ctx, input }) => getCostCenterReport(ctx.sqlite, input.fromDate, input.toDate)
+    }),
+    command({
+      channel: 'acc:cost-center-lines',
+      input: AccCostCenterLinesInput,
+      handler: ({ ctx, input }) =>
+        getCostCenterLines(ctx.sqlite, input.code, input.fromDate, input.toDate)
+    }),
+    // ---- المطابقة البنكية ----
+    query({
+      channel: 'acc:bank-pick-statement',
+      handler: async ({ ctx }) => {
+        const win = ctx.getMainWindow()
+        const picked = await dialog.showOpenDialog(win ?? undefined!, {
+          title: 'اختر كشف حساب البنك',
+          filters: [{ name: 'كشف حساب', extensions: ['csv', 'xlsx', 'xlsm'] }],
+          properties: ['openFile']
+        })
+        if (picked.canceled || !picked.filePaths[0]) return null
+        const filePath = picked.filePaths[0]
+        const parsed = await parseBankStatementFile(filePath)
+        return {
+          filePath,
+          fileName: filePath.split(/[\\/]/).pop() ?? '',
+          rows: parsed.rows,
+          skipped: parsed.skipped
+        }
+      }
+    }),
+    command({
+      channel: 'acc:bank-import-statement',
+      input: AccBankImportInput,
+      handler: ({ ctx, session, input }) =>
+        importBankStatement(ctx.sqlite, session.userId, session.role, input)
+    }),
+    query({
+      channel: 'acc:bank-list-reconciliations',
+      handler: ({ ctx }) => listReconciliations(ctx.sqlite)
+    }),
+    command({
+      channel: 'acc:bank-reconciliation-detail',
+      input: AccBankDetailInput,
+      handler: ({ ctx, input }) => ({
+        summary: getReconciliationSummary(ctx.sqlite, input.reconciliationId),
+        lines: listReconciliationLines(ctx.sqlite, input.reconciliationId),
+        candidates: listBookCandidates(ctx.sqlite, input.reconciliationId)
+      })
+    }),
+    command({
+      channel: 'acc:bank-auto-match',
+      input: AccBankDetailInput,
+      handler: ({ ctx, input }) => autoMatchReconciliation(ctx.sqlite, input.reconciliationId)
+    }),
+    command({
+      channel: 'acc:bank-match-line',
+      input: AccBankMatchInput,
+      handler: ({ ctx, session, input }) => {
+        matchStatementLine(ctx.sqlite, session.userId, session.role, input.lineId, input.journalEntryId)
+      }
+    }),
+    command({
+      channel: 'acc:bank-unmatch-line',
+      input: AccBankLineInput,
+      handler: ({ ctx, session, input }) => {
+        unmatchStatementLine(ctx.sqlite, session.userId, session.role, input.lineId)
+      }
+    }),
+    command({
+      channel: 'acc:bank-post-adjustment',
+      input: AccBankAdjustmentInput,
+      handler: ({ ctx, session, input }) =>
+        postReconciliationAdjustment(ctx.sqlite, session.userId, session.role, input)
     }),
   ]
 }

@@ -1,6 +1,6 @@
 import type { IpcHandlerDef } from '../registry'
 import { command, query } from '../registry'
-import { dialog } from 'electron'
+
 import { z } from 'zod'
 import { CreateExpenseSchema } from '@shared/contracts'
 import { amortizeAccrualMonth } from '@main/modules/accounting/accAssetsTax'
@@ -8,6 +8,7 @@ import { createExpenseV2, getExpenseAnalytics, listExpensesV2, reverseExpenseV2 
 import { exportExpensesFile, generateMonthlyRecurringExpenses, getExpenseMoMComparison, listExpenseAccruals, listRecurringExpenses, saveRecurringExpense } from '@main/modules/expenses/advanced'
 import { createExpense, listExpenses, softDeleteExpense } from '@main/modules/expenses/service'
 import { ExpensesCreateV2InputSchema } from '../schemas/legacy'
+import { saveDialog } from '@main/services/saveFile'
 
 /** مخطط تحقق لأمر ExpensesListV2Input */
 const ExpensesListV2Input =   z
@@ -157,7 +158,7 @@ export function expensesHandlers(): IpcHandlerDef[] {
       handler: async ({ ctx, input }) => {
         const parsed = input
         const win = ctx.getMainWindow()
-        const res = await dialog.showSaveDialog(win!, {
+        const res = await saveDialog(ctx, win, {
           title: 'تصدير المصروفات التشغيلية',
           defaultPath: `expenses-${parsed.filters.month || 'all'}.${parsed.format}`,
           filters: [

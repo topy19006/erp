@@ -3,11 +3,19 @@ import ExcelJS from 'exceljs'
 import type Database from 'better-sqlite3'
 import { getMappedAccountCode } from '@main/modules/accounting/accountMapping'
 import { canViewCostAndProfit, type UserRole } from '@shared/constants'
-import { fromMoneyInt, fromQtyInt, MONEY_SCALE, toMoneyInt, toQtyInt } from '@shared/money'
+import {
+  fromMoneyInt,
+  fromQtyInt,
+  MONEY_SCALE,
+  multiplyQtyByMoney,
+  toMoneyInt,
+  toQtyInt
+} from '@shared/money'
 import { convertUnitCostToBase, convertUnitQty } from '@shared/units'
 import { writeAuditLog } from '@main/services/audit'
 import { postSystemJournalEntry } from '@main/modules/accounting/service'
 import { computeWeightedAvgCostInt } from './service'
+import { addCostLayer, getInventoryCostMethod } from './costLayers'
 
 function getSettingStr(sqlite: Database.Database, key: string, fallback: string): string {
   const row = sqlite.prepare(`SELECT value FROM app_settings WHERE key = ?`).get(key) as
@@ -63,6 +71,8 @@ export interface SaveItemMasterInput {
   leadTimeDays?: number
   defaultLocationId?: number | null
   defaultSupplierId?: number | null
+  defaultBinId?: number | null
+  purchasePrice?: number
   shelfLifeDays?: number | null
   photoPath?: string
   barcode?: string
@@ -88,7 +98,8 @@ export function saveItemMaster(
            SET sku = ?, name = ?, unit = ?, category = ?, category_id = ?, item_type = ?,
                tracking_mode = ?, tracked_by_roll = ?, min_qty_int = ?, max_qty_int = ?,
                reorder_qty_int = ?, lead_time_days = ?, default_location_id = ?,
-               default_supplier_id = ?, shelf_life_days = ?, photo_path = ?, barcode = ?, notes = ?
+               default_supplier_id = ?, default_bin_id = ?, purchase_price_int = ?,
+               shelf_life_days = ?, photo_path = ?, barcode = ?, notes = ?
            WHERE id = ?`
         )
         .run(
@@ -106,6 +117,8 @@ export function saveItemMaster(
           input.leadTimeDays ?? 7,
           input.defaultLocationId ?? null,
           input.defaultSupplierId ?? null,
+          input.defaultBinId ?? null,
+          toMoneyInt(input.purchasePrice ?? 0),
           input.shelfLifeDays ?? null,
           input.photoPath ?? '',
           input.barcode ?? '',
@@ -119,9 +132,10 @@ export function saveItemMaster(
           `INSERT INTO items
              (code, sku, name, unit, category, category_id, item_type, tracking_mode, tracked_by_roll,
               current_qty_int, min_qty_int, max_qty_int, reorder_qty_int, lead_time_days,
-              default_location_id, default_supplier_id, shelf_life_days, photo_path, barcode,
+              default_location_id, default_supplier_id, default_bin_id, purchase_price_int,
+              shelf_life_days, photo_path, barcode,
               is_active, notes, avg_cost_int, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 0, ?)`
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 0, ?)`
         )
         .run(
           code,
@@ -139,6 +153,8 @@ export function saveItemMaster(
           input.leadTimeDays ?? 7,
           input.defaultLocationId ?? null,
           input.defaultSupplierId ?? null,
+          input.defaultBinId ?? null,
+          toMoneyInt(input.purchasePrice ?? 0),
           input.shelfLifeDays ?? null,
           input.photoPath ?? '',
           input.barcode || code,
@@ -201,6 +217,9 @@ export interface ItemMasterRowDto {
   variantAttrsJson: string
   barcode: string
   defaultSupplierId: number | null
+  defaultBinId: number | null
+  /** سعر الشراء اللي بيدخله المستخدم (مش متوسط التكلفة). */
+  purchasePriceInt: number | null
   isActive: number
 }
 
@@ -212,16 +231,21 @@ export function listItemMaster(sqlite: Database.Database, role: UserRole): ItemM
               current_qty_int AS currentQtyInt, min_qty_int AS minQtyInt, max_qty_int AS maxQtyInt,
               reorder_qty_int AS reorderQtyInt, avg_cost_int AS avgCostInt,
               parent_item_id AS parentItemId, variant_attrs_json AS variantAttrsJson,
-              barcode, default_supplier_id AS defaultSupplierId, is_active AS isActive
+              barcode, default_supplier_id AS defaultSupplierId, default_bin_id AS defaultBinId,
+              purchase_price_int AS purchasePriceInt, is_active AS isActive
        FROM items
        WHERE deleted_at IS NULL AND is_active = 1
        ORDER BY id DESC`
     )
-    .all() as Array<Omit<ItemMasterRowDto, 'avgCostInt'> & { avgCostInt: number }>
+    .all() as Array<Omit<ItemMasterRowDto, 'avgCostInt' | 'purchasePriceInt'> & {
+    avgCostInt: number
+    purchasePriceInt: number
+  }>
 
   return rows.map((r) => ({
     ...r,
-    avgCostInt: showCost ? r.avgCostInt : null
+    avgCostInt: showCost ? r.avgCostInt : null,
+    purchasePriceInt: showCost ? r.purchasePriceInt : null
   }))
 }
 
@@ -656,6 +680,17 @@ export function postReceipt(sqlite: Database.Database, actorUserId: number, rece
         sqlite
           .prepare(`UPDATE items SET avg_cost_int = ? WHERE id = ?`)
           .run(newAvg, l.itemId)
+
+        // FIFO: كل استلام بيفتح طبقة بسعره الفعلي بعد تحميل المصاريف (landed cost)
+        if (getInventoryCostMethod(sqlite) === 'fifo') {
+          addCostLayer(sqlite, {
+            itemId: l.itemId,
+            qtyInt: acceptedBaseInt,
+            unitCostInt: effectiveBaseCostInt,
+            sourceType: 'purchase_receipt',
+            createdAt: nowIso
+          })
+        }
       }
 
       // Upsert stock_balances
@@ -682,9 +717,9 @@ export function postReceipt(sqlite: Database.Database, actorUserId: number, rece
       sqlite
         .prepare(
           `INSERT INTO stock_movements
-             (item_id, location_id, owner_type, owner_customer_id, movement_type, qty_int, unit_cost_int,
-              delivery_note_no, reason, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+             (item_id, location_id, owner_type, owner_customer_id, movement_type, qty_int,
+              unit_cost_int, total_cost_int, delivery_note_no, reason, created_by_user_id, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           l.itemId,
@@ -694,8 +729,10 @@ export function postReceipt(sqlite: Database.Database, actorUserId: number, rece
           rec.ownerType === 'own' ? 'purchase_receipt' : 'customer_receipt',
           acceptedBaseInt,
           rec.ownerType === 'own' ? effectiveBaseCostInt : 0,
+          rec.ownerType === 'own' ? multiplyQtyByMoney(acceptedBaseInt, effectiveBaseCostInt) : 0,
           rec.deliveryNoteNo,
           rec.receiptNumber,
+          actorUserId,
           nowIso
         )
 
@@ -726,6 +763,17 @@ export function postReceipt(sqlite: Database.Database, actorUserId: number, rece
             `UPDATE inv_purchase_orders SET received_qty_base_int = received_qty_base_int + ? WHERE id = ? AND item_id = ?`
           )
           .run(acceptedBaseInt, rec.poId, l.itemId)
+        // حالة الأمر بتتحدّث من الكميات: استلام جزئي أو مكتمل.
+        sqlite
+          .prepare(
+            `UPDATE inv_purchase_orders
+             SET status = CASE
+                   WHEN received_qty_base_int >= ordered_qty_base_int THEN 'received'
+                   ELSE 'partially_received'
+                 END
+             WHERE id = ?`
+          )
+          .run(rec.poId)
       }
     }
 
@@ -876,7 +924,14 @@ export function releaseOrderReservations(
 export function createManualPurchaseOrder(
   sqlite: Database.Database,
   actorUserId: number,
-  input: { supplierId?: number | null; itemId: number; orderedQtyBase: number }
+  input: {
+    supplierId?: number | null
+    itemId: number
+    orderedQtyBase: number
+    unitPriceEgp?: number
+    expectedDate?: string
+    notes?: string
+  }
 ) {
   const yr = new Date().getFullYear()
   const seq = sqlite
@@ -888,10 +943,21 @@ export function createManualPurchaseOrder(
   const poNumber = `PO-${yr}-${String(seq.nextSeq).padStart(4, '0')}`
   const res = sqlite
     .prepare(
-      `INSERT INTO inv_purchase_orders (po_number, supplier_id, item_id, ordered_qty_base_int, received_qty_base_int, status, created_at)
-       VALUES (?, ?, ?, ?, 0, 'open', ?)`
+      `INSERT INTO inv_purchase_orders
+         (po_number, supplier_id, item_id, ordered_qty_base_int, received_qty_base_int, status,
+          unit_price_int, expected_date, notes, created_at)
+       VALUES (?, ?, ?, ?, 0, 'draft', ?, ?, ?, ?)`
     )
-    .run(poNumber, input.supplierId ?? null, input.itemId, toQtyInt(input.orderedQtyBase), new Date().toISOString())
+    .run(
+      poNumber,
+      input.supplierId ?? null,
+      input.itemId,
+      toQtyInt(input.orderedQtyBase),
+      toMoneyInt(input.unitPriceEgp ?? 0),
+      input.expectedDate ?? '',
+      input.notes ?? '',
+      new Date().toISOString()
+    )
   writeAuditLog(sqlite, {
     userId: actorUserId,
     action: 'INV2_CREATE_PO',
@@ -900,6 +966,177 @@ export function createManualPurchaseOrder(
     newValue: { poNumber, itemId: input.itemId, orderedQtyBase: input.orderedQtyBase }
   })
   return { id: Number(res.lastInsertRowid), poNumber }
+}
+
+/** أمر شراء كامل: بند واحد وصنف واحد — نفس شكل الجدول الحالي. */
+export interface PurchaseOrderRowDto {
+  id: number
+  poNumber: string
+  supplierId: number | null
+  supplierName: string
+  itemId: number
+  itemName: string
+  unit: string
+  orderedQty: number
+  receivedQty: number
+  remainingQty: number
+  unitPriceInt: number | null
+  totalValueEgp: number | null
+  expectedDate: string
+  status: string
+  notes: string
+  createdAt: string
+  approvedAt: string
+}
+
+export function listPurchaseOrders(sqlite: Database.Database, role: UserRole): PurchaseOrderRowDto[] {
+  const showCost = canViewCostAndProfit(role)
+  const rows = sqlite
+    .prepare(
+      `SELECT po.id AS id, po.po_number AS poNumber, po.supplier_id AS supplierId,
+              COALESCE(s.name, 'بدون مورد') AS supplierName,
+              po.item_id AS itemId, i.name AS itemName, i.unit AS unit,
+              po.ordered_qty_base_int AS orderedQtyInt, po.received_qty_base_int AS receivedQtyInt,
+              po.unit_price_int AS unitPriceInt, po.expected_date AS expectedDate,
+              po.status AS status, po.notes AS notes, po.created_at AS createdAt,
+              COALESCE(po.approved_at, '') AS approvedAt
+       FROM inv_purchase_orders po
+       LEFT JOIN suppliers s ON s.id = po.supplier_id
+       JOIN items i ON i.id = po.item_id
+       ORDER BY po.id DESC`
+    )
+    .all() as Array<{
+    id: number
+    poNumber: string
+    supplierId: number | null
+    supplierName: string
+    itemId: number
+    itemName: string
+    unit: string
+    orderedQtyInt: number
+    receivedQtyInt: number
+    unitPriceInt: number
+    expectedDate: string
+    status: string
+    notes: string
+    createdAt: string
+    approvedAt: string
+  }>
+
+  return rows.map((r) => {
+    const orderedQty = fromQtyInt(r.orderedQtyInt).toNumber()
+    const receivedQty = fromQtyInt(r.receivedQtyInt).toNumber()
+    const unitPrice = fromMoneyInt(r.unitPriceInt).toNumber()
+    return {
+      id: r.id,
+      poNumber: r.poNumber,
+      supplierId: r.supplierId,
+      supplierName: r.supplierName,
+      itemId: r.itemId,
+      itemName: r.itemName,
+      unit: r.unit,
+      orderedQty,
+      receivedQty,
+      remainingQty: Math.max(0, orderedQty - receivedQty),
+      unitPriceInt: showCost ? r.unitPriceInt : null,
+      totalValueEgp: showCost ? unitPrice * orderedQty : null,
+      expectedDate: r.expectedDate,
+      status: r.status,
+      notes: r.notes,
+      createdAt: r.createdAt,
+      approvedAt: r.approvedAt
+    }
+  })
+}
+
+/** تعديل أمر شراء في المسودة/المعتمد (الكمية والسعر والتاريخ والمورد). */
+export function updatePurchaseOrder(
+  sqlite: Database.Database,
+  actorUserId: number,
+  input: {
+    id: number
+    supplierId?: number | null
+    orderedQtyBase?: number
+    unitPriceEgp?: number
+    expectedDate?: string
+    notes?: string
+  }
+): { id: number } {
+  const row = sqlite.prepare(`SELECT status FROM inv_purchase_orders WHERE id = ?`).get(input.id) as
+    | { status: string }
+    | undefined
+  if (!row) throw new Error('أمر الشراء غير موجود')
+  if (row.status === 'received' || row.status === 'cancelled') {
+    throw new Error('الأمر مقفول — مش ممكن تعديله')
+  }
+  sqlite
+    .prepare(
+      `UPDATE inv_purchase_orders
+       SET supplier_id = COALESCE(?, supplier_id),
+           ordered_qty_base_int = COALESCE(?, ordered_qty_base_int),
+           unit_price_int = COALESCE(?, unit_price_int),
+           expected_date = COALESCE(?, expected_date),
+           notes = COALESCE(?, notes)
+       WHERE id = ?`
+    )
+    .run(
+      input.supplierId ?? null,
+      input.orderedQtyBase === undefined ? null : toQtyInt(input.orderedQtyBase),
+      input.unitPriceEgp === undefined ? null : toMoneyInt(input.unitPriceEgp),
+      input.expectedDate ?? null,
+      input.notes ?? null,
+      input.id
+    )
+  writeAuditLog(sqlite, {
+    userId: actorUserId,
+    action: 'INV2_UPDATE_PO',
+    tableName: 'inv_purchase_orders',
+    recordId: String(input.id),
+    newValue: { ...input }
+  })
+  return { id: input.id }
+}
+
+/** اعتماد أمر الشراء — لازم قبل الاستلام. */
+export function approvePurchaseOrder(sqlite: Database.Database, actorUserId: number, id: number) {
+  const row = sqlite.prepare(`SELECT status, po_number AS poNumber FROM inv_purchase_orders WHERE id = ?`).get(id) as
+    | { status: string; poNumber: string }
+    | undefined
+  if (!row) throw new Error('أمر الشراء غير موجود')
+  if (row.status === 'cancelled') throw new Error('أمر ملغي — مش ممكن اعتماده')
+  if (row.status === 'approved' || row.status === 'partially_received' || row.status === 'received') {
+    return { id, status: row.status }
+  }
+  sqlite
+    .prepare(`UPDATE inv_purchase_orders SET status = 'approved', approved_by = ?, approved_at = ? WHERE id = ?`)
+    .run(actorUserId, new Date().toISOString(), id)
+  writeAuditLog(sqlite, {
+    userId: actorUserId,
+    action: 'INV2_APPROVE_PO',
+    tableName: 'inv_purchase_orders',
+    recordId: String(id),
+    newValue: { poNumber: row.poNumber, status: 'approved' }
+  })
+  return { id, status: 'approved' }
+}
+
+export function cancelPurchaseOrder(sqlite: Database.Database, actorUserId: number, id: number) {
+  const row = sqlite.prepare(`SELECT status, received_qty_base_int AS receivedInt FROM inv_purchase_orders WHERE id = ?`).get(id) as
+    | { status: string; receivedInt: number }
+    | undefined
+  if (!row) throw new Error('أمر الشراء غير موجود')
+  if (row.receivedInt > 0) throw new Error('فيه استلام مسجل — اعمل مرتجع مورد بدل الإلغاء')
+  sqlite
+    .prepare(`UPDATE inv_purchase_orders SET status = 'cancelled', cancelled_at = ? WHERE id = ?`)
+    .run(new Date().toISOString(), id)
+  writeAuditLog(sqlite, {
+    userId: actorUserId,
+    action: 'INV2_CANCEL_PO',
+    tableName: 'inv_purchase_orders',
+    recordId: String(id),
+    newValue: { status: 'cancelled' }
+  })
+  return { id, status: 'cancelled' }
 }
 
 export function getReorderSuggestions(sqlite: Database.Database, role: UserRole) {
@@ -951,7 +1188,7 @@ export function getReorderSuggestions(sqlite: Database.Database, role: UserRole)
     const poRow = sqlite
       .prepare(
         `SELECT COALESCE(SUM(ordered_qty_base_int - received_qty_base_int), 0) AS openInt
-         FROM inv_purchase_orders WHERE item_id = ? AND status = 'open'`
+         FROM inv_purchase_orders WHERE item_id = ? AND status IN ('draft', 'approved', 'partially_received')`
       )
       .get(it.id) as { openInt: number }
     const openPoQty = Math.max(0, fromQtyInt(poRow.openInt).toNumber())

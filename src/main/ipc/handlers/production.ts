@@ -1,14 +1,18 @@
 import type { IpcHandlerDef } from '../registry'
 import { command, query } from '../registry'
-import { dialog } from 'electron'
+
 import { z } from 'zod'
-import { LaborEfficiencyRangeSchema, SaveLaborStandardSchema, TransitionOrderStatusSchema, UpdateActualCostSchema } from '@shared/contracts'
+import { LaborEfficiencyRangeSchema, ProductionLogInputSchema, SaveLaborStandardSchema, TransitionOrderStatusSchema, UpdateActualCostSchema } from '@shared/contracts'
+import { addProductionLog, listProductionLogs } from '@main/modules/production/logs'
 import { DEPARTMENTS } from '@shared/constants'
 import { getProductionOrderDetails, listProductionOrders, printProductionJobCardPdf, transitionProductionOrderStatus, updateProductionOrderActualCost } from '@main/modules/production/core'
 import { archiveOldOrders, previewArchivableOrders, unarchiveOrder } from '@main/modules/production/archive'
 import { getLaborEfficiencyReport, listLaborStandards, saveLaborStandard } from '@main/modules/production/efficiency'
 import { resolveOrderScan } from '@main/modules/production/orderScan'
 import { ScanOrderCodeSchema } from '@shared/contracts'
+import { ProductionEntryDefaultsSchema } from '@shared/contracts'
+import { getEntryDefaults } from '@main/modules/production/shiftDefaults'
+import { saveDialog } from '@main/services/saveFile'
 
 /** مخطط تحقق لأمر ProductionListOrdersInput */
 const ProductionListOrdersInput = z.enum(DEPARTMENTS).optional()
@@ -63,7 +67,7 @@ export function productionHandlers(): IpcHandlerDef[] {
       handler: async ({ ctx, input }) => {
         const parsed = input
         const win = ctx.getMainWindow()
-        const saveRes = await dialog.showSaveDialog(win ?? undefined!, {
+        const saveRes = await saveDialog(ctx, win, {
           title: 'حفظ بطاقة التشغيل PDF',
           defaultPath: `job-card-${parsed.orderId}.pdf`,
           filters: [{ name: 'PDF Document', extensions: ['pdf'] }]
@@ -91,6 +95,18 @@ export function productionHandlers(): IpcHandlerDef[] {
           parsed.nextStatus
         )
       }
+    }),
+    command({
+      channel: 'production:log-output',
+      input: ProductionLogInputSchema,
+      handler: ({ ctx, session, input }) =>
+        addProductionLog(ctx.sqlite, session.userId, session.role, input)
+    }),
+    command({
+      channel: 'production:list-logs',
+      input: z.object({ orderId: z.number().int().positive() }),
+      handler: ({ ctx, session, input }) =>
+        listProductionLogs(ctx.sqlite, session.role, input.orderId)
     }),
     command({
       channel: 'production:archive-preview',
@@ -123,6 +139,13 @@ export function productionHandlers(): IpcHandlerDef[] {
       channel: 'production:labor-efficiency',
       input: LaborEfficiencyRangeSchema,
       handler: ({ ctx, session, input }) => getLaborEfficiencyReport(ctx.sqlite, session.role, input)
+    }),
+    // الماكينة والوردية المقترحين لشاشة تسجيل الإنتاج (آخر ماكينة للعامل +
+    // وردية الوقت الحالي) — الافتراضي بيوفر إدخال، ومش إجباري على العامل.
+    command({
+      channel: 'production:entry-defaults',
+      input: ProductionEntryDefaultsSchema,
+      handler: ({ ctx, input }) => getEntryDefaults(ctx.sqlite, input)
     })
   ]
 }

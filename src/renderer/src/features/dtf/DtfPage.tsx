@@ -9,7 +9,7 @@ import { Input, Select } from '@renderer/components/ui/FormControls'
 import { Badge } from '@renderer/components/ui/Feedback'
 import { Section } from '@renderer/components/ui/Layout'
 import { PageHeader } from '@renderer/components/ui/PageHeader'
-import { Tabs } from '@renderer/components/ui/Tabs'
+import { TabGroups } from '@renderer/components/ui/TabGroups'
 import { ProfitBreakEvenCard } from '@renderer/components/shared/ProfitBreakEvenCard'
 import { CostApprovalPanel } from '@renderer/components/shared/CostApprovalPanel'
 import { localIsoDate } from '@renderer/lib/format'
@@ -180,19 +180,41 @@ export function DtfPage() {
     <div className="space-y-4">
       <PageHeader title={t('dtf.title')} subtitle={t('dtf.subtitle')} />
 
-      <Tabs
+      <TabGroups
         value={tab}
         onValueChange={(v) => setTab(v as DtfTab)}
-        items={[
-          { value: 'calculator', label: t('dtf.tabCalculator') },
-          { value: 'orders', label: t('dtf.tabOrders') },
-          { value: 'shopfloor', label: t('dtf.tabShopFloor') },
-          { value: 'calibration', label: t('dtf.tabCalibration') },
-          { value: 'pricing', label: t('dtf.tabPricing') },
-          { value: 'reports', label: t('dtf.tabReports') },
-          { value: 'printers', label: t('dtf.tabPrinters'), badge: printersQ.data?.length },
-          { value: 'consumables', label: t('dtf.tabConsumables') },
-          { value: 'rates', label: t('dtf.tabRates') }
+        groups={[
+          {
+            value: 'group_calc',
+            label: t('dtf.groupCalc'),
+            items: [
+              { value: 'calculator', label: t('dtf.tabCalculator') },
+              { value: 'pricing', label: t('dtf.tabPricing') }
+            ]
+          },
+          {
+            value: 'group_ops',
+            label: t('dtf.groupOps'),
+            items: [
+              { value: 'orders', label: t('dtf.tabOrders') },
+              { value: 'shopfloor', label: t('dtf.tabShopFloor') }
+            ]
+          },
+          {
+            value: 'group_master',
+            label: t('dtf.groupMaster'),
+            items: [
+              { value: 'printers', label: t('dtf.tabPrinters'), badge: printersQ.data?.length },
+              { value: 'consumables', label: t('dtf.tabConsumables') },
+              { value: 'rates', label: t('dtf.tabRates') },
+              { value: 'calibration', label: t('dtf.tabCalibration') }
+            ]
+          },
+          {
+            value: 'group_reports',
+            label: t('dtf.groupReports'),
+            items: [{ value: 'reports', label: t('dtf.tabReports') }]
+          }
         ]}
       />
 

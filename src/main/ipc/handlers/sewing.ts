@@ -12,6 +12,7 @@ import { addPackingCarton, getSewingPipelineFlow, getSewingShopFloorSnapshot, li
   getSewingWorkerCards
 } from '@main/modules/sewing/shopfloor'
 import { exportSewingReportToFile, printSewingPdfToFile } from '@main/services/sewingExport'
+import { saveDialog } from '@main/services/saveFile'
 
 /** مخطط تحقق لأمر SewingOrderDetailInput */
 const SewingOrderDetailInput = z.object({ orderId: z.number().int().positive() })
@@ -217,7 +218,7 @@ export function sewingHandlers(): IpcHandlerDef[] {
       handler: async ({ ctx, session, input }) => {
         const parsed = input
         const win = ctx.getMainWindow()
-        const res = await dialog.showSaveDialog(win!, {
+        const res = await saveDialog(ctx, win, {
           title: 'حفظ ملف PDF',
           defaultPath: `sewing-${parsed.kind}-${parsed.orderId}.pdf`,
           filters: [{ name: 'PDF', extensions: ['pdf'] }]
@@ -236,7 +237,7 @@ export function sewingHandlers(): IpcHandlerDef[] {
         const filterName =
           parsed.format === 'excel' ? 'Excel' : parsed.format === 'word' ? 'Word' : 'PDF'
         const win = ctx.getMainWindow()
-        const res = await dialog.showSaveDialog(win!, {
+        const res = await saveDialog(ctx, win, {
           title: 'تصدير تقرير الخياطة',
           defaultPath: `sewing-report-${parsed.reportKind}.${ext}`,
           filters: [{ name: filterName, extensions: [ext] }]

@@ -1,8 +1,9 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, Archive, Eye, GitMerge, Plus } from 'lucide-react'
+import { AlertTriangle, Archive, Eye, GitMerge, Pencil, Plus } from 'lucide-react'
 import { fromMoneyInt } from '@shared/money'
+import { paymentTermsLabel } from '@shared/partyText'
 import { Button } from '@renderer/components/ui/Button'
 import { Input, Select } from '@renderer/components/ui/FormControls'
 import { Section } from '@renderer/components/ui/Layout'
@@ -41,6 +42,12 @@ export function CustomersPage() {
   const [creditLimit, setCreditLimit] = useState('10000')
   const [openingBalance, setOpeningBalance] = useState('0')
   const [openingType, setOpeningType] = useState<'debit' | 'credit'>('debit')
+  const [email, setEmail] = useState('')
+  const [addressLine, setAddressLine] = useState('')
+  const [addressCity, setAddressCity] = useState('')
+  const [addressGovernorate, setAddressGovernorate] = useState('')
+  const [paymentTermsDays, setPaymentTermsDays] = useState('0')
+  const [editingId, setEditingId] = useState<number | null>(null)
   const [dupWarnings, setDupWarnings] = useState<Array<{ code: string; name: string; reason: string }>>([])
 
   const [selectedPartyId, setSelectedPartyId] = useState<number>(0)
@@ -61,20 +68,32 @@ export function CustomersPage() {
   const saveMut = useMutation({
     mutationFn: () =>
       window.api.savePartyMaster({
+        id: editingId ?? undefined,
         partyRole,
         partyType,
         name: name.trim(),
         phone,
         taxRegNo,
+        email: email.trim(),
+        addressLine: addressLine.trim(),
+        addressCity: addressCity.trim(),
+        addressGovernorate: addressGovernorate.trim(),
+        paymentTermsDays: Math.max(0, Math.trunc(Number(paymentTermsDays) || 0)),
         creditLimitEgp: Number(creditLimit) || 0,
         openingBalanceEgp: Number(openingBalance) || 0,
         openingBalanceType: openingType
       }),
     onSuccess: () => {
-      pushToast('success', t('parties.savedOk'))
+      pushToast('success', editingId ? t('parties.updatedOk') : t('parties.savedOk'))
       setName('')
       setPhone('')
       setTaxRegNo('')
+      setEmail('')
+      setAddressLine('')
+      setAddressCity('')
+      setAddressGovernorate('')
+      setPaymentTermsDays('0')
+      setEditingId(null)
       setDupWarnings([])
       void qc.invalidateQueries({ queryKey: ['party-master'] })
       void qc.invalidateQueries({ queryKey: ['parties'] })
@@ -188,6 +207,35 @@ export function CustomersPage() {
                 <option value="debit">{t('parties.debit')}</option>
                 <option value="credit">{t('parties.credit')}</option>
               </Select>
+              <Input
+                label={t('parties.email')}
+                type="email"
+                dir="ltr"
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+              />
+              <Input
+                label={t('parties.paymentTermsDays')}
+                type="number"
+                min={0}
+                value={paymentTermsDays}
+                onChange={(e) => setPaymentTermsDays(e.target.value)}
+              />
+              <Input
+                label={t('parties.addressLine')}
+                value={addressLine}
+                onChange={(e) => setAddressLine(e.target.value)}
+              />
+              <Input
+                label={t('parties.addressCity')}
+                value={addressCity}
+                onChange={(e) => setAddressCity(e.target.value)}
+              />
+              <Input
+                label={t('parties.addressGovernorate')}
+                value={addressGovernorate}
+                onChange={(e) => setAddressGovernorate(e.target.value)}
+              />
             </div>
 
             {dupWarnings.length > 0 && (
@@ -199,8 +247,31 @@ export function CustomersPage() {
 
             <div className="mt-3 flex flex-wrap gap-2">
               <Button onClick={() => saveMut.mutate()} disabled={!name.trim() || saveMut.isPending}>
-                <Plus className="w-4 h-4 ml-1" />{t('parties.saveParty')}
+                <Plus className="w-4 h-4 ml-1" />
+                {editingId ? t('parties.saveEdit') : t('parties.saveParty')}
               </Button>
+              {editingId !== null && (
+                <Button
+                  variant="ghost"
+                  onClick={() => {
+                    setEditingId(null)
+                    setName('')
+                    setPhone('')
+                    setTaxRegNo('')
+                    setEmail('')
+                    setAddressLine('')
+                    setAddressCity('')
+                    setAddressGovernorate('')
+                    setPaymentTermsDays('0')
+                    setCreditLimit('10000')
+                    setOpeningBalance('0')
+                    setOpeningType('debit')
+                    setDupWarnings([])
+                  }}
+                >
+                  {t('common.cancel')}
+                </Button>
+              )}
             </div>
           </Section>
 
@@ -226,6 +297,9 @@ export function CustomersPage() {
                     <th className="p-2">{t('parties.name')}</th>
                     <th className="p-2">{t('parties.role')}</th>
                     <th className="p-2">{t('parties.phone')}</th>
+                    <th className="p-2">{t('parties.email')}</th>
+                    <th className="p-2">{t('parties.addressLine')}</th>
+                    <th className="p-2">{t('parties.paymentTermsDays')}</th>
                     <th className="p-2">{t('parties.colCreditLimit')}</th>
                     <th className="p-2">{t('parties.colBalance')}</th>
                     <th className="p-2">{t('common.status')}</th>
@@ -235,7 +309,7 @@ export function CustomersPage() {
                 <tbody>
                   {list.length === 0 && (
                     <tr>
-                      <td colSpan={8} className="px-3 py-10 text-center text-[13px] text-text-muted">
+                      <td colSpan={11} className="px-3 py-10 text-center text-[13px] text-text-muted">
                         {t('common.noData')}
                       </td>
                     </tr>
@@ -252,6 +326,18 @@ export function CustomersPage() {
                             : t('parties.roleCustomer')}
                       </td>
                       <td className="p-2">{String(r.phone || '—')}</td>
+                      <td className="p-2" dir="ltr">{String(r.email || '—')}</td>
+                      <td className="p-2">
+                        {String(
+                          [r.addressLine, r.addressCity, r.addressGovernorate]
+                            .map((part) => String(part ?? '').trim())
+                            .filter(Boolean)
+                            .join(' — ') || '—'
+                        )}
+                      </td>
+                      <td className="p-2">
+                        {paymentTermsLabel(Number(r.paymentTermsDays ?? 0))}
+                      </td>
                       <td className="p-2">
                         {r.creditLimitInt === null ? '—' : `${fromMoneyInt(Number(r.creditLimitInt)).toFixed(2)} ${t('common.currencyEgp')}`}
                       </td>
@@ -278,6 +364,34 @@ export function CustomersPage() {
                       <td className="p-2 flex gap-1">
                         <Button size="sm" variant="secondary" onClick={() => setView360Id(Number(r.id))} title={t('parties.profile360')}>
                           <Eye className="w-3.5 h-3.5 ml-1" /> 360
+                        </Button>
+                        <Button
+                          size="sm"
+                          variant="ghost"
+                          title={t('parties.editParty')}
+                          onClick={() => {
+                            setEditingId(Number(r.id))
+                            setName(String(r.name ?? ''))
+                            setPartyRole((r.partyRole as typeof partyRole) ?? 'customer')
+                            setPartyType((r.partyType as typeof partyType) ?? 'company')
+                            setPhone(String(r.phone ?? ''))
+                            setTaxRegNo(String(r.taxRegNo ?? ''))
+                            setEmail(String(r.email ?? ''))
+                            setAddressLine(String(r.addressLine ?? ''))
+                            setAddressCity(String(r.addressCity ?? ''))
+                            setAddressGovernorate(String(r.addressGovernorate ?? ''))
+                            setPaymentTermsDays(String(r.paymentTermsDays ?? 0))
+                            setCreditLimit(
+                              r.creditLimitInt === null || r.creditLimitInt === undefined
+                                ? '0'
+                                : String(fromMoneyInt(Number(r.creditLimitInt)).toFixed(2))
+                            )
+                            setOpeningBalance('0')
+                            setOpeningType('debit')
+                            setDupWarnings([])
+                          }}
+                        >
+                          <Pencil className="w-3.5 h-3.5" />
                         </Button>
                         <Button size="sm" variant="ghost" onClick={() => archiveMut.mutate(Number(r.id))} title={t('parties.archive')}>
                           <Archive className="w-4 h-4 text-text-muted" />
@@ -362,7 +476,7 @@ export function CustomersPage() {
               {t('parties.mergeConfirmCheckbox')}
             </label>
           </div>
-          <Button onClick={() => mergeMut.mutate()} disabled={!mergeSrc || !mergeTgt}>
+          <Button onClick={() => mergeMut.mutate()} disabled={!mergeSrc || !mergeTgt || !mergeConfirm}>
             <GitMerge className="w-4 h-4 ml-1" />{t('parties.executeMerge')}
           </Button>
         </Section>

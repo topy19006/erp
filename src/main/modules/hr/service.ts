@@ -14,6 +14,14 @@ import { MONEY_SCALE, fromMoneyInt, fromQtyInt, toMoneyInt } from '@shared/money
 import { getMappedAccountCode, postHardenedJournalEntry } from '@main/modules/accounting/accCore'
 import { writeAuditLog } from '@main/services/audit'
 import { computeLateMinutes } from './hrV2'
+import {
+  computeEarlyLeaveMinutes,
+  pickShiftForCheckIn,
+  resolveShiftsForDate
+} from './shifts'
+import { computeOvertimeAmountInt, loadHolidayDates, loadOvertimeFactors } from './overtime'
+import { setLeaveBalance } from './leave'
+import { computeStatutory, loadStatutorySettings } from './statutory'
 
 export interface PayrollCalcInput {
   payType: PayType
@@ -141,6 +149,11 @@ export function listEmployees(sqlite: Database.Database, role: UserRole): Employ
               phone, national_id AS nationalId, hire_date AS hireDate,
               status, shift_id AS shiftId, fixed_allowance_int AS fixedAllowanceInt,
               annual_leave_balance AS annualLeaveBalance, notes,
+              job_title AS jobTitle, contract_number AS contractNumber,
+              contract_type AS contractType, contract_start AS contractStart,
+              contract_end AS contractEnd, probation_days AS probationDays,
+              residency_expiry AS residencyExpiry, insurance_expiry AS insuranceExpiry,
+              leave_accrual_start AS leaveAccrualStart,
               created_at AS createdAt
        FROM employees
        WHERE deleted_at IS NULL
@@ -161,6 +174,15 @@ export function listEmployees(sqlite: Database.Database, role: UserRole): Employ
     fixedAllowanceInt: number
     annualLeaveBalance: number
     notes: string
+    jobTitle: string
+    contractNumber: string
+    contractType: 'permanent' | 'fixed' | 'temporary'
+    contractStart: string
+    contractEnd: string
+    probationDays: number
+    residencyExpiry: string
+    insuranceExpiry: string
+    leaveAccrualStart: string
     createdAt: string
   }>
 
@@ -190,6 +212,15 @@ export function saveEmployee(
     fixedAllowance?: number
     annualLeaveBalance?: number
     notes?: string
+    jobTitle?: string
+    contractNumber?: string
+    contractType?: 'permanent' | 'fixed' | 'temporary'
+    contractStart?: string
+    contractEnd?: string
+    probationDays?: number
+    residencyExpiry?: string
+    insuranceExpiry?: string
+    leaveAccrualStart?: string
   }
 ): EmployeeDto {
   const showSalary = canViewCostAndProfit(role)
@@ -202,6 +233,15 @@ export function saveEmployee(
   const shiftId = input.shiftId ?? null
   const annualLeaveBalance = input.annualLeaveBalance ?? 21
   const notes = input.notes ?? ''
+  const jobTitle = input.jobTitle ?? ''
+  const contractNumber = input.contractNumber ?? ''
+  const contractType = input.contractType ?? 'permanent'
+  const contractStart = input.contractStart ?? ''
+  const contractEnd = input.contractEnd ?? ''
+  const probationDays = Math.max(0, Math.round(input.probationDays ?? 0))
+  const residencyExpiry = input.residencyExpiry ?? ''
+  const insuranceExpiry = input.insuranceExpiry ?? ''
+  const leaveAccrualStart = input.leaveAccrualStart ?? ''
   const nowIso = new Date().toISOString()
 
   if (input.id) {
@@ -210,7 +250,9 @@ export function saveEmployee(
         `UPDATE employees
          SET code = ?, full_name = ?, department = ?, pay_type = ?, base_salary_or_rate_int = ?,
              phone = ?, national_id = ?, hire_date = ?, status = ?, shift_id = ?,
-             fixed_allowance_int = ?, annual_leave_balance = ?, notes = ?
+             fixed_allowance_int = ?, notes = ?, job_title = ?, contract_number = ?,
+             contract_type = ?, contract_start = ?, contract_end = ?, probation_days = ?,
+             residency_expiry = ?, insurance_expiry = ?, leave_accrual_start = ?
          WHERE id = ?`
       )
       .run(
@@ -225,10 +267,24 @@ export function saveEmployee(
         status,
         shiftId,
         allowanceInt,
-        annualLeaveBalance,
         notes,
+        jobTitle,
+        contractNumber,
+        contractType,
+        contractStart,
+        contractEnd,
+        probationDays,
+        residencyExpiry,
+        insuranceExpiry,
+        leaveAccrualStart,
         input.id
       )
+    setLeaveBalance(sqlite, {
+      employeeId: input.id,
+      targetDaysX100: annualLeaveBalance * 100,
+      entryDate: nowIso.slice(0, 10),
+      notes: 'تعديل رصيد الإجازات من شاشة الموظف'
+    })
     writeAuditLog(sqlite, {
       userId: actorUserId,
       action: 'UPDATE_EMPLOYEE',
@@ -244,8 +300,10 @@ export function saveEmployee(
       `INSERT INTO employees (
          code, full_name, department, pay_type, base_salary_or_rate_int,
          phone, national_id, hire_date, status, shift_id,
-         fixed_allowance_int, annual_leave_balance, notes, created_at
-       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         fixed_allowance_int, annual_leave_balance, notes,
+         job_title, contract_number, contract_type, contract_start, contract_end,
+         probation_days, residency_expiry, insurance_expiry, leave_accrual_start, created_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .run(
       input.code,
@@ -261,6 +319,15 @@ export function saveEmployee(
       allowanceInt,
       annualLeaveBalance,
       notes,
+      jobTitle,
+      contractNumber,
+      contractType,
+      contractStart,
+      contractEnd,
+      probationDays,
+      residencyExpiry,
+      insuranceExpiry,
+      leaveAccrualStart,
       nowIso
     )
   const id = Number(info.lastInsertRowid)
@@ -287,6 +354,15 @@ export function saveEmployee(
     fixedAllowanceInt: showSalary ? allowanceInt : null,
     annualLeaveBalance,
     notes,
+    jobTitle,
+    contractNumber,
+    contractType,
+    contractStart,
+    contractEnd,
+    probationDays,
+    residencyExpiry,
+    insuranceExpiry,
+    leaveAccrualStart,
     createdAt: nowIso
   }
 }
@@ -326,6 +402,11 @@ export function listPayrollRuns(
               pr.bonus_amount_int AS bonusAmountInt,
               pr.loan_deduction_int AS loanDeductionInt,
               pr.deductions_int AS deductionsInt,
+              pr.employee_insurance_int AS employeeInsuranceInt,
+              pr.employer_insurance_int AS employerInsuranceInt,
+              pr.income_tax_int AS incomeTaxInt,
+              pr.early_leave_deduction_int AS earlyLeaveDeductionInt,
+              pr.overtime_hours_x100 AS overtimeHoursX100,
               pr.net_pay_int AS netPayInt,
               pr.disbursed_amount_int AS disbursedAmountInt,
               pr.disbursed_at AS disbursedAt,
@@ -351,6 +432,11 @@ export function listPayrollRuns(
     bonusAmountInt: number
     loanDeductionInt: number
     deductionsInt: number
+    employeeInsuranceInt: number
+    employerInsuranceInt: number
+    incomeTaxInt: number
+    earlyLeaveDeductionInt: number
+    overtimeHoursX100: number
     netPayInt: number
     disbursedAmountInt: number
     disbursedAt: string | null
@@ -373,6 +459,11 @@ export function listPayrollRuns(
     bonusAmountInt: showSalary ? r.bonusAmountInt : null,
     loanDeductionInt: showSalary ? r.loanDeductionInt : null,
     deductionsInt: showSalary ? r.deductionsInt : null,
+    employeeInsuranceInt: showSalary ? (r.employeeInsuranceInt ?? 0) : null,
+    employerInsuranceInt: showSalary ? (r.employerInsuranceInt ?? 0) : null,
+    incomeTaxInt: showSalary ? (r.incomeTaxInt ?? 0) : null,
+    earlyLeaveDeductionInt: showSalary ? r.earlyLeaveDeductionInt : null,
+    overtimeHoursX100: r.overtimeHoursX100,
     netPayInt: showSalary ? r.netPayInt : null,
     disbursedAmountInt: showSalary ? r.disbursedAmountInt : null,
     disbursedAt: r.disbursedAt,
@@ -402,13 +493,18 @@ export function generatePayrollRun(
   }
 
   const hourlyRateEgp = getSettingNum('hourly_rate_egp', 45)
-  const overtimeMultiplier = getSettingNum('overtime_multiplier', 1.5)
+  const statutorySettings = loadStatutorySettings(sqlite)
+  let totalEmployeeInsuranceInt = 0
+  let totalEmployerInsuranceInt = 0
+  let totalIncomeTaxInt = 0
   const absenceBasisRaw = (
     sqlite.prepare(`SELECT value FROM app_settings WHERE key = 'payroll_absence_basis'`).get() as
       | { value: string }
       | undefined
   )?.value
   const absenceBasis = normalizeAbsenceBasis(absenceBasisRaw)
+  const overtimeFactors = loadOvertimeFactors(sqlite)
+  const holidayDates = loadHolidayDates(sqlite, `${input.month}-01`, `${input.month}-31`)
   const nowIso = new Date().toISOString()
 
   sqlite.transaction(() => {
@@ -444,8 +540,11 @@ export function generatePayrollRun(
       `INSERT INTO payroll_runs (
         month, employee_id, base_amount_int, piecework_amount_int,
         overtime_amount_int, allowance_amount_int, bonus_amount_int,
-        loan_deduction_int, deductions_int, net_pay_int, status, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'posted', ?)`
+        loan_deduction_int, deductions_int, net_pay_int,
+        employee_insurance_int, employer_insurance_int, income_tax_int,
+        insurance_base_int, taxable_annual_int,
+        early_leave_deduction_int, overtime_hours_x100, status, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'posted', ?)`
     )
 
     let totalNetPayInt = 0
@@ -507,18 +606,24 @@ export function generatePayrollRun(
 
       const dailyAgg = sqlite
         .prepare(
-          `SELECT COALESCE(SUM(CASE WHEN status = 'absent' THEN 1 ELSE 0 END), 0) AS dailyAbsentDays,
-                  COALESCE(SUM(overtime_hours), 0) AS dailyOvertimeHours,
-                  COALESCE(SUM(deduction_amount_int), 0) AS dailyDeductionsInt,
-                  COALESCE(SUM(late_minutes), 0) AS dailyLateMinutes
-           FROM hr_daily_attendance
-           WHERE employee_id = ? AND substr(work_date, 1, 7) = ?`
+          `SELECT COALESCE(SUM(CASE WHEN d.status = 'absent' THEN 1 ELSE 0 END), 0) AS dailyAbsentDays,
+                  COALESCE(SUM(d.overtime_hours), 0) AS dailyOvertimeHours,
+                  COALESCE(SUM(d.deduction_amount_int), 0) AS dailyDeductionsInt,
+                  COALESCE(SUM(d.late_minutes), 0) AS dailyLateMinutes,
+                  COALESCE(SUM(d.early_leave_minutes *
+                    COALESCE(sh.early_leave_deduction_per_min_int,
+                             def.early_leave_deduction_per_min_int, 0)), 0) AS dailyEarlyLeaveDeductionInt
+           FROM hr_daily_attendance d
+           LEFT JOIN hr_shifts sh ON sh.id = d.shift_id
+           LEFT JOIN hr_shifts def ON def.is_default = 1
+           WHERE d.employee_id = ? AND substr(d.work_date, 1, 7) = ?`
         )
         .get(emp.id, input.month) as {
         dailyAbsentDays: number
         dailyOvertimeHours: number
         dailyDeductionsInt: number
         dailyLateMinutes: number
+        dailyEarlyLeaveDeductionInt: number
       }
 
       const unpaidLeaveRow = sqlite
@@ -564,30 +669,56 @@ export function generatePayrollRun(
         )
         .all(emp.id) as Array<{ id: number; amountInt: number }>
 
+      const earlyLeaveDeductionInt = dailyAgg.dailyEarlyLeaveDeductionInt
       const deductionsOtherEgp =
         (input.deductionsByEmployee[String(emp.id)] ?? 0) +
         absentDeductionEgp +
         advanceEgp +
         dailyDeductionEgp +
         lateDedEgp +
-        penaltyEgp
-      const totalOvertimeHours =
-        (input.overtimeHoursByEmployee[String(emp.id)] ?? 0) + dailyAgg.dailyOvertimeHours
+        penaltyEgp +
+        fromMoneyInt(earlyLeaveDeductionInt).toNumber()
+      // الإضافي: كل يوم بمعامله حسب نوعه (عادي / عطلة أسبوعية / عطلة رسمية)
+      const dailyOtRows = sqlite
+        .prepare(
+          `SELECT work_date AS workDate, overtime_hours AS hours
+           FROM hr_daily_attendance
+           WHERE employee_id = ? AND substr(work_date, 1, 7) = ? AND overtime_hours > 0`
+        )
+        .all(emp.id, input.month) as Array<{ workDate: string; hours: number }>
+      const dailyOvertime = computeOvertimeAmountInt(
+        dailyOtRows,
+        overtimeFactors,
+        holidayDates,
+        hourlyRateEgp
+      )
+      const manualOvertimeHours = input.overtimeHoursByEmployee[String(emp.id)] ?? 0
+      const manualOvertimeInt =
+        manualOvertimeHours > 0
+          ? new Decimal(manualOvertimeHours)
+              .times(hourlyRateEgp)
+              .times(overtimeFactors.weekday)
+              .times(MONEY_SCALE)
+              .toDecimalPlaces(0, Decimal.ROUND_HALF_UP)
+              .toNumber()
+          : 0
+      const overtimeAmountInt = dailyOvertime.amountInt + manualOvertimeInt
+      const totalOvertimeHours = manualOvertimeHours + dailyOvertime.hours
 
       const calc = calculatePayrollLine({
         payType: emp.payType,
         baseSalaryOrRateInt: emp.baseSalaryOrRateInt,
         pieceworkEarnedInt: combinedPieceworkEarnedInt,
         hoursWorkedInt: combinedHoursWorkedInt,
-        overtimeHours: totalOvertimeHours,
+        overtimeHours: 0,
         hourlyRateEgp,
-        overtimeMultiplier,
+        overtimeMultiplier: 0,
         deductionsEgp: deductionsOtherEgp
       })
 
       const allowanceInt = emp.fixedAllowanceInt ?? 0
       const grossPlusExtrasInt =
-        calc.baseAmountInt + calc.pieceworkAmountInt + calc.overtimeAmountInt + allowanceInt + bonusInt
+        calc.baseAmountInt + calc.pieceworkAmountInt + overtimeAmountInt + allowanceInt + bonusInt
 
       // المديونية المرحّلة بتتسدد بالأولوية من المتاح بعد خصومات الشهر؛ اللي ميتسددش يفضل مرحّل
       const availableForCarryInt = Math.max(0, grossPlusExtrasInt - calc.deductionsInt)
@@ -605,6 +736,13 @@ export function generatePayrollRun(
       const shortfallInt = Math.max(0, calc.deductionsInt - grossPlusExtrasInt)
       const actualDeductionsInt = calc.deductionsInt + settledCarryInt
       const preLoanNetInt = Math.max(0, grossPlusExtrasInt - actualDeductionsInt)
+
+      // التأمينات وضريبة المرتبات: بتتحسب بس لو المستخدم دخّل الإعدادات (مفيش نسب افتراضية)
+      const statutory = computeStatutory(grossPlusExtrasInt, statutorySettings)
+      const afterStatutoryInt = Math.max(
+        0,
+        preLoanNetInt - statutory.employeeInsuranceInt - statutory.incomeTaxInt
+      )
 
       if (shortfallInt > 0) {
         sqlite
@@ -627,24 +765,31 @@ export function generatePayrollRun(
       let loanDeductionInt = 0
       const matchedInsts: Array<{ id: number; loanId: number; amountInt: number }> = []
       for (const inst of pendingInsts) {
-        if (loanDeductionInt + inst.amountInt <= preLoanNetInt) {
+        if (loanDeductionInt + inst.amountInt <= afterStatutoryInt) {
           loanDeductionInt += inst.amountInt
           matchedInsts.push(inst)
         }
       }
-      const netPayInt = preLoanNetInt - loanDeductionInt
+      const netPayInt = afterStatutoryInt - loanDeductionInt
 
       const runRes = insertRun.run(
         input.month,
         emp.id,
         calc.baseAmountInt,
         calc.pieceworkAmountInt,
-        calc.overtimeAmountInt,
+        overtimeAmountInt,
         allowanceInt,
         bonusInt,
         loanDeductionInt,
         actualDeductionsInt,
         netPayInt,
+        statutory.employeeInsuranceInt,
+        statutory.employerInsuranceInt,
+        statutory.incomeTaxInt,
+        statutory.insuranceBaseInt,
+        statutory.taxableAnnualInt,
+        earlyLeaveDeductionInt,
+        Math.round(totalOvertimeHours * 100),
         nowIso
       )
       const runId = Number(runRes.lastInsertRowid)
@@ -664,7 +809,16 @@ export function generatePayrollRun(
           .run(inst.amountInt, inst.amountInt, inst.loanId)
       }
 
-      const deptGrossInt = netPayInt + loanDeductionInt
+      totalEmployeeInsuranceInt += statutory.employeeInsuranceInt
+      totalEmployerInsuranceInt += statutory.employerInsuranceInt
+      totalIncomeTaxInt += statutory.incomeTaxInt
+
+      const deptGrossInt =
+        netPayInt +
+        loanDeductionInt +
+        statutory.employeeInsuranceInt +
+        statutory.incomeTaxInt +
+        statutory.employerInsuranceInt
       if (deptGrossInt > 0) {
         deptWagesMap.set(emp.department, (deptWagesMap.get(emp.department) ?? 0) + deptGrossInt)
       }
@@ -676,7 +830,8 @@ export function generatePayrollRun(
       .prepare(`UPDATE sewing_operation_logs SET payroll_locked = 1 WHERE substr(work_date, 1, 7) = ?`)
       .run(input.month)
 
-    const totalDebitInt = totalNetPayInt + totalLoanDedInt
+    const statutoryLiabilitiesInt = totalEmployeeInsuranceInt + totalIncomeTaxInt + totalEmployerInsuranceInt
+    const totalDebitInt = totalNetPayInt + totalLoanDedInt + statutoryLiabilitiesInt
     if (totalDebitInt > 0) {
       const wagesExpAcc = getMappedAccountCode(sqlite, 'wages_expense')
       const wagesPayAcc = getMappedAccountCode(sqlite, 'wages_payable')
@@ -689,8 +844,10 @@ export function generatePayrollRun(
       if (totalLoanDedInt > 0) {
         jeLines.push({ accountCode: advAcc, debitInt: 0, creditInt: totalLoanDedInt })
       }
-      if (totalNetPayInt > 0) {
-        jeLines.push({ accountCode: wagesPayAcc, debitInt: 0, creditInt: totalNetPayInt })
+      // التأمينات وضريبة المرتبات بتفضل مستحقة على نفس حساب الرواتب المستحقة لحد ما تتورّد للجهة
+      const payableCreditInt = totalNetPayInt + statutoryLiabilitiesInt
+      if (payableCreditInt > 0) {
+        jeLines.push({ accountCode: wagesPayAcc, debitInt: 0, creditInt: payableCreditInt })
       }
 
       const je = postHardenedJournalEntry(sqlite, actorUserId, role, {
@@ -713,7 +870,15 @@ export function generatePayrollRun(
       action: 'GENERATE_PAYROLL',
       tableName: 'payroll_runs',
       recordId: input.month,
-      newValue: { month: input.month, count: emps.length, totalNetPayInt, totalLoanDedInt }
+      newValue: {
+        month: input.month,
+        count: emps.length,
+        totalNetPayInt,
+        totalLoanDedInt,
+        totalEmployeeInsuranceInt,
+        totalEmployerInsuranceInt,
+        totalIncomeTaxInt
+      }
     })
   })()
 
@@ -806,6 +971,8 @@ export function listDailyAttendance(
               COALESCE(d.check_in, '') AS checkIn,
               COALESCE(d.check_out, '') AS checkOut,
               COALESCE(d.late_minutes, 0) AS lateMinutes,
+              COALESCE(d.early_leave_minutes, 0) AS earlyLeaveMinutes,
+              d.shift_id AS shiftId,
               COALESCE(d.overtime_hours, 0) AS overtimeHours,
               COALESCE(d.deduction_amount_int, 0) AS deductionAmountInt,
               COALESCE(d.notes, '') AS notes
@@ -823,6 +990,8 @@ export function listDailyAttendance(
     checkIn: string
     checkOut: string
     lateMinutes: number
+    earlyLeaveMinutes: number
+    shiftId: number | null
     overtimeHours: number
     deductionAmountInt: number
     notes: string
@@ -857,39 +1026,36 @@ export function saveDailyAttendanceBatch(
   const upsert = sqlite.prepare(
     `INSERT INTO hr_daily_attendance (
       employee_id, work_date, status, check_in, check_out,
-      late_minutes, overtime_hours, deduction_amount_int, notes, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      late_minutes, early_leave_minutes, shift_id, overtime_hours,
+      deduction_amount_int, notes, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     ON CONFLICT(employee_id, work_date) DO UPDATE SET
       status = excluded.status,
       check_in = excluded.check_in,
       check_out = excluded.check_out,
       late_minutes = excluded.late_minutes,
+      early_leave_minutes = excluded.early_leave_minutes,
+      shift_id = excluded.shift_id,
       overtime_hours = excluded.overtime_hours,
       deduction_amount_int = excluded.deduction_amount_int,
       notes = excluded.notes`
   )
 
-  const shiftStmt = sqlite.prepare(
-    `SELECT COALESCE(s.start_time, def.start_time, '08:00') AS startTime,
-            COALESCE(s.grace_minutes, def.grace_minutes, 15) AS graceMinutes
-     FROM employees e
-     LEFT JOIN hr_shifts s ON s.id = e.shift_id
-     LEFT JOIN hr_shifts def ON def.is_default = 1
-     WHERE e.id = ?
-     LIMIT 1`
-  )
-
   sqlite.transaction(() => {
     for (const entry of input.entries) {
+      // التأخير والانصراف المبكر بيتحسبوا من الوردية المرتبطة بالموظف في اليوم ده
+      const shifts = resolveShiftsForDate(sqlite, entry.employeeId, input.workDate)
+      const shift = entry.checkIn
+        ? pickShiftForCheckIn(shifts, entry.checkIn)
+        : (shifts[0] ?? null)
       let lateMins = entry.lateMinutes
       if (entry.checkIn && lateMins === 0 && (entry.status === 'present' || entry.status === 'late')) {
-        const sh = shiftStmt.get(entry.employeeId) as
-          | { startTime: string; graceMinutes: number }
-          | undefined
-        if (sh) {
-          lateMins = computeLateMinutes(entry.checkIn, sh.startTime, sh.graceMinutes)
-        }
+        if (shift) lateMins = computeLateMinutes(entry.checkIn, shift.startTime, shift.graceMinutes)
       }
+      const earlyLeaveMins =
+        entry.checkOut && shift
+          ? computeEarlyLeaveMinutes(entry.checkOut, shift.endTime, shift.graceMinutes)
+          : 0
       upsert.run(
         entry.employeeId,
         input.workDate,
@@ -897,6 +1063,8 @@ export function saveDailyAttendanceBatch(
         entry.checkIn,
         entry.checkOut,
         lateMins,
+        earlyLeaveMins,
+        shift?.shiftId ?? null,
         entry.overtimeHours,
         toMoneyInt(entry.deductionAmount),
         entry.notes,
@@ -930,6 +1098,7 @@ export function getMonthlyAttendanceSummary(
               COALESCE(SUM(CASE WHEN d.status = 'absent' THEN 1 ELSE 0 END), 0) AS absentDays,
               COALESCE(SUM(CASE WHEN d.status = 'leave' THEN 1 ELSE 0 END), 0) AS leaveDays,
               COALESCE(SUM(d.late_minutes), 0) AS totalLateMinutes,
+              COALESCE(SUM(d.early_leave_minutes), 0) AS totalEarlyLeaveMinutes,
               COALESCE(SUM(d.overtime_hours), 0) AS totalOvertimeHours,
               COALESCE(SUM(d.deduction_amount_int), 0) AS dailyDeductionsInt,
               COALESCE(a.absent_days, 0) AS manualAbsentDays,
@@ -953,6 +1122,7 @@ export function getMonthlyAttendanceSummary(
     absentDays: number
     leaveDays: number
     totalLateMinutes: number
+    totalEarlyLeaveMinutes: number
     totalOvertimeHours: number
     dailyDeductionsInt: number
     manualAbsentDays: number
@@ -969,6 +1139,7 @@ export function getMonthlyAttendanceSummary(
     absentDays: r.absentDays > 0 ? r.absentDays : r.manualAbsentDays,
     leaveDays: r.leaveDays,
     totalLateMinutes: r.totalLateMinutes,
+    totalEarlyLeaveMinutes: r.totalEarlyLeaveMinutes,
     totalOvertimeHours: r.totalOvertimeHours,
     totalDeductionsInt: showSalary ? r.dailyDeductionsInt : null,
     advanceAmountInt: showSalary ? r.advanceAmountInt : null
@@ -1052,8 +1223,14 @@ export interface PaySlipData {
   baseAmountInt: number | null
   pieceworkAmountInt: number | null
   overtimeAmountInt: number | null
+  earlyLeaveDeductionInt: number | null
+  overtimeHours: number
   deductionsInt: number | null
   netPayInt: number | null
+  employeeInsuranceInt: number | null
+  employerInsuranceInt: number | null
+  incomeTaxInt: number | null
+  insuranceBaseInt: number | null
   advanceAmountInt: number | null
   presentDays: number
   lateDays: number
@@ -1075,7 +1252,8 @@ export function getPaySlipData(
               e.department, e.pay_type AS payType
        FROM payroll_runs pr
        JOIN employees e ON e.id = pr.employee_id
-       WHERE pr.month = ? AND pr.employee_id = ?
+       WHERE pr.month = ? AND pr.employee_id = ? AND pr.status != 'reversed'
+       ORDER BY pr.id DESC
        LIMIT 1`
     )
     .get(month, employeeId) as
@@ -1083,8 +1261,14 @@ export function getPaySlipData(
         base_amount_int: number
         piecework_amount_int: number
         overtime_amount_int: number
+        early_leave_deduction_int: number
+        overtime_hours_x100: number
         deductions_int: number
         net_pay_int: number
+        employee_insurance_int: number
+        employer_insurance_int: number
+        income_tax_int: number
+        insurance_base_int: number
         employeeCode: string
         employeeName: string
         department: Department
@@ -1109,8 +1293,14 @@ export function getPaySlipData(
     baseAmountInt: showSalary ? run.base_amount_int : null,
     pieceworkAmountInt: showSalary ? run.piecework_amount_int : null,
     overtimeAmountInt: showSalary ? run.overtime_amount_int : null,
+    earlyLeaveDeductionInt: showSalary ? run.early_leave_deduction_int : null,
+    overtimeHours: run.overtime_hours_x100 / 100,
     deductionsInt: showSalary ? run.deductions_int : null,
     netPayInt: showSalary ? run.net_pay_int : null,
+    employeeInsuranceInt: showSalary ? (run.employee_insurance_int ?? 0) : null,
+    employerInsuranceInt: showSalary ? (run.employer_insurance_int ?? 0) : null,
+    incomeTaxInt: showSalary ? (run.income_tax_int ?? 0) : null,
+    insuranceBaseInt: showSalary ? (run.insurance_base_int ?? 0) : null,
     advanceAmountInt: summary?.advanceAmountInt ?? null,
     presentDays: summary?.presentDays ?? 0,
     lateDays: summary?.lateDays ?? 0,

@@ -92,6 +92,11 @@ export const partiesMasterSaveSchema = partyInsertSchema
     creditLimitEgp: z.number().finite().min(0).optional(),
     openingBalanceEgp: z.number().finite().min(0).optional(),
     defaultDiscountPct: z.number().min(0).max(100).optional(),
+    // بيانات مختصرة من نموذج العميل: إيميل وعنوان أساسي (بتتحفظ على جهة الاتصال والعنوان الأساسيين)
+    email: z.string().trim().max(120).optional(),
+    addressLine: z.string().trim().max(200).optional(),
+    addressCity: z.string().trim().max(80).optional(),
+    addressGovernorate: z.string().trim().max(80).optional(),
     contacts: z.array(partyContactSchema).max(20).optional(),
     // addressType في الجدول له default، فبيطلع اختياري؛ في الحفظ لازم يتحدد.
     addresses: z

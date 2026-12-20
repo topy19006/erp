@@ -2,9 +2,10 @@ import Decimal from 'decimal.js'
 import type Database from 'better-sqlite3'
 import { getMappedAccountCode } from '@main/modules/accounting/accountMapping'
 import type { UserRole } from '@shared/constants'
-import { fromMoneyInt, fromQtyInt, MONEY_SCALE, toQtyInt } from '@shared/money'
+import { fromMoneyInt, fromQtyInt, MONEY_SCALE, multiplyQtyByMoney, toQtyInt } from '@shared/money'
 import { writeAuditLog } from '@main/services/audit'
 import { postSystemJournalEntry } from '@main/modules/accounting/service'
+import { addCostLayer, consumeCostLayers, getInventoryCostMethod, getLayerUnitCostInt } from './costLayers'
 
 function getSettingNum(sqlite: Database.Database, key: string, fallback: number): number {
   const row = sqlite.prepare(`SELECT value FROM app_settings WHERE key = ?`).get(key) as
@@ -264,6 +265,7 @@ export function approveCountSession(
   }>
 
   const nowIso = new Date().toISOString()
+  const costMethod = getInventoryCostMethod(sqlite)
   const tx = sqlite.transaction(() => {
     let netAdjValueInt = 0
 
@@ -280,8 +282,8 @@ export function approveCountSession(
       sqlite
         .prepare(
           `INSERT INTO stock_movements
-             (item_id, location_id, owner_type, movement_type, qty_int, unit_cost_int, delivery_note_no, reason, created_at)
-           VALUES (?, ?, ?, 'adjustment', ?, ?, ?, ?, ?)`
+             (item_id, location_id, owner_type, movement_type, qty_int, unit_cost_int, delivery_note_no, reason, created_by_user_id, created_at)
+           VALUES (?, ?, ?, 'adjustment', ?, ?, ?, ?, ?, ?)`
         )
         .run(
           l.itemId,
@@ -291,15 +293,32 @@ export function approveCountSession(
           s.ownerType === 'own' ? l.avgCostInt : 0,
           s.sessionNumber,
           l.reason || 'تسوية جرد',
+          actorUserId,
           nowIso
         )
 
       if (s.ownerType === 'own') {
-        const lineVal = fromQtyInt(l.varInt)
+        // FIFO: الزيادة بتفتح طبقة بسعر الطبقات الحالي، والعجز بيستهلك من الأقدم
+        let lineVal = fromQtyInt(l.varInt)
           .mul(fromMoneyInt(l.avgCostInt))
           .mul(MONEY_SCALE)
           .toDecimalPlaces(0, Decimal.ROUND_HALF_UP)
           .toNumber()
+        if (costMethod === 'fifo') {
+          if (l.varInt > 0) {
+            const unitCostInt = getLayerUnitCostInt(sqlite, l.itemId, l.avgCostInt)
+            addCostLayer(sqlite, {
+              itemId: l.itemId,
+              qtyInt: l.varInt,
+              unitCostInt,
+              sourceType: 'adjustment',
+              createdAt: nowIso
+            })
+            lineVal = multiplyQtyByMoney(l.varInt, unitCostInt)
+          } else {
+            lineVal = -consumeCostLayers(sqlite, l.itemId, Math.abs(l.varInt), l.avgCostInt).totalCostInt
+          }
+        }
         netAdjValueInt += lineVal
       }
 

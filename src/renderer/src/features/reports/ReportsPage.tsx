@@ -14,9 +14,12 @@ import { DataTable } from '@renderer/components/ui/DataTable'
 import { Input, Select } from '@renderer/components/ui/FormControls'
 import { KpiCard } from '@renderer/components/ui/Feedback'
 import { PageHeader } from '@renderer/components/ui/PageHeader'
-import { Tabs } from '@renderer/components/ui/Tabs'
+import { TabGroups } from '@renderer/components/ui/TabGroups'
 import { useUiPrefsStore } from '@renderer/stores/uiPrefsStore'
 import { UnifiedExecutiveTab } from './UnifiedExecutiveTab'
+import { ReportsCenterTab } from './ReportsCenterTab'
+import { VatReturnTab } from './VatReturnTab'
+import { WasteReportTab } from './WasteReportTab'
 import type { ExportAction } from '@renderer/components/shared/SectionExportBar'
 
 function todayIso(): string {
@@ -37,17 +40,24 @@ function cssVar(name: string) {
 export function ReportsPage() {
   const { t } = useTranslation()
   const resolvedTheme = useUiPrefsStore((s) => s.resolvedTheme)
-  const [reportType, setReportType] = useState<ReportType>('profit_by_order')
+  // 'center' = مركز التقارير، وأي نوع تاني = تقرير تفصيلي
+  const [reportType, setReportType] = useState<ReportType | 'center' | 'waste' | 'vat_return'>(
+    'center'
+  )
   const [from, setFrom] = useState<string>(daysAgoIso(90))
   const [to, setTo] = useState<string>(todayIso())
   const [department, setDepartment] = useState<Department | ''>('')
   const [exportMsg, setExportMsg] = useState<string>('')
 
+  const isCenter = reportType === 'center'
+  const isWaste = reportType === 'waste'
+  const isVatReturn = reportType === 'vat_return'
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['report', reportType, from, to, department],
+    enabled: !isCenter && !isWaste && !isVatReturn,
     queryFn: () =>
       window.api.getReport({
-        reportType,
+        reportType: reportType as ReportType,
         from,
         to,
         department: department || undefined
@@ -96,6 +106,7 @@ export function ReportsPage() {
 
   const chartRef = useRef<HTMLDivElement | null>(null)
   const showProfitChart =
+    !isCenter &&
     (reportType === 'profit_by_department' ||
       reportType === 'profit_by_order' ||
       reportType === 'production_profitability' ||
@@ -230,8 +241,17 @@ export function ReportsPage() {
 
   async function handleExport(format: 'excel' | 'pdf') {
     setExportMsg('')
+    if (isWaste) {
+      const wasteRes = await window.api.exportWasteReport(
+        { from, to, department: department || undefined },
+        format
+      )
+      if (!wasteRes.canceled && wasteRes.filePath) setExportMsg(wasteRes.filePath)
+      return
+    }
+    if (isVatReturn) return
     const res = await window.api.exportReport({
-      reportType,
+      reportType: (isCenter ? 'financial_summary' : reportType) as ReportType,
       from,
       to,
       department: department || undefined,
@@ -264,13 +284,64 @@ export function ReportsPage() {
       {/* شريط تصدير واحد للشاشة: تصدير التقرير المختار + تصدير الملخص التنفيذي */}
       <UnifiedExecutiveTab reportActions={reportExportActions} />
 
-      <Tabs
+      <TabGroups
         value={reportType}
-        onValueChange={(v) => setReportType(v as ReportType)}
-        items={REPORT_TYPES.map((rt) => ({
-          value: rt,
-          label: t(`reports.types.${rt}`)
-        }))}
+        onValueChange={(v) => setReportType(v as ReportType | 'center' | 'waste' | 'vat_return')}
+        groups={[
+          {
+            value: 'group_center',
+            label: t('reportsCenter.title'),
+            items: [{ value: 'center', label: t('reportsCenter.title') }]
+          },
+          {
+            value: 'group_sales',
+            label: t('reportsCenter.groups.sales'),
+            items: REPORT_TYPES.filter((rt) =>
+              ['top_customers', 'monthly_sales', 'receivables'].includes(rt)
+            ).map((rt) => ({ value: rt, label: t(`reports.types.${rt}`) }))
+          },
+          {
+            value: 'group_profit',
+            label: t('reportsCenter.groups.profit'),
+            items: REPORT_TYPES.filter((rt) =>
+              [
+                'profit_by_order',
+                'profit_by_department',
+                'production_profitability',
+                'cogs_summary',
+                'financial_summary'
+              ].includes(rt)
+            ).map((rt) => ({ value: rt, label: t(`reports.types.${rt}`) }))
+          },
+          {
+            value: 'group_inventory',
+            label: t('reportsCenter.groups.inventory'),
+            items: REPORT_TYPES.filter((rt) =>
+              [
+                'material_consumption',
+                'inventory_valuation',
+                'stock_by_location',
+                'stock_by_owner',
+                'custody_reconciliation'
+              ].includes(rt)
+            ).map((rt) => ({ value: rt, label: t(`reports.types.${rt}`) }))
+          },
+          {
+            value: 'group_tax',
+            label: t('vatReturn.title'),
+            items: [{ value: 'vat_return', label: t('vatReturn.title') }]
+          },
+          {
+            value: 'group_production',
+            label: t('reportsCenter.groups.production'),
+            items: [
+              ...REPORT_TYPES.filter((rt) => ['productivity', 'piecework'].includes(rt)).map(
+                (rt) => ({ value: rt as string, label: t(`reports.types.${rt}`) })
+              ),
+              { value: 'waste', label: t('wasteReport.title') }
+            ]
+          }
+        ]}
       />
 
       <div className="sys-card p-4 flex flex-wrap items-end gap-4">
@@ -305,6 +376,14 @@ export function ReportsPage() {
         )}
       </div>
 
+      {isWaste ? (
+        <WasteReportTab from={from} to={to} department={department} />
+      ) : isCenter ? (
+        <ReportsCenterTab from={from} to={to} onOpenDetail={(type) => setReportType(type)} />
+      ) : isVatReturn ? (
+        <VatReturnTab from={from} to={to} />
+      ) : (
+        <>
       {data?.redactedCostFields && (
         <div className="rounded-lg bg-warning-container text-on-warning-container px-4 py-2.5 text-sm font-medium">
           {t('reports.redactedBanner')}
@@ -351,6 +430,8 @@ export function ReportsPage() {
           onRetry={() => void refetch()}
         />
       </Section>
+        </>
+      )}
     </div>
   )
 }

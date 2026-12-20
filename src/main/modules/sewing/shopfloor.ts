@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3'
 import { resolveStageRate } from './stageRates'
+import { resolveEntryShift } from '@main/modules/production/shiftDefaults'
 import { z } from 'zod'
 import {
   canViewCostAndProfit,
@@ -317,8 +318,9 @@ export function recordCuttingLog(
       .prepare(
         `INSERT INTO sewing_cutting_logs
          (production_order_id, cut_date, item_id, roll_id, owner_type,
-          meters_consumed_int, end_bits_waste_int, total_cut_qty, notes, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          meters_consumed_int, end_bits_waste_int, total_cut_qty, notes,
+          shift_name, machine_name, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         order.id,
@@ -330,6 +332,8 @@ export function recordCuttingLog(
         wasteInt,
         totalCutNow,
         input.notes || input.reason || '',
+        resolveEntryShift(sqlite, input.shiftName),
+        (input.machineName ?? '').trim(),
         now
       )
     const cuttingLogId = Number(info.lastInsertRowid)
@@ -430,8 +434,9 @@ export function recordStageEntry(
       `INSERT INTO sewing_operation_logs
        (production_order_id, work_date, stage, employee_id, operation_id, bundle_code,
         qty_good, qty_defect, qty_rework, rework_target_stage, defect_reason_id,
-        minutes_worked, piece_rate_int, wage_int, payroll_locked, notes, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?)`
+        minutes_worked, piece_rate_int, wage_int, payroll_locked, notes,
+        shift_name, machine_name, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?)`
     )
     .run(
       order.id,
@@ -449,6 +454,8 @@ export function recordStageEntry(
       pieceRateInt,
       wageInt,
       input.notes ?? '',
+      resolveEntryShift(sqlite, input.shiftName),
+      (input.machineName ?? '').trim(),
       now
     )
 
@@ -1151,8 +1158,9 @@ export function recordBatchFiveStages(
       `INSERT INTO sewing_operation_logs
        (production_order_id, work_date, stage, employee_id, operation_id, bundle_code,
         qty_good, qty_defect, qty_rework, rework_target_stage, defect_reason_id,
-        minutes_worked, piece_rate_int, wage_int, payroll_locked, notes, created_at)
-       VALUES (?, ?, ?, ?, NULL, '', ?, ?, 0, NULL, ?, ?, ?, ?, 0, ?, ?)`
+        minutes_worked, piece_rate_int, wage_int, payroll_locked, notes,
+        shift_name, machine_name, created_at)
+       VALUES (?, ?, ?, ?, NULL, '', ?, ?, 0, NULL, ?, ?, ?, ?, 0, ?, '', '', ?)`
     )
 
     input.entries.forEach((e, index) => {

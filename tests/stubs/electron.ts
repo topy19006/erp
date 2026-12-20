@@ -23,5 +23,12 @@ export const app = {
   getAppPath: (): string => '/tmp'
 }
 
+/** بديل مشفّر وهمي: ترميز base64 بس — للاختبارات فقط، مش أمان حقيقي. */
+export const safeStorage = {
+  isEncryptionAvailable: (): boolean => true,
+  encryptString: (plain: string): Buffer => Buffer.from(plain, 'utf8'),
+  decryptString: (buffer: Buffer): string => buffer.toString('utf8')
+}
+
 export class BrowserWindow {}
 

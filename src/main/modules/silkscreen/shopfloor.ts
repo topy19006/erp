@@ -6,6 +6,7 @@ import { gramsToKg, perHourToPerMinute } from '@shared/units'
 import { writeAuditLog } from '@main/services/audit'
 import { postSilkLaborAndOverheadToWip, postSilkWasteFromWip } from './postings'
 import { getSilkDefectBreakdown, resolveSilkDefectReason } from './defects'
+import { resolveEntryShift } from '@main/modules/production/shiftDefaults'
 
 function getSettingNum(sqlite: Database.Database, key: string, fallback: number): number {
   const row = sqlite.prepare(`SELECT value FROM app_settings WHERE key = ?`).get(key) as
@@ -18,6 +19,8 @@ export interface RecordSilkStageLogInput {
   productionOrderId: number
   workDate: string
   shiftName: string
+  /** الماكينة (ساقية/مكبس). فاضية = غير مسجل. */
+  machineName?: string
   employeeId: number
   goodQty: number
   defectQty: number
@@ -104,16 +107,17 @@ export function recordSilkStageLog(
     const now = new Date().toISOString()
     const info = sqlite
       .prepare(
-        `INSERT INTO silk_stage_logs (production_order_id, work_date, shift_name, employee_id, good_qty, defect_qty,
+        `INSERT INTO silk_stage_logs (production_order_id, work_date, shift_name, machine_name, employee_id, good_qty, defect_qty,
           setup_minutes, print_minutes, cure_minutes, finishing_minutes,
           order_color_id, ink_out_g, ink_returned_g, spoiled_own_qty, spoiled_customer_qty,
           defect_reason, defect_reason_id, piece_rate_int, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         order.id,
         input.workDate,
-        input.shiftName || 'صباحي',
+        resolveEntryShift(sqlite, input.shiftName),
+        (input.machineName ?? '').trim(),
         input.employeeId,
         input.goodQty,
         input.defectQty,

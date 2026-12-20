@@ -1,9 +1,16 @@
-import { createHash, verify } from 'crypto'
+import { verify } from 'crypto'
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'fs'
-import { dirname } from 'path'
-import os from 'os'
+import { dirname, join } from 'path'
 import type { LicenseStatus } from '@shared/contracts'
 import { DEFAULT_GRACE_PERIOD_DAYS } from '@shared/constants'
+import { getMachineFingerprint, isSameMachine } from './machineFingerprint'
+
+/**
+ * بصمة الجهاز بقت مركّبة (لوحة + هارد + ماك) وفيها تسامح قطعة واحدة،
+ * والكود كله في `machineFingerprint.ts`. بنعيد تصديرها من هنا عشان أي كود
+ * قديم بيستوردها من الملف ده يفضل شغال.
+ */
+export { getMachineFingerprint } from './machineFingerprint'
 
 /**
  * Embedded Ed25519 public key (SPKI PEM).
@@ -13,8 +20,12 @@ export const EMBEDDED_PUBLIC_KEY_PEM = `-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEAZ/5nt/Phf9e2hZ2CEQu6GqhyBWg5+AlraFY0a05wJyU=
 -----END PUBLIC KEY-----`
 
+/** بصمة خاصة معناها «أي جهاز» — بتستخدم لترخيص المالك بس. */
+export const ANY_MACHINE_FINGERPRINT = '*'
+
 export interface LicensePayload {
   customerName: string
+  /** بصمة الجهاز، أو '*' لترخيص المالك اللي بيشتغل على أي جهاز. */
   machineFingerprint: string
   issuedAt: string // YYYY-MM-DD
   expiresAt: string // YYYY-MM-DD
@@ -25,33 +36,6 @@ export interface LicensePayload {
 export interface SignedLicenseFile {
   payload: LicensePayload
   signatureBase64: string
-}
-
-export function getMachineFingerprint(): string {
-  const cpus = os.cpus()
-  const cpuModel = cpus[0]?.model ?? 'unknown-cpu'
-  const nets = os.networkInterfaces()
-  const macs: string[] = []
-  for (const list of Object.values(nets)) {
-    if (!list) continue
-    for (const iface of list) {
-      if (!iface.internal && iface.mac && iface.mac !== '00:00:00:00:00:00') {
-        macs.push(iface.mac.toLowerCase())
-      }
-    }
-  }
-  macs.sort()
-
-  const raw = [
-    os.platform(),
-    os.arch(),
-    os.hostname(),
-    cpuModel,
-    macs[0] ?? 'no-nic'
-  ].join('|')
-
-  const hex = createHash('sha256').update(raw).digest('hex').toUpperCase()
-  return `ALLAM-${hex.slice(0, 4)}-${hex.slice(4, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}`
 }
 
 export function canonicalLicensePayload(payload: LicensePayload): string {
@@ -137,7 +121,12 @@ export function verifyLicenseContent(
     }
   }
 
-  if (payload.machineFingerprint !== machineFingerprint) {
+  // '*' = ترخيص المالك: بيشتغل على أي جهاز (التوقيع هو الضمان، والمفتاح الخاص
+  // مش بيتبعت مع البرنامج).
+  const anyMachine = payload.machineFingerprint === ANY_MACHINE_FINGERPRINT
+
+  // أي بصمة تانية: تسامح قطعة واحدة (قطعتين على الأقل من التلاتة مطابقين).
+  if (!anyMachine && !isSameMachine(payload.machineFingerprint, machineFingerprint)) {
     return {
       status: 'hardware_mismatch',
       allowed: false,
@@ -257,6 +246,42 @@ export function loadLicenseOrStartTrial(
     machineFingerprint,
     messageKey: 'license.status.missing'
   }
+}
+
+/**
+ * استيراد ترخيص جاي مع التثبيت: أول تشغيل بيدوّر على `license.lic` جوه مجلد
+ * التثبيت (resources أو جوار الـexe) — لو لقاه سليم ومناسب للجهاز بينسخه لمكانه
+ * الدائم ويفعّل من غير أي سؤال.
+ *
+ * الأمان: الملف لازم يكون موقّع بالمفتاح الخاص (اللي مش بيتوزع مع البرنامج)،
+ * فمفيش حد يقدر يزوّر ترخيص. الاستيراد بيحصل مرة واحدة بس ومش بيمسح ولا
+ * بيعدّل أي حاجة لو الملف غلط.
+ */
+export function importBundledLicense(
+  licensePath: string,
+  searchDirs: string[],
+  defaultGraceDays = DEFAULT_GRACE_PERIOD_DAYS,
+  publicKeyPem?: string
+): LicenseStatus | null {
+  if (existsSync(licensePath)) return null
+  const machineFingerprint = getMachineFingerprint()
+  for (const dir of searchDirs) {
+    if (!dir) continue
+    const candidate = join(dir, 'license.lic')
+    if (!existsSync(candidate)) continue
+    let content: string
+    try {
+      content = readFileSync(candidate, 'utf8')
+    } catch {
+      continue
+    }
+    const status = verifyLicenseContent(content, { machineFingerprint, defaultGraceDays, publicKeyPem })
+    if (!status.allowed) continue
+    mkdirSync(dirname(licensePath), { recursive: true })
+    writeFileSync(licensePath, content, 'utf8')
+    return status
+  }
+  return null
 }
 
 export function loadLicenseFromFile(

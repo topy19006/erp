@@ -1,10 +1,11 @@
 import type { IpcHandlerDef } from '../registry'
 import { command, query } from '../registry'
-import { dialog } from 'electron'
+
 import { z } from 'zod'
 import { ExportInventoryReportSchema, InventoryOperationSchema, SaveItemSchema, StockMovementInputSchema } from '@shared/contracts'
 import { executeInventoryOperation, getCustodyReconciliation, getItemDetail, listCustomerCustody, listItems, listStockBalances, listStockLocations, listStockMovements, recordStockMovement, saveItem, softDeleteItem } from '@main/modules/inventory/service'
 import { exportCustodyReconciliationToExcel, exportCustodyReconciliationToPdf, exportStockBalancesToExcel, exportStockBalancesToPdf } from '@main/services/inventoryExport'
+import { saveDialog } from '@main/services/saveFile'
 
 /** مخطط تحقق لأمر InventoryDeleteItemInput */
 const InventoryDeleteItemInput = z.object({ id: z.number().int().positive() })
@@ -129,7 +130,7 @@ export function inventoryHandlers(): IpcHandlerDef[] {
         const parsed = input
         const win = ctx.getMainWindow()
         const ext = parsed.format === 'excel' ? 'xlsx' : 'pdf'
-        const res = await dialog.showSaveDialog(win!, {
+        const res = await saveDialog(ctx, win, {
           defaultPath: `${parsed.reportKind}-${new Date().toISOString().slice(0, 10)}.${ext}`,
           filters: [{ name: ext.toUpperCase(), extensions: [ext] }]
         })

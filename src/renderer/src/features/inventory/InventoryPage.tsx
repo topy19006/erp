@@ -35,6 +35,7 @@ import { PageHeader } from '@renderer/components/ui/PageHeader'
 import { Tabs } from '@renderer/components/ui/Tabs'
 import { useToastStore } from '@renderer/components/ui/Toast'
 import { Inv2PartATab } from './Inv2PartATab'
+import { PurchaseOrdersTab } from './PurchaseOrdersTab'
 import { Inv2PartBTab } from './Inv2PartBTab'
 
 function BarcodePreview({ sku }: { sku: string }) {
@@ -51,7 +52,7 @@ function BarcodePreview({ sku }: { sku: string }) {
   return <svg ref={svgRef} className="mx-auto" />
 }
 
-type MainTab = 'balances' | 'movements' | 'custody' | 'master' | 'counts_reports'
+type MainTab = 'balances' | 'movements' | 'custody' | 'master' | 'purchase_orders' | 'counts_reports'
 type OwnerFilter = 'all' | 'own' | 'customer' | `customer:${number}`
 
 /** أسماء تصنيفات المخزن بالعربي — القيمة الخام في قاعدة البيانات تفضل إنجليزي. */
@@ -342,7 +343,7 @@ export function InventoryPage() {
         meta: { align: 'numeric' },
         cell: ({ row }) => (
           <strong className="tabular-nums">
-            {formatQty(row.original.qtyInt)} {row.original.unit}
+            {formatQty(row.original.qtyInt)} {row.original.unit || '—'}
           </strong>
         )
       },
@@ -462,6 +463,14 @@ export function InventoryPage() {
             formatMoney(val)
           )
         }
+      },
+      {
+        accessorKey: 'createdByName',
+        header: () => t('inventory.movedBy'),
+        cell: (c) => {
+          const val = c.getValue() as string | null | undefined
+          return val ? <span>{val}</span> : <span className="text-text-subtle">—</span>
+        }
       }
     ],
     [t]
@@ -476,7 +485,7 @@ export function InventoryPage() {
         accessorKey: 'qtyInt',
         header: () => t('inventory.currentQty'),
         meta: { align: 'numeric' },
-        cell: ({ row }) => `${formatQty(row.original.qtyInt)} ${row.original.unit}`
+        cell: ({ row }) => `${formatQty(row.original.qtyInt)} ${row.original.unit || '—'}`
       },
       {
         accessorKey: 'daysHeld',
@@ -615,6 +624,7 @@ export function InventoryPage() {
             { value: 'movements', label: t('inventory.movementsTab'), badge: movesQuery.data?.length },
             { value: 'custody', label: t('inventory.custodyTab'), badge: custodyQuery.data?.length },
             { value: 'master', label: 'الأصناف والاستلام وإعادة الطلب' },
+            { value: 'purchase_orders', label: t('inventory.poTab') },
             { value: 'counts_reports', label: 'الجرد والأرفف وكارت الصنف والتقارير' }
           ]}
         />
@@ -680,6 +690,7 @@ export function InventoryPage() {
 
           <DataTable
             data={filteredBalances}
+            emptyDescription={t('common.noResultsHint')}
             columns={balanceColumns}
             loading={balancesQuery.isLoading}
             error={balancesQuery.isError ? t('common.loadError') : null}
@@ -708,6 +719,7 @@ export function InventoryPage() {
       {mainTab === 'movements' && (
         <DataTable
           data={movesQuery.data ?? []}
+          emptyDescription={t('common.noDataHint')}
           columns={moveColumns}
           loading={movesQuery.isLoading}
           error={movesQuery.isError ? t('common.loadError') : null}
@@ -719,6 +731,7 @@ export function InventoryPage() {
         <div className="flex flex-col gap-6">
           <DataTable
             data={custodyQuery.data ?? []}
+            emptyDescription={t('common.noDataHint')}
             columns={custodyColumns}
             loading={custodyQuery.isLoading}
           />
@@ -749,6 +762,7 @@ export function InventoryPage() {
             </div>
             <DataTable
               data={reconQuery.data ?? []}
+              emptyDescription={t('common.noDataHint')}
               columns={reconColumns}
               loading={reconQuery.isLoading}
             />
@@ -757,6 +771,7 @@ export function InventoryPage() {
       )}
 
       {mainTab === 'master' && <Inv2PartATab />}
+      {mainTab === 'purchase_orders' && <PurchaseOrdersTab />}
       {mainTab === 'counts_reports' && (
         <Inv2PartBTab
           onExportValuation={() => void handleExport('valuation', 'excel')}
