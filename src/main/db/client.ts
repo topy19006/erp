@@ -705,6 +705,42 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
     );
     CREATE INDEX IF NOT EXISTS idx_prod_approvals_order ON production_order_approvals(production_order_id);
 
+    CREATE TABLE IF NOT EXISTS labor_efficiency_targets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      department TEXT NOT NULL,
+      stage TEXT NOT NULL,
+      standard_minutes_per_piece_x1000 INTEGER NOT NULL DEFAULT 0,
+      standard_minutes_per_order_x1000 INTEGER NOT NULL DEFAULT 0,
+      updated_by_user_id INTEGER REFERENCES users(id),
+      updated_at TEXT NOT NULL,
+      UNIQUE (department, stage)
+    );
+    CREATE TABLE IF NOT EXISTS price_history (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      entity_type TEXT NOT NULL,
+      entity_id INTEGER NOT NULL,
+      field_name TEXT NOT NULL DEFAULT '',
+      old_value_int INTEGER,
+      new_value_int INTEGER,
+      reason TEXT NOT NULL DEFAULT '',
+      changed_by_user_id INTEGER REFERENCES users(id),
+      changed_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_price_history_entity ON price_history(entity_type, entity_id, changed_at);
+    CREATE TABLE IF NOT EXISTS silk_quotation_versions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      quotation_id INTEGER NOT NULL REFERENCES silk_quotations(id),
+      version_no INTEGER NOT NULL,
+      status TEXT NOT NULL DEFAULT '',
+      qty INTEGER NOT NULL DEFAULT 0,
+      unit_price_int INTEGER NOT NULL DEFAULT 0,
+      total_int INTEGER NOT NULL DEFAULT 0,
+      note TEXT NOT NULL DEFAULT '',
+      created_by_user_id INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL,
+      UNIQUE (quotation_id, version_no)
+    );
+
     CREATE TABLE IF NOT EXISTS silk_quality_issues (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       production_order_id INTEGER NOT NULL REFERENCES production_orders(id),

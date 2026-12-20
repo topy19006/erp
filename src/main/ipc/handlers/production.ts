@@ -1,11 +1,12 @@
 import type { IpcHandlerDef } from '../registry'
-import { command } from '../registry'
+import { command, query } from '../registry'
 import { dialog } from 'electron'
 import { z } from 'zod'
-import { TransitionOrderStatusSchema, UpdateActualCostSchema } from '@shared/contracts'
+import { LaborEfficiencyRangeSchema, SaveLaborStandardSchema, TransitionOrderStatusSchema, UpdateActualCostSchema } from '@shared/contracts'
 import { DEPARTMENTS } from '@shared/constants'
 import { getProductionOrderDetails, listProductionOrders, printProductionJobCardPdf, transitionProductionOrderStatus, updateProductionOrderActualCost } from '@main/modules/production/core'
 import { archiveOldOrders, previewArchivableOrders, unarchiveOrder } from '@main/modules/production/archive'
+import { getLaborEfficiencyReport, listLaborStandards, saveLaborStandard } from '@main/modules/production/efficiency'
 import { resolveOrderScan } from '@main/modules/production/orderScan'
 import { ScanOrderCodeSchema } from '@shared/contracts'
 
@@ -108,6 +109,20 @@ export function productionHandlers(): IpcHandlerDef[] {
       input: ProductionGetDetailsInput,
       handler: ({ ctx, session, input }) =>
         unarchiveOrder(ctx.sqlite, session.userId, input.orderId)
+    }),
+    query({
+      channel: 'production:labor-standards',
+      handler: ({ ctx }) => listLaborStandards(ctx.sqlite)
+    }),
+    command({
+      channel: 'production:save-labor-standard',
+      input: SaveLaborStandardSchema,
+      handler: ({ ctx, session, input }) => saveLaborStandard(ctx.sqlite, session.userId, input)
+    }),
+    command({
+      channel: 'production:labor-efficiency',
+      input: LaborEfficiencyRangeSchema,
+      handler: ({ ctx, session, input }) => getLaborEfficiencyReport(ctx.sqlite, session.role, input)
     })
   ]
 }

@@ -29,6 +29,7 @@ import {
 import { buildSilkOrderShareMessage } from '@main/modules/silkscreen/share'
 import { applyCalibrationSuggestion, closeInkBatch, getSilkCalibrationSuggestions, getSilkShopFloorSnapshot, recordInkBatch, recordSilkStageLog } from '@main/modules/silkscreen/shopfloor'
 import { getSilkDefectBreakdown, listSilkDefectReasons, saveSilkDefectReason } from '@main/modules/silkscreen/defects'
+import { listQuotationVersions } from '@main/modules/costing/priceHistory'
 import { attachDesignCopyToOrder, verifyOrderDesignCopy } from '@main/modules/silkscreen/designCopy'
 import { storeDesignCopy } from '@main/services/designStore'
 import { SaveSilkDefectReasonSchema, SilkOrderIdOnlySchema } from '@shared/contracts'
@@ -721,7 +722,11 @@ export function silkscreenHandlers(): IpcHandlerDef[] {
       input: z.object({ fromDate: z.string().min(1), toDate: z.string().min(1) }),
       handler: ({ ctx, input }) =>
         getSilkQualitySummary(ctx.sqlite, { fromDate: input.fromDate, toDate: input.toDate })
+    }),
+    command({
+      channel: 'silkscreen:quotation-versions',
+      input: SilkQuotationIdSchema,
+      handler: ({ ctx, input }) => listQuotationVersions(ctx.sqlite, input.quotationId)
     })
-
   ]
 }

@@ -243,6 +243,11 @@ const api: IpcApi = {
   printSilkPaymentReceiptPdf: (paymentId) =>
     invoke('silkscreen:payment-receipt-pdf', { paymentId }),
   pickSilkDesignImage: () => invoke('silkscreen:pick-design-image'),
+  listLaborStandards: () => invoke('production:labor-standards'),
+  saveLaborStandard: (input) => invoke('production:save-labor-standard', input),
+  getLaborEfficiency: (range) => invoke('production:labor-efficiency', range),
+  listPriceHistory: (filters) => invoke('costing:price-history', filters ?? {}),
+  listSilkQuotationVersions: (quotationId) => invoke('silkscreen:quotation-versions', { quotationId }),
   searchSilkOrdersV2: (filters) => invoke('silkscreen:search-orders', filters ?? {}),
   duplicateSilkOrder: (input) => invoke('silkscreen:duplicate-order', input),
   listSilkMaintenance: (filters) => invoke('silkscreen:list-maintenance', filters ?? {}),

@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3'
 import { writeAuditLog } from '@main/services/audit'
+import { recordPriceChange } from './priceHistory'
 
 /**
  * مستويات التسعير (حل 8): جملة / تجزئة / مصنع / براند.
@@ -84,6 +85,14 @@ export function savePriceLevel(
            WHERE id = ?`
         )
         .run(code, nameAr, marginX100, input.isDefault ? 1 : 0, input.sortOrder ?? 0, id)
+      recordPriceChange(sqlite, actorUserId, {
+        entityType: 'price_level',
+        entityId: id,
+        fieldName: 'margin_pct_x100',
+        oldValueInt: (old as { margin_pct_x100: number }).margin_pct_x100,
+        newValueInt: marginX100,
+        reason: 'تعديل هامش مستوى تسعير'
+      })
       writeAuditLog(sqlite, {
         userId: actorUserId,
         action: 'UPDATE_PRICE_LEVEL',

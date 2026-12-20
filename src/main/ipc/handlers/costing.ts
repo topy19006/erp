@@ -7,11 +7,13 @@ import {
   CreateApprovedOrderSchema,
   SaveCostMaterialSchema,
   SaveCostRecipeSchema,
-  QuoteConversionStatsSchema
+  QuoteConversionStatsSchema,
+  PriceHistoryFilterSchema
 } from '@shared/contracts'
 import { createApprovedOrder } from '@main/modules/costing/approval'
 import { buildPriceMatrix } from '@main/modules/costing/priceMatrix'
 import { getQuoteConversionStats, listQuotesForFollowUp } from '@main/modules/costing/quoteValidity'
+import { listPriceHistory } from '@main/modules/costing/priceHistory'
 import {
   deleteUnitConversion,
   listMissingConversions,
@@ -248,6 +250,12 @@ export function costingHandlers(): IpcHandlerDef[] {
       input: CreateApprovedOrderSchema,
       handler: ({ ctx, session, input }) =>
         createApprovedOrder(ctx.sqlite, session.userId, session.role, input)
+    }),
+    command({
+      channel: 'costing:price-history',
+      input: PriceHistoryFilterSchema,
+      emptyInputIsValid: true,
+      handler: ({ ctx, input }) => listPriceHistory(ctx.sqlite, input)
     })
   ]
 }

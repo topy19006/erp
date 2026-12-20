@@ -191,6 +191,59 @@ function QuoteConversion(): JSX.Element {
   )
 }
 
+
+/**
+ * سجل تغييرات الأسعار (حل 29): كل تغيير في رقم سعر بيتسجل بالقيمة القديمة
+ * والجديدة ومين عمله وامتى.
+ */
+function PriceHistorySection(): JSX.Element {
+  const { t } = useTranslation()
+  const historyQ = useQuery({ queryKey: ['price-history'], queryFn: () => window.api.listPriceHistory({ limit: 100 }) })
+  const rows = historyQ.data ?? []
+  return (
+    <Section title={t('priceMatrix.history.title')} description={t('priceMatrix.history.hint')}>
+      {rows.length === 0 ? (
+        <div className="text-[12px] text-text-muted">{t('priceMatrix.history.empty')}</div>
+      ) : (
+        <div className="overflow-x-auto">
+          <table className="w-full text-[12px] border-collapse">
+            <thead>
+              <tr>
+                {['changedAt', 'entity', 'field', 'old', 'new', 'by', 'reason'].map((key) => (
+                  <th key={key} className="border border-border bg-surface-subtle px-2 py-1 text-right text-[11px] text-text-muted">
+                    {t(`priceMatrix.history.${key}`)}
+                  </th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((row) => (
+                <tr key={row.id}>
+                  <td className="border border-border px-2 py-1 tabular-nums" dir="ltr">
+                    {row.changedAt.slice(0, 16).replace('T', ' ')}
+                  </td>
+                  <td className="border border-border px-2 py-1">
+                    {t(`priceMatrix.history.entity_${row.entityType}`, { defaultValue: row.entityType })} #{row.entityId}
+                  </td>
+                  <td className="border border-border px-2 py-1">{row.fieldName}</td>
+                  <td className="border border-border px-2 py-1 tabular-nums" dir="ltr">
+                    {row.oldValueInt ?? '—'}
+                  </td>
+                  <td className="border border-border px-2 py-1 tabular-nums" dir="ltr">
+                    {row.newValueInt ?? '—'}
+                  </td>
+                  <td className="border border-border px-2 py-1">{row.changedByName || '—'}</td>
+                  <td className="border border-border px-2 py-1">{row.reason || '—'}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      )}
+    </Section>
+  )
+}
+
 export function PriceMatrixPage(): JSX.Element {
   const { t } = useTranslation()
   const [recipeId, setRecipeId] = useState<number | null>(null)
@@ -491,6 +544,7 @@ export function PriceMatrixPage(): JSX.Element {
           </div>
         )}
       </Section>
+      <PriceHistorySection />
     </div>
   )
 }

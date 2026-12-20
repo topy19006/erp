@@ -1099,6 +1099,134 @@ function VarianceTab({
   )
 }
 
+
+/**
+ * الزمن القياسي والكفاءة (حل 23): لكل مرحلة زمن قياسي للقطعة وزمن تجهيز
+ * للأمر، والكفاءة = المتوقع ÷ الفعلي من تذاكر الوقت.
+ */
+function EfficiencyTab(): JSX.Element {
+  const { t } = useTranslation()
+  const qc = useQueryClient()
+  const pushToast = useToastStore((s) => s.push)
+  const today = new Date().toISOString().slice(0, 10)
+  const monthAgo = new Date(Date.now() - 29 * 86400000).toISOString().slice(0, 10)
+  const [fromDate, setFromDate] = useState(monthAgo)
+  const [toDate, setToDate] = useState(today)
+  const [department, setDepartment] = useState('silk_screen')
+  const [stage, setStage] = useState('')
+  const [perPiece, setPerPiece] = useState('')
+  const [perOrder, setPerOrder] = useState('')
+
+  const standardsQ = useQuery({ queryKey: ['labor-standards'], queryFn: () => window.api.listLaborStandards() })
+  const reportQ = useQuery({
+    queryKey: ['labor-efficiency', fromDate, toDate],
+    queryFn: () => window.api.getLaborEfficiency({ fromDate, toDate })
+  })
+
+  const save = useMutation({
+    mutationFn: () =>
+      window.api.saveLaborStandard({
+        department,
+        stage: stage.trim(),
+        standardMinutesPerPiece: Number(perPiece || 0),
+        standardMinutesPerOrder: Number(perOrder || 0)
+      }),
+    onSuccess: async () => {
+      pushToast('success', t('floor.efficiency.saved'))
+      await qc.invalidateQueries({ queryKey: ['labor-standards'] })
+      await qc.invalidateQueries({ queryKey: ['labor-efficiency'] })
+    },
+    onError: (err) => pushToast('error', errorMessage(err))
+  })
+
+  const pct = (x: number | null): string => (x === null ? '—' : `${(x / 100).toFixed(1)}%`)
+
+  return (
+    <div className="space-y-4">
+      <Section title={t('floor.efficiency.title')} description={t('floor.efficiency.subtitle')}>
+        <div className="grid grid-cols-2 gap-3 md:grid-cols-5">
+          <Input label={t('floor.efficiency.from')} type="date" value={fromDate} onChange={(e) => setFromDate(e.target.value)} />
+          <Input label={t('floor.efficiency.to')} type="date" value={toDate} onChange={(e) => setToDate(e.target.value)} />
+          <Select label={t('floor.efficiency.department')} value={department} onChange={(e) => setDepartment(e.target.value)}>
+            <option value="silk_screen">{t('departments.silk_screen')}</option>
+            <option value="dtf">DTF</option>
+            <option value="lc">{t('departments.lc')}</option>
+            <option value="sewing">{t('departments.sewing')}</option>
+          </Select>
+          <Input label={t('floor.efficiency.stage')} value={stage} onChange={(e) => setStage(e.target.value)} />
+          <div className="flex items-end">
+            <Button onClick={() => save.mutate()} disabled={save.isPending}>
+              {t('common.save')}
+            </Button>
+          </div>
+          <Input label={t('floor.efficiency.perPiece')} value={perPiece} onChange={(e) => setPerPiece(e.target.value)} inputMode="decimal" />
+          <Input label={t('floor.efficiency.perOrder')} value={perOrder} onChange={(e) => setPerOrder(e.target.value)} inputMode="decimal" />
+        </div>
+        <div className="mt-3 flex flex-wrap gap-2 text-[11px] text-text-muted">
+          {(standardsQ.data ?? []).map((std) => (
+            <span key={std.id} className="rounded border border-border px-2 py-1">
+              {std.department} / {std.stage}: {(std.standardMinutesPerPieceX1000 / 1000).toFixed(2)} {t('floor.efficiency.minPerPiece')} +{' '}
+              {(std.standardMinutesPerOrderX1000 / 1000).toFixed(0)} {t('floor.efficiency.minPerOrder')}
+            </span>
+          ))}
+        </div>
+      </Section>
+
+      <Section title={t('floor.efficiency.report')} description={t('floor.efficiency.reportHint')}>
+        <div className="overflow-x-auto">
+          <table className="w-full text-[12px]">
+            <thead className="bg-surface-muted text-text-muted">
+              <tr>
+                <th className="px-2 py-1.5 text-right font-medium">{t('floor.efficiency.worker')}</th>
+                <th className="px-2 py-1.5 text-right font-medium">{t('floor.efficiency.stage')}</th>
+                <th className="px-2 py-1.5 text-right font-medium">{t('floor.efficiency.pieces')}</th>
+                <th className="px-2 py-1.5 text-right font-medium">{t('floor.efficiency.actual')}</th>
+                <th className="px-2 py-1.5 text-right font-medium">{t('floor.efficiency.standard')}</th>
+                <th className="px-2 py-1.5 text-right font-medium">{t('floor.efficiency.efficiency')}</th>
+              </tr>
+            </thead>
+            <tbody className="tabular-nums">
+              {(reportQ.data?.rows ?? []).map((row, idx) => (
+                <tr key={`${row.workerName}-${row.stage}-${idx}`} className="border-t border-border">
+                  <td className="px-2 py-1.5">{row.workerName}</td>
+                  <td className="px-2 py-1.5">{row.stage}</td>
+                  <td className="px-2 py-1.5" dir="ltr">{formatQty(row.pieces)}</td>
+                  <td className="px-2 py-1.5" dir="ltr">{row.actualMinutes}</td>
+                  <td className="px-2 py-1.5" dir="ltr">{row.standardMinutes ?? '—'}</td>
+                  <td
+                    className={`px-2 py-1.5 ${row.efficiencyPctX10000 !== null && row.efficiencyPctX10000 < 10000 ? 'text-danger' : 'text-success'}`}
+                    dir="ltr"
+                  >
+                    {pct(row.efficiencyPctX10000)}
+                  </td>
+                </tr>
+              ))}
+              {reportQ.data && reportQ.data.rows.length === 0 ? (
+                <tr>
+                  <td colSpan={6} className="px-2 py-3 text-center text-text-muted">
+                    {t('floor.efficiency.empty')}
+                  </td>
+                </tr>
+              ) : null}
+            </tbody>
+            {reportQ.data ? (
+              <tfoot>
+                <tr className="border-t border-border bg-surface-subtle font-semibold">
+                  <td className="px-2 py-1.5" colSpan={2}>{t('floor.efficiency.total')}</td>
+                  <td className="px-2 py-1.5" dir="ltr">{formatQty(reportQ.data.totals.pieces)}</td>
+                  <td className="px-2 py-1.5" dir="ltr">{reportQ.data.totals.actualMinutes}</td>
+                  <td className="px-2 py-1.5" dir="ltr">{reportQ.data.totals.standardMinutes}</td>
+                  <td className="px-2 py-1.5" dir="ltr">{pct(reportQ.data.totals.efficiencyPctX10000)}</td>
+                </tr>
+              </tfoot>
+            ) : null}
+          </table>
+        </div>
+      </Section>
+    </div>
+  )
+}
+
 export function ProductionFloorPage(): JSX.Element {
   const { t } = useTranslation()
   const [tab, setTab] = useState('board')
@@ -1121,7 +1249,8 @@ export function ProductionFloorPage(): JSX.Element {
           { value: 'orders', label: t('floor.tabs.orders'), icon: <ClipboardList size={14} /> },
           { value: 'materials', label: t('floor.tabs.materials'), icon: <PackageMinus size={14} /> },
           { value: 'tickets', label: t('floor.tabs.tickets'), icon: <Clock size={14} /> },
-          { value: 'variance', label: t('floor.tabs.variance'), icon: <Scale size={14} /> }
+          { value: 'variance', label: t('floor.tabs.variance'), icon: <Scale size={14} /> },
+          { value: 'efficiency', label: t('floor.tabs.efficiency'), icon: <Clock size={14} /> }
         ]}
       >
         <TabContent value="board">
@@ -1138,6 +1267,9 @@ export function ProductionFloorPage(): JSX.Element {
         </TabContent>
         <TabContent value="variance">
           <VarianceTab orderId={orderId} setOrderId={setOrderId} />
+        </TabContent>
+        <TabContent value="efficiency">
+          <EfficiencyTab />
         </TabContent>
       </Tabs>
       <OrderDrawer orderId={drawerOrderId} onClose={() => setDrawerOrderId(null)} />
