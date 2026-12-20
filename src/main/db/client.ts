@@ -2646,6 +2646,18 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
   addBsCol('direction', `TEXT NOT NULL DEFAULT 'debit'`)
   addBsCol('match_type', `TEXT NOT NULL DEFAULT 'none'`)
 
+  // مراكز التكلفة: جدول تعريف بس، والقيود بتربط عليه من عمود department الموجود
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS acc_cost_centers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE,
+      name_ar TEXT NOT NULL,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+  `)
+
   sqlite.exec(`
     CREATE TABLE IF NOT EXISTS account_mapping (
       id INTEGER PRIMARY KEY AUTOINCREMENT,

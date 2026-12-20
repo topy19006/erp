@@ -513,7 +513,9 @@ export const ManualJournalLineSchema = z
   .object({
     accountCode: z.string().min(2).max(24),
     debit: z.number().min(0).default(0),
-    credit: z.number().min(0).default(0)
+    credit: z.number().min(0).default(0),
+    /** كود مركز التكلفة (اختياري) — يخزن في journal_lines.department */
+    department: z.string().max(40).optional()
   })
   .refine((line) => (line.debit > 0) !== (line.credit > 0), {
     message: 'يجب أن يحتوي سطر القيد على مدين أو دائن فقط'
@@ -3140,6 +3142,17 @@ export interface IpcApi {
   lockPeriodWithChecklist: (periodId: number) => Promise<void>
   runYearEndClose: (yearCode: number) => Promise<ReturnType<typeof import('@main/modules/accounting/accClosing').runYearEndClose>>
   getCashFlowStatement: (fromDate: string, toDate: string) => Promise<ReturnType<typeof import('@main/modules/accounting/cashFlow').getCashFlowStatement>>
+  listCostCenters: () => Promise<ReturnType<typeof import('@main/modules/accounting/costCenters').listCostCenters>>
+  saveCostCenter: (input: {
+    id?: number
+    code: string
+    name: string
+    isActive?: boolean
+    notes?: string
+  }) => Promise<{ id: number }>
+  archiveCostCenter: (id: number) => Promise<{ archived: boolean; deleted: boolean }>
+  getCostCenterReport: (fromDate: string, toDate: string) => Promise<ReturnType<typeof import('@main/modules/accounting/costCenters').getCostCenterReport>>
+  getCostCenterLines: (code: string, fromDate: string, toDate: string) => Promise<ReturnType<typeof import('@main/modules/accounting/costCenters').getCostCenterLines>>
   pickBankStatementFile: () => Promise<{
     filePath: string
     fileName: string

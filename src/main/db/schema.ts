@@ -2092,6 +2092,16 @@ export const accBankStatementLines = sqliteTable('acc_bank_statement_lines', {
   matchType: text('match_type').notNull().default('none') // none | auto | manual | adjustment
 })
 
+// مراكز التكلفة: التعريف هنا، والربط ببنود القيود عبر journal_lines.department
+export const accCostCenters = sqliteTable('acc_cost_centers', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  code: text('code').notNull().unique(),
+  nameAr: text('name_ar').notNull(),
+  isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+  notes: text('notes').notNull().default(''),
+  createdAt: text('created_at').notNull()
+})
+
 export const accBudgets = sqliteTable('acc_budgets', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   fiscalYear: integer('fiscal_year').notNull(),

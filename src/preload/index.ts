@@ -419,6 +419,13 @@ const api: IpcApi = {
   lockPeriodWithChecklist: (periodId) => invoke('acc:lock-period', { periodId }),
   runYearEndClose: (yearCode) => invoke('acc:year-end-close', { yearCode }),
   getCashFlowStatement: (fromDate, toDate) => invoke('acc:cash-flow', { fromDate, toDate }),
+  listCostCenters: () => invoke('acc:cost-centers'),
+  saveCostCenter: (input) => invoke('acc:save-cost-center', input),
+  archiveCostCenter: (id) => invoke('acc:archive-cost-center', { id }),
+  getCostCenterReport: (fromDate, toDate) =>
+    invoke('acc:cost-center-report', { fromDate, toDate }),
+  getCostCenterLines: (code, fromDate, toDate) =>
+    invoke('acc:cost-center-lines', { code, fromDate, toDate }),
   pickBankStatementFile: () => invoke('acc:bank-pick-statement'),
   importBankStatement: (input) => invoke('acc:bank-import-statement', input),
   listBankReconciliations: () => invoke('acc:bank-list-reconciliations'),

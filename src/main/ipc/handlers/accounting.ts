@@ -12,6 +12,13 @@ import { exportFinancialStatementsPdf } from '@main/services/accPrintExport'
 import { createCreditNote, listCreditNotes, printCreditNoteToPdf } from '@main/modules/accounting/creditNotes'
 import { getCashFlowStatement } from '@main/modules/accounting/cashFlow'
 import {
+  archiveCostCenter,
+  getCostCenterLines,
+  getCostCenterReport,
+  listCostCenters,
+  saveCostCenter
+} from '@main/modules/accounting/costCenters'
+import {
   autoMatchReconciliation,
   getReconciliationSummary,
   importBankStatement,
@@ -116,6 +123,31 @@ const AccBankImportInput = z.object({
 })
 
 /** مخطط تحقق لأمر AccBankDetailInput */
+/** مخطط تحقق لأمر AccCostCenterSaveInput */
+const AccCostCenterSaveInput = z.object({
+  id: z.number().int().positive().optional(),
+  code: z.string().trim().min(2).max(40),
+  name: z.string().trim().min(2).max(120),
+  isActive: z.boolean().optional(),
+  notes: z.string().max(300).optional()
+})
+
+/** مخطط تحقق لأمر AccCostCenterIdInput */
+const AccCostCenterIdInput = z.object({ id: z.number().int().positive() })
+
+/** مخطط تحقق لأمر AccCostCenterPeriodInput */
+const AccCostCenterPeriodInput = z.object({
+  fromDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  toDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+})
+
+/** مخطط تحقق لأمر AccCostCenterLinesInput */
+const AccCostCenterLinesInput = z.object({
+  code: z.string().max(40),
+  fromDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  toDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+})
+
 /** مخطط تحقق لأمر AccCashFlowInput */
 const AccCashFlowInput = z.object({
   fromDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
@@ -462,6 +494,33 @@ export function accountingHandlers(): IpcHandlerDef[] {
       handler: ({ ctx }) => {
         return getAccountingSummary(ctx.sqlite)
       }
+    }),
+    query({
+      channel: 'acc:cost-centers',
+      handler: ({ ctx }) => listCostCenters(ctx.sqlite)
+    }),
+    command({
+      channel: 'acc:save-cost-center',
+      input: AccCostCenterSaveInput,
+      handler: ({ ctx, session, input }) =>
+        saveCostCenter(ctx.sqlite, session.userId, session.role, input)
+    }),
+    command({
+      channel: 'acc:archive-cost-center',
+      input: AccCostCenterIdInput,
+      handler: ({ ctx, session, input }) =>
+        archiveCostCenter(ctx.sqlite, session.userId, session.role, input.id)
+    }),
+    command({
+      channel: 'acc:cost-center-report',
+      input: AccCostCenterPeriodInput,
+      handler: ({ ctx, input }) => getCostCenterReport(ctx.sqlite, input.fromDate, input.toDate)
+    }),
+    command({
+      channel: 'acc:cost-center-lines',
+      input: AccCostCenterLinesInput,
+      handler: ({ ctx, input }) =>
+        getCostCenterLines(ctx.sqlite, input.code, input.fromDate, input.toDate)
     }),
     command({
       channel: 'acc:cash-flow',

@@ -325,13 +325,14 @@ export function createManualJournal(
     entryNumber: string
     description: string
     entryDate?: string
-    lines: Array<{ accountCode: string; debit: number; credit: number }>
+    lines: Array<{ accountCode: string; debit: number; credit: number; department?: string }>
   }
 ): JournalEntryDto {
   const lines = input.lines.map((line) => ({
     accountCode: line.accountCode,
     debitInt: toMoneyInt(line.debit),
-    creditInt: toMoneyInt(line.credit)
+    creditInt: toMoneyInt(line.credit),
+    department: line.department?.trim() || null
   }))
   const createdAt = input.entryDate ? `${input.entryDate}T12:00:00.000Z` : undefined
   const entryId = sqlite.transaction(() => {
