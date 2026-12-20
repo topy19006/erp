@@ -147,7 +147,7 @@ describe('سطور الفاتورة (snapshot وقت الإصدار)', () => {
       .prepare(`INSERT INTO invoice_tax_details (invoice_id, subtotal_amount_int, vat_amount_int, vat_rate_pct_int) VALUES (?, ?, ?, ?)`)
       .run(legacyId, 1000 * 10000, 140 * 10000, 14 * 10000)
 
-    const migration = STARTUP_MIGRATIONS.find((item) => item.id === '034_invoice_lines')
+    const migration = STARTUP_MIGRATIONS.find((item) => item.id === '035_invoice_lines')
     expect(migration?.sql).toBeTruthy()
     sqlite.exec(migration!.sql!)
 

@@ -741,7 +741,7 @@ const STARTUP_MIGRATIONS_LIST: StartupMigration[] = [
     // سطور الفواتير: جدول جديد بس، مفيش تغيير على أي جدول قائم.
     // الفواتير القديمة اللي اتطبع عليها إجمالي واحد بتاخد سطر واحد مرحّل
     // من بيانات الضريبة بتاعتها، عشان كل فاتورة يبقى ليها سطور قبل أي استخدام.
-    id: '034_invoice_lines',
+    id: '035_invoice_lines',
     sql: `
       CREATE TABLE IF NOT EXISTS invoice_lines (
         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -792,7 +792,7 @@ const STARTUP_MIGRATIONS_LIST: StartupMigration[] = [
   {
     // إعدادات ربط منظومة الفاتورة الإلكترونية (ETA).
     // جدول مستقل عن app_settings عشان السر المشفّر ميظهرش في شاشة الإعدادات العامة.
-    id: '035_eta_config',
+    id: '036_eta_config',
     sql: `
       CREATE TABLE IF NOT EXISTS eta_config (
         key TEXT PRIMARY KEY,
