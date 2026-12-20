@@ -3054,7 +3054,14 @@ export interface IpcApi {
   postReceipt: (receiptId: number) => Promise<{ receiptId: number; totalOwnStockValueInt: number; supplierReturns: number[] }>
   getItemAvailability: (itemId: number, locationId?: number, ownerType?: 'own' | 'customer') => Promise<{ onHand: number; reserved: number; available: number }>
   getReorderSuggestions: () => Promise<ReturnType<typeof import('@main/modules/inventory/inv2').getReorderSuggestions>>
-  createManualPurchaseOrder: (input: { supplierId?: number | null; itemId: number; orderedQtyBase: number }) => Promise<{ id: number; poNumber: string }>
+  createManualPurchaseOrder: (input: {
+    supplierId?: number | null
+    itemId: number
+    orderedQtyBase: number
+    unitPriceEgp?: number
+    expectedDate?: string
+    notes?: string
+  }) => Promise<{ id: number; poNumber: string }>
   exportReorderSuggestionsExcel: () => Promise<{ canceled: boolean; filePath?: string }>
   listInvBins: (locationId?: number) => Promise<unknown[]>
   saveInvBin: (input: { locationCode: string; binCode: string; description?: string }) => Promise<{ id: number }>

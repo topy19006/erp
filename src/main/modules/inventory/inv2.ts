@@ -742,6 +742,17 @@ export function postReceipt(sqlite: Database.Database, actorUserId: number, rece
             `UPDATE inv_purchase_orders SET received_qty_base_int = received_qty_base_int + ? WHERE id = ? AND item_id = ?`
           )
           .run(acceptedBaseInt, rec.poId, l.itemId)
+        // حالة الأمر بتتحدّث من الكميات: استلام جزئي أو مكتمل.
+        sqlite
+          .prepare(
+            `UPDATE inv_purchase_orders
+             SET status = CASE
+                   WHEN received_qty_base_int >= ordered_qty_base_int THEN 'received'
+                   ELSE 'partially_received'
+                 END
+             WHERE id = ?`
+          )
+          .run(rec.poId)
       }
     }
 
@@ -892,7 +903,14 @@ export function releaseOrderReservations(
 export function createManualPurchaseOrder(
   sqlite: Database.Database,
   actorUserId: number,
-  input: { supplierId?: number | null; itemId: number; orderedQtyBase: number }
+  input: {
+    supplierId?: number | null
+    itemId: number
+    orderedQtyBase: number
+    unitPriceEgp?: number
+    expectedDate?: string
+    notes?: string
+  }
 ) {
   const yr = new Date().getFullYear()
   const seq = sqlite
@@ -904,10 +922,21 @@ export function createManualPurchaseOrder(
   const poNumber = `PO-${yr}-${String(seq.nextSeq).padStart(4, '0')}`
   const res = sqlite
     .prepare(
-      `INSERT INTO inv_purchase_orders (po_number, supplier_id, item_id, ordered_qty_base_int, received_qty_base_int, status, created_at)
-       VALUES (?, ?, ?, ?, 0, 'open', ?)`
+      `INSERT INTO inv_purchase_orders
+         (po_number, supplier_id, item_id, ordered_qty_base_int, received_qty_base_int, status,
+          unit_price_int, expected_date, notes, created_at)
+       VALUES (?, ?, ?, ?, 0, 'draft', ?, ?, ?, ?)`
     )
-    .run(poNumber, input.supplierId ?? null, input.itemId, toQtyInt(input.orderedQtyBase), new Date().toISOString())
+    .run(
+      poNumber,
+      input.supplierId ?? null,
+      input.itemId,
+      toQtyInt(input.orderedQtyBase),
+      toMoneyInt(input.unitPriceEgp ?? 0),
+      input.expectedDate ?? '',
+      input.notes ?? '',
+      new Date().toISOString()
+    )
   writeAuditLog(sqlite, {
     userId: actorUserId,
     action: 'INV2_CREATE_PO',

@@ -41,8 +41,14 @@ const Inv2ItemAvailabilityInput =   z
   .object({ itemId: z.number().int().positive(), locationId: z.number().int().positive().optional(), ownerType: z.enum(['own', 'customer']).optional() })
 
 /** مخطط تحقق لأمر Inv2CreatePoInput */
-const Inv2CreatePoInput =   z
-  .object({ supplierId: z.number().int().positive().nullable().optional(), itemId: z.number().int().positive(), orderedQtyBase: z.number().positive() })
+const Inv2CreatePoInput = z.object({
+  supplierId: z.number().int().positive().nullable().optional(),
+  itemId: z.number().int().positive(),
+  orderedQtyBase: z.number().positive(),
+  unitPriceEgp: z.number().min(0).optional(),
+  expectedDate: z.string().optional(),
+  notes: z.string().max(500).optional()
+})
 
 /** مخطط تحقق لأمر Inv2ListBinsInput */
 const Inv2ListBinsInput = z.object({ locationId: z.number().int().positive().optional() })
