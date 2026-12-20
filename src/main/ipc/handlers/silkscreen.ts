@@ -400,7 +400,7 @@ export function silkscreenHandlers(): IpcHandlerDef[] {
       handler: async ({ ctx }) => {
         const win = ctx.getMainWindow()
         const res = await dialog.showOpenDialog(win!, {
-          title: 'اختيار صورة التصميم — هتتنسخ جوّه البرنامج',
+          title: 'اختيار صورة التصميم — سيتم نسخها داخل البرنامج',
           properties: ['openFile'],
           filters: [{ name: 'Design Files', extensions: ['png', 'jpg', 'jpeg', 'webp', 'svg', 'pdf', 'ai', 'psd', 'tif', 'tiff'] }]
         })

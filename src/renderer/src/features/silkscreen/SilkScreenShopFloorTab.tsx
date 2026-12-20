@@ -151,7 +151,7 @@ export function SilkScreenShopFloorTab() {
       <Section title={t('silkscreen.tabShopFloor')}>
         <div className="mb-3 max-w-sm">
           <Input
-            label="امسح كارت الأمر (باركود) عشان تختار الأمر وتسجّل عليه"
+            label="امسح كارت الأمر (باركود) لاختيار الأمر والتسجيل عليه"
             value={scanCode}
             onChange={(e) => setScanCode(e.target.value)}
             onKeyDown={async (e) => {
@@ -162,11 +162,11 @@ export function SilkScreenShopFloorTab() {
               try {
                 const found = await window.api.scanProductionOrder(code)
                 if (!found) {
-                  pushToast('error', 'الكود ده مش بتاع أمر إنتاج')
+                  pushToast('error', 'هذا الكود لا يخص أمر إنتاج')
                   return
                 }
                 if (found.department !== 'silk_screen') {
-                  pushToast('warning', `${found.orderNumber} مش أمر سلك سكرين (${found.department})`)
+                  pushToast('warning', `${found.orderNumber} ليس أمر سلك سكرين (${found.department})`)
                   return
                 }
                 setOrderId(found.orderId)
@@ -250,7 +250,7 @@ export function SilkScreenShopFloorTab() {
               value={defectReasonId}
               onChange={(e) => setDefectReasonId(Number(e.target.value))}
             >
-              <option value={0}>— بدون سبب (لو مفيش عيوب)</option>
+              <option value={0}>— بدون سبب (إن لم توجد عيوب)</option>
               {activeReasons.map((r) => (
                 <option key={r.id} value={r.id}>{r.code} — {r.nameAr}</option>
               ))}
@@ -287,7 +287,7 @@ export function SilkScreenShopFloorTab() {
       <Section title="أسباب العيوب (قائمة ثابتة)">
         <div className="mb-3 flex flex-wrap gap-2 text-xs">
           {(snap?.defectsByReason ?? []).length === 0 && (
-            <span className="text-text-muted">مفيش عيوب مسجلة على الأمر ده.</span>
+            <span className="text-text-muted">لا توجد عيوب مسجلة على هذا الأمر.</span>
           )}
           {(snap?.defectsByReason ?? []).map((row) => (
             <Badge key={`${row.reasonId ?? 'none'}-${row.code}`} tone="warning">
