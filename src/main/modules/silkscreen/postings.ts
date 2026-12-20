@@ -1,7 +1,7 @@
 import type Database from 'better-sqlite3'
 import type { UserRole } from '@shared/constants'
-import { toMoneyInt } from '@shared/money'
-import { postSystemJournalEntry } from '@main/modules/accounting/service'
+import { fromMoneyInt, toMoneyInt } from '@shared/money'
+import { createAndIssueInvoice, postSystemJournalEntry } from '@main/modules/accounting/service'
 import { getMappedAccountCode, postHardenedJournalEntry } from '@main/modules/accounting/accCore'
 import { writeAuditLog } from '@main/services/audit'
 
@@ -109,6 +109,169 @@ export function postSilkCompletion(
   })
 }
 
+function getSettingNum(sqlite: Database.Database, key: string, fallback: number): number {
+  const row = sqlite.prepare(`SELECT value FROM app_settings WHERE key = ?`).get(key) as
+    | { value: string }
+    | undefined
+  const parsed = Number(row?.value)
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : fallback
+}
+
+function addDays(isoDate: string, days: number): string {
+  const base = new Date(`${isoDate.slice(0, 10)}T00:00:00Z`)
+  if (Number.isNaN(base.getTime())) return isoDate.slice(0, 10)
+  base.setUTCDate(base.getUTCDate() + days)
+  return base.toISOString().slice(0, 10)
+}
+
+export interface SilkInvoiceDto {
+  id: number
+  invoiceNumber: string
+  status: string
+  subtotalAmountInt: number
+  vatAmountInt: number
+  vatRatePctInt: number
+  totalAmountInt: number
+  paidAmountInt: number
+  issuedAt: string
+  dueDate: string
+}
+
+/** الفاتورة المرتبطة بأمر السلك (واحدة للأمر). */
+export function getSilkOrderInvoice(
+  sqlite: Database.Database,
+  productionOrderId: number
+): SilkInvoiceDto | null {
+  const row = sqlite
+    .prepare(
+      `SELECT i.id, i.invoice_number AS invoiceNumber, i.status,
+              COALESCE(t.subtotal_amount_int, i.total_amount_int) AS subtotalAmountInt,
+              COALESCE(t.vat_amount_int, 0) AS vatAmountInt,
+              COALESCE(t.vat_rate_pct_int, 0) AS vatRatePctInt,
+              i.total_amount_int AS totalAmountInt, i.paid_amount_int AS paidAmountInt,
+              i.issued_at AS issuedAt, i.due_date AS dueDate
+       FROM invoices i LEFT JOIN invoice_tax_details t ON t.invoice_id = i.id
+       WHERE i.production_order_id = ?
+       ORDER BY i.id DESC LIMIT 1`
+    )
+    .get(productionOrderId) as SilkInvoiceDto | undefined
+  return row ?? null
+}
+
+/**
+ * إصدار فاتورة محاسبية لأمر السلك سكرين (حل 11).
+ *
+ * قبل كده التحصيل كان بيتسجل كاش/إيراد على طول، فأوامر السلك ما كانتش بتظهر في
+ * تقرير المبيعات ولا في تقادم المديونيات. دلوقتي الأمر بيتولّد له فاتورة بيع
+ * (مدين: عملاء / دائن: إيراد + ضريبة) والتحصيل بعدها بيقفل حساب العملاء.
+ *
+ * التحصيلات القديمة اللي اتسجلت قبل الفاتورة بترحّل تسوية: مدين إيراد / دائن عملاء،
+ * عشان الإيراد ميتضاعفش والرصيد يفضل صح.
+ */
+export function issueSilkOrderInvoice(
+  sqlite: Database.Database,
+  actorUserId: number,
+  input: { productionOrderId: number; vatRatePct?: number; dueDate?: string; issueDate?: string }
+): SilkInvoiceDto {
+  const summary = getSilkOrderSettlementSummary(sqlite, input.productionOrderId)
+  if (summary.sourceType === 'internal_sewing') {
+    throw new Error('أمر السلك الداخلي للخياطة بيتحاسب بتحويل داخلي — مفيش فاتورة بيع عليه')
+  }
+  const existing = getSilkOrderInvoice(sqlite, input.productionOrderId)
+  if (existing) {
+    if (existing.status === 'issued') return existing
+    throw new Error(
+      `فاتورة الأمر ${existing.invoiceNumber} ${existing.status === 'reversed' ? 'معكوسة' : 'غير مصدرة'} — مينفعش يتولّد غيرها من هنا`
+    )
+  }
+  if (summary.totalDueInt <= 0) throw new Error('إجمالي الأمر صفر — مفيش مبلغ يتفوتر')
+
+  const order = sqlite
+    .prepare(`SELECT due_date AS dueDate FROM production_orders WHERE id = ?`)
+    .get(input.productionOrderId) as { dueDate: string } | undefined
+  const terms = sqlite
+    .prepare(
+      `SELECT COALESCE(p.payment_terms_days, 0) AS days
+       FROM customers c LEFT JOIN parties p ON p.legacy_customer_id = c.id
+       WHERE c.id = ?`
+    )
+    .get(summary.customerId) as { days: number } | undefined
+
+  const issueDate = (input.issueDate ?? new Date().toISOString()).slice(0, 10)
+  const dueDate =
+    input.dueDate ??
+    addDays(order?.dueDate || issueDate, Math.max(0, terms?.days ?? 0))
+  const vatRatePct = input.vatRatePct ?? getSettingNum(sqlite, 'default_vat_pct', 0)
+
+  sqlite.transaction(() => {
+    const invoice = createAndIssueInvoice(sqlite, actorUserId, {
+      customerId: summary.customerId,
+      productionOrderId: summary.productionOrderId,
+      totalAmount: fromMoneyInt(summary.totalDueInt).toNumber(),
+      vatRate: vatRatePct,
+      dueDate
+    })
+
+    if (summary.totalPaidInt > 0) {
+      // تحصيلات اتعملت قبل الفاتورة: كانت كاش/إيراد. بعد الفاتورة الإيراد اتسجل كامل،
+      // فبنعيد تصنيف الجزء المحصل: مدين إيراد / دائن عملاء — النتيجة نفس الرصيد النقدي
+      // والإيراد الصافي = إجمالي الفاتورة، والمتبقي على العميل = المستحق - المحصل.
+      postSystemJournalEntry(sqlite, {
+        journalType: 'system',
+        description: `تسوية تحصيلات سابقة على فاتورة أمر السلك ${summary.orderNumber}`,
+        referenceType: 'silk_invoice_reclass',
+        referenceId: String(invoice.id),
+        lines: [
+          {
+            accountCode: getMappedAccountCode(sqlite, 'sales_revenue'),
+            debitInt: summary.totalPaidInt,
+            creditInt: 0
+          },
+          {
+            accountCode: getMappedAccountCode(sqlite, 'accounts_receivable'),
+            debitInt: 0,
+            creditInt: summary.totalPaidInt
+          }
+        ]
+      })
+      sqlite
+        .prepare(`UPDATE invoices SET paid_amount_int = ? WHERE id = ?`)
+        .run(summary.totalPaidInt, invoice.id)
+      sqlite
+        .prepare(`UPDATE customers SET balance_int = balance_int - ? WHERE id = ?`)
+        .run(summary.totalPaidInt, summary.customerId)
+      const insInvPayment = sqlite.prepare(
+        `INSERT INTO invoice_payments (invoice_id, amount_int, method, paid_at) VALUES (?, ?, ?, ?)`
+      )
+      for (const payment of summary.payments) {
+        insInvPayment.run(
+          invoice.id,
+          payment.amountInt,
+          payment.paymentMethod === 'cash' ? 'cash' : 'bank',
+          payment.paymentDate
+        )
+      }
+    }
+
+    writeAuditLog(sqlite, {
+      userId: actorUserId,
+      action: 'ISSUE_INVOICE',
+      tableName: 'invoices',
+      recordId: String(invoice.id),
+      newValue: {
+        productionOrderId: summary.productionOrderId,
+        orderNumber: summary.orderNumber,
+        totalDueInt: summary.totalDueInt,
+        vatRatePct
+      }
+    })
+  })()
+
+  const invoice = getSilkOrderInvoice(sqlite, input.productionOrderId)
+  if (!invoice) throw new Error('تعذّر إصدار فاتورة الأمر')
+  return invoice
+}
+
 export interface SilkSettlementPaymentDto {
   id: number
   cashBoxId: number
@@ -124,6 +287,7 @@ export interface SilkSettlementPaymentDto {
 export interface SilkSettlementSummaryDto {
   productionOrderId: number
   orderNumber: string
+  customerId: number
   customerName: string
   sourceType: 'internal_sewing' | 'external'
   /** الكمية المطلوبة على الأمر. */
@@ -140,6 +304,10 @@ export interface SilkSettlementSummaryDto {
   paymentStatus: 'unpaid' | 'partial' | 'paid'
   /** اتسدد بالكامل (مدفوع ≥ المستحق والمستحق أكبر من صفر). */
   isSettled: boolean
+  /** الفاتورة المحاسبية المرتبطة بالأمر (حل 11) — التحصيل بيروح على حساب العملاء مش على الإيراد مباشرة. */
+  invoice: SilkInvoiceDto | null
+  /** الأمر الخارجي لسه من غير فاتورة — لازم تتولّد عشان يظهر في تقرير المبيعات وتقادم المديونيات. */
+  needsInvoice: boolean
   payments: SilkSettlementPaymentDto[]
 }
 
@@ -150,6 +318,7 @@ export function getSilkOrderSettlementSummary(
   const row = sqlite
     .prepare(
       `SELECT po.id AS productionOrderId, po.order_number AS orderNumber,
+              po.customer_id AS customerId,
               COALESCE(c.name, '') AS customerName,
               COALESCE(sod.source_type, 'external') AS sourceType,
               po.qty, po.selling_price_int AS totalDueInt
@@ -162,6 +331,7 @@ export function getSilkOrderSettlementSummary(
     | {
         productionOrderId: number
         orderNumber: string
+        customerId: number
         customerName: string
         sourceType: 'internal_sewing' | 'external'
         qty: number
@@ -202,6 +372,8 @@ export function getSilkOrderSettlementSummary(
   const paymentStatus: 'unpaid' | 'partial' | 'paid' =
     totalPaidInt <= 0 ? 'unpaid' : totalDueInt > 0 && totalPaidInt >= totalDueInt ? 'paid' : 'partial'
 
+  const invoice = getSilkOrderInvoice(sqlite, productionOrderId)
+
   return {
     ...row,
     printedQty,
@@ -212,6 +384,8 @@ export function getSilkOrderSettlementSummary(
     remainingInt,
     paymentStatus,
     isSettled: totalDueInt > 0 && totalPaidInt >= totalDueInt,
+    invoice,
+    needsInvoice: row.sourceType !== 'internal_sewing' && totalDueInt > 0 && invoice === null,
     payments
   }
 }
@@ -245,10 +419,27 @@ export function recordSilkOrderPayment(
       .get(input.cashBoxId) as { id: number; name: string; accountCode: string } | undefined
     if (!box) throw new Error('الخزينة أو البنك غير موجود')
 
+    // التحصيل الخارجي بيمشي على الفاتورة: مفيش تحصيل من غير مستند، والمبلغ
+    // بيتقفل على حساب العملاء مش على الإيراد مباشرة (حل 11).
+    let invoice: SilkInvoiceDto | null = null
+    if (summary.sourceType !== 'internal_sewing') {
+      invoice = getSilkOrderInvoice(sqlite, input.productionOrderId)
+      if (!invoice || invoice.status !== 'issued') {
+        invoice = issueSilkOrderInvoice(sqlite, actorUserId, {
+          productionOrderId: input.productionOrderId,
+          issueDate: input.paymentDate
+        })
+      }
+      const invoiceRemaining = invoice.totalAmountInt - invoice.paidAmountInt
+      if (amountInt > invoiceRemaining) {
+        throw new Error('المبلغ المدخل يتجاوز المتبقي على فاتورة الأمر')
+      }
+    }
+
     const creditAcc =
       summary.sourceType === 'internal_sewing'
         ? getMappedAccountCode(sqlite, 'internal_elimination')
-        : getMappedAccountCode(sqlite, 'sales_revenue')
+        : getMappedAccountCode(sqlite, 'accounts_receivable')
 
     const je = postHardenedJournalEntry(sqlite, actorUserId, actorRole, {
       journalType: 'system',
@@ -265,6 +456,23 @@ export function recordSilkOrderPayment(
     sqlite
       .prepare(`UPDATE acc_cash_boxes SET balance_int = balance_int + ? WHERE id = ?`)
       .run(amountInt, box.id)
+
+    if (invoice) {
+      sqlite
+        .prepare(`INSERT INTO invoice_payments (invoice_id, amount_int, method, paid_at) VALUES (?, ?, ?, ?)`)
+        .run(
+          invoice.id,
+          amountInt,
+          input.paymentMethod === 'cash' ? 'cash' : 'bank',
+          input.paymentDate
+        )
+      sqlite
+        .prepare(`UPDATE invoices SET paid_amount_int = paid_amount_int + ? WHERE id = ?`)
+        .run(amountInt, invoice.id)
+      sqlite
+        .prepare(`UPDATE customers SET balance_int = balance_int - ? WHERE id = ?`)
+        .run(amountInt, summary.customerId)
+    }
 
     sqlite
       .prepare(
@@ -289,7 +497,7 @@ export function recordSilkOrderPayment(
       action: 'SILK_ORDER_PAYMENT',
       tableName: 'silk_order_payments',
       recordId: String(input.productionOrderId),
-      newValue: { amountInt, cashBoxId: box.id, journalEntryId: je.entryId }
+      newValue: { amountInt, cashBoxId: box.id, journalEntryId: je.entryId, invoiceId: invoice?.id ?? null }
     })
   })()
 

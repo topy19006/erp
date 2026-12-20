@@ -303,6 +303,12 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'silkscreen:payment-receipt': { kind: 'permission', module: 'production', action: 'view' },
   'silkscreen:payment-receipt-pdf': { kind: 'permission', module: 'production', action: 'export' },
   'silkscreen:pick-design-image': { kind: 'permission', module: 'production', action: 'view' },
+  'silkscreen:list-quotes': { kind: 'permission', module: 'production', action: 'view' },
+  'silkscreen:create-quote': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'silkscreen:set-quote-status': { kind: 'roles', roles: ['admin', 'manager', 'accountant', 'operator'] },
+  'silkscreen:convert-quote': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'silk:issue-invoice': { kind: 'permission', module: 'accounting', action: 'approve' },
+  'pricing:quote-conversion-stats': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
 
   // DTF
   'dtf:preview-cost': { kind: 'permission', module: 'production', action: 'view' },

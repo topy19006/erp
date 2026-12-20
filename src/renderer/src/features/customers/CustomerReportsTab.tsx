@@ -15,6 +15,7 @@ const REPORT_KINDS = [
   'sales_by_department',
   'custody_held_by_customer',
   'payment_behavior',
+  'receivables_aging',
 ] as const
 
 type ReportKind = (typeof REPORT_KINDS)[number]

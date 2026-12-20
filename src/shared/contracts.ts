@@ -1472,6 +1472,41 @@ export const TransitionSilkOrderSchema = z.object({
   reason: z.string().max(300).default('')
 })
 
+export const CreateSilkQuotationSchema = z.object({
+  customerId: z.number().int().positive(),
+  quoteDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  validUntil: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  designName: z.string().min(1).max(120),
+  productName: z.string().max(120).optional(),
+  colorCount: z.number().int().min(0).max(20).optional(),
+  qty: z.number().int().positive(),
+  unitPriceEgp: z.number().positive(),
+  notes: z.string().max(500).optional(),
+  vatRatePct: z.number().min(0).max(100).optional(),
+  orderPayload: z.unknown().optional()
+})
+
+export const SetSilkQuotationStatusSchema = z.object({
+  quotationId: z.number().int().positive(),
+  status: z.enum(['draft', 'sent', 'accepted', 'rejected']),
+  reason: z.string().max(300).optional()
+})
+
+export const SilkQuotationIdSchema = z.object({ quotationId: z.number().int().positive() })
+
+export const IssueSilkInvoiceSchema = z.object({
+  productionOrderId: z.number().int().positive(),
+  vatRatePct: z.number().min(0).max(100).optional(),
+  dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  issueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
+})
+
+export const QuoteConversionStatsSchema = z.object({
+  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
+})
+
 export const IssueSilkMaterialSchema = z.object({
   orderId: z.number().int().positive(),
   matrixId: z.number().int().positive().nullable().optional(),
@@ -2420,6 +2455,20 @@ export interface IpcApi {
   listSilkOrdersV2: () => Promise<SilkOrderSummaryDto[]>
   getSilkOrderDetailV2: (orderId: number) => Promise<SilkOrderDetailV2Dto>
   createSilkOrderV2: (input: z.infer<typeof CreateSilkOrderV2Schema>) => Promise<SilkOrderDetailV2Dto>
+  listSilkQuotations: () => Promise<import('@main/modules/silkscreen/quotes').SilkQuotationDto[]>
+  createSilkQuotation: (
+    input: z.infer<typeof CreateSilkQuotationSchema>
+  ) => Promise<import('@main/modules/silkscreen/quotes').SilkQuotationDto>
+  setSilkQuotationStatus: (
+    input: z.infer<typeof SetSilkQuotationStatusSchema>
+  ) => Promise<import('@main/modules/silkscreen/quotes').SilkQuotationDto>
+  convertSilkQuotationToOrder: (quotationId: number) => Promise<SilkOrderDetailV2Dto>
+  issueSilkOrderInvoice: (
+    input: z.infer<typeof IssueSilkInvoiceSchema>
+  ) => Promise<import('@main/modules/silkscreen/postings').SilkInvoiceDto>
+  getQuoteConversionStats: (
+    input: z.infer<typeof QuoteConversionStatsSchema>
+  ) => Promise<import('@main/modules/costing/quoteValidity').QuoteConversionStats>
   transitionSilkOrderStatus: (
     input: z.infer<typeof TransitionSilkOrderSchema>
   ) => Promise<SilkOrderDetailV2Dto>

@@ -6,11 +6,12 @@ import {
   CostSnapshotRefSchema,
   CreateApprovedOrderSchema,
   SaveCostMaterialSchema,
-  SaveCostRecipeSchema
+  SaveCostRecipeSchema,
+  QuoteConversionStatsSchema
 } from '@shared/contracts'
 import { createApprovedOrder } from '@main/modules/costing/approval'
 import { buildPriceMatrix } from '@main/modules/costing/priceMatrix'
-import { listQuotesForFollowUp } from '@main/modules/costing/quoteValidity'
+import { getQuoteConversionStats, listQuotesForFollowUp } from '@main/modules/costing/quoteValidity'
 import { repriceLcQuotation } from '@main/modules/lc/pricing'
 import {
   assignPartyLevel,
@@ -163,6 +164,11 @@ export function costingHandlers(): IpcHandlerDef[] {
       emptyInputIsValid: true,
       handler: ({ ctx, input }) =>
         listQuotesForFollowUp(ctx.sqlite, input.today ?? new Date().toISOString())
+    }),
+    command({
+      channel: 'pricing:quote-conversion-stats',
+      input: QuoteConversionStatsSchema,
+      handler: ({ ctx, input }) => getQuoteConversionStats(ctx.sqlite, input)
     }),
     command({
       channel: 'pricing:reprice-lc-quotation',

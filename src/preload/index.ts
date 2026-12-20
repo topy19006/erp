@@ -93,6 +93,12 @@ const api: IpcApi = {
   getSilkOrderSettlementSummary: (productionOrderId) =>
     invoke('silk:settlement-summary', { productionOrderId }),
   recordSilkOrderPayment: (input) => invoke('silk:record-payment', input),
+  issueSilkOrderInvoice: (input) => invoke('silk:issue-invoice', input),
+  listSilkQuotations: () => invoke('silkscreen:list-quotes'),
+  createSilkQuotation: (input) => invoke('silkscreen:create-quote', input),
+  setSilkQuotationStatus: (input) => invoke('silkscreen:set-quote-status', input),
+  convertSilkQuotationToOrder: (quotationId) => invoke('silkscreen:convert-quote', { quotationId }),
+  getQuoteConversionStats: (input) => invoke('pricing:quote-conversion-stats', input),
   listParties: (partyType) => invoke('parties:list', partyType),
   saveParty: (input) => invoke('parties:save', input),
   softDeleteParty: (partyType, id) => invoke('parties:delete', { partyType, id }),

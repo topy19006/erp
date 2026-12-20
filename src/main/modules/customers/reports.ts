@@ -10,6 +10,7 @@ export type CustomerReportKind =
   | 'sales_by_department'
   | 'custody_held_by_customer'
   | 'payment_behavior'
+  | 'receivables_aging'
 
 export interface CustomerReportPayload {
   title: string
@@ -221,6 +222,80 @@ export function getCustomerReportData(
         unit: r.unit,
         qty: fromQtyInt(r.qtyInt).toNumber()
       }))
+    }
+  }
+
+  if (kind === 'receivables_aging') {
+    // تقادم المديونيات مجمّع لكل العملاء (حل 21): الفواتير المفتوحة بس، مقسومة
+    // على أعمار الاستحقاق من تاريخ الاستحقاق، مش من تاريخ الإصدار.
+    const today = new Date().toISOString().slice(0, 10)
+    const invoices = sqlite
+      .prepare(
+        `SELECT COALESCE(
+                  (SELECT p.code FROM parties p WHERE p.legacy_customer_id = c.id AND p.deleted_at IS NULL LIMIT 1),
+                  c.code
+                ) AS code,
+                c.name AS name, i.due_date AS dueDate,
+                i.total_amount_int - i.paid_amount_int AS openInt
+         FROM invoices i
+         JOIN customers c ON c.id = i.customer_id
+         WHERE i.status != 'reversed' AND i.total_amount_int > i.paid_amount_int`
+      )
+      .all() as Array<{ code: string; name: string; dueDate: string; openInt: number }>
+
+    const todayMs = new Date(`${today}T00:00:00Z`).getTime()
+    const bucketTotals = { current: 0, d0_30: 0, d31_60: 0, d61_90: 0, d90_plus: 0 }
+    const byCustomer = new Map<
+      string,
+      { code: string; name: string; current: number; d0_30: number; d31_60: number; d61_90: number; d90_plus: number }
+    >()
+
+    for (const invoice of invoices) {
+      const dueMs = new Date(`${invoice.dueDate.slice(0, 10)}T00:00:00Z`).getTime()
+      const daysOverdue = Math.floor((todayMs - dueMs) / 86400000)
+      const key =
+        daysOverdue <= 0 ? 'current' : daysOverdue <= 30 ? 'd0_30' : daysOverdue <= 60 ? 'd31_60' : daysOverdue <= 90 ? 'd61_90' : 'd90_plus'
+      bucketTotals[key] += invoice.openInt
+      const entry =
+        byCustomer.get(invoice.name) ??
+        { code: invoice.code, name: invoice.name, current: 0, d0_30: 0, d31_60: 0, d61_90: 0, d90_plus: 0 }
+      entry[key] += invoice.openInt
+      byCustomer.set(invoice.name, entry)
+    }
+
+    const rows = [...byCustomer.values()]
+      .map((r) => ({
+        code: r.code,
+        name: r.name,
+        currentEgp: fromMoneyInt(r.current).toNumber(),
+        d0_30Egp: fromMoneyInt(r.d0_30).toNumber(),
+        d31_60Egp: fromMoneyInt(r.d31_60).toNumber(),
+        d61_90Egp: fromMoneyInt(r.d61_90).toNumber(),
+        d90PlusEgp: fromMoneyInt(r.d90_plus).toNumber(),
+        totalEgp: fromMoneyInt(r.current + r.d0_30 + r.d31_60 + r.d61_90 + r.d90_plus).toNumber()
+      }))
+      .sort((a, b) => b.totalEgp - a.totalEgp)
+
+    return {
+      title: 'تقادم مديونيات العملاء (٠-٣٠ / ٣١-٦٠ / ٦١-٩٠ / أكثر)',
+      columns: [
+        { key: 'code', label: 'الكود' },
+        { key: 'name', label: 'العميل' },
+        { key: 'currentEgp', label: 'غير مستحق (ج.م)' },
+        { key: 'd0_30Egp', label: '٠-٣٠ يوم (ج.م)' },
+        { key: 'd31_60Egp', label: '٣١-٦٠ يوم (ج.م)' },
+        { key: 'd61_90Egp', label: '٦١-٩٠ يوم (ج.م)' },
+        { key: 'd90PlusEgp', label: 'أكثر من ٩٠ (ج.م)' },
+        { key: 'totalEgp', label: 'الإجمالي (ج.م)' }
+      ],
+      rows,
+      chartSeries: [
+        { name: 'غير مستحق', value: fromMoneyInt(bucketTotals.current).toNumber() },
+        { name: '٠-٣٠', value: fromMoneyInt(bucketTotals.d0_30).toNumber() },
+        { name: '٣١-٦٠', value: fromMoneyInt(bucketTotals.d31_60).toNumber() },
+        { name: '٦١-٩٠', value: fromMoneyInt(bucketTotals.d61_90).toNumber() },
+        { name: 'أكثر من ٩٠', value: fromMoneyInt(bucketTotals.d90_plus).toNumber() }
+      ].filter((bucket) => bucket.value > 0)
     }
   }
 
