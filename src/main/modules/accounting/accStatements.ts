@@ -1,5 +1,9 @@
 import type Database from 'better-sqlite3'
-import { fromMoneyInt, fromQtyInt } from '@shared/money'
+import {
+  getInventoryCostMethod,
+  getLayerBalancesMap,
+  getOwnStockValueInt
+} from '@main/modules/inventory/costLayers'
 import { getMappedAccountCode } from './accCore'
 import { reconcileSubledgersToControlAccounts } from './accTreasury'
 
@@ -351,19 +355,18 @@ export function runAccountingIntegrityCheck(sqlite: Database.Database) {
   ).b
   const ownItems = sqlite
     .prepare(
-      `SELECT COALESCE((SELECT SUM(sb.qty_int) FROM stock_balances sb WHERE sb.item_id = i.id AND sb.owner_type = 'own'), 0) AS qtyInt,
+      `SELECT i.id AS itemId,
+              COALESCE((SELECT SUM(sb.qty_int) FROM stock_balances sb WHERE sb.item_id = i.id AND sb.owner_type = 'own'), 0) AS qtyInt,
               i.avg_cost_int AS avgCostInt
        FROM items i WHERE i.deleted_at IS NULL AND i.is_active = 1`
     )
-    .all() as Array<{ qtyInt: number; avgCostInt: number }>
+    .all() as Array<{ itemId: number; qtyInt: number; avgCostInt: number }>
+  const costMethod = getInventoryCostMethod(sqlite)
+  const layerBalances = costMethod === 'fifo' ? getLayerBalancesMap(sqlite) : undefined
   const stockValInt = ownItems.reduce(
     (s, it) =>
       s +
-      fromQtyInt(it.qtyInt)
-        .mul(fromMoneyInt(it.avgCostInt))
-        .mul(10000)
-        .round()
-        .toNumber(),
+      getOwnStockValueInt(sqlite, costMethod, it.itemId, it.qtyInt, it.avgCostInt, layerBalances),
     0
   )
   if (Math.abs(stockValInt - invLedger) > 100) {

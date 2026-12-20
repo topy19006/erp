@@ -109,6 +109,9 @@ const api: IpcApi = {
   attachTechPack: (orderId) => invoke('silkscreen:attach-tech-pack', { orderId }),
   approveTechPack: (orderId, kind, note) =>
     invoke('silkscreen:approve-tech-pack', { orderId, kind, note }),
+  getVatReturn: (input: { fromDate: string; toDate: string }) => invoke('tax:vat-return', input),
+  exportVatReturn: (input: { fromDate: string; toDate: string; format: 'pdf' | 'xlsx' }) =>
+    invoke('tax:export-vat-return', input),
   exportDataset: (input: {
     title: string
     subtitle?: string

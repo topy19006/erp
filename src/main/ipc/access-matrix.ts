@@ -574,6 +574,10 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'silk:settlement-summary': { kind: 'permission', module: 'accounting', action: 'view' },
   'silk:record-payment': { kind: 'permission', module: 'accounting', action: 'approve' },
 
+  // إقرار ضريبة القيمة المضافة: شاشة وطباعة للمحاسب والإدارة
+  'tax:vat-return': { kind: 'permission', module: 'accounting', action: 'view' },
+  'tax:export-vat-return': { kind: 'permission', module: 'accounting', action: 'export' }
+
 }
 
 /** يعيد مدخل المصفوفة لأمر معيّن، أو يرفض الأمر إن لم يُعرّف له دور. */

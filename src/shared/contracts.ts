@@ -3673,6 +3673,46 @@ export interface IpcApi {
       | 'issue_voucher',
     id: number
   ) => Promise<{ title: string; html: string }>
+  getVatReturn: (input: { fromDate: string; toDate: string }) => Promise<{
+    fromDate: string
+    toDate: string
+    vatRatePct: number
+    legalReference: string
+    preparedAt: string
+    company: {
+      name: string
+      taxId: string
+      commercialReg: string
+      activity: string
+      address: string
+      phone: string
+    }
+    months: Array<{
+      month: string
+      monthLabel: string
+      salesBaseInt: number
+      salesVatInt: number
+      purchasesBaseInt: number
+      purchasesVatInt: number
+      outputVatInt: number
+      inputVatInt: number
+      netVatInt: number
+    }>
+    totals: {
+      salesBaseInt: number
+      salesVatInt: number
+      purchasesBaseInt: number
+      purchasesVatInt: number
+      outputVatInt: number
+      inputVatInt: number
+      netVatInt: number
+    }
+  }>
+  exportVatReturn: (input: {
+    fromDate: string
+    toDate: string
+    format: 'pdf' | 'xlsx'
+  }) => Promise<{ canceled: boolean; filePath?: string }>
 }
 
 export const ORDER_STATUS_LIST = ORDER_STATUSES

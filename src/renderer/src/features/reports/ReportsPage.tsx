@@ -18,6 +18,7 @@ import { TabGroups } from '@renderer/components/ui/TabGroups'
 import { useUiPrefsStore } from '@renderer/stores/uiPrefsStore'
 import { UnifiedExecutiveTab } from './UnifiedExecutiveTab'
 import { ReportsCenterTab } from './ReportsCenterTab'
+import { VatReturnTab } from './VatReturnTab'
 import type { ExportAction } from '@renderer/components/shared/SectionExportBar'
 
 function todayIso(): string {
@@ -39,16 +40,17 @@ export function ReportsPage() {
   const { t } = useTranslation()
   const resolvedTheme = useUiPrefsStore((s) => s.resolvedTheme)
   // 'center' = مركز التقارير، وأي نوع تاني = تقرير تفصيلي
-  const [reportType, setReportType] = useState<ReportType | 'center'>('center')
+  const [reportType, setReportType] = useState<ReportType | 'center' | 'vat_return'>('center')
   const [from, setFrom] = useState<string>(daysAgoIso(90))
   const [to, setTo] = useState<string>(todayIso())
   const [department, setDepartment] = useState<Department | ''>('')
   const [exportMsg, setExportMsg] = useState<string>('')
 
   const isCenter = reportType === 'center'
+  const isVatReturn = reportType === 'vat_return'
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['report', reportType, from, to, department],
-    enabled: !isCenter,
+    enabled: !isCenter && !isVatReturn,
     queryFn: () =>
       window.api.getReport({
         reportType: reportType as ReportType,
@@ -235,6 +237,7 @@ export function ReportsPage() {
 
   async function handleExport(format: 'excel' | 'pdf') {
     setExportMsg('')
+    if (isVatReturn) return
     const res = await window.api.exportReport({
       reportType: (isCenter ? 'financial_summary' : reportType) as ReportType,
       from,
@@ -271,7 +274,7 @@ export function ReportsPage() {
 
       <TabGroups
         value={reportType}
-        onValueChange={(v) => setReportType(v as ReportType | 'center')}
+        onValueChange={(v) => setReportType(v as ReportType | 'center' | 'vat_return')}
         groups={[
           {
             value: 'group_center',
@@ -310,6 +313,11 @@ export function ReportsPage() {
                 'custody_reconciliation'
               ].includes(rt)
             ).map((rt) => ({ value: rt, label: t(`reports.types.${rt}`) }))
+          },
+          {
+            value: 'group_tax',
+            label: t('vatReturn.title'),
+            items: [{ value: 'vat_return', label: t('vatReturn.title') }]
           },
           {
             value: 'group_production',
@@ -355,6 +363,8 @@ export function ReportsPage() {
 
       {isCenter ? (
         <ReportsCenterTab from={from} to={to} onOpenDetail={(type) => setReportType(type)} />
+      ) : isVatReturn ? (
+        <VatReturnTab from={from} to={to} />
       ) : (
         <>
       {data?.redactedCostFields && (

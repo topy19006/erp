@@ -659,6 +659,24 @@ const BASE_DEFS: SettingDef[] = [
       { value: 'light', label: 'فاتح' },
       { value: 'dark', label: 'داكن' }
     ]
+  },
+  {
+    key: 'inventory_cost_method',
+    group: 'inventory',
+    label: 'طريقة تقييم المخزون',
+    help: 'المتوسط المرجح بيخلط كل التوريدات في سعر واحد. FIFO بيصرف أقدم دفعة بسعرها، وده أدق لمصنع أسعار الخامات بتتغير عنده. التغيير بيأثر على التقييم والصرف من لحظته، والقيود المرحّلة قبل كده ما تتعدلش.',
+    kind: 'enum',
+    options: [
+      { value: 'weighted_avg', label: 'المتوسط المرجح (الافتراضي)' },
+      { value: 'fifo', label: 'الوارد أولاً صادر أولاً (FIFO)' }
+    ]
+  },
+  {
+    key: 'company_activity',
+    group: 'tax',
+    label: 'نشاط المنشأة',
+    help: 'النشاط كما هو مكتوب في البطاقة الضريبية، مثال: تصنيع وتجهيز الملابس الجاهزة. بيطبع في إقرار ض.ق.م.',
+    kind: 'text'
   }
 ]
 
