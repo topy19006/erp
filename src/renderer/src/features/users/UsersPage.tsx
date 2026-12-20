@@ -1,3 +1,24 @@
+/** أسماء وحدات الصلاحيات بالعربي بدل المفتاح الخام. */
+const MODULE_LABELS: Record<string, string> = {
+  accounting: 'الحسابات',
+  expenses: 'المصروفات',
+  inventory: 'المخزن',
+  production: 'الإنتاج',
+  customers: 'العملاء',
+  reports: 'التقارير',
+  system: 'النظام',
+  users: 'المستخدمون',
+  settings: 'الإعدادات',
+  hr: 'الموارد البشرية',
+  silkscreen: 'السلك سكرين',
+  dtf: 'طباعة DTF',
+  lc: 'القص والنقش',
+  sewing: 'الخياطة',
+  work_centers: 'مراكز العمل',
+  costing: 'التكاليف',
+  pricing: 'التسعير'
+}
+
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -355,7 +376,7 @@ export function UsersPage() {
                 }
                 return (
                   <tr key={p.id} className="border-b">
-                    <td className="p-2 font-mono font-semibold">{p.moduleKey}</td>
+                    <td className="p-2 font-semibold">{MODULE_LABELS[p.moduleKey] ?? p.moduleKey}</td>
                     {(['canView', 'canCreate', 'canEdit', 'canDelete', 'canApprove', 'canExport'] as const).map((f) => (
                       <td key={f} className="p-2">
                         <input type="checkbox" checked={p[f]} onChange={() => toggle(f)} />

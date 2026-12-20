@@ -268,7 +268,7 @@ export function DashboardPage() {
     : undefined
 
   const now = new Date()
-  const monthLabel = now.toLocaleDateString('ar-EG', { month: 'long', year: 'numeric' })
+  const monthLabel = now.toLocaleDateString('ar-EG-u-nu-latn', { month: 'long', year: 'numeric' })
 
 
   return (
