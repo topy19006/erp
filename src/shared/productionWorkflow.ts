@@ -196,3 +196,16 @@ export function computeTicketLaborCostInt(params: {
   }
   return 0
 }
+
+/** أسماء مواضع الطباعة بالعربي — مشتركة بين ورقة التشغيل والشاشة. */
+export const SILK_POSITION_LABELS: Record<string, string> = {
+  front: 'أمامي',
+  back: 'خلفي',
+  sleeve: 'كم',
+  pocket: 'جيب',
+  hem: 'ذيل'
+}
+
+export function silkPositionLabel(code: string): string {
+  return SILK_POSITION_LABELS[code] ?? code
+}
