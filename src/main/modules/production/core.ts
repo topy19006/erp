@@ -255,7 +255,7 @@ export function listProductionOrders(
        FROM production_orders po
        INNER JOIN customers c ON c.id = po.customer_id
        LEFT JOIN sewing_order_details sod ON sod.production_order_id = po.id
-       WHERE po.deleted_at IS NULL ${deptFilter}
+       WHERE po.deleted_at IS NULL AND po.archived_at IS NULL ${deptFilter}
        ORDER BY po.id DESC`
     )
     .all(...params) as Array<{

@@ -1,6 +1,7 @@
 import { statSync } from 'fs'
 import type Database from 'better-sqlite3'
 import ExcelJS from 'exceljs'
+import type { IntegrityCheckDto } from '@shared/contracts'
 import { writeAuditLog } from '@main/services/audit'
 import { verifySqliteIntegrity } from '@main/services/backup'
 
@@ -279,4 +280,90 @@ export function getCompanyBranding(sqlite: Database.Database): CompanyBrandingDt
     printFooterNote: m.get('print_footer_note') ?? '',
     logoDataUrl: m.get('company_logo_data_url') ?? ''
   }
+}
+
+/**
+ * فحص دوري لسلامة قاعدة البيانات (quick_check الافتراضي، أو integrity_check الكامل).
+ * النتيجة بتتسجل في integrity_checks عشان الشاشة تعرض آخر فحص وامتى كان،
+ * والإقلاع بيفحص لو آخر فحص بقى قديم.
+ */
+export function runIntegrityCheck(
+  sqlite: Database.Database,
+  actorUserId: number | null,
+  source: 'startup' | 'manual',
+  mode: 'quick' | 'full' = 'quick'
+): IntegrityCheckDto {
+  const startedAt = Date.now()
+  let ok = false
+  let message = ''
+  try {
+    const pragma = mode === 'full' ? 'integrity_check' : 'quick_check'
+    const result = sqlite.pragma(pragma, { simple: true }) as string
+    ok = result === 'ok'
+    message = result
+  } catch (err) {
+    ok = false
+    message = err instanceof Error ? err.message : String(err)
+  }
+  const durationMs = Date.now() - startedAt
+  const checkedAt = new Date().toISOString()
+
+  const info = sqlite
+    .prepare(
+      `INSERT INTO integrity_checks (checked_at, mode, ok, message, source, duration_ms)
+       VALUES (?, ?, ?, ?, ?, ?)`
+    )
+    .run(checkedAt, mode, ok ? 1 : 0, message, source, durationMs)
+
+  writeAuditLog(sqlite, {
+    userId: actorUserId,
+    action: 'DB_INTEGRITY_CHECK',
+    tableName: 'system',
+    recordId: String(info.lastInsertRowid),
+    newValue: { mode, ok, source, durationMs }
+  })
+
+  return {
+    id: Number(info.lastInsertRowid),
+    checkedAt,
+    mode,
+    ok,
+    message,
+    source,
+    durationMs
+  }
+}
+
+export function listIntegrityChecks(sqlite: Database.Database, limit = 10): IntegrityCheckDto[] {
+  const rows = sqlite
+    .prepare(
+      `SELECT id, checked_at AS checkedAt, mode, ok, message, source, duration_ms AS durationMs
+       FROM integrity_checks ORDER BY id DESC LIMIT ?`
+    )
+    .all(Math.min(100, Math.max(1, limit))) as Array<{
+    id: number
+    checkedAt: string
+    mode: 'quick' | 'full'
+    ok: number
+    message: string
+    source: 'startup' | 'manual'
+    durationMs: number
+  }>
+  return rows.map((r) => ({ ...r, ok: Boolean(r.ok) }))
+}
+
+/** هل فات وقت كفاية على آخر فحص عشان نعمله تاني عند الإقلاع؟ */
+export function shouldRunScheduledIntegrityCheck(sqlite: Database.Database): boolean {
+  const intervalRow = sqlite
+    .prepare(`SELECT value FROM app_settings WHERE key = 'integrity_check_interval_days'`)
+    .get() as { value: string } | undefined
+  const days = Number(intervalRow?.value ?? 7)
+  const intervalDays = Number.isFinite(days) && days > 0 ? days : 7
+
+  const last = sqlite
+    .prepare(`SELECT checked_at AS checkedAt FROM integrity_checks ORDER BY id DESC LIMIT 1`)
+    .get() as { checkedAt: string } | undefined
+  if (!last) return true
+  const ageMs = Date.now() - new Date(last.checkedAt).getTime()
+  return ageMs >= intervalDays * 24 * 60 * 60 * 1000
 }

@@ -47,7 +47,10 @@ export const backupLog = sqliteTable(
     triggerType: text('trigger_type').notNull(), // manual | daily | shutdown | pre_migration | pre_restore
     integrityOk: integer('integrity_ok', { mode: 'boolean' }).notNull().default(true),
     sizeBytes: integer('size_bytes').notNull().default(0),
-    createdAt: text('created_at').notNull()
+    createdAt: text('created_at').notNull(),
+    encrypted: integer('encrypted', { mode: 'boolean' }).notNull().default(false),
+    secondaryPath: text('secondary_path'),
+    secondaryOk: integer('secondary_ok', { mode: 'boolean' })
   },
   (table) => ({
     createdAtIdx: index('idx_backup_log_created_at').on(table.createdAt)
@@ -304,6 +307,8 @@ export const productionOrders = sqliteTable(
     variancePctInt: integer('variance_pct_int').notNull().default(0),
     closedAt: text('closed_at'),
     closedByUserId: integer('closed_by_user_id').references(() => users.id),
+    /** تاريخ الأرشفة: الأمر بيخرج من قوائم الشغل اليومية ويفضل في التقارير. */
+    archivedAt: text('archived_at'),
     createdAt: text('created_at').notNull()
   },
   (table) => ({
@@ -2643,3 +2648,20 @@ export const silkDefectReasons = sqliteTable('silk_defect_reasons', {
   nameAr: text('name_ar').notNull(),
   isActive: integer('is_active').notNull().default(1)
 })
+
+/** نتيجة فحص سلامة قاعدة البيانات (quick_check أو integrity_check) في وقت معروف. */
+export const integrityChecks = sqliteTable(
+  'integrity_checks',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    checkedAt: text('checked_at').notNull(),
+    mode: text('mode').notNull(), // quick | full
+    ok: integer('ok', { mode: 'boolean' }).notNull(),
+    message: text('message').notNull().default(''),
+    source: text('source').notNull(), // startup | manual
+    durationMs: integer('duration_ms').notNull().default(0)
+  },
+  (table) => ({
+    checkedAtIdx: index('idx_integrity_checks_checked_at').on(table.checkedAt)
+  })
+)

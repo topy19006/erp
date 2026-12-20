@@ -1,5 +1,16 @@
 # Changelog
 
+## [1.0.0] - Data safety & operations hardening
+### Added
+- **Second backup location + alerts**: `backup_secondary_folder` copies every backup (manual, daily, shutdown, pre-migration) to a USB/external path and records `secondary_path`/`secondary_ok`; `getBackupHealth` reports a stale, failed, missing-second-copy or unencrypted backup and the settings screen lists those problems.
+- **Encrypted backups**: AES-256-GCM (`backupCrypto.ts`) with the key kept outside the backup folder (`<userData>/data/keys/backup.key`); plain and encrypted backups both restore, and the owner can export a copy of the key.
+- **Integrity checks**: `integrity_checks` table, a startup quick check when the last one is older than `integrity_check_interval_days`, and a manual check from the health tab.
+- **Recycle bin**: `system:recycle-bin` / `system:restore-record` list and restore soft-deleted rows across parties, customers, suppliers, items, orders, production orders, employees, expenses, styles and users.
+- **Order archiving**: `production_orders.archived_at` takes old delivered/completed orders out of the daily lists (they stay in reports) with a preview, an audited batch archive and a per-order restore.
+- **Excel import with validation**: two-step preview/commit for parties, items (with opening stock as an inventory adjustment) and party opening balances, reporting every bad row with its row number.
+- **Screen lock**: `auth:lock`/`auth:unlock` lock the session in the main process after `session_idle_lock_minutes` of inactivity, unlock with the user's password, and fall back to the login screen after 5 failed attempts.
+- **Readable crash screen**: an `ErrorBoundary` around the renderer shows the error, logs it through `app:log-renderer-error`, and opens the local log file with `app:open-log-file`.
+
 ## [1.0.0] - Phase 6: HR & Payroll
 ### Added
 - **HR & Payroll**: `employees` and `payroll_runs` tables; pure `calculatePayrollLine` (`decimal.js`) supporting monthly, hourly, and piecework (linked to `production_logs` and `app_settings`); main-process salary redaction for unauthorized roles; and `HrPage` (`/hr`).

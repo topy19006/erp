@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next'
 import type { AppSessionInfo, LicenseStatus } from '@shared/contracts'
 import { AppShell } from './components/AppShell'
 import { ToastContainer } from './components/ui/Toast'
+import { LockScreen } from './components/LockScreen'
+import { useIdleLock } from './lib/useIdleLock'
 import { DashboardPage } from './features/dashboard/DashboardPage'
 import { ReportsPage } from './features/reports/ReportsPage'
 import { ProfitabilityPage } from './features/profitability/ProfitabilityPage'
@@ -37,7 +39,6 @@ import { NetworkPage } from './features/network/NetworkPage'
 export function App() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-
   const sessionQuery = useQuery({
     queryKey: ['session'],
     queryFn: () => window.api.getSession()
@@ -46,6 +47,25 @@ export function App() {
   const licenseQuery = useQuery({
     queryKey: ['license'],
     queryFn: () => window.api.getLicenseStatus()
+  })
+
+  // إعدادات البرنامج بتتقرأ بعد الدخول بس (الأمر محمي بالأدوار).
+  const settingsQuery = useQuery({
+    queryKey: ['settings'],
+    queryFn: () => window.api.listSettings(),
+    enabled: Boolean(sessionQuery.data)
+  })
+  const idleLockMinutes = Number(
+    settingsQuery.data?.find((s) => s.key === 'session_idle_lock_minutes')?.value ?? 15
+  )
+
+  useIdleLock({
+    enabled: Boolean(sessionQuery.data) && !sessionQuery.data?.locked && !sessionQuery.data?.mustChangePassword,
+    minutes: idleLockMinutes,
+    onLock: () => {
+      const current = queryClient.getQueryData<AppSessionInfo | null>(['session'])
+      if (current) queryClient.setQueryData(['session'], { ...current, locked: true })
+    }
   })
 
   function handleSessionUpdate(next: AppSessionInfo | null) {
@@ -93,6 +113,21 @@ export function App() {
     return (
       <>
         <ForceChangePasswordPage onChanged={handleSessionUpdate} />
+        <ToastContainer />
+      </>
+    )
+  }
+
+  if (session.locked) {
+    return (
+      <>
+        <LockScreen
+          fullName={session.fullName}
+          onUnlocked={() => {
+            const current = queryClient.getQueryData<AppSessionInfo | null>(['session'])
+            queryClient.setQueryData(['session'], current ? { ...current, locked: false } : null)
+          }}
+        />
         <ToastContainer />
       </>
     )
