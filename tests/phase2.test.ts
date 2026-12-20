@@ -40,10 +40,11 @@ describe('Phase 2: Customers, Suppliers & Inventory', () => {
       phone: '01099887766'
     })
     expect(sup.id).toBeGreaterThan(0)
-    expect(listParties(sqlite, 'supplier')).toHaveLength(1)
+    // البذرة بتحط مورد أرصدة افتتاحية، فالمهم إن المورد الجديد ظهر مش العدد المطلق
+    expect(listParties(sqlite, 'supplier').some((row) => row.id === sup.id)).toBe(true)
 
     softDeleteParty(sqlite, 1, 'supplier', sup.id)
-    expect(listParties(sqlite, 'supplier')).toHaveLength(0)
+    expect(listParties(sqlite, 'supplier').some((row) => row.id === sup.id)).toBe(false)
 
     const cust = saveParty(sqlite, 1, {
       partyType: 'customer',
