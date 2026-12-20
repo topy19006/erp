@@ -15,7 +15,12 @@ import { exportAuditLogsExcel, exportBackupToPath, getCompanyBranding, getLoginH
 import { listDeletedRecords, restoreDeletedRecord } from '@main/modules/system/recycleBin'
 import { createDatabaseBackup, getBackupDirectory, getBackupHealth, getBackupKeyFile, listBackups, restoreDatabaseBackup } from '@main/services/backup'
 import { ensureBackupKey } from '@main/services/backupCrypto'
-import { loadLicenseFromFile, loadLicenseOrStartTrial, saveAndVerifyLicenseFile } from '@main/services/license'
+import {
+  importBundledLicense,
+  loadLicenseFromFile,
+  loadLicenseOrStartTrial,
+  saveAndVerifyLicenseFile
+} from '@main/services/license'
 import { defaultTrialStorages, resolveTrialStatus } from '@main/services/trialGuard'
 import {
   activateWithCode,
@@ -109,6 +114,26 @@ async function reportTrialTamper(kind: string, detail: string): Promise<void> {
   } catch {
     // مفيش نت — المحاولة هتتسجل لما النت يرجع (والسيرفر كمان بيمنع تجربة تانية)
   }
+}
+
+/**
+ * أماكن تدوير ترخيص التثبيت: ملف `license.lic` جوه مجلد البرنامج أو جوار الـexe.
+ * ده بيخلّي النسخة اللي جاية من المورد تتفعّل من غير أي خطوة يدوية.
+ */
+function bundledLicenseDirs(): string[] {
+  const dirs: string[] = []
+  try {
+    if (process.resourcesPath) dirs.push(process.resourcesPath)
+  } catch {
+    // مش متاح في بعض البيئات
+  }
+  try {
+    dirs.push(dirname(app.getPath('exe')))
+  } catch {
+    // في الاختبارات مفيش electron
+  }
+  dirs.push(process.cwd())
+  return dirs
 }
 
 /** أيام النسخة التجريبية على الجهاز (0 = مفيش تجربة، لازم ملف ترخيص). */
@@ -301,6 +326,11 @@ export function systemHandlers(): IpcHandlerDef[] {
       handler: async ({ ctx }) => {
         const graceDays = getGraceDaysFromSettings(ctx.sqlite)
         const trialDays = getTrialDaysFromSettings(ctx.sqlite)
+
+        // ترخيص جاي مع التثبيت؟ بيتنسخ لمكانه الدائم ويتفعّل من غير أي سؤال.
+        const bundled = importBundledLicense(ctx.licensePath, bundledLicenseDirs(), graceDays)
+        if (bundled) return bundled
+
         // ترخيص سحابي متفعّل؟ القرار بيتاخد من السيرفر (نبضة كل ٧ أيام) + الملف الموقّع محليًا.
         const cloud = await resolveCloudLicenseStatus({
           licensePath: ctx.licensePath,

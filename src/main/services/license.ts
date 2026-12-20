@@ -1,6 +1,6 @@
 import { createHash, verify } from 'crypto'
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'fs'
-import { dirname } from 'path'
+import { dirname, join } from 'path'
 import os from 'os'
 import type { LicenseStatus } from '@shared/contracts'
 import { DEFAULT_GRACE_PERIOD_DAYS } from '@shared/constants'
@@ -13,8 +13,12 @@ export const EMBEDDED_PUBLIC_KEY_PEM = `-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEAZ/5nt/Phf9e2hZ2CEQu6GqhyBWg5+AlraFY0a05wJyU=
 -----END PUBLIC KEY-----`
 
+/** بصمة خاصة معناها «أي جهاز» — بتستخدم لترخيص المالك بس. */
+export const ANY_MACHINE_FINGERPRINT = '*'
+
 export interface LicensePayload {
   customerName: string
+  /** بصمة الجهاز، أو '*' لترخيص المالك اللي بيشتغل على أي جهاز. */
   machineFingerprint: string
   issuedAt: string // YYYY-MM-DD
   expiresAt: string // YYYY-MM-DD
@@ -137,7 +141,11 @@ export function verifyLicenseContent(
     }
   }
 
-  if (payload.machineFingerprint !== machineFingerprint) {
+  // '*' = ترخيص المالك: بيشتغل على أي جهاز (التوقيع هو الضمان، والمفتاح الخاص
+  // مش بيتبعت مع البرنامج). أي بصمة تانية لازم تطابق الجهاز بالحرف.
+  const anyMachine = payload.machineFingerprint === ANY_MACHINE_FINGERPRINT
+
+  if (!anyMachine && payload.machineFingerprint !== machineFingerprint) {
     return {
       status: 'hardware_mismatch',
       allowed: false,
@@ -257,6 +265,42 @@ export function loadLicenseOrStartTrial(
     machineFingerprint,
     messageKey: 'license.status.missing'
   }
+}
+
+/**
+ * استيراد ترخيص جاي مع التثبيت: أول تشغيل بيدوّر على `license.lic` جوه مجلد
+ * التثبيت (resources أو جوار الـexe) — لو لقاه سليم ومناسب للجهاز بينسخه لمكانه
+ * الدائم ويفعّل من غير أي سؤال.
+ *
+ * الأمان: الملف لازم يكون موقّع بالمفتاح الخاص (اللي مش بيتوزع مع البرنامج)،
+ * فمفيش حد يقدر يزوّر ترخيص. الاستيراد بيحصل مرة واحدة بس ومش بيمسح ولا
+ * بيعدّل أي حاجة لو الملف غلط.
+ */
+export function importBundledLicense(
+  licensePath: string,
+  searchDirs: string[],
+  defaultGraceDays = DEFAULT_GRACE_PERIOD_DAYS,
+  publicKeyPem?: string
+): LicenseStatus | null {
+  if (existsSync(licensePath)) return null
+  const machineFingerprint = getMachineFingerprint()
+  for (const dir of searchDirs) {
+    if (!dir) continue
+    const candidate = join(dir, 'license.lic')
+    if (!existsSync(candidate)) continue
+    let content: string
+    try {
+      content = readFileSync(candidate, 'utf8')
+    } catch {
+      continue
+    }
+    const status = verifyLicenseContent(content, { machineFingerprint, defaultGraceDays, publicKeyPem })
+    if (!status.allowed) continue
+    mkdirSync(dirname(licensePath), { recursive: true })
+    writeFileSync(licensePath, content, 'utf8')
+    return status
+  }
+  return null
 }
 
 export function loadLicenseFromFile(
