@@ -3050,6 +3050,22 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
   ensureColumn('employees', 'fixed_allowance_int', `INTEGER NOT NULL DEFAULT 0`)
   ensureColumn('employees', 'annual_leave_balance', `INTEGER NOT NULL DEFAULT 21`)
   ensureColumn('employees', 'notes', `TEXT NOT NULL DEFAULT ''`)
+  ensureColumn('employees', 'job_title', `TEXT NOT NULL DEFAULT ''`)
+  ensureColumn('employees', 'contract_number', `TEXT NOT NULL DEFAULT ''`)
+  ensureColumn('employees', 'contract_type', `TEXT NOT NULL DEFAULT 'permanent'`)
+  ensureColumn('employees', 'contract_start', `TEXT NOT NULL DEFAULT ''`)
+  ensureColumn('employees', 'contract_end', `TEXT NOT NULL DEFAULT ''`)
+  ensureColumn('employees', 'probation_days', `INTEGER NOT NULL DEFAULT 0`)
+  ensureColumn('employees', 'residency_expiry', `TEXT NOT NULL DEFAULT ''`)
+  ensureColumn('employees', 'insurance_expiry', `TEXT NOT NULL DEFAULT ''`)
+  ensureColumn('employees', 'leave_accrual_start', `TEXT NOT NULL DEFAULT ''`)
+  ensureColumn('payroll_runs', 'early_leave_deduction_int', `INTEGER NOT NULL DEFAULT 0`)
+  ensureColumn('payroll_runs', 'overtime_hours_x100', `INTEGER NOT NULL DEFAULT 0`)
+  ensureColumn('payroll_runs', 'employee_insurance_int', `INTEGER NOT NULL DEFAULT 0`)
+  ensureColumn('payroll_runs', 'employer_insurance_int', `INTEGER NOT NULL DEFAULT 0`)
+  ensureColumn('payroll_runs', 'income_tax_int', `INTEGER NOT NULL DEFAULT 0`)
+  ensureColumn('payroll_runs', 'insurance_base_int', `INTEGER NOT NULL DEFAULT 0`)
+  ensureColumn('payroll_runs', 'taxable_annual_int', `INTEGER NOT NULL DEFAULT 0`)
 
   ensureColumn('payroll_runs', 'allowance_amount_int', `INTEGER NOT NULL DEFAULT 0`)
   ensureColumn('payroll_runs', 'bonus_amount_int', `INTEGER NOT NULL DEFAULT 0`)
@@ -3070,6 +3086,61 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
       late_deduction_per_min_int INTEGER NOT NULL DEFAULT 0,
       is_default INTEGER NOT NULL DEFAULT 0
     );
+
+    CREATE TABLE IF NOT EXISTS hr_employee_shifts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      employee_id INTEGER NOT NULL REFERENCES employees(id),
+      shift_id INTEGER NOT NULL REFERENCES hr_shifts(id),
+      effective_from TEXT NOT NULL DEFAULT '',
+      effective_to TEXT NOT NULL DEFAULT '',
+      weekdays TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_hr_emp_shifts_emp ON hr_employee_shifts(employee_id);
+
+    CREATE TABLE IF NOT EXISTS hr_holidays (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      holiday_date TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS hr_leave_ledger (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      employee_id INTEGER NOT NULL REFERENCES employees(id),
+      entry_type TEXT NOT NULL,
+      entry_date TEXT NOT NULL,
+      year INTEGER NOT NULL,
+      month INTEGER NOT NULL,
+      days_x100 INTEGER NOT NULL DEFAULT 0,
+      ref TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_hr_leave_ledger_once
+      ON hr_leave_ledger(employee_id, entry_type, year, month, ref);
+    CREATE INDEX IF NOT EXISTS idx_hr_leave_ledger_emp ON hr_leave_ledger(employee_id);
+
+    CREATE TABLE IF NOT EXISTS hr_end_of_service (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      employee_id INTEGER NOT NULL REFERENCES employees(id),
+      last_work_date TEXT NOT NULL,
+      service_years_x100 INTEGER NOT NULL DEFAULT 0,
+      wage_int INTEGER NOT NULL DEFAULT 0,
+      amount_int INTEGER NOT NULL DEFAULT 0,
+      breakdown_json TEXT NOT NULL DEFAULT '[]',
+      notes TEXT NOT NULL DEFAULT '',
+      created_by INTEGER,
+      created_at TEXT NOT NULL
+    );
+  `)
+
+  ensureColumn('hr_shifts', 'early_leave_deduction_per_min_int', `INTEGER NOT NULL DEFAULT 0`)
+  ensureColumn('hr_daily_attendance', 'early_leave_minutes', `INTEGER NOT NULL DEFAULT 0`)
+  ensureColumn('hr_daily_attendance', 'shift_id', `INTEGER`)
+
+  sqlite.exec(`
 
     CREATE TABLE IF NOT EXISTS hr_loans (
       id INTEGER PRIMARY KEY AUTOINCREMENT,

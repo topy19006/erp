@@ -2,10 +2,41 @@ import type { IpcHandlerDef } from '../registry'
 import { command, query } from '../registry'
 import { dialog } from 'electron'
 import { z } from 'zod'
-import { BatchSaveDailyAttendanceSchema, ExportHrMonthSchema, GeneratePayrollSchema, PrintPaySlipSchema, SaveEmployeeSchema, SaveHrAdjustmentSchema } from '@shared/contracts'
+import {
+  BatchSaveDailyAttendanceSchema,
+  DeleteEmployeeShiftSchema,
+  DeleteHolidaySchema,
+  ExportHrMonthSchema,
+  GeneratePayrollSchema,
+  GratuityPreviewSchema,
+  LeaveAccrualSchema,
+  LeaveCarryoverSchema,
+  LeaveLedgerQuerySchema,
+  PrintEmploymentContractSchema,
+  PrintPaySlipSchema,
+  SaveEmployeeSchema,
+  SaveEmployeeShiftSchema,
+  SaveEndOfServiceSchema,
+  SaveHolidaySchema,
+  SaveHrAdjustmentSchema
+} from '@shared/contracts'
 import { cancelLoan, createBonusPenalty, createLeaveRequest, createLoan, decideLeaveRequest, deleteBonusPenalty, disbursePayrollRun, getHrAnalytics, listBonusesPenalties, listLeaveRequests, listLoans, listShifts, markAllActivePresent, reversePayrollRun, saveShift } from '@main/modules/hr/hrV2'
 import { generatePayrollRun, getMonthlyAttendanceMatrixData, getMonthlyAttendanceSummary, getPaySlipData, listDailyAttendance, listEmployees, listHrAdjustments, listPayrollRuns, saveDailyAttendanceBatch, saveEmployee, saveHrAdjustment, softDeleteEmployee } from '@main/modules/hr/service'
-import { exportHrAttendanceToExcel, exportHrAttendanceToPdf, exportHrPayrollToExcel, exportHrPayrollToPdf, exportPaySlipToPdf } from '@main/services/hrExport'
+import {
+  exportEmploymentContractToPdf,
+  exportHrAttendanceToExcel,
+  exportHrAttendanceToPdf,
+  exportHrPayrollToExcel,
+  exportHrPayrollToPdf,
+  exportPaySlipToPdf
+} from '@main/services/hrExport'
+import { deleteEmployeeShift, listEmployeeShifts, saveEmployeeShift } from '@main/modules/hr/shifts'
+import { deleteHoliday, listHolidays, saveHoliday } from '@main/modules/hr/holidays'
+import { applyYearEndCarryover, listLeaveLedger, runLeaveAccrual } from '@main/modules/hr/leave'
+import { previewGratuity, saveEndOfService } from '@main/modules/hr/gratuityService'
+import { listHrAlerts } from '@main/modules/hr/hrAlerts'
+import { canViewCostAndProfit } from '@shared/constants'
+import { fromMoneyInt } from '@shared/money'
 
 /** مخطط تحقق لأمر HrDeleteEmployeeInput */
 const HrDeleteEmployeeInput = z.object({ id: z.number().int().positive() })
@@ -377,6 +408,156 @@ export function hrHandlers(): IpcHandlerDef[] {
       handler: ({ ctx, session, input }) => {
         const parsed = input
         return getHrAnalytics(ctx.sqlite, session.role, parsed.month)
+      }
+    }),
+    command({
+      channel: 'hr:list-employee-shifts',
+      input: z.object({ employeeId: z.number().int().positive().optional() }),
+      emptyInputIsValid: true,
+      handler: ({ ctx, input }) => listEmployeeShifts(ctx.sqlite, input.employeeId)
+    }),
+    command({
+      channel: 'hr:save-employee-shift',
+      input: SaveEmployeeShiftSchema,
+      handler: ({ ctx, session, input }) => saveEmployeeShift(ctx.sqlite, session.userId, input)
+    }),
+    command({
+      channel: 'hr:delete-employee-shift',
+      input: DeleteEmployeeShiftSchema,
+      handler: ({ ctx, session, input }) => {
+        deleteEmployeeShift(ctx.sqlite, session.userId, input.id)
+      }
+    }),
+    query({
+      channel: 'hr:list-holidays',
+      handler: ({ ctx }) => listHolidays(ctx.sqlite)
+    }),
+    command({
+      channel: 'hr:save-holiday',
+      input: SaveHolidaySchema,
+      handler: ({ ctx, session, input }) => saveHoliday(ctx.sqlite, session.userId, input)
+    }),
+    command({
+      channel: 'hr:delete-holiday',
+      input: DeleteHolidaySchema,
+      handler: ({ ctx, session, input }) => {
+        deleteHoliday(ctx.sqlite, session.userId, input.id)
+      }
+    }),
+    command({
+      channel: 'hr:run-leave-accrual',
+      input: LeaveAccrualSchema,
+      handler: ({ ctx, session, input }) =>
+        runLeaveAccrual(ctx.sqlite, { throughMonth: input.throughMonth, actorUserId: session.userId })
+    }),
+    command({
+      channel: 'hr:apply-leave-carryover',
+      input: LeaveCarryoverSchema,
+      handler: ({ ctx, session, input }) =>
+        applyYearEndCarryover(ctx.sqlite, { year: input.year, actorUserId: session.userId })
+    }),
+    command({
+      channel: 'hr:list-leave-ledger',
+      input: LeaveLedgerQuerySchema,
+      emptyInputIsValid: true,
+      handler: ({ ctx, input }) => listLeaveLedger(ctx.sqlite, input.employeeId)
+    }),
+    command({
+      channel: 'hr:preview-gratuity',
+      input: GratuityPreviewSchema,
+      handler: ({ ctx, input }) => previewGratuity(ctx.sqlite, input)
+    }),
+    command({
+      channel: 'hr:save-end-of-service',
+      input: SaveEndOfServiceSchema,
+      handler: ({ ctx, session, input }) => saveEndOfService(ctx.sqlite, session.userId, input)
+    }),
+    query({
+      channel: 'hr:list-alerts',
+      handler: ({ ctx }) => listHrAlerts(ctx.sqlite, new Date().toISOString().slice(0, 10))
+    }),
+    command({
+      channel: 'hr:print-employment-contract',
+      input: PrintEmploymentContractSchema,
+      handler: async ({ ctx, session, input }) => {
+        const row = ctx.sqlite
+          .prepare(
+            `SELECT e.code, e.full_name AS fullName, e.national_id AS nationalId, e.phone,
+                    e.department, e.job_title AS jobTitle, e.contract_number AS contractNumber,
+                    e.contract_type AS contractType, e.contract_start AS contractStart,
+                    e.contract_end AS contractEnd, e.probation_days AS probationDays,
+                    e.hire_date AS hireDate, e.pay_type AS payType,
+                    e.base_salary_or_rate_int AS baseInt, e.fixed_allowance_int AS allowanceInt,
+                    COALESCE(s.name, def.name, '') AS shiftName,
+                    COALESCE(s.start_time, def.start_time, '') AS shiftStart,
+                    COALESCE(s.end_time, def.end_time, '') AS shiftEnd
+             FROM employees e
+             LEFT JOIN hr_shifts s ON s.id = e.shift_id
+             LEFT JOIN hr_shifts def ON def.is_default = 1
+             WHERE e.id = ? AND e.deleted_at IS NULL`
+          )
+          .get(input.employeeId) as
+          | {
+              code: string
+              fullName: string
+              nationalId: string
+              phone: string
+              department: string
+              jobTitle: string
+              contractNumber: string
+              contractType: 'permanent' | 'fixed' | 'temporary'
+              contractStart: string
+              contractEnd: string
+              probationDays: number
+              hireDate: string
+              payType: 'monthly' | 'hourly' | 'piecework'
+              baseInt: number
+              allowanceInt: number
+              shiftName: string
+              shiftStart: string
+              shiftEnd: string
+            }
+          | undefined
+        if (!row) throw new Error('الموظف غير موجود')
+
+        const leaveRow = ctx.sqlite
+          .prepare(`SELECT value FROM app_settings WHERE key = 'hr_annual_leave_days'`)
+          .get() as { value: string } | undefined
+        const annualLeaveDays = Number(leaveRow?.value) > 0 ? Number(leaveRow?.value) : 21
+        const showSalary = canViewCostAndProfit(session.role)
+
+        const win = ctx.getMainWindow()
+        const res = await dialog.showSaveDialog(win!, {
+          defaultPath: `contract-${row.code}.pdf`,
+          filters: [{ name: 'PDF', extensions: ['pdf'] }]
+        })
+        if (res.canceled || !res.filePath) return { canceled: true }
+        await exportEmploymentContractToPdf(
+          ctx.sqlite,
+          {
+            employeeCode: row.code,
+            employeeName: row.fullName,
+            nationalId: row.nationalId,
+            phone: row.phone,
+            department: row.department as never,
+            jobTitle: row.jobTitle,
+            contractNumber: row.contractNumber,
+            contractType: row.contractType ?? 'permanent',
+            contractStart: row.contractStart,
+            contractEnd: row.contractEnd,
+            probationDays: row.probationDays,
+            hireDate: row.hireDate,
+            payType: row.payType,
+            baseSalaryOrRateEgp: showSalary ? fromMoneyInt(row.baseInt).toNumber() : null,
+            fixedAllowanceEgp: showSalary ? fromMoneyInt(row.allowanceInt).toNumber() : null,
+            shiftName: row.shiftName,
+            shiftStart: row.shiftStart,
+            shiftEnd: row.shiftEnd,
+            annualLeaveDays
+          },
+          res.filePath
+        )
+        return { canceled: false, filePath: res.filePath }
       }
     }),
   ]

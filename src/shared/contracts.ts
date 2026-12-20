@@ -549,7 +549,64 @@ export const SaveEmployeeSchema = z.object({
   shiftId: z.number().int().positive().nullable().optional(),
   fixedAllowance: z.number().min(0).optional(),
   annualLeaveBalance: z.number().int().min(0).optional(),
-  notes: z.string().optional()
+  notes: z.string().optional(),
+  jobTitle: z.string().max(120).optional(),
+  contractNumber: z.string().max(60).optional(),
+  contractType: z.enum(['permanent', 'fixed', 'temporary']).optional(),
+  contractStart: z.string().max(10).optional(),
+  contractEnd: z.string().max(10).optional(),
+  probationDays: z.number().int().min(0).max(365).optional(),
+  residencyExpiry: z.string().max(10).optional(),
+  insuranceExpiry: z.string().max(10).optional(),
+  leaveAccrualStart: z.string().max(10).optional()
+})
+
+/** ربط موظف بوردية: موظف واحد يقدر يكون له أكتر من وردية في اليوم. */
+export const SaveEmployeeShiftSchema = z.object({
+  id: z.number().int().positive().optional(),
+  employeeId: z.number().int().positive(),
+  shiftId: z.number().int().positive(),
+  effectiveFrom: z.string().max(10).optional(),
+  effectiveTo: z.string().max(10).optional(),
+  weekdays: z.array(z.number().int().min(0).max(6)).optional(),
+  notes: z.string().max(300).optional()
+})
+
+export const DeleteEmployeeShiftSchema = z.object({ id: z.number().int().positive() })
+
+export const SaveHolidaySchema = z.object({
+  id: z.number().int().positive().optional(),
+  holidayDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  name: z.string().min(1).max(120)
+})
+
+export const DeleteHolidaySchema = z.object({ id: z.number().int().positive() })
+
+export const LeaveAccrualSchema = z.object({
+  throughMonth: z.string().regex(/^\d{4}-\d{2}$/)
+})
+
+export const LeaveCarryoverSchema = z.object({
+  year: z.number().int().min(2000).max(2200)
+})
+
+export const LeaveLedgerQuerySchema = z.object({
+  employeeId: z.number().int().positive().optional()
+})
+
+export const GratuityPreviewSchema = z.object({
+  employeeId: z.number().int().positive(),
+  lastWorkDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+})
+
+export const SaveEndOfServiceSchema = z.object({
+  employeeId: z.number().int().positive(),
+  lastWorkDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  notes: z.string().max(300).optional()
+})
+
+export const PrintEmploymentContractSchema = z.object({
+  employeeId: z.number().int().positive()
 })
 
 export const GeneratePayrollSchema = z.object({
@@ -600,6 +657,15 @@ export interface EmployeeDto {
   fixedAllowanceInt?: number | null
   annualLeaveBalance?: number
   notes?: string
+  jobTitle?: string
+  contractNumber?: string
+  contractType?: 'permanent' | 'fixed' | 'temporary'
+  contractStart?: string
+  contractEnd?: string
+  probationDays?: number
+  residencyExpiry?: string
+  insuranceExpiry?: string
+  leaveAccrualStart?: string
   createdAt: string
 }
 
@@ -619,6 +685,8 @@ export interface PayrollRunDto {
   employeeInsuranceInt?: number | null
   employerInsuranceInt?: number | null
   incomeTaxInt?: number | null
+  earlyLeaveDeductionInt?: number | null
+  overtimeHoursX100?: number
   netPayInt: number | null
   disbursedAmountInt?: number | null
   disbursedAt?: string | null
@@ -1273,6 +1341,8 @@ export interface HrDailyAttendanceDto {
   checkIn: string
   checkOut: string
   lateMinutes: number
+  earlyLeaveMinutes: number
+  shiftId: number | null
   overtimeHours: number
   deductionAmountInt: number | null
   notes: string
@@ -1288,6 +1358,7 @@ export interface HrMonthlyAttendanceSummaryDto {
   absentDays: number
   leaveDays: number
   totalLateMinutes: number
+  totalEarlyLeaveMinutes: number
   totalOvertimeHours: number
   totalDeductionsInt: number | null
   advanceAmountInt: number | null
@@ -3195,6 +3266,19 @@ export interface IpcApi {
   disbursePayrollRun: (input: Parameters<typeof import('@main/modules/hr/hrV2').disbursePayrollRun>[3]) => Promise<{ disbursedCount: number; totalDisbursedInt: number }>
   reversePayrollRun: (month: string, reason: string) => Promise<void>
   getHrAnalytics: (month: string) => Promise<ReturnType<typeof import('@main/modules/hr/hrV2').getHrAnalytics>>
+  listEmployeeShifts: (employeeId?: number) => Promise<ReturnType<typeof import('@main/modules/hr/shifts').listEmployeeShifts>>
+  saveEmployeeShift: (input: Parameters<typeof import('@main/modules/hr/shifts').saveEmployeeShift>[2]) => Promise<ReturnType<typeof import('@main/modules/hr/shifts').saveEmployeeShift>>
+  deleteEmployeeShift: (id: number) => Promise<void>
+  listHrHolidays: () => Promise<ReturnType<typeof import('@main/modules/hr/holidays').listHolidays>>
+  saveHrHoliday: (input: Parameters<typeof import('@main/modules/hr/holidays').saveHoliday>[2]) => Promise<ReturnType<typeof import('@main/modules/hr/holidays').saveHoliday>>
+  deleteHrHoliday: (id: number) => Promise<void>
+  runHrLeaveAccrual: (throughMonth: string) => Promise<ReturnType<typeof import('@main/modules/hr/leave').runLeaveAccrual>>
+  applyHrLeaveCarryover: (year: number) => Promise<ReturnType<typeof import('@main/modules/hr/leave').applyYearEndCarryover>>
+  listHrLeaveLedger: (employeeId?: number) => Promise<ReturnType<typeof import('@main/modules/hr/leave').listLeaveLedger>>
+  previewHrGratuity: (input: { employeeId: number; lastWorkDate: string }) => Promise<ReturnType<typeof import('@main/modules/hr/gratuityService').previewGratuity>>
+  saveHrEndOfService: (input: { employeeId: number; lastWorkDate: string; notes?: string }) => Promise<ReturnType<typeof import('@main/modules/hr/gratuityService').saveEndOfService>>
+  listHrAlerts: () => Promise<ReturnType<typeof import('@main/modules/hr/hrAlerts').listHrAlerts>>
+  printEmploymentContract: (employeeId: number) => Promise<{ canceled: boolean; filePath?: string }>
   updateUser: (input: { id: number; fullName: string; role: UserRole }) => Promise<UserDto>
   resetUserPassword: (userId: number, newPassword: string) => Promise<void>
   unlockUserAccount: (userId: number) => Promise<void>

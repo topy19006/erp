@@ -565,29 +565,133 @@ const STARTUP_MIGRATIONS_LIST: StartupMigration[] = [
     // التأمينات وضريبة المرتبات: إعدادات يدخلها المستخدم (مفيش نسب ولا شرائح جاهزة هنا).
     // الأعمدة موجودة في schema الأساسي للقواعد الجديدة، وده بضيفها للقواعد القديمة بس.
     id: '034_hr_statutory_deductions',
+    // الأعمدة دي بتتضاف كمان في bootstrap التثبيت الجديد، فبنضيفها هنا بس لو مش موجودة
+    // عشان التثبيت الجديد مايفشلش بخطأ duplicate column.
     apply: (sqlite) => {
-      const cols = sqlite.prepare(`PRAGMA table_info(payroll_runs)`).all() as Array<{ name: string }>
-      const has = (name: string): boolean => cols.some((c) => c.name === name)
-      for (const [name, ddl] of [
-        ['employee_insurance_int', 'INTEGER NOT NULL DEFAULT 0'],
-        ['employer_insurance_int', 'INTEGER NOT NULL DEFAULT 0'],
-        ['income_tax_int', 'INTEGER NOT NULL DEFAULT 0'],
-        ['insurance_base_int', 'INTEGER NOT NULL DEFAULT 0'],
-        ['taxable_annual_int', 'INTEGER NOT NULL DEFAULT 0']
-      ] as Array<[string, string]>) {
-        if (!has(name)) sqlite.exec(`ALTER TABLE payroll_runs ADD COLUMN ${name} ${ddl}`)
+      const hasColumn = (table: string, col: string): boolean => {
+        const cols = sqlite.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>
+        return cols.some((c) => c.name === col)
       }
-      sqlite
-        .prepare(
-          `INSERT OR IGNORE INTO app_settings (key, value, unit, min, max, is_example) VALUES
-             ('hr_insurance_employee_pct', '', '%', 0, 100, 1),
-             ('hr_insurance_employer_pct', '', '%', 0, 100, 1),
-             ('hr_insurance_wage_min_int', '', 'ج.م', 0, 1000000, 1),
-             ('hr_insurance_wage_max_int', '', 'ج.م', 0, 1000000, 1),
-             ('hr_tax_brackets_json', '', '', NULL, NULL, 1)`
-        )
-        .run()
-    }
+      const addColumn = (col: string): void => {
+        if (!hasColumn('payroll_runs', col)) {
+          sqlite.exec(`ALTER TABLE payroll_runs ADD COLUMN ${col} INTEGER NOT NULL DEFAULT 0`)
+        }
+      }
+      addColumn('employee_insurance_int')
+      addColumn('employer_insurance_int')
+      addColumn('income_tax_int')
+      addColumn('insurance_base_int')
+      addColumn('taxable_annual_int')
+
+      sqlite.exec(`
+        INSERT OR IGNORE INTO app_settings (key, value, unit, min, max, is_example) VALUES
+          ('hr_insurance_employee_pct', '', '%', 0, 100, 1),
+          ('hr_insurance_employer_pct', '', '%', 0, 100, 1),
+          ('hr_insurance_wage_min_int', '', 'ج.م', 0, 1000000, 1),
+          ('hr_insurance_wage_max_int', '', 'ج.م', 0, 1000000, 1),
+          ('hr_tax_brackets_json', '', '', NULL, NULL, 1);
+      `)
+    },
+  },
+  {
+    // نواقص الموارد البشرية: ربط الموظف بالورديات، الانصراف المبكر، معاملات الإضافي
+    // حسب نوع اليوم، دفتر استحقاق الإجازات، مكافأة نهاية الخدمة، بيانات العقد والتجربة.
+    // إضافات بس: مفيش عمود قديم بيتغير، وكل خطوة بتتأكد الأول إنها مش موجودة.
+    id: '035_hr_workforce_gaps',
+    apply: (sqlite) => {
+      const hasColumn = (table: string, col: string): boolean => {
+        const cols = sqlite.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>
+        return cols.some((c) => c.name === col)
+      }
+      const addColumn = (table: string, col: string, defSql: string): void => {
+        if (!hasColumn(table, col)) sqlite.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${defSql}`)
+      }
+
+      addColumn('hr_shifts', 'early_leave_deduction_per_min_int', 'INTEGER NOT NULL DEFAULT 0')
+      addColumn('hr_daily_attendance', 'early_leave_minutes', 'INTEGER NOT NULL DEFAULT 0')
+      addColumn('hr_daily_attendance', 'shift_id', 'INTEGER')
+
+      addColumn('employees', 'job_title', `TEXT NOT NULL DEFAULT ''`)
+      addColumn('employees', 'contract_number', `TEXT NOT NULL DEFAULT ''`)
+      addColumn('employees', 'contract_type', `TEXT NOT NULL DEFAULT 'permanent'`)
+      addColumn('employees', 'contract_start', `TEXT NOT NULL DEFAULT ''`)
+      addColumn('employees', 'contract_end', `TEXT NOT NULL DEFAULT ''`)
+      addColumn('employees', 'probation_days', 'INTEGER NOT NULL DEFAULT 0')
+      addColumn('employees', 'residency_expiry', `TEXT NOT NULL DEFAULT ''`)
+      addColumn('employees', 'insurance_expiry', `TEXT NOT NULL DEFAULT ''`)
+      addColumn('employees', 'leave_accrual_start', `TEXT NOT NULL DEFAULT ''`)
+
+      addColumn('payroll_runs', 'early_leave_deduction_int', 'INTEGER NOT NULL DEFAULT 0')
+      addColumn('payroll_runs', 'overtime_hours_x100', 'INTEGER NOT NULL DEFAULT 0')
+
+      sqlite.exec(`
+        CREATE TABLE IF NOT EXISTS hr_employee_shifts (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          employee_id INTEGER NOT NULL REFERENCES employees(id),
+          shift_id INTEGER NOT NULL REFERENCES hr_shifts(id),
+          effective_from TEXT NOT NULL DEFAULT '',
+          effective_to TEXT NOT NULL DEFAULT '',
+          weekdays TEXT NOT NULL DEFAULT '',
+          notes TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_hr_emp_shifts_emp ON hr_employee_shifts(employee_id);
+
+        CREATE TABLE IF NOT EXISTS hr_holidays (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          holiday_date TEXT NOT NULL UNIQUE,
+          name TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS hr_leave_ledger (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          employee_id INTEGER NOT NULL REFERENCES employees(id),
+          entry_type TEXT NOT NULL,
+          entry_date TEXT NOT NULL,
+          year INTEGER NOT NULL,
+          month INTEGER NOT NULL,
+          days_x100 INTEGER NOT NULL DEFAULT 0,
+          ref TEXT NOT NULL DEFAULT '',
+          notes TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_hr_leave_ledger_once
+          ON hr_leave_ledger(employee_id, entry_type, year, month, ref);
+        CREATE INDEX IF NOT EXISTS idx_hr_leave_ledger_emp ON hr_leave_ledger(employee_id);
+
+        CREATE TABLE IF NOT EXISTS hr_end_of_service (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          employee_id INTEGER NOT NULL REFERENCES employees(id),
+          last_work_date TEXT NOT NULL,
+          service_years_x100 INTEGER NOT NULL DEFAULT 0,
+          wage_int INTEGER NOT NULL DEFAULT 0,
+          amount_int INTEGER NOT NULL DEFAULT 0,
+          breakdown_json TEXT NOT NULL DEFAULT '[]',
+          notes TEXT NOT NULL DEFAULT '',
+          created_by INTEGER,
+          created_at TEXT NOT NULL
+        );
+      `)
+
+      sqlite.exec(`
+        INSERT OR IGNORE INTO app_settings (key, value, unit, min, max, is_example) VALUES
+          ('hr_overtime_multiplier_weekday', '', 'معامل', 1, 10, 1),
+          ('hr_overtime_multiplier_weekend', '', 'معامل', 1, 10, 1),
+          ('hr_overtime_multiplier_holiday', '', 'معامل', 1, 10, 1),
+          ('hr_weekend_days', '5', 'يوم', NULL, NULL, 1),
+          ('hr_annual_leave_days', '21', 'يوم', 0, 60, 1),
+          ('hr_leave_carryover_max_days', '', 'يوم', 0, 365, 1),
+          ('hr_gratuity_tiers_json', '', '', NULL, NULL, 1),
+          ('hr_gratuity_wage_basis', 'base', '', NULL, NULL, 1),
+          ('hr_gratuity_month_days', '30', 'يوم', 1, 31, 1),
+          ('hr_probation_days', '', 'يوم', 0, 365, 1),
+          ('hr_probation_alert_days', '14', 'يوم', 0, 365, 1),
+          ('hr_doc_expiry_alert_days', '30', 'يوم', 0, 365, 1),
+          ('hr_absence_alert_days', '3', 'يوم', 0, 31, 1),
+          ('hr_payroll_alert_day', '5', 'يوم', 0, 31, 1);
+      `)
+    },
   },
   {
     // الزمن القياسي والكفاءة (حل 23 من ورقة الحلول) + سجل تغييرات الأسعار
