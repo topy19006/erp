@@ -110,7 +110,7 @@ export function SewingPipelineBatchSection({
   function fillOrderTarget(): void {
     const qty = currentOrderQty()
     if (qty <= 0) {
-      pushToast('warning', 'اختر أوردر الأول عشان نملأ التارجت')
+      pushToast('warning', 'اختر أمر تشغيل أولًا لملء المستهدف')
       return
     }
     setRows((prev) => prev.map((r) => ({ ...r, qtyGood: String(qty) })))
