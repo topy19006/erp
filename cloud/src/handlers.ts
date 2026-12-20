@@ -9,6 +9,7 @@ import {
   findDevice,
   getLicenseByCode,
   getLicenseById,
+  licenseFeatures,
   insertDevice,
   insertLicense,
   logRequest,
@@ -348,6 +349,8 @@ export async function heartbeat(
       kind: license.kind,
       expiresAt: license.kind === 'perpetual' ? null : license.expires_at,
       license: signed,
+      features: licenseFeatures(license),
+      graceDays: clampGraceDays(license.grace_days),
       serverTime: nowIso
     }
   }
@@ -587,4 +590,57 @@ export async function reportTamper(
     reason: kind
   })
   return { status: 200, body: { ok: true } }
+}
+
+/**
+ * بلاغ إن العميل دخل الوضع المحدود (خلصت مهلة الأوفلاين).
+ * بيتسجل في اللوحة عشان نعرف مين نتّه بيقطع، وبيرجّع حالة الترخيص الحالية
+ * لو العميل بعت رقم الترخيص — عشان يعرف إن الترخيص اتوقف أو اتجدد.
+ */
+export async function reportLimited(
+  env: Env,
+  input: Record<string, unknown>,
+  meta: RequestMeta
+): Promise<{ status: number; body: ApiResult }> {
+  const fingerprint =
+    typeof input.fingerprint === 'string' ? normalizeFingerprint(input.fingerprint) : null
+  const licenseId = typeof input.licenseId === 'string' ? input.licenseId.slice(0, 80) : null
+  const lastContactAt = typeof input.lastContactAt === 'string' ? input.lastContactAt : null
+  const graceDays = clampGraceDays(typeof input.graceDays === 'number' ? input.graceDays : null)
+
+  await logRequest(env.DB, {
+    ts: meta.now.toISOString(),
+    endpoint: 'limited',
+    license_id: licenseId,
+    fingerprint,
+    ip: meta.ip,
+    status: 200,
+    reason: lastContactAt ? `offline_since_${lastContactAt.slice(0, 10)}_grace_${graceDays}` : 'offline_limited'
+  })
+
+  const license = licenseId ? await getLicenseById(env.DB, licenseId) : null
+  const state = !license
+    ? null
+    : license.status === 'revoked'
+      ? 'revoked'
+      : license.status === 'suspended'
+        ? 'suspended'
+        : isExpired(license, meta.now)
+          ? 'expired'
+          : 'active'
+
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      status: state,
+      serverTime: meta.now.toISOString()
+    }
+  }
+}
+
+/** مهلة الأوفلاين للترخيص: ١..٣٠ يوم، والافتراضي ٧. */
+function clampGraceDays(value: number | null): number {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return 7
+  return Math.min(Math.floor(value), 30)
 }

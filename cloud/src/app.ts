@@ -2,6 +2,7 @@ import {
   activate,
   deactivate,
   heartbeat,
+  reportLimited,
   reportTamper,
   startTrial,
   trialStatus,
@@ -9,6 +10,7 @@ import {
   type RequestMeta
 } from './handlers'
 import {
+  adminAttention,
   adminCreateLicense,
   adminDeactivateDevice,
   adminExtend,
@@ -16,6 +18,7 @@ import {
   adminListLicenses,
   adminLogin,
   adminLog,
+  adminSetFeatures,
   adminSetFingerprint,
   adminSetStatus,
   adminStats
@@ -46,6 +49,7 @@ const RATE_RULES: Record<string, RateRule> = {
   trial: { limit: 10, windowSeconds: 60 },
   'trial-status': { limit: 60, windowSeconds: 60 },
   tamper: { limit: 30, windowSeconds: 60 },
+  limited: { limit: 30, windowSeconds: 60 },
   heartbeat: { limit: 60, windowSeconds: 60 },
   deactivate: { limit: 10, windowSeconds: 60 },
   login: { limit: 5, windowSeconds: 60 },
@@ -195,7 +199,11 @@ export function createApp(options: AppOptions): App {
     }
 
     const route = path.replace('/v1/', '')
-    if (!['activate', 'heartbeat', 'deactivate', 'trial', 'trial-status', 'tamper'].includes(route)) {
+    if (
+      !['activate', 'heartbeat', 'deactivate', 'trial', 'trial-status', 'tamper', 'limited'].includes(
+        route
+      )
+    ) {
       return json({ ok: false, error: 'not_found', message: 'المسار غير موجود' }, 404)
     }
 
@@ -223,7 +231,9 @@ export function createApp(options: AppOptions): App {
               ? await trialStatus(env, body, meta)
               : route === 'tamper'
                 ? await reportTamper(env, body, meta)
-                : await deactivate(env, body, meta)
+                : route === 'limited'
+                  ? await reportLimited(env, body, meta)
+                  : await deactivate(env, body, meta)
 
     return json(result.body, result.status)
   }
@@ -285,6 +295,11 @@ export function createApp(options: AppOptions): App {
       return json(result.body, result.status)
     }
 
+    if (route === 'attention' && request.method === 'GET') {
+      const result = await adminAttention(env, 50)
+      return json(result.body, result.status)
+    }
+
     if (route === 'log' && request.method === 'GET') {
       const result = await adminLog(env, 50)
       return json(result.body, result.status)
@@ -312,7 +327,7 @@ export function createApp(options: AppOptions): App {
       return json(result.body, result.status)
     }
 
-    const actionMatch = /^licenses\/([^/]+)\/(extend|status|fingerprint)$/.exec(route)
+    const actionMatch = /^licenses\/([^/]+)\/(extend|status|fingerprint|features)$/.exec(route)
     if (actionMatch && request.method === 'POST') {
       const id = decodeURIComponent(actionMatch[1] as string)
       const body = await readJson(request)
@@ -326,7 +341,9 @@ export function createApp(options: AppOptions): App {
                 { id, expectedFingerprint: body.expectedFingerprint },
                 meta
               )
-            : await adminSetStatus(env, { id, status: body.status }, meta)
+            : actionMatch[2] === 'features'
+              ? await adminSetFeatures(env, { id, features: body.features }, meta)
+              : await adminSetStatus(env, { id, status: body.status }, meta)
       return json(result.body, result.status)
     }
 

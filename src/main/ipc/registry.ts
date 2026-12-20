@@ -4,6 +4,7 @@ import type { UserRole } from '@shared/constants'
 import { requireRole } from '@main/modules/auth/service'
 import { getChannelAccess, rolesForAccess, type IpcAccess } from './access-matrix'
 import { validateIpcInput } from './validation'
+import { checkLicenseGate } from './licenseGate'
 import type { HandlerContext } from './types'
 
 export type { HandlerContext }
@@ -21,6 +22,8 @@ interface HandlerBase {
   access: IpcAccess
   /** هل يستقبل الأمر مدخلات من الواجهة. */
   expectsInput: boolean
+  /** هل الأمر بيكتب في الداتابيز؟ (البوابة بترفض الكتابة في الوضع المحدود) */
+  mutates: boolean
   /** مخطط التحقق الملزم للأوامر التي تستقبل مدخلات. */
   schema?: ZodTypeAny
   validate: (rawInput: unknown) => unknown
@@ -57,6 +60,7 @@ export function command<S extends ZodTypeAny, R>(options: {
     channel: options.channel,
     access,
     expectsInput: true,
+    mutates: true,
     schema: options.input,
     validate: (rawInput) =>
       validateIpcInput(options.input, rawInput, {
@@ -81,6 +85,7 @@ export function query<R>(options: {
     channel: options.channel,
     access,
     expectsInput: false,
+    mutates: false,
     validate: (rawInput) => rejectUnexpectedInput(options.channel, rawInput),
     invoke: (ctx, session) => options.handler({ ctx, session: session as AppSessionInfo })
   }
@@ -102,6 +107,7 @@ export function publicCommand<S extends ZodTypeAny, R>(options: {
     channel: options.channel,
     access,
     expectsInput: true,
+    mutates: true,
     schema: options.input,
     validate: (rawInput) =>
       validateIpcInput(options.input, rawInput, {
@@ -122,6 +128,7 @@ export function publicQuery<R>(options: {
     channel: options.channel,
     access,
     expectsInput: false,
+    mutates: false,
     validate: (rawInput) => rejectUnexpectedInput(options.channel, rawInput),
     invoke: (ctx, session) => options.handler({ ctx, session })
   }
@@ -149,6 +156,9 @@ export function requireSession(
 
 /** ينفذ أمراً واحداً كما تفعل قناة IPC: صلاحية ← تحقق ← تنفيذ. */
 export function runHandlerDef(def: IpcHandlerDef, ctx: HandlerContext, rawInput: unknown): unknown {
+  // بوابة الترخيص: الوضع المحدود (قراءة فقط) + ميزات الباقة.
+  const blocked = checkLicenseGate(def, ctx.licensePath)
+  if (blocked) throw new Error(blocked)
   const session = requireSession(ctx, def)
   const input = def.validate(rawInput)
   return def.invoke(ctx, session, input)

@@ -1121,6 +1121,8 @@ export type LicenseStatusCode =
   | 'suspended'
   /** الجهاز بقاله مدة طويلة من غير اتصال بالسيرفر — تنبيه، والبرنامج شغال. */
   | 'offline_warning'
+  /** خلصت مهلة الأوفلاين — البرنامج شغال قراءة فقط لحد ما يتأكد من السيرفر. */
+  | 'offline_limited'
 
 export interface LicenseStatus {
   status: LicenseStatusCode
@@ -1131,8 +1133,17 @@ export interface LicenseStatus {
   graceDaysRemaining?: number
   /** أيام النسخة التجريبية الباقية (لما status = trial). */
   trialDaysRemaining?: number
+  /** البرنامج في وضع القراءة فقط (مفيش إدخال جديد) لحد ما الترخيص يتأكد. */
+  readOnly?: boolean
+  /** الميزات المسموحة للترخيص ده (بترجع من السيرفر في النبضة). */
+  features?: LicenseFeature[]
   messageKey: string
 }
+
+/** مفاتيح الميزات اللي السيرفر بيقولها في النبضة. */
+export type LicenseFeature = 'reports_export' | 'cloud_backup' | 'eta'
+
+export const ALL_LICENSE_FEATURES: LicenseFeature[] = ['reports_export', 'cloud_backup', 'eta']
 
 /** أسباب فشل التفعيل بكود — الواجهة بتترجمها لرسالة عربية. */
 export type LicenseActivationError =

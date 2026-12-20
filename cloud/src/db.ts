@@ -44,6 +44,8 @@ export interface LicenseRow {
   plan?: string | null
   /** السعر بالجنيه — null يعني مش مسجّل. */
   price_egp?: number | null
+  /** ميزات الترخيص (JSON array) — null = كل الميزات. */
+  features?: string | null
   created_at: string
   updated_at: string
 }
@@ -449,6 +451,66 @@ export async function markTrialTampered(
     )
     .bind(kind.slice(0, 60), at, fingerprint)
     .run()
+}
+
+/** مفاتيح الميزات اللي التطبيق بيفهمها. */
+export const LICENSE_FEATURES = ['reports_export', 'cloud_backup', 'eta'] as const
+export type LicenseFeatureKey = (typeof LICENSE_FEATURES)[number]
+
+/** ميزات الترخيص من الصف — فاضي أو غلط = كل الميزات. */
+export function licenseFeatures(row: LicenseRow): LicenseFeatureKey[] {
+  const raw = row.features
+  if (!raw) return [...LICENSE_FEATURES]
+  try {
+    const parsed = JSON.parse(raw) as unknown
+    if (!Array.isArray(parsed)) return [...LICENSE_FEATURES]
+    const picked = parsed.filter(
+      (item): item is LicenseFeatureKey =>
+        typeof item === 'string' && (LICENSE_FEATURES as readonly string[]).includes(item)
+    )
+    return picked
+  } catch {
+    return [...LICENSE_FEATURES]
+  }
+}
+
+export async function updateLicenseFeatures(
+  db: D1Database,
+  id: string,
+  features: LicenseFeatureKey[],
+  updatedAt: string
+): Promise<void> {
+  await db
+    .prepare('UPDATE licenses SET features = ?, updated_at = ? WHERE id = ?')
+    .bind(JSON.stringify(features), updatedAt, id)
+    .run()
+}
+
+export interface AttentionEventRow {
+  ts: string
+  endpoint: string
+  license_id: string | null
+  fingerprint: string | null
+  status: number
+  reason: string | null
+}
+
+/** أحداث محتاجة متابعة من اللوحة: تلاعب + دخول الوضع المحدود. */
+export async function listAttentionEvents(
+  db: D1Database,
+  limit = 50
+): Promise<AttentionEventRow[]> {
+  const result = await db
+    .prepare(
+      `SELECT ts, endpoint, license_id, fingerprint, status, reason
+       FROM api_log
+       WHERE endpoint IN ('tamper', 'limited')
+       ORDER BY ts DESC
+       LIMIT ?`
+    )
+    .bind(limit)
+    .all<AttentionEventRow>()
+  return result.results ?? []
 }
 
 export async function recentLog(db: D1Database, licenseId: string, limit = 20): Promise<LogRow[]> {

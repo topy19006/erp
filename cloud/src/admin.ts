@@ -2,6 +2,11 @@ import {
   deactivateDeviceByFingerprint,
   deactivateDeviceById,
   getLicenseById,
+  LICENSE_FEATURES,
+  licenseFeatures,
+  listAttentionEvents,
+  updateLicenseFeatures,
+  type LicenseFeatureKey,
   getStats,
   globalLog,
   insertLicense,
@@ -345,6 +350,7 @@ export async function adminLicenseDetail(
         expectedFingerprint: license.expected_fingerprint ?? null,
         plan: license.plan ?? null,
         priceEgp: license.price_egp ?? null,
+        features: licenseFeatures(license),
         createdAt: license.created_at
       },
       devices: devices.map((device) => ({
@@ -373,4 +379,51 @@ export async function adminLog(
 ): Promise<{ status: number; body: ApiResult }> {
   const entries = await globalLog(env.DB, limit)
   return { status: 200, body: { ok: true, entries } }
+}
+
+/** تحديد ميزات الترخيص من اللوحة (تصدير، نسخ احتياطي...). */
+export async function adminSetFeatures(
+  env: Env,
+  input: { id?: unknown; features?: unknown },
+  meta: RequestMeta
+): Promise<{ status: number; body: ApiResult }> {
+  const id = typeof input.id === 'string' ? input.id : ''
+  if (!id) return { status: 400, body: { ok: false, error: 'bad_request', message: 'معرّف ناقص' } }
+  if (!Array.isArray(input.features)) {
+    return {
+      status: 400,
+      body: { ok: false, error: 'bad_request', message: 'قايمة الميزات مطلوبة' }
+    }
+  }
+  const license = await getLicenseById(env.DB, id)
+  if (!license) {
+    return { status: 404, body: { ok: false, error: 'not_found', message: 'الترخيص غير موجود' } }
+  }
+  const picked = input.features.filter(
+    (item): item is LicenseFeatureKey =>
+      typeof item === 'string' && (LICENSE_FEATURES as readonly string[]).includes(item)
+  )
+  await updateLicenseFeatures(env.DB, id, picked, meta.now.toISOString())
+  return { status: 200, body: { ok: true, features: picked } }
+}
+
+/**
+ * أحداث محتاجة متابعة: محاولات تلاعب + مرات دخول الترخيص الوضع المحدود
+ * (يعني نت العميل بيقطع) — عشان محمد يعرف قبل ما العميل يتصل.
+ */
+export async function adminAttention(env: Env, limit = 50): Promise<{ status: number; body: ApiResult }> {
+  const rows = await listAttentionEvents(env.DB, limit)
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      events: rows.map((row) => ({
+        ts: row.ts,
+        kind: row.endpoint,
+        licenseId: row.license_id,
+        fingerprint: row.fingerprint,
+        reason: row.reason
+      }))
+    }
+  }
 }

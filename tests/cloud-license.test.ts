@@ -5,8 +5,10 @@ import { dirname, join } from 'path'
 import { tmpdir } from 'os'
 import { createApp } from '../cloud/src/app'
 import {
+  adminAttention,
   adminCreateLicense,
   adminExtend,
+  adminSetFeatures,
   adminLicenseDetail,
   adminSetFingerprint,
   adminStats,
@@ -72,7 +74,8 @@ const SCHEMA = [
   readFileSync(join(__dirname, '..', 'cloud', 'migrations', '0001_init.sql'), 'utf8'),
   readFileSync(join(__dirname, '..', 'cloud', 'migrations', '0002_license_plan_lock_price.sql'), 'utf8'),
   readFileSync(join(__dirname, '..', 'cloud', 'migrations', '0003_plan_catalog.sql'), 'utf8'),
-  readFileSync(join(__dirname, '..', 'cloud', 'migrations', '0004_trial_grants.sql'), 'utf8')
+  readFileSync(join(__dirname, '..', 'cloud', 'migrations', '0004_trial_grants.sql'), 'utf8'),
+  readFileSync(join(__dirname, '..', 'cloud', 'migrations', '0005_license_features.sql'), 'utf8')
 ].join('\n')
 const PANEL = readFileSync(join(__dirname, '..', 'cloud', 'public', 'index.html'), 'utf8')
 const ADMIN_PASSWORD = 'test-owner-password'
@@ -1022,5 +1025,124 @@ describe('النسخة التجريبية على السيرفر (تجربة وا
     await call('/v1/tamper', { fingerprint: FP, kind: 'deleted_copy' })
     const status = await call('/v1/trial-status', { fingerprint: FP })
     expect(status.body.status).toBe('tampered')
+  })
+})
+
+describe('النبضة والميزات والوضع المحدود', () => {
+  const FP = 'ALLAM-AAAA-BBBB-CCCC-DDDD'
+
+  it('النبضة بترجّع الميزات ومهلة الأوفلاين', async () => {
+    const license = await createLicense()
+    await call('/v1/activate', { code: license.code, fingerprint: FP })
+    const heartbeat = await call('/v1/heartbeat', { licenseId: license.id, fingerprint: FP })
+    expect(heartbeat.status).toBe(200)
+    expect(heartbeat.body.features).toEqual(['reports_export', 'cloud_backup', 'eta'])
+    expect(heartbeat.body.graceDays).toBeGreaterThanOrEqual(1)
+  })
+
+  it('تحديد ميزات أقل للترخيص بينعكس في النبضة', async () => {
+    const license = await createLicense()
+    await call('/v1/activate', { code: license.code, fingerprint: FP })
+    const saved = await adminSetFeatures(
+      harness.env,
+      { id: license.id, features: ['cloud_backup'] },
+      meta()
+    )
+    expect(saved.status).toBe(200)
+    const heartbeat = await call('/v1/heartbeat', { licenseId: license.id, fingerprint: FP })
+    expect(heartbeat.body.features).toEqual(['cloud_backup'])
+  })
+
+  it('بلاغ الوضع المحدود بيتقبل وبيبان في أحداث المتابعة', async () => {
+    const license = await createLicense()
+    const response = await call('/v1/limited', {
+      licenseId: license.id,
+      fingerprint: FP,
+      graceDays: 7
+    })
+    expect(response.status).toBe(200)
+    expect(response.body.ok).toBe(true)
+    const attention = await adminAttention(harness.env, 10)
+    const events = (attention.body as unknown as { events: { kind: string }[] }).events
+    expect(events.some((event) => event.kind === 'limited')).toBe(true)
+  })
+
+  it('بعد مهلة الأوفلاين البرنامج بيدخل وضع قراءة فقط', async () => {
+    const fingerprint = getMachineFingerprint()
+    const signed = await signLicense(
+      {
+        customerName: 'مصنع النور',
+        machineFingerprint: fingerprint,
+        issuedAt: '2026-12-20',
+        expiresAt: '2099-12-31',
+        graceDays: 7,
+        edition: 'standard'
+      },
+      harness.privateKey
+    )
+    writeFileSync(harness.licensePath, JSON.stringify(signed), 'utf8')
+    const old = new Date(Date.now() - 8 * DAY_MS).toISOString()
+    writeFileSync(
+      cloudStatePath(harness.licensePath),
+      JSON.stringify({
+        licenseId: 'lic_offline',
+        kind: 'annual',
+        apiBase: 'http://127.0.0.1:9',
+        activatedAt: old,
+        lastContactAt: old,
+        serverStatus: 'active',
+        statusChangedAt: null,
+        features: ['reports_export'],
+        graceDays: 7,
+        limitedReportedAt: null
+      }),
+      'utf8'
+    )
+    const status = await resolveCloudLicenseStatus({
+      licensePath: harness.licensePath,
+      graceDays: 7
+    })
+    expect(status?.status).toBe('offline_limited')
+    expect(status?.readOnly).toBe(true)
+    expect(status?.features).toEqual(['reports_export'])
+  })
+
+  it('نفس الجهاز بمهلة ٣٠ يوم لسه شغال بعد ٨ أيام أوفلاين', async () => {
+    const fingerprint = getMachineFingerprint()
+    const signed = await signLicense(
+      {
+        customerName: 'مصنع النور',
+        machineFingerprint: fingerprint,
+        issuedAt: '2026-12-20',
+        expiresAt: '2099-12-31',
+        graceDays: 7,
+        edition: 'standard'
+      },
+      harness.privateKey
+    )
+    writeFileSync(harness.licensePath, JSON.stringify(signed), 'utf8')
+    const old = new Date(Date.now() - 8 * DAY_MS).toISOString()
+    writeFileSync(
+      cloudStatePath(harness.licensePath),
+      JSON.stringify({
+        licenseId: 'lic_offline',
+        kind: 'annual',
+        apiBase: 'http://127.0.0.1:9',
+        activatedAt: old,
+        lastContactAt: old,
+        serverStatus: 'active',
+        statusChangedAt: null,
+        features: ['reports_export', 'cloud_backup'],
+        graceDays: 30,
+        limitedReportedAt: null
+      }),
+      'utf8'
+    )
+    const status = await resolveCloudLicenseStatus({
+      licensePath: harness.licensePath,
+      graceDays: 7
+    })
+    expect(status?.readOnly).toBeUndefined()
+    expect(status?.status).toBe('valid')
   })
 })

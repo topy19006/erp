@@ -153,6 +153,8 @@
 
       <main>
         <section class="stats" id="stats"></section>
+        <div class="section-title">محتاج متابعة — تلاعب أو نت مقطوع</div>
+        <div id="attention"></div>
 
         <div class="toolbar">
           <input type="search" id="search" placeholder="بحث بالاسم أو الكود أو رقم التواصل" />
@@ -296,8 +298,39 @@
       })
       el('status-filter').addEventListener('change', () => loadLicenses())
 
+      const FEATURE_LABELS = {
+        reports_export: 'تصدير PDF/Excel',
+        cloud_backup: 'النسخ الاحتياطي',
+        eta: 'حساب وقت التشغيل (ETA)'
+      }
+
+      async function loadAttention() {
+        try {
+          const data = await api('/attention')
+          const events = data.events || []
+          el('attention').innerHTML = events.length
+            ? '<table class="small-table"><thead><tr><th>الوقت</th><th>النوع</th><th>الترخيص</th><th>البصمة</th><th>التفاصيل</th></tr></thead><tbody>' +
+              events
+                .map(
+                  (item) =>
+                    '<tr><td class="num">' + item.ts.slice(0, 16).replace('T', ' ') + '</td>' +
+                    '<td>' + (item.kind === 'tamper'
+                      ? '<span class="pill danger">تلاعب</span>'
+                      : '<span class="pill warn">وضع محدود</span>') + '</td>' +
+                    '<td class="code" style="font-size:11px">' + escapeHtml(item.licenseId || '—') + '</td>' +
+                    '<td class="code" style="font-size:11px" dir="ltr">' + escapeHtml(item.fingerprint || '—') + '</td>' +
+                    '<td class="muted">' + escapeHtml(item.reason || '') + '</td></tr>'
+                )
+                .join('') +
+              '</tbody></table>'
+            : '<p class="hint">مفيش أحداث — كل التراخيص متصلة ومفيش محاولات تلاعب.</p>'
+        } catch (error) {
+          el('attention').innerHTML = '<p class="hint">تعذّر تحميل الأحداث</p>'
+        }
+      }
+
       async function loadAll() {
-        await Promise.all([loadStats(), loadLicenses()])
+        await Promise.all([loadStats(), loadLicenses(), loadAttention()])
         el('last-refresh').textContent = 'آخر تحديث ' + new Date().toLocaleTimeString('ar-EG')
       }
 
@@ -577,6 +610,18 @@
           (STATUS_LABEL[license.status] || license.status) + '</span></div>' +
           '<div class="k">الانتهاء</div><div>' + (license.kind === 'perpetual' ? 'دائم' : license.expiresAt) + '</div>' +
           '<div class="k">الأجهزة المسموحة</div><div>' + license.maxDevices + '</div>' +
+          '<div class="k">مهلة الأوفلاين</div><div>' + (license.graceDays ?? 7) + ' يوم</div>' +
+          '<div class="k">الميزات</div><div id="feat-box">' +
+          Object.keys(FEATURE_LABELS)
+            .map(
+              (key) =>
+                '<label style="display:inline-flex;gap:6px;align-items:center;margin-inline-end:14px">' +
+                '<input type="checkbox" data-feature="' + key + '"' +
+                ((license.features || []).includes(key) ? ' checked' : '') + ' />' +
+                FEATURE_LABELS[key] + '</label>'
+            )
+            .join('') +
+          '</div>' +
           '<div class="k">رقم التواصل</div><div>' + escapeHtml(license.contact || '—') + '</div>' +
           '<div class="k">بصمة الجهاز المقفول عليها</div><div>' +
           (license.expectedFingerprint
@@ -584,6 +629,10 @@
             : '<span class="muted">مش مقفولة — بيتقفل على أول جهاز يفعّل</span>') +
           '</div>' +
           '<div class="k">ملاحظات</div><div>' + escapeHtml(license.note || '—') + '</div>' +
+          '</div>' +
+          '<div style="display:flex;gap:8px;align-items:center;margin:8px 0 4px">' +
+          '<button class="btn btn-sm btn-primary" type="button" id="feat-save">حفظ الميزات</button>' +
+          '<span class="hint">أي ميزة مش مفعّلة البرنامج بيقفلها عند العميل بعد النبضة الجاية (٦ ساعات).</span>' +
           '</div>' +
           '<form id="fp-form" style="display:flex;gap:8px;align-items:center;margin:8px 0 4px">' +
           '<input name="fp" dir="ltr" placeholder="ALLAM-XXXX-XXXX-XXXX-XXXX" maxlength="32" value="' +
@@ -603,6 +652,21 @@
           true
         )
         el('close-btn').addEventListener('click', closeModal)
+        el('feat-save').addEventListener('click', async () => {
+          const picked = Array.from(el('modal-card').querySelectorAll('[data-feature]'))
+            .filter((box) => box.checked)
+            .map((box) => box.getAttribute('data-feature'))
+          try {
+            await api('/licenses/' + encodeURIComponent(id) + '/features', {
+              method: 'POST',
+              body: { features: picked }
+            })
+            toast('تم حفظ الميزات')
+            await openDetail(id)
+          } catch (error) {
+            toast(error.message)
+          }
+        })
         el('fp-form').addEventListener('submit', async (event) => {
           event.preventDefault()
           const raw = el('fp-form').fp.value.trim().toUpperCase().replace(/\s+/g, '')
