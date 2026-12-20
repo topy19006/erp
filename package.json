@@ -6,7 +6,7 @@
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
-    "build": "electron-vite build",
+    "build": "electron-vite build && node scripts/obfuscate-license.cjs",
     "preview": "electron-vite preview",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src tests scripts",
@@ -17,7 +17,8 @@
     "db:generate": "drizzle-kit generate",
     "rebuild:electron": "electron-rebuild -f -w better-sqlite3",
     "pack:win": "npm run rebuild:electron && npm run build && electron-builder --win --x64 --config.npmRebuild=false",
-    "eta:smoke": "tsx scripts/eta-preprod-smoke.ts"
+    "eta:smoke": "tsx scripts/eta-preprod-smoke.ts",
+    "verify:hardening": "node scripts/verify-hardening.cjs"
   },
   "dependencies": {
     "@fontsource/cairo": "^5.1.0",
@@ -51,6 +52,7 @@
   },
   "devDependencies": {
     "@electron-toolkit/utils": "^3.0.0",
+    "@electron/fuses": "^1.8.0",
     "@types/better-sqlite3": "^7.6.11",
     "@types/node": "^22.9.0",
     "@types/react": "^18.3.12",
@@ -64,6 +66,7 @@
     "electron-builder": "^25.1.8",
     "electron-vite": "^2.3.0",
     "eslint": "^9.14.0",
+    "javascript-obfuscator": "^4.1.1",
     "postcss": "^8.4.49",
     "prettier": "^3.3.3",
     "tailwindcss": "^3.4.15",

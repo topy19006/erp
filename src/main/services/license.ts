@@ -1,9 +1,16 @@
-import { createHash, verify } from 'crypto'
+import { verify } from 'crypto'
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'fs'
 import { dirname } from 'path'
-import os from 'os'
 import type { LicenseStatus } from '@shared/contracts'
 import { DEFAULT_GRACE_PERIOD_DAYS } from '@shared/constants'
+import { getMachineFingerprint, isSameMachine } from './machineFingerprint'
+
+/**
+ * بصمة الجهاز بقت مركّبة (لوحة + هارد + ماك) وفيها تسامح قطعة واحدة،
+ * والكود كله في `machineFingerprint.ts`. بنعيد تصديرها من هنا عشان أي كود
+ * قديم بيستوردها من الملف ده يفضل شغال.
+ */
+export { getMachineFingerprint } from './machineFingerprint'
 
 /**
  * Embedded Ed25519 public key (SPKI PEM).
@@ -25,33 +32,6 @@ export interface LicensePayload {
 export interface SignedLicenseFile {
   payload: LicensePayload
   signatureBase64: string
-}
-
-export function getMachineFingerprint(): string {
-  const cpus = os.cpus()
-  const cpuModel = cpus[0]?.model ?? 'unknown-cpu'
-  const nets = os.networkInterfaces()
-  const macs: string[] = []
-  for (const list of Object.values(nets)) {
-    if (!list) continue
-    for (const iface of list) {
-      if (!iface.internal && iface.mac && iface.mac !== '00:00:00:00:00:00') {
-        macs.push(iface.mac.toLowerCase())
-      }
-    }
-  }
-  macs.sort()
-
-  const raw = [
-    os.platform(),
-    os.arch(),
-    os.hostname(),
-    cpuModel,
-    macs[0] ?? 'no-nic'
-  ].join('|')
-
-  const hex = createHash('sha256').update(raw).digest('hex').toUpperCase()
-  return `ALLAM-${hex.slice(0, 4)}-${hex.slice(4, 8)}-${hex.slice(8, 12)}-${hex.slice(12, 16)}`
 }
 
 export function canonicalLicensePayload(payload: LicensePayload): string {
@@ -137,7 +117,10 @@ export function verifyLicenseContent(
     }
   }
 
-  if (payload.machineFingerprint !== machineFingerprint) {
+  // تسامح قطعة واحدة: البصمة المركّبة بتعتبر نفس الجهاز لو قطعتين على الأقل
+  // من التلاتة (لوحة/هارد/ماك) لسه مطابقين. البصمة القديمة (قطعة واحدة) لسه
+  // بتتقارن بالمطابقة الكاملة زي الأول.
+  if (!isSameMachine(payload.machineFingerprint, machineFingerprint)) {
     return {
       status: 'hardware_mismatch',
       allowed: false,
