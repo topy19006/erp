@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, Archive, Eye, FileSpreadsheet, GitMerge, Plus } from 'lucide-react'
+import { AlertTriangle, Archive, Eye, GitMerge, Plus } from 'lucide-react'
 import { fromMoneyInt } from '@shared/money'
 import { Button } from '@renderer/components/ui/Button'
 import { Input, Select } from '@renderer/components/ui/FormControls'
@@ -200,9 +200,6 @@ export function CustomersPage() {
             <div className="mt-3 flex flex-wrap gap-2">
               <Button onClick={() => saveMut.mutate()} disabled={!name.trim() || saveMut.isPending}>
                 <Plus className="w-4 h-4 ml-1" />{t('parties.saveParty')}
-              </Button>
-              <Button variant="secondary" onClick={() => void window.api.exportPartiesToExcel()}>
-                <FileSpreadsheet className="w-4 h-4 ml-1" />{t('parties.exportExcel')}
               </Button>
             </div>
           </Section>

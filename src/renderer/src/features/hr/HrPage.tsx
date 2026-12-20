@@ -52,6 +52,21 @@ import { PageHeader } from '@renderer/components/ui/PageHeader'
 import { Tabs } from '@renderer/components/ui/Tabs'
 import { useToastStore } from '@renderer/components/ui/Toast'
 
+/** شهور بأسماء عربية وأرقام لاتينية (نفس باقي الشاشة). */
+const AR_MONTH = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { month: 'long', year: 'numeric' })
+
+function monthOptions(current: string): Array<{ value: string; label: string }> {
+  const out: Array<{ value: string; label: string }> = []
+  const base = new Date(`${current}-01T00:00:00`)
+  const anchor = Number.isNaN(base.getTime()) ? new Date() : base
+  for (let offset = 3; offset >= -18; offset -= 1) {
+    const d = new Date(anchor.getFullYear(), anchor.getMonth() - offset, 1)
+    const value = `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}`
+    out.push({ value, label: AR_MONTH.format(d) })
+  }
+  return out
+}
+
 type HrTab = 'analytics' | 'employees' | 'daily' | 'attendance' | 'leaves_loans' | 'payroll'
 type AdjDraft = { absentDays: string; advance: string; notes: string }
 type DailyDraft = {
@@ -807,12 +822,20 @@ export function HrPage() {
         subtitle={t('hr.subtitle')}
         actions={
           <>
-            <input
-              type="month"
+            {/* select بنص عربي بدل input type=month: المتصفح كان بيرسم اسم الشهر
+                بلغة النظام (December 2026) جوه واجهة عربية بالكامل. */}
+            <select
+              aria-label={t('hr.month')}
               value={month}
               onChange={(e) => handleMonthChange(e.target.value)}
               className="h-[var(--control-h)] px-3 rounded-full bg-surface border border-border-strong text-sm text-text tabular-nums outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
-            />
+            >
+              {monthOptions(month).map((opt) => (
+                <option key={opt.value} value={opt.value}>
+                  {opt.label}
+                </option>
+              ))}
+            </select>
             <Button
               variant="secondary"
               size="sm"

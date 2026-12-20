@@ -249,7 +249,12 @@ export function listProductionOrders(
               c.name AS customerName, po.department, po.status,
               po.start_date AS startDate, po.due_date AS dueDate, po.qty,
               po.estimated_cost_int AS estimatedCostInt, po.actual_cost_int AS actualCostInt,
-              po.selling_price_int AS sellingPriceInt, po.profit_int AS profitInt,
+              po.selling_price_int AS sellingPriceInt,
+              -- الربح بيتحسب من السعر ناقص التكلفة الفعلية (أو التقديرية لو الفعلية لسه فاضية)،
+              -- مش من العمود المخزّن: العمود ده بيفضل صفر للأوامر الجديدة وبيبقى قديم
+              -- لما التكلفة تتغير، فالأمر كان بيطلع «ربح ٠.٠٠» والتكلفة والسعر مختلفين.
+              (po.selling_price_int -
+                COALESCE(NULLIF(po.actual_cost_int, 0), po.estimated_cost_int)) AS profitInt,
               po.profit_margin_pct_int AS profitMarginPctInt,
               sod.garment_model AS garmentModel, sod.mode AS sewingMode
        FROM production_orders po
