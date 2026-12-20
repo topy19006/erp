@@ -10,6 +10,18 @@ import { getMonthEndCloseChecklist, lockPeriodWithChecklist, runYearEndClose } f
 import { getAccountingControlsReport, getBalanceSheet, getFullTrialBalance, getIncomeStatement, runAccountingIntegrityCheck } from '@main/modules/accounting/accStatements'
 import { exportFinancialStatementsPdf } from '@main/services/accPrintExport'
 import { createCreditNote, listCreditNotes, printCreditNoteToPdf } from '@main/modules/accounting/creditNotes'
+import {
+  autoMatchReconciliation,
+  getReconciliationSummary,
+  importBankStatement,
+  listBookCandidates,
+  listReconciliationLines,
+  listReconciliations,
+  matchStatementLine,
+  parseBankStatementFile,
+  postReconciliationAdjustment,
+  unmatchStatementLine
+} from '@main/modules/accounting/bankReconciliation'
 import { getCompanyBranding } from '@main/modules/system/service'
 import { createAndIssueInvoice, createManualJournal, getAccountLedger, getAccountingSummary, getTrialBalance, listAccounts, listInvoices, listJournalEntryLines, listJournalEntries, printInvoiceToPdf, recordInvoicePayment, reverseInvoice } from '@main/modules/accounting/service'
 import { AccCreateChequeInputSchema, AccCreateVoucherInputSchema, AccRegisterAssetInputSchema, AccTransitionChequeInputSchema } from '../schemas/legacy'
@@ -80,6 +92,46 @@ const AccountingListJournalLinesInput = z.object({ journalEntryId: z.number().in
 
 /** مخطط تحقق لأمر AccountingGetLedgerInput */
 const AccountingGetLedgerInput = z.object({ accountId: z.number().int().positive() })
+
+/** مخطط تحقق لأمر AccBankImportInput */
+const AccBankImportInput = z.object({
+  bankAccountCode: z.string().min(1).max(24),
+  periodFrom: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  periodTo: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  statementOpeningEgp: z.number().min(-1_000_000_000).max(1_000_000_000),
+  statementClosingEgp: z.number().min(-1_000_000_000).max(1_000_000_000),
+  fileName: z.string().max(260).optional(),
+  rows: z
+    .array(
+      z.object({
+        txDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+        description: z.string().max(500).default(''),
+        reference: z.string().max(200).default(''),
+        amountEgp: z.number().min(-1_000_000_000).max(1_000_000_000)
+      })
+    )
+    .min(1)
+    .max(20000)
+})
+
+/** مخطط تحقق لأمر AccBankDetailInput */
+const AccBankDetailInput = z.object({ reconciliationId: z.number().int().positive() })
+
+/** مخطط تحقق لأمر AccBankLineInput */
+const AccBankLineInput = z.object({ lineId: z.number().int().positive() })
+
+/** مخطط تحقق لأمر AccBankMatchInput */
+const AccBankMatchInput = z.object({
+  lineId: z.number().int().positive(),
+  journalEntryId: z.number().int().positive()
+})
+
+/** مخطط تحقق لأمر AccBankAdjustmentInput */
+const AccBankAdjustmentInput = z.object({
+  lineId: z.number().int().positive(),
+  accountCode: z.string().min(2).max(24),
+  description: z.string().max(300).default('')
+})
 
 /** أوامر accounting. الصلاحية والتحقق مفروضان مركزياً من السجل. */
 export function accountingHandlers(): IpcHandlerDef[] {
@@ -403,6 +455,71 @@ export function accountingHandlers(): IpcHandlerDef[] {
       handler: ({ ctx }) => {
         return getAccountingSummary(ctx.sqlite)
       }
+    }),
+    // ---- المطابقة البنكية ----
+    query({
+      channel: 'acc:bank-pick-statement',
+      handler: async ({ ctx }) => {
+        const win = ctx.getMainWindow()
+        const picked = await dialog.showOpenDialog(win ?? undefined!, {
+          title: 'اختر كشف حساب البنك',
+          filters: [{ name: 'كشف حساب', extensions: ['csv', 'xlsx', 'xlsm'] }],
+          properties: ['openFile']
+        })
+        if (picked.canceled || !picked.filePaths[0]) return null
+        const filePath = picked.filePaths[0]
+        const parsed = await parseBankStatementFile(filePath)
+        return {
+          filePath,
+          fileName: filePath.split(/[\\/]/).pop() ?? '',
+          rows: parsed.rows,
+          skipped: parsed.skipped
+        }
+      }
+    }),
+    command({
+      channel: 'acc:bank-import-statement',
+      input: AccBankImportInput,
+      handler: ({ ctx, session, input }) =>
+        importBankStatement(ctx.sqlite, session.userId, session.role, input)
+    }),
+    query({
+      channel: 'acc:bank-list-reconciliations',
+      handler: ({ ctx }) => listReconciliations(ctx.sqlite)
+    }),
+    command({
+      channel: 'acc:bank-reconciliation-detail',
+      input: AccBankDetailInput,
+      handler: ({ ctx, input }) => ({
+        summary: getReconciliationSummary(ctx.sqlite, input.reconciliationId),
+        lines: listReconciliationLines(ctx.sqlite, input.reconciliationId),
+        candidates: listBookCandidates(ctx.sqlite, input.reconciliationId)
+      })
+    }),
+    command({
+      channel: 'acc:bank-auto-match',
+      input: AccBankDetailInput,
+      handler: ({ ctx, input }) => autoMatchReconciliation(ctx.sqlite, input.reconciliationId)
+    }),
+    command({
+      channel: 'acc:bank-match-line',
+      input: AccBankMatchInput,
+      handler: ({ ctx, session, input }) => {
+        matchStatementLine(ctx.sqlite, session.userId, session.role, input.lineId, input.journalEntryId)
+      }
+    }),
+    command({
+      channel: 'acc:bank-unmatch-line',
+      input: AccBankLineInput,
+      handler: ({ ctx, session, input }) => {
+        unmatchStatementLine(ctx.sqlite, session.userId, session.role, input.lineId)
+      }
+    }),
+    command({
+      channel: 'acc:bank-post-adjustment',
+      input: AccBankAdjustmentInput,
+      handler: ({ ctx, session, input }) =>
+        postReconciliationAdjustment(ctx.sqlite, session.userId, session.role, input)
     }),
   ]
 }

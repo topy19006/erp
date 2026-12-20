@@ -204,6 +204,15 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'acc:integrity-check': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
   'acc:controls-report': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
   'acc:export-statements-pdf': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  // المطابقة البنكية
+  'acc:bank-pick-statement': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'acc:bank-import-statement': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'acc:bank-list-reconciliations': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'acc:bank-reconciliation-detail': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'acc:bank-auto-match': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'acc:bank-match-line': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'acc:bank-unmatch-line': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'acc:bank-post-adjustment': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
 
   // المصروفات
   'expenses:list-v2': { kind: 'permission', module: 'expenses', action: 'view' },

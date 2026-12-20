@@ -3139,6 +3139,35 @@ export interface IpcApi {
   getMonthEndCloseChecklist: (periodId: number) => Promise<ReturnType<typeof import('@main/modules/accounting/accClosing').getMonthEndCloseChecklist>>
   lockPeriodWithChecklist: (periodId: number) => Promise<void>
   runYearEndClose: (yearCode: number) => Promise<ReturnType<typeof import('@main/modules/accounting/accClosing').runYearEndClose>>
+  pickBankStatementFile: () => Promise<{
+    filePath: string
+    fileName: string
+    rows: Array<{ txDate: string; description: string; reference: string; amountEgp: number }>
+    skipped: Array<{ line: number; reason: string }>
+  } | null>
+  importBankStatement: (input: {
+    bankAccountCode: string
+    periodFrom: string
+    periodTo: string
+    statementOpeningEgp: number
+    statementClosingEgp: number
+    fileName?: string
+    rows: Array<{ txDate: string; description: string; reference: string; amountEgp: number }>
+  }) => Promise<{ reconciliationId: number; matched: number; remaining: number }>
+  listBankReconciliations: () => Promise<ReturnType<typeof import('@main/modules/accounting/bankReconciliation').listReconciliations>>
+  getBankReconciliationDetail: (reconciliationId: number) => Promise<{
+    summary: ReturnType<typeof import('@main/modules/accounting/bankReconciliation').getReconciliationSummary>
+    lines: ReturnType<typeof import('@main/modules/accounting/bankReconciliation').listReconciliationLines>
+    candidates: ReturnType<typeof import('@main/modules/accounting/bankReconciliation').listBookCandidates>
+  }>
+  autoMatchBankReconciliation: (reconciliationId: number) => Promise<{ matched: number; remaining: number }>
+  matchBankStatementLine: (lineId: number, journalEntryId: number) => Promise<void>
+  unmatchBankStatementLine: (lineId: number) => Promise<void>
+  postBankReconciliationAdjustment: (input: {
+    lineId: number
+    accountCode: string
+    description: string
+  }) => Promise<{ entryId: number; entryNumber: string }>
   getFullTrialBalance: (fromDate: string, toDate: string) => Promise<ReturnType<typeof import('@main/modules/accounting/accStatements').getFullTrialBalance>>
   getIncomeStatement: (fromDate: string, toDate: string, opts?: { department?: string; includeElimination?: boolean }) => Promise<ReturnType<typeof import('@main/modules/accounting/accStatements').getIncomeStatement>>
   getBalanceSheet: (asOfDate: string) => Promise<ReturnType<typeof import('@main/modules/accounting/accStatements').getBalanceSheet>>
