@@ -76,7 +76,11 @@ export function ProfitBreakEvenCard({
           min="0"
           step="0.01"
           placeholder={t('costing.materialCostPlaceholder')}
-          value={materialCostTotalEgp === null ? '' : String(materialCostTotalEgp)}
+          value={
+            materialCostTotalEgp === null
+              ? ''
+              : String(Math.round(materialCostTotalEgp * 100) / 100)
+          }
           onChange={(e) => {
             const raw = e.target.value.trim()
             onMaterialCostChange(raw === '' ? null : Math.max(0, Number(raw) || 0))
