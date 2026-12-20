@@ -151,7 +151,7 @@ function registerIpc() {
       issuedAt: built.issuedAt,
       expiresAt: built.expiresAt,
       days: built.days,
-      perpetual: built.days === core.PERPETUAL_DAYS
+      perpetual: built.perpetual === true
     }
   })
 

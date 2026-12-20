@@ -12,8 +12,14 @@ const crypto = require('crypto')
 /** نفس القيمة الافتراضية في src/shared/constants.ts */
 const DEFAULT_GRACE_PERIOD_DAYS = 7
 
-/** 100 سنة — الترخيص «الدائم» في البرنامج تاريخ بعيد، مفيش علم منفصل للدائم. */
-const PERPETUAL_DAYS = 36500
+/**
+ * «دائم» = تاريخ انتهاء ثابت بعيد، بنفس القيمة اللي بيستخدمها المسار السحابي.
+ * البرنامج مابيفرقش بين دائم وسنوي — كل ترخيص ليه تاريخ انتهاء.
+ */
+const PERPETUAL_EXPIRES_AT = '2099-12-31'
+
+/** أقصى مدة مسموحة بالسنوات العادية (100 سنة) — للترخيص السنوي مش الدائم. */
+const MAX_DAYS = 36500
 
 /** بصمة المفتاح العام المدمج حاليًا في src/main/services/license.ts (SHA-256 لـ SPKI DER). */
 const EMBEDDED_PUBLIC_KEY_FINGERPRINT =
@@ -72,11 +78,10 @@ function isValidFingerprint(normalized) {
   return FINGERPRINT_PATTERN.test(normalized)
 }
 
-function resolveDays(mode, days) {
-  if (mode === 'perpetual') return PERPETUAL_DAYS
+function resolveDays(days) {
   const n = Number(days)
   if (!Number.isInteger(n) || n < 1) throw new Error('عدد الأيام لازم يكون رقم صحيح 1 أو أكتر')
-  if (n > PERPETUAL_DAYS) throw new Error('عدد الأيام كبير أوي — الحد الأقصى ' + PERPETUAL_DAYS)
+  if (n > MAX_DAYS) throw new Error('عدد الأيام كبير أوي — الحد الأقصى ' + MAX_DAYS)
   return n
 }
 
@@ -101,13 +106,15 @@ function buildLicense(options) {
     throw new Error('أيام السماح لازم تكون رقم صحيح من 0 إلى 365')
   }
 
-  const totalDays = resolveDays(mode === 'perpetual' ? 'perpetual' : 'days', days)
+  const isPerpetual = mode === 'perpetual'
+  const totalDays = isPerpetual ? null : resolveDays(days)
   const issuedAtDate = now instanceof Date ? now : new Date()
 
-  // نفس حساب scripts/sign-license.ts بالحرف
+  // نفس حساب scripts/sign-license.ts بالحرف — غير «دائم»: تاريخه ثابت 2099-12-31
   const issuedAt = issuedAtDate.toISOString().slice(0, 10)
-  const expires = new Date(issuedAtDate.getTime() + totalDays * 24 * 60 * 60 * 1000)
-  const expiresAt = expires.toISOString().slice(0, 10)
+  const expiresAt = isPerpetual
+    ? PERPETUAL_EXPIRES_AT
+    : new Date(issuedAtDate.getTime() + totalDays * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
 
   const payload = {
     customerName: name,
@@ -140,7 +147,8 @@ function buildLicense(options) {
     signatureBase64,
     issuedAt,
     expiresAt,
-    days: totalDays
+    days: totalDays,
+    perpetual: isPerpetual
   }
 }
 
@@ -151,7 +159,7 @@ function defaultFileName(machineFingerprint) {
 
 module.exports = {
   DEFAULT_GRACE_PERIOD_DAYS,
-  PERPETUAL_DAYS,
+  PERPETUAL_EXPIRES_AT,
   EMBEDDED_PUBLIC_KEY_FINGERPRINT,
   FINGERPRINT_PATTERN,
   canonicalLicensePayload,

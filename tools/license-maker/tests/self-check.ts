@@ -75,11 +75,11 @@ const perpetual = core.buildLicense({
   mode: 'perpetual',
   graceDays: 0
 })
-const years = Number(perpetual.expiresAt.slice(0, 4)) - Number(perpetual.issuedAt.slice(0, 4))
-check('الترخيص الدائم ≈ 100 سنة', years >= 99 && years <= 100, {
+check('الترخيص الدائم = 2099-12-31', perpetual.payload.expiresAt === '2099-12-31', {
   issuedAt: perpetual.issuedAt,
   expiresAt: perpetual.expiresAt
 })
+check('الترخيص الدائم متسجل كدائم', perpetual.perpetual === true && perpetual.days === null)
 check(
   'أيام السماح صفر بتتكتب صفر',
   JSON.parse(perpetual.json).payload.graceDays === 0 && perpetual.json.includes('"graceDays": 0')

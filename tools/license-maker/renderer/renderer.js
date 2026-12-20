@@ -2,7 +2,7 @@
 const api = window.licenseMaker
 const $ = (id) => document.getElementById(id)
 
-const PERPETUAL_DAYS = 36500
+const PERPETUAL_EXPIRES_AT = '2099-12-31'
 const FINGERPRINT_PATTERN = /^ALLAM-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/
 
 let mode = 'days'
@@ -78,12 +78,16 @@ function readNumber(id) {
 }
 
 function currentDays() {
-  return mode === 'perpetual' ? PERPETUAL_DAYS : readNumber('days')
+  return readNumber('days')
 }
 
 function updatePreview() {
-  const days = currentDays()
   const preview = $('expiryPreview')
+  if (mode === 'perpetual') {
+    preview.innerHTML = 'دائم — تاريخ الانتهاء في الملف: <span class="date-ltr">' + PERPETUAL_EXPIRES_AT + '</span>'
+    return
+  }
+  const days = currentDays()
   if (!Number.isFinite(days) || days < 1) {
     preview.textContent = 'تاريخ الانتهاء: —'
     return
@@ -91,9 +95,7 @@ function updatePreview() {
   const expires = new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString().slice(0, 10)
   const dateSpan = '<span class="date-ltr">' + expires + '</span>'
   preview.innerHTML =
-    mode === 'perpetual'
-      ? 'دائم — تاريخ الانتهاء في الملف: ' + dateSpan
-      : 'تاريخ الانتهاء: ' + dateSpan + ' (وبعده ' + (readNumber('grace') || 0) + ' يوم سماح)'
+    'تاريخ الانتهاء: ' + dateSpan + ' (وبعده ' + (readNumber('grace') || 0) + ' يوم سماح)'
 }
 
 function setMode(next) {
@@ -143,8 +145,10 @@ async function generate() {
     )
   }
 
-  const days = currentDays()
-  if (!Number.isFinite(days) || days < 1) return fail('عدد الأيام لازم يكون رقم صحيح 1 أو أكتر.', 'days')
+  const days = mode === 'perpetual' ? null : currentDays()
+  if (mode !== 'perpetual' && (!Number.isFinite(days) || days < 1)) {
+    return fail('عدد الأيام لازم يكون رقم صحيح 1 أو أكتر.', 'days')
+  }
 
   const graceDays = readNumber('grace')
   if (!Number.isFinite(graceDays) || graceDays < 0 || graceDays > 365) {
