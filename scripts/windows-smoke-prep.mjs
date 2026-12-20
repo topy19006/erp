@@ -5,7 +5,7 @@
  *
  *   node scripts/windows-smoke-prep.mjs <user-data-dir>
  */
-import { existsSync, readdirSync, rmSync } from 'fs'
+import { existsSync, readdirSync, rmSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import Database from 'better-sqlite3'
 
@@ -31,6 +31,23 @@ try {
   console.log(JSON.stringify({ ok: true, dbPath, license_trial_days: row?.value ?? null }))
 } finally {
   db.close()
+}
+
+// إعداد الشبكة: البرنامج بيعرض شاشة «أول تشغيل» طول ما network.json مش موجود،
+// وبعدها ما بيسألش عن الترخيص أصلاً. بنكتبه على وضع «جهاز واحد» عشان نوصل
+// لشاشة الترخيص على طول.
+const networkPath = join(userDataDir, 'network.json')
+if (!existsSync(networkPath)) {
+  writeFileSync(
+    networkPath,
+    JSON.stringify(
+      { mode: 'local', serverUrl: '', port: 47825, host: '0.0.0.0', token: '', deviceName: '' },
+      null,
+      2
+    ),
+    'utf8'
+  )
+  console.log(`wrote ${networkPath} (mode=local)`)
 }
 
 // آثار التجربة بتتشال عشان مايبقاش فيه مسار تاني يفتح البرنامج.
