@@ -838,17 +838,21 @@ describe('كتالوج الخطط العام GET /plans', () => {
       plans: Array<{ key: string; name_ar: string; days: number | null; price: number }>
     }
     expect(body.plans).toHaveLength(5)
-    const byKey = Object.fromEntries(body.plans.map((plan) => [plan.key, plan]))
-    expect(byKey.daily.price).toBe(60)
-    expect(byKey.daily.days).toBe(1)
-    expect(byKey.monthly.price).toBe(600)
-    expect(byKey.monthly.days).toBe(30)
-    expect(byKey.quarterly.price).toBe(1500)
-    expect(byKey.quarterly.days).toBe(90)
-    expect(byKey.yearly.price).toBe(4800)
-    expect(byKey.yearly.days).toBe(365)
-    expect(byKey.perpetual.price).toBe(12000)
-    expect(byKey.perpetual.days).toBeNull()
+    const plan = (key: string): { days: number | null; price: number } => {
+      const found = body.plans.find((item) => item.key === key)
+      expect(found).toBeTruthy()
+      return found as { days: number | null; price: number }
+    }
+    expect(plan('daily').price).toBe(60)
+    expect(plan('daily').days).toBe(1)
+    expect(plan('monthly').price).toBe(600)
+    expect(plan('monthly').days).toBe(30)
+    expect(plan('quarterly').price).toBe(1500)
+    expect(plan('quarterly').days).toBe(90)
+    expect(plan('yearly').price).toBe(4800)
+    expect(plan('yearly').days).toBe(365)
+    expect(plan('perpetual').price).toBe(12000)
+    expect(plan('perpetual').days).toBeNull()
   })
 
   it('بيرد على OPTIONS بترويسات CORS عشان المتصفح', async () => {
