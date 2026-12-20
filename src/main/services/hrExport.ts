@@ -400,7 +400,7 @@ export async function exportPaySlipToPdf(slip: PaySlipData, filePath: string): P
   <div class="box">
     <div class="head">
       ${PRINT_LOGO_HTML}
-    <div class="brand">قسيمة راتب (Pay Slip)</div>
+    <div class="brand">قسيمة راتب</div>
       <div>الشهر: <strong><span dir="ltr">${escapeHtml(slip.month)}</span></strong></div>
     </div>
     <div class="meta">
@@ -424,11 +424,7 @@ export async function exportPaySlipToPdf(slip: PaySlipData, filePath: string): P
                <tr><td>ضريبة كسب العمل</td><td>${escapeHtml(fmt(slip.incomeTaxInt))}</td></tr>`
             : ''
         }
-        ${
-          (slip.employerInsuranceInt ?? 0) > 0
-            ? `<tr><td>تأمينات اجتماعية — حصة صاحب العمل (على الشركة، مش على الراتب)</td><td>${escapeHtml(fmt(slip.employerInsuranceInt))}</td></tr>`
-            : ''
-        }
+
         <tr class="net"><td>صافي الراتب المستحق</td><td>${escapeHtml(fmt(slip.netPayInt))}</td></tr>
       </tbody>
     </table>
