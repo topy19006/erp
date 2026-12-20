@@ -1171,6 +1171,7 @@ export const ar = {
       draft: 'مسودة',
       sent: 'مُرسل',
       accepted: 'مقبول',
+      converted: 'محوّل لأمر',
       rejected: 'مرفوض'
     },
     invoiceNumber: 'فاتورة الأمر',
