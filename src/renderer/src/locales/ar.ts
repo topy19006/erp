@@ -2235,6 +2235,8 @@ export const ar = {
     overtimePay: 'الإضافي',
     deductions: 'الخصومات',
     netPay: 'صافي المستحق (ج.م)',
+    employeeInsurance: 'تأمينات العامل',
+    incomeTax: 'ضريبة المرتب',
     savedOk: 'تم حفظ بيانات الموظف بنجاح',
     payrollGeneratedOk: 'تم احتساب وحفظ كشف الرواتب بنجاح',
     payTypes: {

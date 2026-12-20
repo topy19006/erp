@@ -715,6 +715,32 @@ export function HrPage() {
         }
       },
       {
+        accessorKey: 'employeeInsuranceInt',
+        header: () => t('hr.employeeInsurance'),
+        meta: { align: 'numeric' },
+        cell: (c) => {
+          const v = c.getValue() as number | null | undefined
+          return v === null || v === undefined ? (
+            <span className="text-text-subtle text-xs">{t('dashboard.hiddenByRole')}</span>
+          ) : (
+            <span className="text-danger">{formatMoney(v)}</span>
+          )
+        }
+      },
+      {
+        accessorKey: 'incomeTaxInt',
+        header: () => t('hr.incomeTax'),
+        meta: { align: 'numeric' },
+        cell: (c) => {
+          const v = c.getValue() as number | null | undefined
+          return v === null || v === undefined ? (
+            <span className="text-text-subtle text-xs">{t('dashboard.hiddenByRole')}</span>
+          ) : (
+            <span className="text-danger">{formatMoney(v)}</span>
+          )
+        }
+      },
+      {
         accessorKey: 'netPayInt',
         header: () => t('hr.netPay'),
         meta: { align: 'numeric' },
