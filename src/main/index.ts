@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, session } from 'electron'
 import log from 'electron-log'
 import { join } from 'path'
-import { mkdirSync } from 'fs'
+import { existsSync, mkdirSync, readFileSync } from 'fs'
 // Inline `is.dev` to avoid @electron-toolkit/utils being bundled inline
 // (which causes "Cannot read isPackaged of undefined" when ELECTRON_RUN_AS_NODE is set)
 const is = { dev: !app.isPackaged }
@@ -22,6 +22,8 @@ import { registerIpcHandlers } from './ipc/handlers'
 import { readNetworkConfig, type NetworkConfig } from './network/config'
 import { startNetworkServer, type NetworkServerHandle } from './network/server'
 import { createNetworkClient } from './network/client'
+import { configureMachineIdentity, warmMachineFingerprint } from './services/machineFingerprint'
+import { defaultTrialStorages, openTrialState } from './services/trialGuard'
 import { allIpcHandlers } from './ipc/handlers/index'
 
 // Rotating local log file (5 MB max per file)
@@ -85,6 +87,36 @@ function createMainWindow(): BrowserWindow {
   return win
 }
 
+/**
+ * هل الجهاز ده عليه ترخيص أو تجربة اتكتبت بالبصمة القديمة (قطعة واحدة)؟
+ * لو أيوه، بنتبنّى البصمة القديمة كهوية الجهاز عشان ملف الترخيص وبيانات
+ * التجربة يفضلوا صالحين بعد التحديث بدل ما يتقفلوا كأنهم تلاعب.
+ */
+function hasLegacyIdentity(
+  legacyFingerprint: string,
+  licensePath: string,
+  userDataDir: string
+): boolean {
+  try {
+    if (existsSync(licensePath)) {
+      const parsed = JSON.parse(readFileSync(licensePath, 'utf8')) as {
+        payload?: { machineFingerprint?: string }
+      }
+      if (parsed?.payload?.machineFingerprint === legacyFingerprint) return true
+    }
+  } catch {
+    // ملف ترخيص تالف — مش دليل على نسخة قديمة
+  }
+  try {
+    return defaultTrialStorages(userDataDir).some((storage) => {
+      const raw = storage.read()
+      return raw ? openTrialState(raw, legacyFingerprint) !== null : false
+    })
+  } catch {
+    return false
+  }
+}
+
 app.setAppUserModelId(APP_ID)
 
 app.on('second-instance', () => {
@@ -124,6 +156,17 @@ app.whenReady().then(async () => {
 
     const dbPath = join(dataDir, 'allam.db')
     const licensePath = join(userDataDir, 'license.lic')
+
+    // هوية الجهاز: بصمة مركّبة (لوحة + هارد + ماك) بتتثبت في machine-id.json عشان
+    // تغيير قطعة واحدة ما يقفلش الترخيص على العميل. الأجهزة اللي اشتغلت بنسخة
+    // قديمة (بصمة قطعة واحدة) بتتبنّى بصمتها القديمة بدل ما تتقفل بعد التحديث.
+    configureMachineIdentity({
+      anchorPath: join(userDataDir, 'machine-id.json'),
+      legacyProbe: (legacyFingerprint) =>
+        hasLegacyIdentity(legacyFingerprint, licensePath, userDataDir)
+    })
+    // قراءة السيريالات في الخلفية — أول طلب ترخيص بيوصل بعد فتح النافذة
+    warmMachineFingerprint()
 
     // وضع الشبكة (حل 29): محلي افتراضياً — نفس السلوك القديم بالحرف.
     networkConfig = readNetworkConfig(userDataDir)

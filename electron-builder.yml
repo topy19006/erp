@@ -4,6 +4,9 @@ copyright: Copyright © 2026 ALLAM
 directories:
   buildResources: build
   output: release
+# قلب أقفال Electron بعد التغليف (RunAsNode/NODE_OPTIONS/--inspect مقفولين،
+# asar integrity و OnlyLoadAppFromAsar مفتوحين). لو أي قفل مش اتقلب البناء بيفشل.
+afterPack: scripts/after-pack-fuses.cjs
 files:
   - out/**/*
   - package.json
