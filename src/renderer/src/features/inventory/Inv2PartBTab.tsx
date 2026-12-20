@@ -258,7 +258,7 @@ export function Inv2PartBTab({
         {cardQ.data && (
           <table className="w-full text-xs text-right border-collapse">
             <thead>
-              <tr className="border-b text-text-muted">
+              <tr className="sys-thead">
                 <th className="p-2">{t('inventory.inv2ColDate')}</th>
                 <th className="p-2">{t('inventory.inv2ColMovement')}</th>
                 <th className="p-2">{t('inventory.inv2ColDocument')}</th>
@@ -344,7 +344,7 @@ export function Inv2PartBTab({
         {repQ.data && (
           <table className="w-full text-xs text-right border-collapse">
             <thead>
-              <tr className="border-b text-text-muted">
+              <tr className="sys-thead">
                 {repQ.data.columns.map((c) => (
                   <th key={c.key} className="p-2">{c.label}</th>
                 ))}

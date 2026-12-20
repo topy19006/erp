@@ -99,7 +99,7 @@ export function AccCreditNotesTab() {
             description={t('accounting.noCreditNotesDesc')}
           />
         ) : (
-          <div className="overflow-x-auto">
+          <div className="sys-table-wrap">
             <table className="w-full text-sm">
               <thead>
                 <tr className="text-text-muted text-xs">

@@ -1173,7 +1173,7 @@ function EfficiencyTab(): JSX.Element {
       </Section>
 
       <Section title={t('floor.efficiency.report')} description={t('floor.efficiency.reportHint')}>
-        <div className="overflow-x-auto">
+        <div className="sys-table-wrap">
           <table className="w-full text-[12px]">
             <thead className="bg-surface-muted text-text-muted">
               <tr>

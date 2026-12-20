@@ -1014,7 +1014,7 @@ export function HrPage() {
             <div className="sys-card overflow-x-auto">
               <table className="w-full text-right border-collapse">
                 <thead className="bg-surface-subtle">
-                  <tr className="text-text-muted text-xs font-semibold border-b border-border">
+                  <tr className="sys-thead bg-surface-subtle">
                     <th className="py-[var(--cell-py)] px-[var(--cell-px)]">{t('hr.fullName')}</th>
                     <th className="py-[var(--cell-py)] px-[var(--cell-px)]">{t('hr.attendanceStatus')}</th>
                     <th className="py-[var(--cell-py)] px-[var(--cell-px)]">{t('hr.checkIn')}</th>
@@ -1193,7 +1193,7 @@ export function HrPage() {
             <div className="sys-card overflow-x-auto">
               <table className="w-full text-right border-collapse">
                 <thead className="bg-surface-subtle">
-                  <tr className="text-text-muted text-xs font-semibold border-b border-border">
+                  <tr className="sys-thead bg-surface-subtle">
                     <th className="py-[var(--cell-py)] px-[var(--cell-px)]">
                       {t('hr.fullName')}
                     </th>

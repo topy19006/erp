@@ -294,7 +294,7 @@ export function SewingShopFloorPanel() {
           <div className="overflow-x-auto mb-4">
             <table className="w-full text-right border-collapse text-xs">
               <thead>
-                <tr className="border-b border-border text-text-muted">
+                <tr className="sys-thead">
                   <th className="py-2 px-3">{t('common.status')}</th>
                   <th className="py-2 px-3">{t('sewing.stageIn')}</th>
                   <th className="py-2 px-3">{t('sewing.stageGood')}</th>

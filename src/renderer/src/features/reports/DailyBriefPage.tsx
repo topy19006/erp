@@ -122,10 +122,10 @@ export function DailyBriefPage() {
           </div>
 
           <Section title={t('brief.ordersToday')}>
-            <div className="overflow-x-auto text-xs">
+            <div className="sys-table-wrap">
               <table className="w-full text-right border-collapse">
                 <thead>
-                  <tr className="border-b border-border text-text-muted">
+                  <tr className="sys-thead">
                     <th className="py-2 px-3">{t('brief.orderNumber')}</th>
                     <th className="py-2 px-3">{t('brief.customer')}</th>
                     <th className="py-2 px-3">{t('brief.department')}</th>
@@ -160,10 +160,10 @@ export function DailyBriefPage() {
           </Section>
 
           <Section title={t('brief.collectedToday')} description={t('brief.collectedHint')}>
-            <div className="overflow-x-auto text-xs">
+            <div className="sys-table-wrap">
               <table className="w-full text-right border-collapse">
                 <thead>
-                  <tr className="border-b border-border text-text-muted">
+                  <tr className="sys-thead">
                     <th className="py-2 px-3">{t('brief.source')}</th>
                     <th className="py-2 px-3">{t('brief.count')}</th>
                     <th className="py-2 px-3">{t('brief.amount')}</th>
@@ -192,10 +192,10 @@ export function DailyBriefPage() {
           </Section>
 
           <Section title={t('brief.overdue')}>
-            <div className="overflow-x-auto text-xs">
+            <div className="sys-table-wrap">
               <table className="w-full text-right border-collapse">
                 <thead>
-                  <tr className="border-b border-border text-text-muted">
+                  <tr className="sys-thead">
                     <th className="py-2 px-3">{t('brief.orderNumber')}</th>
                     <th className="py-2 px-3">{t('brief.customer')}</th>
                     <th className="py-2 px-3">{t('brief.dueDate')}</th>
@@ -224,10 +224,10 @@ export function DailyBriefPage() {
               </table>
             </div>
             {brief.overdueInvoices.length > 0 ? (
-              <div className="overflow-x-auto text-xs mt-space-sm">
+              <div className="sys-table-wrap mt-space-sm">
                 <table className="w-full text-right border-collapse">
                   <thead>
-                    <tr className="border-b border-border text-text-muted">
+                    <tr className="sys-thead">
                       <th className="py-2 px-3">{t('brief.invoiceNumber')}</th>
                       <th className="py-2 px-3">{t('brief.customer')}</th>
                       <th className="py-2 px-3">{t('brief.dueDate')}</th>
