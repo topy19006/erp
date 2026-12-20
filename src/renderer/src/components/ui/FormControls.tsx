@@ -30,16 +30,18 @@ function FieldWrapper({
   children: React.ReactNode
 }) {
   return (
-    <div className="flex flex-col gap-1">
+    <div className="flex flex-col gap-1.5">
       {label && (
-        <label htmlFor={id} className="text-xs font-semibold text-text-muted">
+        <label htmlFor={id} className="text-[12.5px] font-semibold text-text-muted">
           {label}
           {required && <span className="text-danger mr-0.5">*</span>}
         </label>
       )}
       {children}
-      {error && <span className="text-xs text-danger">{error}</span>}
-      {!error && helperText && <span className="text-xs text-text-subtle">{helperText}</span>}
+      {error && <span className="text-[11.5px] text-danger">{error}</span>}
+      {!error && helperText && (
+        <span className="text-[11.5px] leading-relaxed text-text-subtle">{helperText}</span>
+      )}
     </div>
   )
 }
@@ -52,7 +54,7 @@ interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
 }
 
 const FIELD_CLASS =
-  'h-[var(--control-h)] px-space-sm rounded-xl bg-surface border text-sm text-text placeholder:text-text-subtle outline-none transition-all duration-fast focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:opacity-60 disabled:bg-surface-subtle tabular-nums'
+  'h-[var(--control-h)] px-space-sm rounded-[var(--radius-control)] bg-surface border text-sm text-text placeholder:text-text-subtle outline-none transition-all duration-fast focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:opacity-60 disabled:bg-surface-subtle tabular-nums'
 
 function fieldBorder(error?: string): string {
   return error ? 'border-danger focus:border-danger focus:ring-danger/20' : 'border-border-strong'
@@ -305,7 +307,7 @@ export const Select = forwardRef<HTMLSelectElement, SelectProps>(function Select
           required={required}
           aria-invalid={error ? true : undefined}
           {...props}
-          className={`w-full appearance-none h-[var(--control-h)] ps-space-sm pe-8 rounded-xl bg-surface border text-sm text-text outline-none transition-colors duration-fast focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:opacity-60 disabled:bg-surface-subtle ${
+          className={`w-full appearance-none h-[var(--control-h)] ps-space-sm pe-8 rounded-[var(--radius-control)] bg-surface border text-sm text-text outline-none transition-colors duration-fast focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:opacity-60 disabled:bg-surface-subtle ${
             error ? 'border-danger focus:border-danger focus:ring-danger/20' : 'border-border-strong'
           } ${className}`}
         >
@@ -353,7 +355,7 @@ export function RadixSelect({
       <RadixSelectPrimitive.Root value={value} onValueChange={onValueChange} disabled={disabled} dir="rtl">
         <RadixSelectPrimitive.Trigger
           id={id}
-          className={`h-[var(--control-h)] px-space-sm rounded-lg bg-surface border text-sm text-text inline-flex items-center justify-between gap-2 outline-none transition-colors duration-fast focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:opacity-60 ${
+          className={`h-[var(--control-h)] px-space-sm rounded-[var(--radius-control)] bg-surface border text-sm text-text inline-flex items-center justify-between gap-2 outline-none transition-colors duration-fast focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:opacity-60 ${
             error ? 'border-danger' : 'border-border-strong'
           }`}
         >
@@ -524,11 +526,11 @@ export function MoneyInput({
             }
           }}
           onBlur={() => setFocused(false)}
-          className={`w-full h-[var(--control-h)] ps-12 pe-space-sm rounded-xl bg-surface border text-sm text-text text-left outline-none transition-all duration-fast focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:opacity-60 disabled:bg-surface-subtle tabular-nums ${
+          className={`w-full h-[var(--control-h)] ps-12 pe-space-sm rounded-[var(--radius-control)] bg-surface border text-sm text-text text-left outline-none transition-all duration-fast focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:opacity-60 disabled:bg-surface-subtle tabular-nums ${
             error ? 'border-danger' : 'border-border-strong'
           }`}
         />
-        <span className="pointer-events-none absolute top-1/2 -translate-y-1/2 left-2.5 text-xs font-semibold text-text-subtle">
+        <span className="pointer-events-none absolute top-1/2 -translate-y-1/2 left-2.5 text-[11.5px] font-semibold text-text-subtle">
           {currency}
         </span>
       </div>
@@ -564,12 +566,12 @@ export function NumberInput({
           {...props}
           className={`w-full h-[var(--control-h)] px-space-sm ${
             unitSuffix ? 'pl-14' : ''
-          } rounded-xl bg-surface border text-sm text-text outline-none transition-all duration-fast focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:opacity-60 disabled:bg-surface-subtle tabular-nums ${
+          } rounded-[var(--radius-control)] bg-surface border text-sm text-text outline-none transition-all duration-fast focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:opacity-60 disabled:bg-surface-subtle tabular-nums ${
             error ? 'border-danger' : 'border-border-strong'
           } ${className}`}
         />
         {unitSuffix && (
-          <span className="pointer-events-none absolute top-1/2 -translate-y-1/2 left-2.5 text-xs font-semibold text-text-subtle">
+          <span className="pointer-events-none absolute top-1/2 -translate-y-1/2 left-2.5 text-[11.5px] font-semibold text-text-subtle">
             {unitSuffix}
           </span>
         )}

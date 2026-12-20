@@ -63,6 +63,29 @@ export function Section({
 
 export const Panel = Section
 
+/**
+ * شريط أدوات جوه الكارت: بحث وفلاتر على اليمين وأزرار على الشمال.
+ * نفس المسافات والارتفاعات في كل الشاشات.
+ */
+export function Toolbar({
+  start,
+  end,
+  children,
+  className = ''
+}: {
+  start?: ReactNode
+  end?: ReactNode
+  children?: ReactNode
+  className?: string
+}) {
+  return (
+    <div className={`sys-toolbar ${className}`}>
+      <div className="sys-toolbar-group">{start ?? children}</div>
+      {end && <div className="sys-toolbar-group justify-end">{end}</div>}
+    </div>
+  )
+}
+
 export interface StepItem {
   id: string
   label: string

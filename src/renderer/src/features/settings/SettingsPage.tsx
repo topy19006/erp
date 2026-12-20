@@ -31,6 +31,7 @@ import { RecycleBinTab } from './RecycleBinTab'
 import { ImportExcelTab } from './ImportExcelTab'
 import { ArchiveTab } from './ArchiveTab'
 import { SettingsCatalogPanel } from './SettingsCatalogPanel'
+import { SETTINGS_OWNED_ELSEWHERE } from './settingsCatalog'
 
 type SysTab = 'company' | 'settings' | 'backup_health' | 'recycle' | 'import' | 'archive' | 'audit' | 'approvals'
 
@@ -178,7 +179,11 @@ export function SettingsPage() {
 
   const [savingCompany, setSavingCompany] = useState(false)
 
-  const exampleCount = (settings.all ?? []).filter((s) => s.isExample).length
+  // العدد اللي على التاب لازم يساوي اللي في لوحة الحالة بالظبط، فبنستثني
+  // المفاتيح اللي بتتظبط من تابات تانية (هوية المنشأة، النسخ، المستندات).
+  const exampleCount = (settings.all ?? []).filter(
+    (s) => s.isExample && !SETTINGS_OWNED_ELSEWHERE.has(s.key)
+  ).length
 
   return (
     <div className="flex flex-col gap-6">
