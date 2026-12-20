@@ -12,6 +12,8 @@ import { Section } from '@renderer/components/ui/Layout'
 import { useToastStore } from '@renderer/components/ui/Toast'
 import { localIsoDate } from '@renderer/lib/format'
 
+const AR_MONTH = new Intl.DateTimeFormat('ar-EG-u-nu-latn', { month: 'long', year: 'numeric' })
+
 export function HrLeavesLoansTab({
   employees,
   month
@@ -298,7 +300,11 @@ export function HrLeavesLoansTab({
           </table>
         </Section>
 
-        <Section title={t('hr.bonusPenaltyTitle', { month })}>
+        <Section
+          title={t('hr.bonusPenaltyTitle', {
+            month: AR_MONTH.format(new Date(`${month}-01T00:00:00`))
+          })}
+        >
           <div className="grid grid-cols-2 md:grid-cols-4 gap-2 mb-3">
             <Select label={t('hr.employee')} value={bpEmpId || firstEmpId} onChange={(e) => setBpEmpId(Number(e.target.value))}>
               {employees.map((e) => (
