@@ -497,14 +497,15 @@ function RecipeEditor({
     }))
   )
 
-  const preview = useMemo<CostEngineResult>(() => {
+  const preview = useMemo<{ result: CostEngineResult | null; error: string | null }>(() => {
     const engineMaterials = materials.map((m) => ({
       materialId: m.id,
       name: m.nameAr,
       unit: m.unit as MaterialUnit,
       unitPriceEgp: m.unitPriceEgp
     }))
-    return computeRecipeCost(
+    try {
+      return { result: computeRecipeCost(
       {
         qty: 100,
         lines: lines.map((line) => ({
@@ -521,8 +522,12 @@ function RecipeEditor({
         marginPct: Number(form.marginPct) || 0,
         manualSellingPriceEgp: form.manualPrice === '' ? null : Number(form.manualPrice)
       },
-      engineMaterials
-    )
+        engineMaterials
+      ), error: null }
+    } catch (error) {
+      // هامش غير صالح (صفر أو 100% أو أكتر) بيرمي رسالة عربي — بنعرضها بدل ما الشاشة تقع.
+      return { result: null, error: error instanceof Error ? error.message : String(error) }
+    }
   }, [form, lines, materials])
 
   async function save() {
@@ -659,7 +664,7 @@ function RecipeEditor({
           <tbody>
             {lines.map((line, index) => {
               const material = materials.find((m) => m.id === line.materialId)
-              const lineResult = preview.lines.find((l) => l.materialId === line.materialId)
+              const lineResult = preview.result?.lines.find((l) => l.materialId === line.materialId)
               const units = material ? recipeUnitsFor(material.unit as MaterialUnit) : RECIPE_UNITS
               return (
                 <tr key={index} className="border-t border-border h-[34px]">
@@ -776,29 +781,34 @@ function RecipeEditor({
         </label>
       </div>
 
+      {preview.error ? (
+        <div className="mt-4 rounded-[var(--radius-control)] border border-danger/30 bg-danger-container px-3 py-2 text-[12px] text-on-danger-container">
+          {preview.error}
+        </div>
+      ) : null}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2 pt-4">
         <StatCard
           label={t('costing.unitCost')}
-          value={formatMoney(Math.round(preview.unitCostEgp * 10000))}
+          value={preview.result ? formatMoney(Math.round(preview.result.unitCostEgp * 10000)) : '—'}
           unit="ج"
           caption={t('costing.at100')}
         />
         <StatCard
           label={t('costing.unitSelling')}
-          value={formatMoney(Math.round(preview.unitSellingPriceEgp * 10000))}
+          value={preview.result ? formatMoney(Math.round(preview.result.unitSellingPriceEgp * 10000)) : '—'}
           unit="ج"
           tone="primary"
         />
         <StatCard
           label={t('costing.profitPerPiece')}
-          value={formatMoney(Math.round(preview.profitPerPieceEgp * 10000))}
+          value={preview.result ? formatMoney(Math.round(preview.result.profitPerPieceEgp * 10000)) : '—'}
           unit="ج"
-          tone={preview.profitPerPieceEgp >= 0 ? 'primary' : 'danger'}
+          tone={preview.result && preview.result.profitPerPieceEgp < 0 ? 'danger' : 'primary'}
         />
         <StatCard
           label={t('costing.marginPct')}
-          value={`${preview.marginPct.toFixed(1)}%`}
-          tone={preview.marginPct >= 10 ? 'neutral' : 'warning'}
+          value={preview.result ? `${preview.result.marginPct.toFixed(1)}%` : '—'}
+          tone={preview.result && preview.result.marginPct < 10 ? 'warning' : 'neutral'}
         />
       </div>
     </Section>

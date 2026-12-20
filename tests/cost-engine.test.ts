@@ -25,7 +25,7 @@ function recipe(overrides: Partial<CostEngineRecipeInput> = {}): CostEngineRecip
     wastePct: 0,
     overheadPerPieceEgp: 0,
     overheadPerOrderEgp: 0,
-    marginPct: 0,
+    marginPct: 30,
     manualSellingPriceEgp: null,
     ...overrides
   }
@@ -126,15 +126,15 @@ describe('محرك التكلفة: لكل قطعة مقابل لكل أمر', ()
 })
 
 describe('محرك التكلفة: سعر البيع والهامش', () => {
-  it('هامش مطلوب ٢٥٪ على تكلفة ١٠ ج = سعر ١٢٫٥ وهامش ٢٠٪ من السعر', () => {
+  it('هامش مطلوب ٢٥٪ على تكلفة ١٠ ج = سعر ١٣٫٣٣ وهامش ٢٥٪ من السعر', () => {
     const res = computeRecipeCost(
       recipe({ lines: [{ materialId: 1, qty: 20, unit: 'g', scope: 'per_piece' }], marginPct: 25 }),
       [ink]
     )
     expect(res.unitCostEgp).toBe(10)
-    expect(res.unitSellingPriceEgp).toBe(12.5)
-    expect(res.marginPct).toBe(20)
-    expect(res.markupPct).toBe(25)
+    expect(res.unitSellingPriceEgp).toBe(13.33)
+    expect(res.marginPct).toBe(25)
+    expect(res.markupPct).toBe(33.33)
     expect(res.priceSource).toBe('margin')
   })
 
@@ -163,5 +163,47 @@ describe('محرك التكلفة: سعر البيع والهامش', () => {
     )
     expect(res.totalProfitEgp).toBeLessThan(0)
     expect(res.warnings).toContain('سعر البيع أقل من التكلفة')
+  })
+})
+
+describe('محرك التكلفة: الهامش هامش ربح حقيقي من سعر البيع', () => {
+  // تكلفة ٤٫١٦ ج للقطعة: ٨٫٣٢ جرام حبر بـ٥٠٠ ج/كجم.
+  const cost416 = () =>
+    recipe({ lines: [{ materialId: 1, qty: 8.32, unit: 'g', scope: 'per_piece' }] })
+
+  it('هامش ٣٠٪ على تكلفة ٤٫١٦ ج = سعر ٥٫٩٤ ج', () => {
+    const res = computeRecipeCost({ ...cost416(), marginPct: 30 }, [ink])
+    expect(res.unitCostEgp).toBe(4.16)
+    expect(res.unitSellingPriceEgp).toBe(5.94)
+    expect(res.marginPct).toBe(30)
+  })
+
+  it('هامش ٩٩٪ شغال (السعر = التكلفة ÷ ٠٫٠١)', () => {
+    const res = computeRecipeCost({ ...cost416(), marginPct: 99 }, [ink])
+    expect(res.unitSellingPriceEgp).toBe(416)
+    expect(res.marginPct).toBe(99)
+  })
+
+  it('هامش ١٠٠٪ مرفوض برسالة واضحة بدل قسمة على صفر', () => {
+    expect(() => computeRecipeCost({ ...cost416(), marginPct: 100 }, [ink])).toThrow(
+      'الهامش لازم يكون أقل من 100%'
+    )
+  })
+
+  it('هامش سالب مرفوض', () => {
+    expect(() => computeRecipeCost({ ...cost416(), marginPct: -5 }, [ink])).toThrow(
+      'الهامش لازم يكون أكبر من صفر وأقل من 100%'
+    )
+  })
+
+  it('هامش صفر مرفوض', () => {
+    expect(() => computeRecipeCost({ ...cost416(), marginPct: 0 }, [ink])).toThrow()
+  })
+
+  it('السعر اليدوي بيتخطى الهامش ويحسب الهامش الفعلي منه', () => {
+    const res = computeRecipeCost({ ...cost416(), marginPct: 30, manualSellingPriceEgp: 6 }, [ink])
+    expect(res.priceSource).toBe('manual')
+    expect(res.unitSellingPriceEgp).toBe(6)
+    expect(res.marginPct).toBe(30.67)
   })
 })

@@ -287,6 +287,12 @@ export function saveCostRecipe(
     }>
   }
 ): CostRecipeDto {
+  // الهامش هنا هامش من سعر البيع: السعر = التكلفة ÷ (1 − الهامش). صفر أو 100 أو أكتر
+  // بيدّي سعر مساوي للتكلفة أو قسمة على صفر، فبنرفضهم برسالة واضحة بدل رقم غريب.
+  const hasManualPrice = input.manualSellingPriceEgp !== null && input.manualSellingPriceEgp > 0
+  if (!hasManualPrice && (input.marginPct <= 0 || input.marginPct >= 100)) {
+    throw new Error('الهامش لازم يكون أكبر من صفر وأقل من 100%')
+  }
   const nowIso = new Date().toISOString()
   const run = sqlite.transaction(() => {
     let recipeId = input.id

@@ -100,7 +100,7 @@ export interface CostEngineRecipeInput {
   overheadPerPieceEgp: number
   /** تكاليف ثابتة على الأمر كله (تحضير الشبلونة/إعداد الماكينة). */
   overheadPerOrderEgp: number
-  /** هامش الربح المطلوب على التكلفة، بالنسبة المئوية (يُستخدم لو مفيش سعر يدوي). */
+  /** هامش الربح المطلوب من سعر البيع، بالنسبة المئوية (لازم بين 0 و100، يُستخدم لو مفيش سعر يدوي). */
   marginPct: number
   /** سعر بيع يدخله المستخدم للقطعة؛ لو موجود يُحسب الهامش منه بدل الهامش المطلوب. */
   manualSellingPriceEgp?: number | null
@@ -230,10 +230,21 @@ export function computeRecipeCost(
   const manual = recipe.manualSellingPriceEgp
   const hasManual =
     manual !== null && manual !== undefined && Number.isFinite(Number(manual)) && Number(manual) > 0
-  const marginPctInput = nonNegative(recipe.marginPct)
+  // الهامش هنا هامش ربح حقيقي من سعر البيع: السعر = التكلفة ÷ (1 − الهامش).
+  // هامش 100% أو أكتر بيقسم على صفر أو على رقم سالب، فبنرفضه برسالة واضحة
+  // بدل ما نطلّع سعر لا نهائي أو سالب. والهامش السالب مرفوض كمان.
+  const marginPctInput = new Decimal(Number(recipe.marginPct))
+  if (!hasManual) {
+    if (!marginPctInput.isFinite() || marginPctInput.lte(0)) {
+      throw new Error('الهامش لازم يكون أكبر من صفر وأقل من 100%')
+    }
+    if (marginPctInput.gte(100)) {
+      throw new Error('الهامش لازم يكون أقل من 100%')
+    }
+  }
   const unitSelling = hasManual
     ? new Decimal(Number(manual))
-    : unitCost.times(new Decimal(1).plus(marginPctInput.div(100)))
+    : unitCost.div(new Decimal(1).minus(marginPctInput.div(100)))
   const totalSelling = unitSelling.times(qtyDec)
   const profitPerPiece = unitSelling.minus(unitCost)
   const totalProfit = totalSelling.minus(totalCost)

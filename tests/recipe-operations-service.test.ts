@@ -47,7 +47,7 @@ function setup() {
     wastePct: 0,
     overheadPerPieceEgp: 0,
     overheadPerOrderEgp: 0,
-    marginPct: 0,
+    marginPct: 30,
     manualSellingPriceEgp: null,
     isDefault: false,
     note: '',
