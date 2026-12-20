@@ -20,7 +20,7 @@ const { getCurrentFuseWire } = require('@electron/fuses')
 const { REQUIRED_FUSES, FUSE_LABELS } = require('./fuse-config.cjs')
 
 const projectRoot = path.join(__dirname, '..')
-const LICENSE_CHUNK = 'out/main/chunks/license-core.js'
+const LICENSE_CHUNK = '/out/main/chunks/license-core.js'
 const MANIFEST = path.join(projectRoot, 'out', 'main', 'license-core.obfuscated.json')
 
 const problems = []
@@ -131,7 +131,7 @@ function checkAsar(resourcesDir) {
     notes.push('app.asar فيه hashes سلامة للملفات')
   }
 
-  const chunkEntry = findNode(header, LICENSE_CHUNK.split('/'))
+  const chunkEntry = findNode(header, LICENSE_CHUNK.split('/').filter(Boolean))
   if (!chunkEntry) {
     fail(`${LICENSE_CHUNK} مش موجود جوه app.asar — الترخيص مش في chunk منفصل`)
     return
