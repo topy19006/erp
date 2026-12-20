@@ -13,6 +13,7 @@ import {
 import { postSilkCompletion, postSilkMaterialIssueToWip } from './postings'
 import { screenCostForDesign } from './screenCost'
 import { computeProfitAndMargin } from '@main/modules/production/core'
+import { checkPartyCreditLimit } from '@main/modules/customers/master'
 
 export type SilkOrderStatus =
   | 'draft'
@@ -36,6 +37,55 @@ function getSettingNum(sqlite: Database.Database, key: string, fallback: number)
     | { value: string }
     | undefined
   return row ? Number(row.value) : fallback
+}
+
+/**
+ * الحد الائتماني وقت الإنشاء والاعتماد (حل 14).
+ *
+ * الحد بيتخزن على الطرف (parties.credit_limit_int) وسلوكه من إعداد
+ * credit_check_mode: تحذير / تجاوز بموافقة مدير مع سبب / منع. الأمر مش بيعدّي
+ * الاعتماد لو الطرف محظور أو الحد اتعدّى في وضع المنع.
+ */
+function partyIdForCustomer(sqlite: Database.Database, customerId: number): number | null {
+  const row = sqlite
+    .prepare(`SELECT id FROM parties WHERE legacy_customer_id = ? AND deleted_at IS NULL LIMIT 1`)
+    .get(customerId) as { id: number } | undefined
+  return row?.id ?? null
+}
+
+function assertSilkCreditLimit(
+  sqlite: Database.Database,
+  actorUserId: number,
+  role: UserRole,
+  customerId: number,
+  additionalAmountInt: number,
+  overrideReason?: string
+): string {
+  const partyId = partyIdForCustomer(sqlite, customerId)
+  if (!partyId) return ''
+  const result = checkPartyCreditLimit(
+    sqlite,
+    actorUserId,
+    role,
+    partyId,
+    Math.max(0, additionalAmountInt),
+    overrideReason
+  )
+  if (!result.allowed) throw new Error(result.warning)
+  if (result.warning) {
+    writeAuditLog(sqlite, {
+      userId: actorUserId,
+      action: 'SILK_CREDIT_WARNING',
+      tableName: 'parties',
+      recordId: String(partyId),
+      newValue: {
+        warning: result.warning,
+        projectedExposureInt: result.projectedExposureInt,
+        orderAmountInt: additionalAmountInt
+      }
+    })
+  }
+  return result.warning
 }
 
 export function nextSilkOrderNumber(sqlite: Database.Database, year?: number): string {
@@ -76,6 +126,8 @@ export interface CreateSilkOrderV2Input {
   isRush: boolean
   sellingPricePerPiece: number
   approveImmediately: boolean
+  /** سبب تجاوز الحد الائتماني (مطلوب لما إعداد credit_check_mode = override). */
+  creditOverrideReason?: string
   matrix: Array<{
     size: string
     garmentColor: string
@@ -164,6 +216,15 @@ export function createSilkOrderV2(
     screenCost.totalInt > 0
       ? computeProfitAndMargin(calc.sellingPriceInt, estimatedCostInt)
       : { profitInt: calc.profitInt, profitMarginPctInt: calc.profitMarginPctInt }
+
+  assertSilkCreditLimit(
+    sqlite,
+    actorUserId,
+    role,
+    input.customerId,
+    calc.sellingPriceInt,
+    input.creditOverrideReason
+  )
 
   const tx = sqlite.transaction(() => {
     const orderNumber = nextSilkOrderNumber(sqlite, Number(input.startDate.slice(0, 4)))
@@ -880,7 +941,13 @@ export function transitionSilkOrderStatus(
   sqlite: Database.Database,
   actorUserId: number,
   role: UserRole,
-  input: { orderId: number; nextStatus: SilkOrderStatus; reason?: string }
+  input: {
+    orderId: number
+    nextStatus: SilkOrderStatus
+    reason?: string
+    /** سبب تجاوز الحد الائتماني وقت الاعتماد. */
+    creditOverrideReason?: string
+  }
 ) {
   const order = getSilkOrderDetailV2(sqlite, 'admin', input.orderId)
   const allowed = ALLOWED_TRANSITIONS[order.status] ?? []
@@ -894,6 +961,15 @@ export function transitionSilkOrderStatus(
 
   const tx = sqlite.transaction(() => {
     if (input.nextStatus === 'approved') {
+      // الحد الائتماني بيتنفّذ وقت الاعتماد: الاعتماد هو لحظة الالتزام بالمبلغ.
+      assertSilkCreditLimit(
+        sqlite,
+        actorUserId,
+        role,
+        order.customerId,
+        order.sellingPriceInt ?? 0,
+        input.creditOverrideReason
+      )
       // Freeze Part A snapshot if not yet frozen
       const ownLine = order.matrix.find((m) => m.blanksSource === 'own' && m.blankItemId)
       const engineIn = buildSilkScreenEngineInputFromDb(sqlite, {

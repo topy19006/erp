@@ -53,6 +53,15 @@ export function SilkSettlementModal({
     }
   }, [summaryQ.data])
 
+  const invoiceMut = useMutation({
+    mutationFn: () => window.api.issueSilkOrderInvoice({ productionOrderId: orderId! }),
+    onSuccess: (inv) => {
+      pushToast('success', t('silkscreen.invoiceIssued', { number: inv.invoiceNumber }))
+      void qc.invalidateQueries({ queryKey: ['silk-settlement', orderId] })
+    },
+    onError: (err) => pushToast('error', err instanceof Error ? err.message : String(err))
+  })
+
   const payMut = useMutation({
     mutationFn: () =>
       window.api.recordSilkOrderPayment({
@@ -104,6 +113,28 @@ export function SilkSettlementModal({
           <div className="grid grid-cols-2 gap-2.5">
             <KpiTile label={t('silkscreen.settleTotalDue')} value={fromMoneyInt(s.totalDueInt).toFixed(2)} unit={t('common.currencyEgp')} />
             <KpiTile label={t('silkscreen.settlePaid')} value={fromMoneyInt(s.totalPaidInt).toFixed(2)} unit={t('common.currencyEgp')} tone="primary" />
+          </div>
+
+          {/* الفاتورة المحاسبية (حل 11): التحصيل بيتقفل على حساب العملاء مش على الإيراد مباشرة */}
+          <div className="grid grid-cols-2 gap-2.5 items-end">
+            <KpiTile
+              label={t('silkscreen.invoiceNumber')}
+              value={s.invoice ? s.invoice.invoiceNumber : t('silkscreen.noInvoice')}
+              unit={s.invoice ? t('silkscreen.invoiceTotal') + ' ' + fromMoneyInt(s.invoice.totalAmountInt).toFixed(2) : undefined}
+            />
+            <div className="flex justify-end">
+              {s.needsInvoice && (
+                <Button
+                  type="button"
+                  size="sm"
+                  variant="secondary"
+                  loading={invoiceMut.isPending}
+                  onClick={() => invoiceMut.mutate()}
+                >
+                  {t('silkscreen.issueInvoice')}
+                </Button>
+              )}
+            </div>
           </div>
 
           <div className="grid grid-cols-2 gap-3">

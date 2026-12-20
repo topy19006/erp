@@ -18,7 +18,8 @@ const cusReportEnum = z.enum([
   'dormant_customers',
   'sales_by_department',
   'custody_held_by_customer',
-  'payment_behavior'
+  'payment_behavior',
+  'receivables_aging'
 ])
 
 /** مخطط تحقق لأمر PartiesDeleteInput */

@@ -1,8 +1,11 @@
 import { useCallback, useEffect, useState } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { ChevronDown, ChevronUp, Calculator, Plus, Trash2 } from 'lucide-react'
-import type { SilkCalculatorPreviewDto } from '@shared/contracts'
+import type { CreateSilkOrderV2Schema, SilkCalculatorPreviewDto } from '@shared/contracts'
+import type { z } from 'zod'
+
+type CreateSilkOrderPayload = z.infer<typeof CreateSilkOrderV2Schema>
 import {
   ALL_SIZES,
   DEFAULT_SIZE_PRESET,
@@ -32,6 +35,7 @@ import {
   SilkScreenScreensTab
 } from './SilkScreenMasterTabs'
 import { SilkScreenOrdersTab } from './SilkScreenOrdersTab'
+import { SilkScreenQuotesTab } from './SilkScreenQuotesTab'
 import { SilkMaintenanceTab } from './SilkMaintenanceTab'
 import { SilkScreenCalibrationTab, SilkScreenShopFloorTab } from './SilkScreenShopFloorTab'
 import { SilkDailyPlanTab } from './SilkDailyPlanTab'
@@ -48,6 +52,7 @@ type SilkTab =
   | 'presses'
   | 'screens'
   | 'recipes'
+  | 'quotes'
   | 'maintenance'
 
 interface ColorRowState {
@@ -65,6 +70,7 @@ interface ColorRowState {
 
 export function SilkScreenPage() {
   const { t } = useTranslation()
+  const qc = useQueryClient()
   const [tab, setTab] = useState<SilkTab>('calculator')
 
   const inksQ = useQuery({ queryKey: ['silk-inks'], queryFn: () => window.api.listSilkInkTypes() })
@@ -199,76 +205,107 @@ export function SilkScreenPage() {
     t
   ])
 
-  const approveSilkOrder = async (): Promise<{ orderNumber: string } | null> => {
+  const buildOrderPayload = (): CreateSilkOrderPayload => {
     const targetCustomer = customerId || customersQ.data?.[0]?.id
     if (!targetCustomer) throw new Error(t('silkscreen.pickCustomer'))
     if (!Number(goodQty)) throw new Error(t('silkscreen.qtyRequired'))
+    return {
+      sourceType: 'external',
+      customerId: targetCustomer,
+      productName: productName.trim() || 'منتج',
+      designName: designName.trim() || 'تصميم',
+      positionsText: 'صدر',
+      pressType,
+      fabricType,
+      priority: isRush ? 'urgent' : 'normal',
+      startDate: localIsoDate(),
+      dueDate: dueDate || localIsoDate(),
+      designImagePath: '',
+      designVersion: 'v1',
+      customerApproved: true,
+      isRush,
+      sellingPricePerPiece: Number(sellingPrice) || 0,
+      approveImmediately: true,
+      matrix: (sizeRows.some((r) => r.qty > 0)
+        ? sizeRows
+            .filter((r) => r.qty > 0)
+            .map((r) => ({
+              size: r.size,
+              garmentColor: garmentColors[0]?.name || 'أسود',
+              garmentHex: garmentColors[0]?.hex || '#111827',
+              qty: Math.max(1, r.qty),
+              blanksSource,
+              blankItemId: blanksSource === 'own' && blankItemId > 0 ? blankItemId : null
+            }))
+        : [
+            {
+              size: sizeLabel.trim() || 'M',
+              garmentColor: garmentColors[0]?.name || 'أسود',
+              garmentHex: garmentColors[0]?.hex || '#111827',
+              qty: Math.max(1, Math.round(Number(goodQty) || 1)),
+              blanksSource,
+              blankItemId: blanksSource === 'own' && blankItemId > 0 ? blankItemId : null
+            }
+          ]),
+      positions: [
+        {
+          positionType: 'front' as const,
+          widthCm: 28,
+          heightCm: 32,
+          offsetFromCollarCm: 8,
+          offsetFromCenterCm: 0,
+          referencePoint: 'collar'
+        }
+      ],
+      colors: colors.map((c) => ({
+        colorName: c.name || 'لون',
+        garmentColor: c.garmentColor || '',
+        garmentHex: garmentColors.find((g) => g.name === c.garmentColor)?.hex ?? '#111827',
+        isUnderbase: c.isUnderbase,
+        inkTypeId: c.recipeId > 0 ? null : c.inkTypeId || null,
+        recipeId: c.recipeId > 0 ? c.recipeId : null,
+        meshCount: Math.max(10, Number(c.meshCount) || 55),
+        areaCm2: Math.max(1, Number(c.areaCm2) || 100),
+        coveragePct: Math.min(100, Math.max(0, Number(c.coveragePct) || 0)),
+        screenMode: c.screenMode
+      }))
+    }
+  }
+
+  const approveSilkOrder = async (): Promise<{ orderNumber: string } | null> => {
+    const payload = buildOrderPayload()
     const res = await window.api.createApprovedDepartmentOrder({
       department: 'silk_screen',
       approved: true,
-      payload: {
-        sourceType: 'external',
-        customerId: targetCustomer,
-        productName: productName.trim() || 'منتج',
-        designName: designName.trim() || 'تصميم',
-        positionsText: 'صدر',
-        pressType,
-        fabricType,
-        priority: isRush ? 'urgent' : 'normal',
-        startDate: localIsoDate(),
-        dueDate: dueDate || localIsoDate(),
-        designImagePath: '',
-        designVersion: 'v1',
-        customerApproved: true,
-        isRush,
-        sellingPricePerPiece: Number(sellingPrice) || 0,
-        approveImmediately: true,
-        matrix: (sizeRows.some((r) => r.qty > 0)
-          ? sizeRows
-              .filter((r) => r.qty > 0)
-              .map((r) => ({
-                size: r.size,
-                garmentColor: garmentColors[0]?.name || 'أسود',
-                garmentHex: garmentColors[0]?.hex || '#111827',
-                qty: Math.max(1, r.qty),
-                blanksSource,
-                blankItemId: blanksSource === 'own' && blankItemId > 0 ? blankItemId : null
-              }))
-          : [
-              {
-                size: sizeLabel.trim() || 'M',
-                garmentColor: garmentColors[0]?.name || 'أسود',
-                garmentHex: garmentColors[0]?.hex || '#111827',
-                qty: Math.max(1, Math.round(Number(goodQty) || 1)),
-                blanksSource,
-                blankItemId: blanksSource === 'own' && blankItemId > 0 ? blankItemId : null
-              }
-            ]),
-        positions: [
-          {
-            positionType: 'front',
-            widthCm: 28,
-            heightCm: 32,
-            offsetFromCollarCm: 8,
-            offsetFromCenterCm: 0,
-            referencePoint: 'collar'
-          }
-        ],
-        colors: colors.map((c) => ({
-          colorName: c.name || 'لون',
-          garmentColor: c.garmentColor || '',
-          garmentHex: garmentColors.find((g) => g.name === c.garmentColor)?.hex ?? '#111827',
-          isUnderbase: c.isUnderbase,
-          inkTypeId: c.recipeId > 0 ? null : c.inkTypeId || null,
-          recipeId: c.recipeId > 0 ? c.recipeId : null,
-          meshCount: Math.max(10, Number(c.meshCount) || 55),
-          areaCm2: Math.max(1, Number(c.areaCm2) || 100),
-          coveragePct: Math.min(100, Math.max(0, Number(c.coveragePct) || 0)),
-          screenMode: c.screenMode
-        }))
-      }
+      payload
     })
     return { orderNumber: res.orderNumber }
+  }
+
+  /**
+   * حفظ الحساب الحالي كعرض سعر (حل 12): نفس بيانات الأمر (مقاسات وألوان ومواضع)
+   * بتتحفظ مع العرض، فتحويله لأمر بعد كده بيبني الأمر على نفس اللي اتسعّر عليه.
+   */
+  const saveAsSilkQuote = async (): Promise<void> => {
+    try {
+      const payload = buildOrderPayload()
+      const qty = payload.matrix.reduce((sum, row) => sum + row.qty, 0)
+      const quote = await window.api.createSilkQuotation({
+        customerId: payload.customerId,
+        quoteDate: localIsoDate(),
+        designName: payload.designName,
+        productName: payload.productName,
+        colorCount: payload.colors.length,
+        qty,
+        unitPriceEgp: Number(sellingPrice) || 0,
+        orderPayload: { ...payload, approveImmediately: false, customerApproved: false }
+      })
+      pushToast('success', t('silkscreen.quoteSaved', { number: quote.quoteNumber }))
+      void qc.invalidateQueries({ queryKey: ['silk-quotations'] })
+      setTab('quotes')
+    } catch (err) {
+      pushToast('error', err instanceof Error ? err.message : t('common.error'))
+    }
   }
 
   // ألوان الخامة: كل لون مطبوع بيتحدد بيتم على أنهي لون خامة
@@ -318,6 +355,7 @@ export function SilkScreenPage() {
           { value: 'presses', label: t('silkscreen.tabPresses') },
           { value: 'screens', label: t('silkscreen.tabScreens') },
           { value: 'recipes', label: t('silkscreen.tabRecipes'), badge: recipesQ.data?.length },
+          { value: 'quotes', label: t('silkscreen.tabQuotes') },
           { value: 'maintenance', label: t('silkscreen.tabMaintenance') }
         ]}
       />
@@ -1077,6 +1115,12 @@ export function SilkScreenPage() {
                   </div>
                 </CostApprovalPanel>
 
+                <div className="flex justify-end">
+                  <Button variant="secondary" type="button" onClick={() => void saveAsSilkQuote()}>
+                    {t('silkscreen.saveAsQuoteBtn')}
+                  </Button>
+                </div>
+
                 <Section
                   icon={<Calculator size={15} />}
                   title={t('silkscreen.costCurveTitle')}
@@ -1102,6 +1146,7 @@ export function SilkScreenPage() {
       {tab === 'presses' && <SilkScreenPressesTab />}
       {tab === 'screens' && <SilkScreenScreensTab />}
       {tab === 'recipes' && <SilkScreenRecipesTab />}
+      {tab === 'quotes' && <SilkScreenQuotesTab />}
       {tab === 'maintenance' && <SilkMaintenanceTab />}
     </div>
   )

@@ -97,6 +97,100 @@ function FollowUpQuotes(): JSX.Element {
   )
 }
 
+/**
+ * نسبة تحويل العروض (حل 28): كام عرض اتقدم واتحول واترفض لكل قسم، ومين لسه
+ * مردّش وفات ميعاد متابعته.
+ */
+function QuoteConversion(): JSX.Element {
+  const { t } = useTranslation()
+  const [from, setFrom] = useState(() => {
+    const d = new Date()
+    d.setDate(d.getDate() - 30)
+    return d.toISOString().slice(0, 10)
+  })
+  const [to, setTo] = useState(() => new Date().toISOString().slice(0, 10))
+  const statsQ = useQuery({
+    queryKey: ['quote-conversion', from, to],
+    queryFn: () => window.api.getQuoteConversionStats({ from, to })
+  })
+  const stats = statsQ.data
+
+  return (
+    <Section title={t('priceMatrix.quotes.conversionTitle')}>
+      <div className="flex flex-wrap items-end gap-3 mb-3">
+        <Input label={t('priceMatrix.quotes.fromDate')} type="date" value={from} onChange={(e) => setFrom(e.target.value)} />
+        <Input label={t('priceMatrix.quotes.toDate')} type="date" value={to} onChange={(e) => setTo(e.target.value)} />
+      </div>
+      {stats && (
+        <>
+          <div className="overflow-x-auto">
+            <table className="w-full text-[12px] border-collapse">
+              <thead>
+                <tr>
+                  {['colSource', 'convTotal', 'converted', 'rejected', 'open', 'pct', 'openValue'].map((key) => (
+                    <th key={key} className="border border-border bg-surface-subtle px-2 py-1 text-right text-[11px] text-text-muted">
+                      {t(`priceMatrix.quotes.${key}`)}
+                    </th>
+                  ))}
+                </tr>
+              </thead>
+              <tbody>
+                {[...stats.rows, stats.totals].map((row, idx) => (
+                  <tr key={`${row.source}-${idx}`} className={idx === stats.rows.length ? 'font-bold' : ''}>
+                    <td className="border border-border px-2 py-1">
+                      {idx === stats.rows.length ? t('priceMatrix.quotes.all') : t(`priceMatrix.quotes.source.${row.source}`)}
+                    </td>
+                    <td className="border border-border px-2 py-1 tabular-nums">{row.total}</td>
+                    <td className="border border-border px-2 py-1 tabular-nums">{row.converted}</td>
+                    <td className="border border-border px-2 py-1 tabular-nums">{row.rejected}</td>
+                    <td className="border border-border px-2 py-1 tabular-nums">{row.open}</td>
+                    <td className="border border-border px-2 py-1 tabular-nums">{row.conversionPct}%</td>
+                    <td className="border border-border px-2 py-1 tabular-nums">{money(row.openValueEgp)} ج</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+
+          <div className="mt-4">
+            <div className="text-[12px] font-bold text-text-muted mb-1">{t('priceMatrix.quotes.awaitingTitle')}</div>
+            {stats.awaitingReply.length === 0 ? (
+              <div className="text-[12px] text-text-subtle">{t('priceMatrix.quotes.noAwaiting')}</div>
+            ) : (
+              <table className="w-full text-[12px] border-collapse">
+                <thead>
+                  <tr>
+                    {['number', 'customer', 'phone', 'followUpDue', 'total', ''].map((key) => (
+                      <th key={key} className="border border-border bg-surface-subtle px-2 py-1 text-right text-[11px] text-text-muted">
+                        {key ? t(`priceMatrix.quotes.${key}`) : ''}
+                      </th>
+                    ))}
+                  </tr>
+                </thead>
+                <tbody>
+                  {stats.awaitingReply.map((row) => (
+                    <tr key={`${row.source}-${row.quoteNumber}`} className={row.expired ? 'bg-warn-bg' : ''}>
+                      <td className="border border-border px-2 py-1 tabular-nums">{row.quoteNumber}</td>
+                      <td className="border border-border px-2 py-1">{row.customerName}</td>
+                      <td className="border border-border px-2 py-1 tabular-nums">{row.customerPhone || '—'}</td>
+                      <td className="border border-border px-2 py-1 tabular-nums">{row.followUpDue}</td>
+                      <td className="border border-border px-2 py-1 tabular-nums">{money(row.totalEgp)} ج</td>
+                      <td className={`border border-border px-2 py-1 ${row.expired ? 'text-warn' : ''}`}>
+                        {row.expired ? t('priceMatrix.quotes.expired') : t(`priceMatrix.quotes.source.${row.source}`)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+            <div className="mt-2 text-[11px] text-text-subtle">{t('priceMatrix.quotes.awaitingHint')}</div>
+          </div>
+        </>
+      )}
+    </Section>
+  )
+}
+
 export function PriceMatrixPage(): JSX.Element {
   const { t } = useTranslation()
   const [recipeId, setRecipeId] = useState<number | null>(null)
@@ -337,6 +431,7 @@ export function PriceMatrixPage(): JSX.Element {
       )}
 
       <FollowUpQuotes />
+      <QuoteConversion />
 
       <Section title={t('priceMatrix.quickTitle')}>
         <div className="flex flex-wrap items-end gap-2">

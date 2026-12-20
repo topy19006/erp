@@ -4,11 +4,18 @@ import { dialog, shell } from 'electron'
 import { z } from 'zod'
 import { getCompanyBranding } from '@main/modules/system/service'
 import { loadPrintSectionOptions } from '@main/services/printSections'
-import { ApplySilkCalibrationSchema, CloseSilkInkBatchSchema, CreateSilkOrderV2Schema, CreateSilkScreenOrderSchema, DuplicateSilkOrderSchema, IssueSilkMaterialSchema, RecordSilkInkBatchSchema, RecordSilkMaintenanceSchema, RecordSilkStageLogSchema, SaveSilkColorRecipeSchema, SaveSilkInkDepositSchema, SaveSilkInkTypeSchema, SaveSilkPressRateSchema, SaveSilkScreenSchema, SearchSilkOrdersSchema, ShareSilkOrderSchema, SilkCalculatorPreviewSchema, SilkMaintenanceFilterSchema, SilkScreenCostingInputSchema, TransitionSilkOrderSchema } from '@shared/contracts'
+import { ApplySilkCalibrationSchema, CloseSilkInkBatchSchema, CreateSilkOrderV2Schema, CreateSilkQuotationSchema, CreateSilkScreenOrderSchema, DuplicateSilkOrderSchema, IssueSilkInvoiceSchema, IssueSilkMaterialSchema, RecordSilkInkBatchSchema, RecordSilkMaintenanceSchema, RecordSilkStageLogSchema, SaveSilkColorRecipeSchema, SaveSilkInkDepositSchema, SaveSilkInkTypeSchema, SaveSilkPressRateSchema, SaveSilkScreenSchema, SearchSilkOrdersSchema, SetSilkQuotationStatusSchema, ShareSilkOrderSchema, SilkCalculatorPreviewSchema, SilkMaintenanceFilterSchema, SilkQuotationIdSchema, SilkScreenCostingInputSchema, TransitionSilkOrderSchema } from '@shared/contracts'
 import { canViewCostAndProfit } from '@shared/constants'
 import { attachTechPack, listTechPackApprovals, recordTechPackApproval } from '@main/modules/silkscreen/techPack'
 import { redactCostLines } from '@main/modules/production/core'
-import { getSilkOrderSettlementSummary, recordSilkOrderPayment } from '@main/modules/silkscreen/postings'
+import { getSilkOrderSettlementSummary, issueSilkOrderInvoice, recordSilkOrderPayment } from '@main/modules/silkscreen/postings'
+import {
+  convertSilkQuotationToOrder,
+  createSilkQuotation,
+  getSilkQuotation,
+  listSilkQuotations,
+  setSilkQuotationStatus
+} from '@main/modules/silkscreen/quotes'
 import { createSilkScreenOrder, SilkScreenCostingStrategy } from '@main/modules/silkscreen/strategy'
 import { buildSilkScreenEngineInputFromDb, SilkScreenEngineStrategy } from '@main/modules/silkscreen/costEngine'
 import { listColorRecipes, listInkDeposits, listInkTypes, listPressRates, listScreens, saveColorRecipe, saveInkDeposit, saveInkType, savePressRate, saveScreen } from '@main/modules/silkscreen/master'
@@ -562,6 +569,36 @@ export function silkscreenHandlers(): IpcHandlerDef[] {
         const parsed = input
         return getSilkOrderSettlementSummary(ctx.sqlite, parsed.productionOrderId)
       }
+    }),
+    command({
+      channel: 'silk:issue-invoice',
+      input: IssueSilkInvoiceSchema,
+      handler: ({ ctx, session, input }) => issueSilkOrderInvoice(ctx.sqlite, session.userId, input)
+    }),
+    query({
+      channel: 'silkscreen:list-quotes',
+      handler: ({ ctx }) => listSilkQuotations(ctx.sqlite)
+    }),
+    command({
+      channel: 'silkscreen:create-quote',
+      input: CreateSilkQuotationSchema,
+      handler: ({ ctx, session, input }) => createSilkQuotation(ctx.sqlite, session.userId, input)
+    }),
+    command({
+      channel: 'silkscreen:get-quote',
+      input: SilkQuotationIdSchema,
+      handler: ({ ctx, input }) => getSilkQuotation(ctx.sqlite, input.quotationId)
+    }),
+    command({
+      channel: 'silkscreen:set-quote-status',
+      input: SetSilkQuotationStatusSchema,
+      handler: ({ ctx, session, input }) => setSilkQuotationStatus(ctx.sqlite, session.userId, input)
+    }),
+    command({
+      channel: 'silkscreen:convert-quote',
+      input: SilkQuotationIdSchema,
+      handler: ({ ctx, session, input }) =>
+        convertSilkQuotationToOrder(ctx.sqlite, session.userId, session.role, input.quotationId)
     }),
     command({
       channel: 'silk:record-payment',
