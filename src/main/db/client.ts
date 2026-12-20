@@ -27,6 +27,28 @@ export function openDatabase(dbPath: string): DbContext {
  * Ensures all tables and performance indexes exist.
  */
 export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
+  /**
+   * إصلاح قواعد قديمة — لازم يشتغل **قبل** أي CREATE INDEX:
+   * أعمدة اتضافت جوه ترحيلات قديمة (زي 031) بعد ما ناس كتير كانت رحّلتها خلاص،
+   * فما بتوصلش لهم، و`CREATE INDEX ... (archived_at)` بيرمي «no such column»
+   * والإقلاع كله بيفشل. محمية بفحص وجود الجدول، فقاعدة نضيفة بتتخطاها.
+   */
+  const bootTableExists = (table: string): boolean =>
+    Boolean(
+      sqlite.prepare(`SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = ?`).get(table)
+    )
+  const bootAddColumnIfMissing = (table: string, col: string, defSql: string): void => {
+    if (!bootTableExists(table)) return
+    const cols = sqlite.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>
+    if (!cols.some((c) => c.name === col)) {
+      sqlite.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${defSql}`)
+    }
+  }
+  bootAddColumnIfMissing('production_orders', 'archived_at', 'TEXT')
+  bootAddColumnIfMissing('production_orders', 'closed_at', 'TEXT')
+  bootAddColumnIfMissing('production_orders', 'variance_int', 'INTEGER NOT NULL DEFAULT 0')
+  bootAddColumnIfMissing('production_orders', 'variance_pct_int', 'INTEGER NOT NULL DEFAULT 0')
+
   sqlite.exec(`
     CREATE TABLE IF NOT EXISTS app_settings (
       key TEXT PRIMARY KEY,
@@ -3640,6 +3662,7 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
   ensureColumn('sewing_cutting_logs', 'shift_name', `TEXT NOT NULL DEFAULT ''`)
   ensureColumn('dtf_sheet_logs', 'shift_name', `TEXT NOT NULL DEFAULT ''`)
   ensureColumn('lc_shopfloor_logs', 'shift_name', `TEXT NOT NULL DEFAULT ''`)
+
   // أمر البيع (بيع مباشر) وجدولة الآلات: جداول مستقلة تمامًا عن أوامر التشغيل.
   sqlite.exec(`
     CREATE TABLE IF NOT EXISTS sales_orders (
