@@ -276,7 +276,7 @@ export function DashboardPage() {
       <PageHeader
         meta={
           <span>
-            {monthLabel} · {t('app.dbConnected')}
+            {monthLabel} · {t('app.dbConnected')} <span dir="ltr">{t('app.dbEngine')}</span>
           </span>
         }
         title={t('dashboard.welcome')}

@@ -143,7 +143,7 @@ export function SettingsPage() {
         accessorKey: 'createdAt',
         header: () => t('settings.date'),
         cell: (c) => (
-          <span className="text-text-muted tabular-nums">
+          <span dir="ltr" className="text-text-muted tabular-nums">
             {formatDateTime(c.getValue() as string)}
           </span>
         )

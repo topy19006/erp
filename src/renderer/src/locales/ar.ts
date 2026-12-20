@@ -473,8 +473,9 @@ export const ar = {
     maximize: 'تكبير',
     close: 'إغلاق',
     roleLabel: 'الصلاحية الحالية',
-    dbConnected: 'متصل محلياً (SQLite WAL)',
-    lastBackup: 'آخر نسخة احتياطية: {{time}}',
+    dbConnected: 'متصل محلياً',
+    dbEngine: 'SQLite (WAL)',
+    lastBackup: 'آخر نسخة احتياطية:',
     noBackupYet: 'لا توجد نسخة بعد'
   },
   nav: {

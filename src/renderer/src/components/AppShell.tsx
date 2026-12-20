@@ -561,6 +561,10 @@ export function AppShell({ session, license, onLogout, children }: AppShellProps
           <span className="inline-flex items-center gap-1.5 text-text font-medium">
             <span className="w-1.5 h-1.5 rounded-full bg-success" />
             <span>{t('app.dbConnected')}</span>
+            {/* اسم المحرك لاتيني: لازم dir=ltr عشان الأقواس ما تتقلبش */}
+            <span dir="ltr" className="text-text-subtle">
+              {t('app.dbEngine')}
+            </span>
           </span>
           <span className="text-border-strong">|</span>
           <span>v{session.appVersion}</span>
@@ -571,7 +575,13 @@ export function AppShell({ session, license, onLogout, children }: AppShellProps
             size={12}
             className={session.lastBackupAt ? 'text-success' : 'text-warning'}
           />
-          <span>{t('app.lastBackup', { time: lastBackupText })}</span>
+          <span>{t('app.lastBackup')}</span>
+          {/* التاريخ والوقت لاتيني: dir=ltr عشان الترتيب ما يتقلبش جوه النص العربي */}
+          {session.lastBackupAt && (
+            <span dir="ltr" className="tabular-nums">
+              {lastBackupText}
+            </span>
+          )}
         </div>
       </footer>
 

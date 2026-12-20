@@ -264,7 +264,14 @@ export function SystemHealthBackupTab({
 
       <Section
         title={t('settings.backupSectionTitle')}
-        description={`${t('settings.backupFolderLabel')}: ${backupFolderSetting || 'AppData/backups'}`}
+        hint={
+          <>
+            {t('settings.backupFolderLabel')}:{' '}
+            <span dir="ltr" className="text-text-muted">
+              {backupFolderSetting || 'AppData/backups'}
+            </span>
+          </>
+        }
         actions={
           <div className="flex flex-wrap items-center gap-2">
             <Button variant="secondary" size="sm" type="button" onClick={onPickFolder}>
