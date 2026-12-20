@@ -50,11 +50,14 @@ module.exports = async function afterPack(context) {
   await flipFuses(target, { version: FuseVersion.V1, ...fuses })
 
   const wire = await getCurrentFuseWire(target)
+  // @electron/fuses بيخزن القيمة على السلك كحرف ASCII: '1' (49) = مفعّل، '0' (48) = مقفول.
+  // المقارنة المباشرة بـtrue/false كانت بتفشل البناء دايمًا.
+  const asBool = (value) => (value === 49 || value === '1' ? true : value === 48 || value === '0' ? false : value)
   const wrong = []
   for (const [option, expected] of Object.entries(fuses)) {
-    const actual = wire[Number(option)]
+    const actual = asBool(wire[Number(option)])
     const label = FUSE_LABELS[Number(option)] || `fuse#${option}`
-    if (actual !== expected) wrong.push(`${label}: متوقع ${expected} وطلع ${String(actual)}`)
+    if (actual !== expected) wrong.push(`${label}: متوقع ${expected} وطلع ${String(wire[Number(option)])}`)
     else console.log(`[fuses] ${label} = ${String(actual)} ✔`)
   }
 

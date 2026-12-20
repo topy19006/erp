@@ -95,11 +95,14 @@ async function checkFuses(executable) {
     return
   }
   const wire = await getCurrentFuseWire(executable)
+  // القيمة على السلك ASCII: '1' (49) = مفعّل و'0' (48) = مقفول
+  const asBool = (value) => (value === 49 || value === '1' ? true : value === 48 || value === '0' ? false : value)
   for (const [option, expected] of Object.entries(REQUIRED_FUSES)) {
-    const actual = wire[Number(option)]
+    const raw = wire[Number(option)]
+    const actual = asBool(raw)
     const label = FUSE_LABELS[Number(option)] || `fuse#${option}`
     if (actual !== expected) {
-      fail(`قفل ${label}: متوقع ${expected} وطلع ${String(actual)}`)
+      fail(`قفل ${label}: متوقع ${expected} وطلع ${String(raw)}`)
     } else {
       notes.push(`قفل ${label} = ${String(actual)}`)
     }
