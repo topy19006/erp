@@ -2295,6 +2295,14 @@ export interface IpcApi {
   workCenterRateHistory: (input: {
     workCenterId: number
   }) => Promise<import('@main/modules/workCenters/service').WorkCenterRateHistoryRow[]>
+  listUnitConversions: () => Promise<import('@main/modules/costing/units').UnitConversionRow[]>
+  listMissingConversions: () => Promise<
+    Array<{ materialUnit: string; recipeUnit: string; lines: number }>
+  >
+  saveUnitConversion: (
+    input: import('@main/modules/costing/units').UnitConversionSaveInput
+  ) => Promise<import('@main/modules/costing/units').UnitConversionRow>
+  deleteUnitConversion: (id: number) => Promise<{ deleted: boolean }>
   listQuotesForFollowUp: (
     today?: string
   ) => Promise<import('@main/modules/costing/quoteValidity').FollowUpQuoteRow[]>

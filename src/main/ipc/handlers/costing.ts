@@ -11,6 +11,12 @@ import {
 import { createApprovedOrder } from '@main/modules/costing/approval'
 import { buildPriceMatrix } from '@main/modules/costing/priceMatrix'
 import { listQuotesForFollowUp } from '@main/modules/costing/quoteValidity'
+import {
+  deleteUnitConversion,
+  listMissingConversions,
+  listUnitConversions,
+  saveUnitConversion
+} from '@main/modules/costing/units'
 import { repriceLcQuotation } from '@main/modules/lc/pricing'
 import {
   assignPartyLevel,
@@ -60,6 +66,14 @@ const PriceMatrixSchema = z.object({
 })
 
 /** مستويات التسعير (حل 8): كل مستوى بهامشه، والافتراضي واحد بس. */
+/** وحدات القياس والتحويل (حل 17): المعامل بين وحدة الشراء ووحدة الاستهلاك. */
+const SaveUnitConversionSchema = z.object({
+  materialUnit: z.enum(['kg', 'g', 'l', 'ml', 'm', 'm2', 'piece', 'sheet', 'hour']),
+  recipeUnit: z.enum(['g', 'kg', 'ml', 'l', 'cm', 'm', 'cm2', 'm2', 'piece', 'sheet', 'hour']),
+  factor: z.number().finite().positive().max(1_000_000),
+  note: z.string().max(200).optional()
+})
+
 const SavePriceLevelSchema = z.object({
   id: z.number().int().positive().optional(),
   code: z.string().trim().min(1).max(30),
@@ -129,6 +143,28 @@ export function costingHandlers(): IpcHandlerDef[] {
       channel: 'costing:compute',
       input: ComputeCostSchema,
       handler: ({ ctx, input }) => computeCost(ctx.sqlite, input)
+    }),
+    command({
+      channel: 'pricing:unit-conversions',
+      input: z.object({}),
+      emptyInputIsValid: true,
+      handler: ({ ctx }) => listUnitConversions(ctx.sqlite)
+    }),
+    command({
+      channel: 'pricing:missing-conversions',
+      input: z.object({}),
+      emptyInputIsValid: true,
+      handler: ({ ctx }) => listMissingConversions(ctx.sqlite)
+    }),
+    command({
+      channel: 'pricing:save-unit-conversion',
+      input: SaveUnitConversionSchema,
+      handler: ({ ctx, session, input }) => saveUnitConversion(ctx.sqlite, session.userId, input)
+    }),
+    command({
+      channel: 'pricing:delete-unit-conversion',
+      input: IdSchema,
+      handler: ({ ctx, session, input }) => deleteUnitConversion(ctx.sqlite, session.userId, input.id)
     }),
     command({
       channel: 'pricing:price-levels',

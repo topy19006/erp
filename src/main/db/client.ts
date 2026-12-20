@@ -544,6 +544,44 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
   seedSetting.run('custody_reconciliation_tolerance_pct', '2', '%', '0', '20')
   seedSetting.run('operator_department', 'sewing', '', null, null)
 
+  // معاملات الوحدات (حل 17): نفس القيم اللي كانت في الكود، قابلة للتعديل من الشاشة.
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS unit_conversions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      material_unit TEXT NOT NULL,
+      recipe_unit TEXT NOT NULL,
+      factor_x1000000 INTEGER NOT NULL,
+      note TEXT NOT NULL DEFAULT '',
+      updated_at TEXT NOT NULL,
+      UNIQUE (material_unit, recipe_unit)
+    );
+  `)
+  const seedUnit = sqlite.prepare(
+    `INSERT OR IGNORE INTO unit_conversions (material_unit, recipe_unit, factor_x1000000, note, updated_at)
+     VALUES (?, ?, ?, '', ?)`
+  )
+  const unitNow = new Date().toISOString()
+  for (const [materialUnit, recipeUnit, factor] of [
+    ['kg', 'g', 1000],
+    ['kg', 'kg', 1000000],
+    ['g', 'g', 1000000],
+    ['g', 'kg', 1000000000],
+    ['l', 'ml', 1000],
+    ['l', 'l', 1000000],
+    ['ml', 'ml', 1000000],
+    ['ml', 'l', 1000000000],
+    ['m', 'cm', 10000],
+    ['m', 'm', 1000000],
+    ['m2', 'cm2', 100],
+    ['m2', 'm2', 1000000],
+    ['piece', 'piece', 1000000],
+    ['sheet', 'sheet', 1000000],
+    ['sheet', 'piece', 1000000],
+    ['hour', 'hour', 1000000]
+  ] as Array<[string, string, number]>) {
+    seedUnit.run(materialUnit, recipeUnit, factor, unitNow)
+  }
+
   // SEW-1 tables & settings
   sqlite.exec(`
     CREATE TABLE IF NOT EXISTS styles (

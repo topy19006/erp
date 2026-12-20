@@ -110,6 +110,52 @@ export const STARTUP_MIGRATIONS: StartupMigration[] = [
     }
   },
   {
+    // وحدات القياس والتحويل (حل 17): معامل التحويل من وحدة الوصفة لوحدة شراء
+    // الخامة بقى في قاعدة البيانات بدل ما يكون جدول ثابت في الكود.
+    // الميجريشن بيزرع نفس المعاملات اللي كانت في الكود بالحرف، فمفيش أي رقم
+    // تكلفة بيتغير عند الترقية — بس بقى قابل للتعديل والمراجعة.
+    id: '008_unit_conversions',
+    apply: (sqlite) => {
+      sqlite.exec(`
+        CREATE TABLE IF NOT EXISTS unit_conversions (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          material_unit TEXT NOT NULL,
+          recipe_unit TEXT NOT NULL,
+          factor_x1000000 INTEGER NOT NULL,
+          note TEXT NOT NULL DEFAULT '',
+          updated_at TEXT NOT NULL,
+          UNIQUE (material_unit, recipe_unit)
+        );
+      `)
+      const seed = sqlite.prepare(
+        `INSERT OR IGNORE INTO unit_conversions (material_unit, recipe_unit, factor_x1000000, note, updated_at)
+         VALUES (?, ?, ?, '', ?)`
+      )
+      const now = new Date().toISOString()
+      const rows: Array<[string, string, number]> = [
+        ['kg', 'g', 1000],
+        ['kg', 'kg', 1000000],
+        ['g', 'g', 1000000],
+        ['g', 'kg', 1000000000],
+        ['l', 'ml', 1000],
+        ['l', 'l', 1000000],
+        ['ml', 'ml', 1000000],
+        ['ml', 'l', 1000000000],
+        ['m', 'cm', 10000],
+        ['m', 'm', 1000000],
+        ['m2', 'cm2', 100],
+        ['m2', 'm2', 1000000],
+        ['piece', 'piece', 1000000],
+        ['sheet', 'sheet', 1000000],
+        ['sheet', 'piece', 1000000],
+        ['hour', 'hour', 1000000]
+      ]
+      for (const [materialUnit, recipeUnit, factor] of rows) {
+        seed.run(materialUnit, recipeUnit, factor, now)
+      }
+    }
+  },
+  {
     // مستويات التسعير (حل 8): كل مستوى له هامشه، والعميل بيتحط على مستوى.
     // جدول جديد + عمود جديد على parties بقيمة NULL (يعني «من غير مستوى» لحد
     // ما المستخدم يحدده) — مفيش صف قديم بيتغير.

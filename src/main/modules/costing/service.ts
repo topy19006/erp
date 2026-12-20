@@ -15,6 +15,7 @@ import {
 } from '@shared/costEngine'
 import { fromMoneyInt, toMoneyInt, toQtyInt, fromQtyInt } from '@shared/money'
 import { writeAuditLog } from '@main/services/audit'
+import { loadUnitConversions } from '@main/modules/costing/units'
 
 /** يحوّل قسم أمر الإنتاج إلى قسم كتالوج التكلفة. */
 export function costDepartmentOf(orderDepartment: string): CostDepartmentKey {
@@ -420,7 +421,8 @@ export function computeCost(
   input: { recipeId: number; qty: number; manualSellingPriceEgp?: number | null }
 ): CostEngineResult & { recipeId: number; recipeName: string; department: string } {
   const built = buildEngineInput(sqlite, input.recipeId, input.qty, input.manualSellingPriceEgp)
-  const result = computeRecipeCost(built.input, built.materials)
+  // معاملات التحويل من قاعدة البيانات (حل 17) — مش من جدول ثابت في الكود.
+  const result = computeRecipeCost(built.input, built.materials, loadUnitConversions(sqlite))
   return { ...result, recipeId: built.recipe.id, recipeName: built.recipe.nameAr, department: built.recipe.department }
 }
 
@@ -508,7 +510,7 @@ export function captureOrderCostSnapshot(
     sellingPerPiece.gt(0) && order.selling_price_int > 0
       ? { ...built.input, manualSellingPriceEgp: sellingPerPiece.toNumber() }
       : built.input
-  const result = computeRecipeCost(input, built.materials)
+  const result = computeRecipeCost(input, built.materials, loadUnitConversions(sqlite))
   insertSnapshot(sqlite, {
     refType: 'order',
     refId: order.id,

@@ -2537,3 +2537,13 @@ export const techPackApprovals = sqliteTable('tech_pack_approvals', {
   approvedAt: text('approved_at').notNull(),
   note: text('note').notNull().default('')
 })
+
+/** معاملات الوحدات (حل 17): كام وحدة شراء في وحدة استهلاك واحدة. */
+export const unitConversions = sqliteTable('unit_conversions', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  materialUnit: text('material_unit').notNull(),
+  recipeUnit: text('recipe_unit').notNull(),
+  factorX1000000: integer('factor_x1000000').notNull(),
+  note: text('note').notNull().default(''),
+  updatedAt: text('updated_at').notNull()
+})

@@ -22,8 +22,17 @@ export type RecipeUnit = (typeof RECIPE_UNITS)[number]
 
 export type RecipeLineScope = 'per_piece' | 'per_order'
 
-/** معامل التحويل من وحدة الوصفة إلى وحدة شراء الخامة. */
-const UNIT_TO_MATERIAL: Record<MaterialUnit, Partial<Record<RecipeUnit, string>>> = {
+/**
+ * معامل التحويل من وحدة الوصفة إلى وحدة شراء الخامة.
+ *
+ * الحل 17: الجدول ده افتراضي فقط؛ التطبيق بيقرا المعاملات من قاعدة البيانات
+ * (unit_conversions) وبيمرّرها للمحرك، فالمستخدم يعدّلها ويراجعها من شاشة
+ * الوحدات. القيم هنا هي نفس اللي كانت مزروعة، عشان الحساب يفضل زي ما هو لو
+ * حد نادى المحرك من غير معاملات.
+ */
+export type UnitConversions = Record<MaterialUnit, Partial<Record<RecipeUnit, string>>>
+
+export const DEFAULT_UNIT_CONVERSIONS: UnitConversions = {
   kg: { g: '0.001', kg: '1' },
   g: { g: '1', kg: '1000' },
   l: { ml: '0.001', l: '1' },
@@ -37,21 +46,22 @@ const UNIT_TO_MATERIAL: Record<MaterialUnit, Partial<Record<RecipeUnit, string>>
 
 /** هل يمكن كتابة كمية الوصفة بهذه الوحدة لخامة وحدة شرائها `materialUnit`؟ */
 export function isRecipeUnitCompatible(materialUnit: MaterialUnit, recipeUnit: RecipeUnit): boolean {
-  return UNIT_TO_MATERIAL[materialUnit][recipeUnit] !== undefined
+  return DEFAULT_UNIT_CONVERSIONS[materialUnit][recipeUnit] !== undefined
 }
 
 /** الوحدات المسموحة لكتابة استهلاك خامة وحدة شرائها `materialUnit`. */
 export function recipeUnitsFor(materialUnit: MaterialUnit): RecipeUnit[] {
-  return Object.keys(UNIT_TO_MATERIAL[materialUnit]) as RecipeUnit[]
+  return Object.keys(DEFAULT_UNIT_CONVERSIONS[materialUnit]) as RecipeUnit[]
 }
 
 /** تحويل كمية من وحدة الوصفة إلى وحدة شراء الخامة. */
 export function qtyToMaterialUnit(
   qty: Decimal.Value,
   materialUnit: MaterialUnit,
-  recipeUnit: RecipeUnit
+  recipeUnit: RecipeUnit,
+  conversions: UnitConversions = DEFAULT_UNIT_CONVERSIONS
 ): Decimal {
-  const factor = UNIT_TO_MATERIAL[materialUnit]?.[recipeUnit]
+  const factor = conversions[materialUnit]?.[recipeUnit]
   if (factor === undefined) {
     throw new Error(`وحدة غير متوافقة: ${recipeUnit} لا تُستخدم مع خامة بوحدة ${materialUnit}`)
   }
@@ -154,7 +164,8 @@ function nonNegative(value: number | null | undefined, fallback = 0): Decimal {
  */
 export function computeRecipeCost(
   recipe: CostEngineRecipeInput,
-  materials: CostEngineMaterialInput[]
+  materials: CostEngineMaterialInput[],
+  conversions: UnitConversions = DEFAULT_UNIT_CONVERSIONS
 ): CostEngineResult {
   const qty = Math.max(1, Math.floor(recipe.qty || 1))
   const qtyDec = new Decimal(qty)
@@ -177,7 +188,7 @@ export function computeRecipeCost(
     if (lineQty.lte(0)) continue
     let qtyInMaterialUnit: Decimal
     try {
-      qtyInMaterialUnit = qtyToMaterialUnit(lineQty, material.unit, line.unit)
+      qtyInMaterialUnit = qtyToMaterialUnit(lineQty, material.unit, line.unit, conversions)
     } catch (error) {
       warnings.push(error instanceof Error ? error.message : String(error))
       continue
