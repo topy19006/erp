@@ -268,6 +268,7 @@ export function ProfitabilityPage() {
       >
         <DataTable
           data={rep?.customers ?? []}
+          emptyDescription={t('common.noDataHint')}
           columns={columns}
           loading={q.isLoading}
           error={

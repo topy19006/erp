@@ -208,7 +208,11 @@ export function ProductionOrdersPage() {
       },
       {
         accessorKey: 'profitInt',
-        header: () => t('production.profit'),
+        header: () => (
+          <span title={t('production.profitUnknownHint')} className="cursor-help">
+            {t('production.profit')}
+          </span>
+        ),
         meta: { align: 'numeric' },
         cell: (ctx) => {
           const row = ctx.row.original as { profitInt: number | null; profitKnown?: boolean }
@@ -274,9 +278,12 @@ export function ProductionOrdersPage() {
                 variant="ghost"
                 size="sm"
                 type="button"
+                title={t('production.printJobCard')}
+                aria-label={t('production.printJobCard')}
                 onClick={() => void handlePrintJobCard(order.id)}
               >
                 <Printer size={13} />
+                <span>{t('production.printJobCard')}</span>
               </Button>
               {order.status !== 'cancelled' && order.sellingPriceInt > 0 && (
                 <Button
@@ -484,6 +491,7 @@ export function ProductionOrdersPage() {
         >
           <DataTable
             data={filtered}
+            emptyDescription={t('common.noResultsHint')}
             columns={columns}
             searchPlaceholder={t('production.searchPlaceholder')}
             toolbarSlot={toolbar}
@@ -578,9 +586,12 @@ export function ProductionOrdersPage() {
                       variant="ghost"
                       size="sm"
                       type="button"
+                      title={t('production.printJobCard')}
+                      aria-label={t('production.printJobCard')}
                       onClick={() => void handlePrintJobCard(order.id)}
                     >
                       <Printer size={13} />
+                      <span>{t('production.printJobCard')}</span>
                     </Button>
                   </div>
                 </div>
