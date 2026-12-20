@@ -7,6 +7,12 @@ import {
   reverseJournalEntryHardened
 } from '@main/modules/accounting/accCore'
 import { writeAuditLog } from '@main/services/audit'
+import { resolveShiftsForDate } from './shifts'
+import {
+  ensureOpeningBalance,
+  recordLeaveUsage,
+  syncEmployeeLeaveBalance
+} from './leave'
 
 export interface HrShiftDto {
   id: number
@@ -15,6 +21,7 @@ export interface HrShiftDto {
   endTime: string
   graceMinutes: number
   lateDeductionPerMinInt: number
+  earlyLeaveDeductionPerMinInt: number
   isDefault: boolean
 }
 
@@ -93,6 +100,7 @@ export function listShifts(sqlite: Database.Database): HrShiftDto[] {
       `SELECT id, name, start_time AS startTime, end_time AS endTime,
               grace_minutes AS graceMinutes,
               late_deduction_per_min_int AS lateDeductionPerMinInt,
+              early_leave_deduction_per_min_int AS earlyLeaveDeductionPerMinInt,
               is_default AS isDefault
        FROM hr_shifts ORDER BY is_default DESC, id ASC`
     )
@@ -110,10 +118,12 @@ export function saveShift(
     endTime: string
     graceMinutes: number
     lateDeductionPerMinEgp: number
+    earlyLeaveDeductionPerMinEgp?: number
     isDefault?: boolean
   }
 ): HrShiftDto {
   const dedInt = toMoneyInt(Math.max(0, input.lateDeductionPerMinEgp))
+  const earlyDedInt = toMoneyInt(Math.max(0, input.earlyLeaveDeductionPerMinEgp ?? 0))
   let id = input.id
   sqlite.transaction(() => {
     if (input.isDefault) {
@@ -124,7 +134,8 @@ export function saveShift(
         .prepare(
           `UPDATE hr_shifts
            SET name = ?, start_time = ?, end_time = ?, grace_minutes = ?,
-               late_deduction_per_min_int = ?, is_default = ?
+               late_deduction_per_min_int = ?, early_leave_deduction_per_min_int = ?,
+               is_default = ?
            WHERE id = ?`
         )
         .run(
@@ -133,14 +144,16 @@ export function saveShift(
           input.endTime,
           Math.max(0, input.graceMinutes),
           dedInt,
+          earlyDedInt,
           input.isDefault ? 1 : 0,
           id
         )
     } else {
       const res = sqlite
         .prepare(
-          `INSERT INTO hr_shifts (name, start_time, end_time, grace_minutes, late_deduction_per_min_int, is_default)
-           VALUES (?, ?, ?, ?, ?, ?)`
+          `INSERT INTO hr_shifts (name, start_time, end_time, grace_minutes,
+                                 late_deduction_per_min_int, early_leave_deduction_per_min_int, is_default)
+           VALUES (?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           input.name.trim(),
@@ -148,6 +161,7 @@ export function saveShift(
           input.endTime,
           Math.max(0, input.graceMinutes),
           dedInt,
+          earlyDedInt,
           input.isDefault ? 1 : 0
         )
       id = Number(res.lastInsertRowid)
@@ -404,22 +418,35 @@ export function decideLeaveRequest(
     const req = sqlite
       .prepare(`SELECT * FROM hr_leave_requests WHERE id = ?`)
       .get(requestId) as
-      | { id: number; employee_id: number; leave_type: string; days_count: number; status: string }
+      | {
+          id: number
+          employee_id: number
+          leave_type: string
+          days_count: number
+          status: string
+          from_date: string
+        }
       | undefined
     if (!req) throw new Error('طلب الإجازة غير موجود')
     if (req.status !== 'pending') throw new Error('تم البت في طلب الإجازة مسبقاً')
 
     if (decision === 'approved' && req.leave_type === 'annual') {
       const emp = sqlite
-        .prepare(`SELECT annual_leave_balance AS bal FROM employees WHERE id = ?`)
-        .get(req.employee_id) as { bal: number } | undefined
+        .prepare(`SELECT id FROM employees WHERE id = ?`)
+        .get(req.employee_id) as { id: number } | undefined
       if (!emp) throw new Error('الموظف غير موجود')
-      if (emp.bal < req.days_count) {
-        throw new Error(`رصيد الإجازات السنوية غير كافٍ (المتاح: ${emp.bal} يوم)`)
+      const balanceX100 = ensureOpeningBalance(sqlite, req.employee_id)
+      const requiredX100 = req.days_count * 100
+      if (balanceX100 < requiredX100) {
+        throw new Error(`رصيد الإجازات السنوية غير كافٍ — المتاح ${Math.floor(balanceX100 / 100)} يوم`)
       }
-      sqlite
-        .prepare(`UPDATE employees SET annual_leave_balance = annual_leave_balance - ? WHERE id = ?`)
-        .run(req.days_count, req.employee_id)
+      recordLeaveUsage(sqlite, {
+        employeeId: req.employee_id,
+        days: req.days_count,
+        fromDate: req.from_date,
+        requestId
+      })
+      syncEmployeeLeaveBalance(sqlite, req.employee_id)
     }
 
     sqlite
@@ -512,12 +539,9 @@ export function markAllActivePresent(
   sqlite.transaction(() => {
     const activeEmps = sqlite
       .prepare(
-        `SELECT e.id, COALESCE(s.start_time, '08:00') AS startTime, COALESCE(s.end_time, '16:00') AS endTime
-         FROM employees e
-         LEFT JOIN hr_shifts s ON s.id = e.shift_id
-         WHERE e.deleted_at IS NULL AND e.status = 'active'`
+        `SELECT id FROM employees WHERE deleted_at IS NULL AND status = 'active'`
       )
-      .all() as Array<{ id: number; startTime: string; endTime: string }>
+      .all() as Array<{ id: number }>
 
     const existsStmt = sqlite.prepare(
       `SELECT id FROM hr_daily_attendance WHERE employee_id = ? AND work_date = ?`
@@ -525,13 +549,23 @@ export function markAllActivePresent(
     const insStmt = sqlite.prepare(
       `INSERT INTO hr_daily_attendance (
          employee_id, work_date, status, check_in, check_out,
-         late_minutes, overtime_hours, deduction_amount_int, notes, created_at
-       ) VALUES (?, ?, 'present', ?, ?, 0, 0, 0, 'تحضير جماعي', ?)`
+         late_minutes, early_leave_minutes, shift_id, overtime_hours,
+         deduction_amount_int, notes, created_at
+       ) VALUES (?, ?, 'present', ?, ?, 0, 0, ?, 0, 0, 'تحضير جماعي', ?)`
     )
 
     for (const emp of activeEmps) {
       if (!existsStmt.get(emp.id, workDate)) {
-        insStmt.run(emp.id, workDate, emp.startTime, emp.endTime, nowIso)
+        const shifts = resolveShiftsForDate(sqlite, emp.id, workDate)
+        const shift = shifts[0] ?? null
+        insStmt.run(
+          emp.id,
+          workDate,
+          shift?.startTime ?? '08:00',
+          shift?.endTime ?? '16:00',
+          shift?.shiftId ?? null,
+          nowIso
+        )
         insertedCount++
       }
     }
