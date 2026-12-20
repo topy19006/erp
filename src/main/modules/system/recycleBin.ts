@@ -15,16 +15,16 @@ interface RecycleTableSpec {
 }
 
 const RECYCLE_TABLES: readonly RecycleTableSpec[] = [
-  { table: 'parties', label: 'parties', labelExpr: 'name', codeExpr: 'code' },
-  { table: 'customers', label: 'customers', labelExpr: 'name', codeExpr: 'code' },
-  { table: 'suppliers', label: 'suppliers', labelExpr: 'name', codeExpr: 'code' },
-  { table: 'items', label: 'items', labelExpr: 'name', codeExpr: 'sku' },
-  { table: 'production_orders', label: 'production_orders', labelExpr: 'order_number', codeExpr: 'order_number' },
-  { table: 'orders', label: 'orders', labelExpr: 'order_number', codeExpr: 'order_number' },
-  { table: 'employees', label: 'employees', labelExpr: 'full_name', codeExpr: 'code' },
-  { table: 'expenses', label: 'expenses', labelExpr: 'title', codeExpr: null },
-  { table: 'styles', label: 'styles', labelExpr: 'name', codeExpr: 'code' },
-  { table: 'users', label: 'users', labelExpr: 'full_name', codeExpr: 'username' }
+  { table: 'parties', label: 'الأطراف', labelExpr: 'name', codeExpr: 'code' },
+  { table: 'customers', label: 'العملاء', labelExpr: 'name', codeExpr: 'code' },
+  { table: 'suppliers', label: 'الموردون', labelExpr: 'name', codeExpr: 'code' },
+  { table: 'items', label: 'الأصناف', labelExpr: 'name', codeExpr: 'sku' },
+  { table: 'production_orders', label: 'أوامر الإنتاج', labelExpr: 'order_number', codeExpr: 'order_number' },
+  { table: 'orders', label: 'الأوامر', labelExpr: 'order_number', codeExpr: 'order_number' },
+  { table: 'employees', label: 'الموظفون', labelExpr: 'full_name', codeExpr: 'code' },
+  { table: 'expenses', label: 'المصروفات', labelExpr: 'title', codeExpr: null },
+  { table: 'styles', label: 'الموديلات', labelExpr: 'name', codeExpr: 'code' },
+  { table: 'users', label: 'المستخدمون', labelExpr: 'full_name', codeExpr: 'username' }
 ]
 
 const BY_TABLE = new Map(RECYCLE_TABLES.map((spec) => [spec.table, spec]))
