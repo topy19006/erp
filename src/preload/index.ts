@@ -418,6 +418,7 @@ const api: IpcApi = {
   getMonthEndCloseChecklist: (periodId) => invoke('acc:close-checklist', { periodId }),
   lockPeriodWithChecklist: (periodId) => invoke('acc:lock-period', { periodId }),
   runYearEndClose: (yearCode) => invoke('acc:year-end-close', { yearCode }),
+  getCashFlowStatement: (fromDate, toDate) => invoke('acc:cash-flow', { fromDate, toDate }),
   pickBankStatementFile: () => invoke('acc:bank-pick-statement'),
   importBankStatement: (input) => invoke('acc:bank-import-statement', input),
   listBankReconciliations: () => invoke('acc:bank-list-reconciliations'),

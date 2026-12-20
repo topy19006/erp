@@ -3139,6 +3139,7 @@ export interface IpcApi {
   getMonthEndCloseChecklist: (periodId: number) => Promise<ReturnType<typeof import('@main/modules/accounting/accClosing').getMonthEndCloseChecklist>>
   lockPeriodWithChecklist: (periodId: number) => Promise<void>
   runYearEndClose: (yearCode: number) => Promise<ReturnType<typeof import('@main/modules/accounting/accClosing').runYearEndClose>>
+  getCashFlowStatement: (fromDate: string, toDate: string) => Promise<ReturnType<typeof import('@main/modules/accounting/cashFlow').getCashFlowStatement>>
   pickBankStatementFile: () => Promise<{
     filePath: string
     fileName: string

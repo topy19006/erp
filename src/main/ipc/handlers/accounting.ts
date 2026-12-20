@@ -10,6 +10,7 @@ import { getMonthEndCloseChecklist, lockPeriodWithChecklist, runYearEndClose } f
 import { getAccountingControlsReport, getBalanceSheet, getFullTrialBalance, getIncomeStatement, runAccountingIntegrityCheck } from '@main/modules/accounting/accStatements'
 import { exportFinancialStatementsPdf } from '@main/services/accPrintExport'
 import { createCreditNote, listCreditNotes, printCreditNoteToPdf } from '@main/modules/accounting/creditNotes'
+import { getCashFlowStatement } from '@main/modules/accounting/cashFlow'
 import {
   autoMatchReconciliation,
   getReconciliationSummary,
@@ -115,6 +116,12 @@ const AccBankImportInput = z.object({
 })
 
 /** مخطط تحقق لأمر AccBankDetailInput */
+/** مخطط تحقق لأمر AccCashFlowInput */
+const AccCashFlowInput = z.object({
+  fromDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  toDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+})
+
 const AccBankDetailInput = z.object({ reconciliationId: z.number().int().positive() })
 
 /** مخطط تحقق لأمر AccBankLineInput */
@@ -455,6 +462,11 @@ export function accountingHandlers(): IpcHandlerDef[] {
       handler: ({ ctx }) => {
         return getAccountingSummary(ctx.sqlite)
       }
+    }),
+    command({
+      channel: 'acc:cash-flow',
+      input: AccCashFlowInput,
+      handler: ({ ctx, input }) => getCashFlowStatement(ctx.sqlite, input.fromDate, input.toDate)
     }),
     // ---- المطابقة البنكية ----
     query({

@@ -46,6 +46,8 @@ describe('المطابقة البنكية', () => {
     sqlite = opened.sqlite
     ensureSchemaAndIndexes(sqlite)
     seedDatabaseIfEmpty(sqlite)
+    // بيانات البذرة فيها قيود افتتاحية؛ الاختبارات بتحسب من الصفر فبنفضّي الدفاتر
+    sqlite.exec(`DELETE FROM journal_lines; DELETE FROM journal_entries; UPDATE accounts SET balance_int = 0;`)
   })
 
   afterEach(() => {
