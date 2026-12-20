@@ -141,7 +141,7 @@ export function AccPartATab() {
         <div className="max-h-64 overflow-y-auto">
           <table className="w-full text-xs text-right border-collapse">
             <thead>
-              <tr className="border-b text-text-muted">
+              <tr className="sys-thead">
                 <th className="p-2">{t('accounting.colCode')}</th>
                 <th className="p-2">{t('accounting.colAccount')}</th>
                 <th className="p-2">{t('accounting.colType')}</th>

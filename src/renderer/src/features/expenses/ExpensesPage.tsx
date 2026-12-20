@@ -317,10 +317,10 @@ export function ExpensesPage() {
           </div>
         </div>
 
-        <div className="overflow-x-auto">
+        <div className="sys-table-wrap">
           <table className="w-full text-sm text-right border-collapse">
             <thead>
-              <tr className="border-b text-text-muted">
+              <tr className="sys-thead">
                 <th className="p-2">{t('expenses.dateLabel')}</th>
                 <th className="p-2">{t('expenses.colTitle')}</th>
                 <th className="p-2">{t('expenses.colCategory')}</th>
@@ -399,10 +399,10 @@ export function ExpensesPage() {
               <RefreshCw className="w-4 h-4 ml-1" /> {t('expenses.generateMonth', { month })}
             </Button>
           </div>
-          <div className="overflow-x-auto">
+          <div className="sys-table-wrap">
             <table className="w-full text-xs text-right border-collapse">
               <thead>
-                <tr className="border-b text-text-muted">
+                <tr className="sys-thead">
                   <th className="p-2">{t('expenses.colTitle')}</th>
                   <th className="p-2">{t('expenses.colCategory')}</th>
                   <th className="p-2">{t('expenses.colAmount')}</th>
@@ -424,10 +424,10 @@ export function ExpensesPage() {
         </Section>
 
         <Section title={t('expenses.accrualsTitle')}>
-          <div className="overflow-x-auto">
+          <div className="sys-table-wrap">
             <table className="w-full text-xs text-right border-collapse">
               <thead>
-                <tr className="border-b text-text-muted">
+                <tr className="sys-thead">
                   <th className="p-2">{t('expenses.colItem')}</th>
                   <th className="p-2">{t('expenses.colTotal')}</th>
                   <th className="p-2">{t('expenses.colConsumed')}</th>

@@ -188,10 +188,10 @@ export function Inv2PartATab() {
             <FileSpreadsheet className="w-4 h-4 ml-1" />{t('inventory.itmExportExcel')}
           </Button>
         </div>
-        <div className="overflow-x-auto">
+        <div className="sys-table-wrap">
           <table className="w-full text-sm text-right border-collapse">
             <thead>
-              <tr className="border-b text-text-muted">
+              <tr className="sys-thead">
                 <th className="p-2">{t('inventory.itmSupplier')}</th>
                 <th className="p-2">{t('inventory.itmItem')}</th>
                 <th className="p-2">{t('inventory.itmActual')}</th>
@@ -235,10 +235,10 @@ export function Inv2PartATab() {
       </Section>
 
       <Section title={t('inventory.itmListTitle')}>
-        <div className="overflow-x-auto">
+        <div className="sys-table-wrap">
           <table className="w-full text-sm text-right border-collapse">
             <thead>
-              <tr className="border-b text-text-muted">
+              <tr className="sys-thead">
                 <th className="p-2">{t('inventory.itmCode')}</th>
                 <th className="p-2">SKU</th>
                 <th className="p-2">{t('inventory.itmNameCol')}</th>

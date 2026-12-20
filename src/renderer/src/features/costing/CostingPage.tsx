@@ -253,7 +253,7 @@ function MaterialsTab({ department }: { department: CostDepartmentKey | null }) 
           </Button>
         </form>
 
-        <div className="overflow-x-auto">
+        <div className="sys-table-wrap">
           <table className="w-full text-[13px]">
             <thead>
               <tr className="text-text-muted text-[12px] bg-surface-subtle">
@@ -585,7 +585,7 @@ function RecipeEditor({
         </Field>
       </div>
 
-      <div className="overflow-x-auto">
+      <div className="sys-table-wrap">
         <table className="w-full text-[13px]">
           <thead>
             <tr className="text-text-muted text-[12px] bg-surface-subtle">

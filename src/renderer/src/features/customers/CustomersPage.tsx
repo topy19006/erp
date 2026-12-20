@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, Archive, Eye, FileSpreadsheet, GitMerge, Plus } from 'lucide-react'
+import { AlertTriangle, Archive, Eye, GitMerge, Plus } from 'lucide-react'
 import { fromMoneyInt } from '@shared/money'
 import { Button } from '@renderer/components/ui/Button'
 import { Input, Select } from '@renderer/components/ui/FormControls'
@@ -201,9 +201,6 @@ export function CustomersPage() {
               <Button onClick={() => saveMut.mutate()} disabled={!name.trim() || saveMut.isPending}>
                 <Plus className="w-4 h-4 ml-1" />{t('parties.saveParty')}
               </Button>
-              <Button variant="secondary" onClick={() => void window.api.exportPartiesToExcel()}>
-                <FileSpreadsheet className="w-4 h-4 ml-1" />{t('parties.exportExcel')}
-              </Button>
             </div>
           </Section>
 
@@ -221,10 +218,10 @@ export function CustomersPage() {
                 <option value="both">{t('parties.roleBoth')}</option>
               </Select>
             </div>
-            <div className="overflow-x-auto">
+            <div className="sys-table-wrap">
               <table className="w-full text-sm text-right border-collapse">
                 <thead>
-                  <tr className="border-b border-border text-text-muted">
+                  <tr className="sys-thead">
                     <th className="p-2">{t('parties.colCode')}</th>
                     <th className="p-2">{t('parties.name')}</th>
                     <th className="p-2">{t('parties.role')}</th>

@@ -193,10 +193,10 @@ export function LcPricingQuotationsTab() {
       </Section>
 
       <Section title={t('lc.quotesSectionTitle')}>
-        <div className="overflow-x-auto">
+        <div className="sys-table-wrap">
           <table className="w-full text-sm text-right border-collapse">
             <thead>
-              <tr className="border-b border-border text-text-muted">
+              <tr className="sys-thead">
                 <th className="p-2">{t('lc.colQuoteNo')}</th>
                 <th className="p-2">{t('lc.customerLabel')}</th>
                 <th className="p-2">{t('lc.colTotalWithVat')}</th>

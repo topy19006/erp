@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ExportDatasetMenu } from '@renderer/features/_shared/ExportDatasetMenu'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Barcode, ClipboardCheck, FileDown, FileSpreadsheet, QrCode, Search } from 'lucide-react'
@@ -181,7 +182,10 @@ export function Inv2PartBTab({
           </div>
         </Section>
 
-        <Section title={t('inventory.inv2CountTitle')}>
+        <Section
+          title={t('inventory.inv2CountTitle')}
+          actions={<ExportDatasetMenu title={t('inventory.inv2CountTitle')} />}
+        >
           <div className="flex flex-wrap gap-2 items-end mb-3">
             <Select label={t('inventory.inv2Location')} value={countLoc} onChange={(e) => setCountLoc(e.target.value)}>
               <option value="MAIN">{t('inventory.inv2LocMain')}</option>
@@ -258,7 +262,7 @@ export function Inv2PartBTab({
         {cardQ.data && (
           <table className="w-full text-xs text-right border-collapse">
             <thead>
-              <tr className="border-b text-text-muted">
+              <tr className="sys-thead">
                 <th className="p-2">{t('inventory.inv2ColDate')}</th>
                 <th className="p-2">{t('inventory.inv2ColMovement')}</th>
                 <th className="p-2">{t('inventory.inv2ColDocument')}</th>
@@ -344,7 +348,7 @@ export function Inv2PartBTab({
         {repQ.data && (
           <table className="w-full text-xs text-right border-collapse">
             <thead>
-              <tr className="border-b text-text-muted">
+              <tr className="sys-thead">
                 {repQ.data.columns.map((c) => (
                   <th key={c.key} className="p-2">{c.label}</th>
                 ))}
