@@ -115,8 +115,8 @@ describe('قراءة الإعدادات من قاعدة البيانات', () =>
       ])
     })
     const s = loadStatutorySettings(ctx.sqlite)
-    expect(s.brackets[0].toInt).toBe(egp(60000))
-    expect(s.brackets[1].toInt).toBeNull()
+    expect(s.brackets[0]?.toInt).toBe(egp(60000))
+    expect(s.brackets[1]?.toInt).toBeNull()
     expect(progressiveTaxInt(egp(80000), s.brackets)).toBe(egp(2000))
   })
 
