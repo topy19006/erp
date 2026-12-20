@@ -330,7 +330,7 @@ export async function exportTableToXlsx(
 ): Promise<{ rows: number }> {
   const spec = buildTableSheet(sqlite, kind, id)
   const workbook = new ExcelJS.Workbook()
-  workbook.creator = 'ALLAM Textile ERP'
+  workbook.creator = ''
   const sheet = workbook.addWorksheet(spec.title, { views: [{ rightToLeft: true }] })
 
   const titleRow = sheet.addRow([spec.title])

@@ -78,7 +78,7 @@ export async function exportHrAttendanceToExcel(
   filePath: string
 ): Promise<void> {
   const workbook = new ExcelJS.Workbook()
-  workbook.creator = 'ALLAM Textile ERP'
+  workbook.creator = ''
 
   // Sheet 1: Monthly Attendance Matrix (1..daysInMonth)
   const matrixSheet = workbook.addWorksheet('سجل الحضور الشهري', {
@@ -293,7 +293,7 @@ export async function exportHrPayrollToExcel(
   filePath: string
 ): Promise<void> {
   const workbook = new ExcelJS.Workbook()
-  workbook.creator = 'ALLAM Textile ERP'
+  workbook.creator = ''
   const sheet = workbook.addWorksheet(`رواتب ${month}`, {
     views: [{ rightToLeft: true }]
   })

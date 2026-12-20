@@ -6,6 +6,7 @@ import type { UserRole } from '@shared/constants'
 import type { SewingPdfPrintSchema, SewingReportExportSchema } from '@shared/contracts'
 import { fromQtyInt } from '@shared/money'
 import { buildReportDocx } from './reportDocx'
+import { MISSING_COMPANY_NAME } from './printShell'
 import {
   buildWorkerOrderCardData,
   getSewingReportData,
@@ -44,7 +45,7 @@ async function renderHtmlToPdf(html: string, filePath: string, landscape = false
   }
 }
 
-function wrapRtlHtml(title: string, bodyHtml: string): string {
+function wrapRtlHtml(title: string, bodyHtml: string, brandName = MISSING_COMPANY_NAME): string {
   return `<!doctype html>
 <html lang="ar" dir="rtl">
 <head><meta charset="utf-8" />
@@ -60,7 +61,7 @@ function wrapRtlHtml(title: string, bodyHtml: string): string {
 </style></head>
 <body>
   <div class="head">
-    <div class="brand">ALLAM Textile ERP — ${escapeHtml(title)}</div>
+    <div class="brand">${escapeHtml(brandName)} — ${escapeHtml(title)}</div>
     <div>تاريخ الطباعة: <strong>${new Date().toISOString().slice(0, 10)}</strong></div>
   </div>
   ${bodyHtml}

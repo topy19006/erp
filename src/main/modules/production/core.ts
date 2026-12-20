@@ -20,6 +20,7 @@ import { MONEY_SCALE, fromMoneyInt, toMoneyInt } from '@shared/money'
 import { code128Svg } from '@shared/code128'
 import { orderCardCode } from '@shared/orderBarcode'
 import { writeAuditLog } from '@main/services/audit'
+import { getCompanyBranding } from '@main/modules/system/service'
 
 export interface CostingResult {
   estimatedCostInt: number
@@ -479,6 +480,8 @@ export async function printProductionJobCardPdf(
     }
   }
 
+  const jobCardBrand =
+    getCompanyBranding(sqlite).companyName.trim() || 'اسم الشركة غير مُعرَّف في الإعدادات'
   const deptMap: Record<Department, string> = {
     silk_screen: 'سلك سكرين حرير',
     dtf: 'طباعة DTF',
@@ -550,7 +553,7 @@ export async function printProductionJobCardPdf(
   <div class="hdr">
     <div>
       <div class="title">بطاقة أمر تشغيل إنتاجي (Job Card)</div>
-      <div class="sub">ALLAM Textile ERP — نسخة صالة الإنتاج (بدون أسعار)</div>
+      <div class="sub">${jobCardBrand} — نسخة صالة الإنتاج (بدون أسعار)</div>
     </div>
     <div style="text-align:left">
       <div style="font-size:18px;font-weight:700">${row.orderNumber}</div>

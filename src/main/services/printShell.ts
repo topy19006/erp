@@ -18,9 +18,16 @@ export interface PrintCompany {
   name: string
   address?: string
   phone?: string
+  /** الرقم الضريبي — بيتطبع في هيدر المستند للعميل. */
+  taxId?: string
+  /** السجل التجاري — بيتطبع جنب الرقم الضريبي. */
+  commercialReg?: string
   footerNote?: string
   logoDataUrl?: string
 }
+
+/** اسم آمن لو الإعدادات لسه مافهاش اسم الشركة — مفيش اسم مزروع في الكود. */
+export const MISSING_COMPANY_NAME = 'اسم الشركة غير مُعرَّف في الإعدادات'
 
 export interface PrintShellInput {
   /** عنوان المستند اللي بيتكتب في الرأس والتذييل. */
@@ -137,9 +144,16 @@ function renderHeader(company: PrintCompany): string {
     ? `<img src="${escapeHtml(company.logoDataUrl)}" alt="" class="doc-logo" />`
     : ''
   const line = [company.address, company.phone].filter(Boolean).map((v) => escapeHtml(v!)).join(' — ')
+  const taxLine = [
+    company.taxId ? `الرقم الضريبي: ${escapeHtml(company.taxId)}` : '',
+    company.commercialReg ? `السجل التجاري: ${escapeHtml(company.commercialReg)}` : ''
+  ]
+    .filter(Boolean)
+    .join(' — ')
   return `<div class="doc-header">
-    <div class="doc-brand">${escapeHtml(company.name || 'ALLAM Textile ERP')}
+    <div class="doc-brand">${escapeHtml(company.name || MISSING_COMPANY_NAME)}
       ${line ? `<small>${line}</small>` : ''}
+      ${taxLine ? `<small>${taxLine}</small>` : ''}
     </div>
     ${logo}
   </div>`

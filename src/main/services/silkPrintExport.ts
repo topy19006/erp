@@ -17,6 +17,7 @@ import { writeFile } from 'fs/promises'
 import type { SilkTechnicianPrintSheetDto } from '@shared/contracts'
 import { writeAuditLog } from '@main/services/audit'
 import { buildTechnicianPrintSheetData } from '@main/modules/silkscreen/printSheet'
+import { getCompanyBranding } from '@main/modules/system/service'
 import {
   buildDailyWorkPlan,
   renderDailyWorkPlanHtml,
@@ -48,6 +49,8 @@ const PRIORITY_BADGES: Record<string, { label: string; bg: string; color: string
 export interface TechnicianSheetOptions {
   /** صفحة التفاصيل الفنية الطويلة (إيمولشن/سكويجي/خلط حبر/فحص جودة) — اختيارية. */
   includeTechnical?: boolean
+  /** اسم الشركة من الإعدادات (بيتطبع في ترويسة الكارت) — مفيش اسم مزروع في الكود. */
+  companyName?: string
   /** لوجو الشركة (أسود) في الترويسة. */
   logoDataUrl?: string
   /** أقسام الكارت (سقوط المقاسات، معايير الفرن، الإخفاء المخصص). */
@@ -59,6 +62,7 @@ export function renderTechnicianPrintSheetHtml(
   options: TechnicianSheetOptions = {}
 ): string {
   const prio = PRIORITY_BADGES[data.priority] ?? PRIORITY_BADGES.normal!
+  const companyName = options.companyName?.trim() || 'اسم الشركة غير مُعرَّف في الإعدادات'
 
   // Build Size x Garment-Color Matrix with row/col totals
   const sizes = Array.from(new Set(data.matrix.map((m) => m.size)))
@@ -213,7 +217,7 @@ export function renderTechnicianPrintSheetHtml(
         <header class="hdr">
           <div class="hdr-right">
             ${PRINT_LOGO_HTML}
-            <div class="company">ALLAM Textile ERP — أمر طباعة سلك سكرين</div>
+            <div class="company">${companyName} — أمر طباعة سلك سكرين</div>
             <div class="meta-line">
               <span><strong>رقم الأمر:</strong> ${esc(data.orderNumber)}</span>
               <span><strong>العميل:</strong> ${esc(data.customerName)}</span>
@@ -398,7 +402,7 @@ export function renderTechnicianPrintSheetHtml(
     ? `<section class="page page-break">
         <header class="hdr">
           <div class="hdr-right">
-            <div class="company">ALLAM Textile ERP — تفاصيل فنية لأمر ${esc(data.orderNumber)}</div>
+            <div class="company">${companyName} — تفاصيل فنية لأمر ${esc(data.orderNumber)}</div>
             <div class="meta-line"><span>صفحة اختيارية للفني — مش جزء من الكارت الأساسي</span></div>
           </div>
         </header>
@@ -459,7 +463,12 @@ export async function printTechnicianSheetToPdf(
   options: TechnicianSheetOptions = {}
 ): Promise<SilkTechnicianPrintSheetDto> {
   const data = await buildTechnicianPrintSheetData(sqlite, orderId)
-  const html = renderTechnicianPrintSheetHtml(data, options)
+  const branding = getCompanyBranding(sqlite)
+  const html = renderTechnicianPrintSheetHtml(data, {
+    ...options,
+    companyName: options.companyName ?? (branding.companyName.trim() || 'اسم الشركة غير مُعرَّف في الإعدادات'),
+    logoDataUrl: options.logoDataUrl ?? branding.logoDataUrl
+  })
 
   const { BrowserWindow } = await import('electron')
   const win = new BrowserWindow({

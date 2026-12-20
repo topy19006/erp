@@ -156,7 +156,12 @@ function table(rows: string[][], widths?: number[]): string {
   return `<w:tbl><w:tblPr><w:bidiVisual/><w:tblW w:w="${total}" w:type="dxa"/><w:tblBorders>${border('top')}${border('left')}${border('bottom')}${border('right')}${border('insideH')}${border('insideV')}</w:tblBorders></w:tblPr>${body}</w:tbl><w:p><w:pPr><w:bidi/></w:pPr></w:p>`
 }
 
-export function buildDocxDocument(input: { title: string; blocks: DocxBlock[] }): Buffer {
+export function buildDocxDocument(input: {
+  title: string
+  blocks: DocxBlock[]
+  /** اسم الشركة من الإعدادات (خصائص الملف) — مش اسم مزروع في الكود. */
+  creator?: string
+}): Buffer {
   const body = input.blocks
     .map((block) => {
       if (block.kind === 'table') return table(block.rows, block.widths)
@@ -182,10 +187,10 @@ export function buildDocxDocument(input: { title: string; blocks: DocxBlock[] })
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>`
 
   const coreXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${esc(input.title)}</dc:title><dc:creator>ALLAM Textile ERP</dc:creator></cp:coreProperties>`
+<cp:coreProperties xmlns:cp="http://schemas.openxmlformats.org/package/2006/metadata/core-properties" xmlns:dc="http://purl.org/dc/elements/1.1/" xmlns:dcterms="http://purl.org/dc/terms/" xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"><dc:title>${esc(input.title)}</dc:title><dc:creator>${esc(input.creator ?? '')}</dc:creator></cp:coreProperties>`
 
   const appXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>ALLAM Textile ERP</Application></Properties>`
+<Properties xmlns="http://schemas.openxmlformats.org/officeDocument/2006/extended-properties"><Application>${esc(input.creator ?? '')}</Application></Properties>`
 
   return buildZip([
     { name: '[Content_Types].xml', data: Buffer.from(contentTypes, 'utf8') },

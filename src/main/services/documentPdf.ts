@@ -2,7 +2,7 @@ import type Database from 'better-sqlite3'
 import { writeFile } from 'fs/promises'
 import type { DocxBlock, DocxDocument } from './documentsExport'
 import { getCompanyBranding } from '@main/modules/system/service'
-import { printTable, renderPrintShell, printText } from './printShell'
+import { MISSING_COMPANY_NAME, printTable, renderPrintShell, printText } from './printShell'
 
 function esc(raw: string): string {
   return String(raw ?? '')
@@ -34,9 +34,11 @@ export function renderDocumentHtml(sqlite: Database.Database, doc: DocxDocument)
     title: doc.title,
     bodyHtml: renderBlocksHtml(doc.blocks),
     company: {
-      name: branding.companyName || 'ALLAM Textile ERP',
+      name: branding.companyName || MISSING_COMPANY_NAME,
       address: branding.companyAddress || '',
       phone: branding.companyPhone || '',
+      taxId: branding.companyTaxId || '',
+      commercialReg: branding.companyCommercialReg || '',
       footerNote: branding.printFooterNote || '',
       logoDataUrl: branding.logoDataUrl
     },

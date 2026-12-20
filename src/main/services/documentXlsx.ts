@@ -5,10 +5,34 @@ import type { DocxDocument } from './documentsExport'
  * نفس بيانات المستند تطلع Excel (حل 25): عنوان، عناوين أقسام، وجداول —
  * من نفس البلوكات اللي بيطلع منها الـPDF والـWord، فالأرقام واحدة في التلاتة.
  */
-export async function writeDocumentXlsx(doc: DocxDocument, filePath: string): Promise<void> {
+export interface XlsxCompanyHeader {
+  name: string
+  address?: string
+  phone?: string
+  taxId?: string
+  commercialReg?: string
+}
+
+export async function writeDocumentXlsx(
+  doc: DocxDocument,
+  filePath: string,
+  company?: XlsxCompanyHeader
+): Promise<void> {
   const workbook = new ExcelJS.Workbook()
-  workbook.creator = 'ALLAM Textile ERP'
+  workbook.creator = company?.name ?? ''
   const sheet = workbook.addWorksheet('المستند', { views: [{ rightToLeft: true }] })
+
+  // هيدر الشركة من الإعدادات: الاسم، العنوان/التليفون، الرقم الضريبي والسجل التجاري.
+  if (company) {
+    const nameRow = sheet.addRow([company.name])
+    nameRow.font = { name: 'Cairo', size: 14, bold: true }
+    const contact = [company.address, company.phone].filter(Boolean).join(' — ')
+    if (contact) sheet.addRow([contact]).font = { name: 'Cairo', size: 10 }
+    if (company.taxId) sheet.addRow([`الرقم الضريبي: ${company.taxId}`]).font = { name: 'Cairo', size: 10 }
+    if (company.commercialReg)
+      sheet.addRow([`السجل التجاري: ${company.commercialReg}`]).font = { name: 'Cairo', size: 10 }
+    sheet.addRow([])
+  }
 
   const titleRow = sheet.addRow([doc.title])
   titleRow.font = { name: 'Cairo', size: 14, bold: true }

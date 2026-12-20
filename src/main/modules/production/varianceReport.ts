@@ -8,6 +8,7 @@ import { canonicalFloorStatus, formatVariancePctInt } from '@shared/productionWo
 import { getMaterialSummary, listMaterialIssues } from './materials'
 import { getTimeSummary, listTimeTickets } from './timeTickets'
 import { computeOrderVariance } from './variance'
+import { MISSING_COMPANY_NAME } from '@main/services/printShell'
 
 /**
  * تقرير PDF لمقارنة التكلفة الفعلية بالمقدّرة لأمر تشغيل.
@@ -187,7 +188,7 @@ export function buildVarianceReportHtml(data: VarianceReportData): string {
 <body>
   <div class="hdr">
     <div>
-      <div class="company">${escapeHtml(branding.companyName || 'ALLAM Textile ERP')}</div>
+      <div class="company">${escapeHtml(branding.companyName || MISSING_COMPANY_NAME)}</div>
       <div class="muted">${escapeHtml(branding.companyAddress)} ${branding.companyPhone ? `· ${escapeHtml(branding.companyPhone)}` : ''}</div>
     </div>
     <div style="text-align:left">

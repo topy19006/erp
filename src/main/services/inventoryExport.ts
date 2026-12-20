@@ -5,6 +5,7 @@ import type {
   StockBalanceRowDto
 } from '@shared/contracts'
 import { formatMoney, formatQty } from '@shared/money'
+import { MISSING_COMPANY_NAME } from './printShell'
 
 function escapeHtml(raw: string): string {
   return raw
@@ -44,7 +45,7 @@ export async function exportStockBalancesToExcel(
   filePath: string
 ): Promise<void> {
   const workbook = new ExcelJS.Workbook()
-  workbook.creator = 'ALLAM Textile ERP'
+  workbook.creator = ''
   const sheet = workbook.addWorksheet('المخزون', {
     views: [{ rightToLeft: true, state: 'frozen', ySplit: 3 }]
   })
@@ -124,7 +125,7 @@ export async function exportStockBalancesToPdf(
 </style></head>
 <body>
   <div class="head">
-    <div class="brand">ALLAM Textile ERP — ${escapeHtml(title)}</div>
+    <div class="brand">${escapeHtml(MISSING_COMPANY_NAME)} — ${escapeHtml(title)}</div>
     <div>${escapeHtml(new Date().toISOString().slice(0, 10))}</div>
   </div>
   <div class="note">ملاحظة: التقييم المالي يشمل ملكية المصنع فقط ويستثني أمانات العملاء.</div>
@@ -142,7 +143,7 @@ export async function exportCustodyReconciliationToExcel(
   filePath: string
 ): Promise<void> {
   const workbook = new ExcelJS.Workbook()
-  workbook.creator = 'ALLAM Textile ERP'
+  workbook.creator = ''
   const sheet = workbook.addWorksheet('تسوية عهدة العملاء', {
     views: [{ rightToLeft: true }]
   })
@@ -225,7 +226,7 @@ export async function exportCustodyReconciliationToPdf(
 </style></head>
 <body>
   <div class="head">
-    <div class="brand">ALLAM Textile ERP — تسوية عهدة العملاء</div>
+    <div class="brand">${escapeHtml(MISSING_COMPANY_NAME)} — تسوية عهدة العملاء</div>
     <div>${escapeHtml(new Date().toISOString().slice(0, 10))}</div>
   </div>
   <table>

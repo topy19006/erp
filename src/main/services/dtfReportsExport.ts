@@ -1,5 +1,7 @@
 import ExcelJS from 'exceljs'
 import type Database from 'better-sqlite3'
+import { getCompanyBranding } from '@main/modules/system/service'
+import { MISSING_COMPANY_NAME } from './printShell'
 import { writeFile } from 'fs/promises'
 import type { UserRole } from '@shared/constants'
 import { fromMoneyInt } from '@shared/money'
@@ -36,6 +38,8 @@ export function renderDtfQuotationHtml(
 ): string {
   // Strictly NO cost, margin, or internal snapshot fields in quotation PDF
   const q = getDtfQuotationDetail(sqlite, 'operator', quotationId)
+  const branding = getCompanyBranding(sqlite)
+  const quoteBrandName = branding.companyName.trim() || MISSING_COMPANY_NAME
   const rowsHtml = q.lines
     .map(
       (l, i) => `<tr>
@@ -63,7 +67,7 @@ export function renderDtfQuotationHtml(
 </style></head>
 <body>
   <div class="head">
-    <div class="brand">ALLAM Textile ERP — عرض سعر DTF (${esc(q.quoteNumber)})</div>
+    <div class="brand">${esc(quoteBrandName)} — عرض سعر DTF (${esc(q.quoteNumber)})</div>
     <div>التاريخ: <strong>${esc(q.quoteDate)}</strong> | ساري حتى: <strong>${esc(q.validUntil)}</strong></div>
   </div>
   <p><strong>العميل:</strong> ${esc(q.customerName)}</p>
