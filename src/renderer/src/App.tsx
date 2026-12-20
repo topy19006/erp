@@ -78,7 +78,10 @@ export function App() {
   }
 
   function handleActivated(status: LicenseStatus) {
+    // الحالة بتتحدث فورًا في الكاش، وبنعمل invalidate كمان عشان البانر والشارة
+    // يتبنّوا من جديد من غير ما العميل يعمل reload بعد ما يفعّل.
     queryClient.setQueryData(['license'], status)
+    void queryClient.invalidateQueries({ queryKey: ['license'] })
   }
 
   if (sessionQuery.isLoading || licenseQuery.isLoading || !licenseQuery.data) {

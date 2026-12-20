@@ -24,6 +24,7 @@ import { PageHeader } from '@renderer/components/ui/PageHeader'
 import { Section } from '@renderer/components/ui/Layout'
 import { Tabs } from '@renderer/components/ui/Tabs'
 import { ApprovalLimitsTab } from './ApprovalLimitsTab'
+import { PayrollStatutoryTab } from './PayrollStatutoryTab'
 import { useToastStore } from '@renderer/components/ui/Toast'
 import { SystemAuditTab } from './SystemAuditTab'
 import { SystemHealthBackupTab } from './SystemHealthBackupTab'
@@ -42,7 +43,16 @@ const BACKUP_TRIGGER_LABELS: Record<string, string> = {
   pre_restore: 'قبل استعادة'
 }
 
-type SysTab = 'company' | 'settings' | 'backup_health' | 'recycle' | 'import' | 'archive' | 'audit' | 'approvals'
+type SysTab =
+  | 'company'
+  | 'settings'
+  | 'backup_health'
+  | 'recycle'
+  | 'import'
+  | 'archive'
+  | 'audit'
+  | 'approvals'
+  | 'statutory'
 
 const COMPANY_KEYS = [
   { key: 'company_name', labelKey: 'settings.companyName' },
@@ -226,6 +236,11 @@ export function SettingsPage() {
             value: 'approvals',
             label: t('settings.tabApprovals'),
             icon: <FileCheck2 size={14} />
+          },
+          {
+            value: 'statutory',
+            label: t('settings.tabStatutory'),
+            icon: <FileCheck2 size={14} />
           }
         ]}
       />
@@ -393,6 +408,7 @@ export function SettingsPage() {
       {tab === 'import' && <ImportExcelTab />}
       {tab === 'archive' && <ArchiveTab />}
       {tab === 'approvals' && <ApprovalLimitsTab />}
+      {tab === 'statutory' && <PayrollStatutoryTab />}
       {tab === 'audit' && <SystemAuditTab />}
 
       <ConfirmDialog

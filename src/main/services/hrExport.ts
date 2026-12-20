@@ -418,6 +418,17 @@ export async function exportPaySlipToPdf(slip: PaySlipData, filePath: string): P
         <tr><td>أجر الإنتاج (القطعة)</td><td>${escapeHtml(fmt(slip.pieceworkAmountInt))}</td></tr>
         <tr><td>بدل الساعات الإضافية</td><td>${escapeHtml(fmt(slip.overtimeAmountInt))}</td></tr>
         <tr><td>إجمالي الخصومات والسلف (شامل سلف: ${escapeHtml(fmt(slip.advanceAmountInt))})</td><td>${escapeHtml(fmt(slip.deductionsInt))}</td></tr>
+        ${
+          (slip.employeeInsuranceInt ?? 0) > 0 || (slip.incomeTaxInt ?? 0) > 0
+            ? `<tr><td>تأمينات اجتماعية — حصة العامل (أجر الاشتراك: ${escapeHtml(fmt(slip.insuranceBaseInt))})</td><td>${escapeHtml(fmt(slip.employeeInsuranceInt))}</td></tr>
+               <tr><td>ضريبة كسب العمل</td><td>${escapeHtml(fmt(slip.incomeTaxInt))}</td></tr>`
+            : ''
+        }
+        ${
+          (slip.employerInsuranceInt ?? 0) > 0
+            ? `<tr><td>تأمينات اجتماعية — حصة صاحب العمل (على الشركة، مش على الراتب)</td><td>${escapeHtml(fmt(slip.employerInsuranceInt))}</td></tr>`
+            : ''
+        }
         <tr class="net"><td>صافي الراتب المستحق</td><td>${escapeHtml(fmt(slip.netPayInt))}</td></tr>
       </tbody>
     </table>

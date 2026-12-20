@@ -562,6 +562,34 @@ const STARTUP_MIGRATIONS_LIST: StartupMigration[] = [
     `
   },
   {
+    // التأمينات وضريبة المرتبات: إعدادات يدخلها المستخدم (مفيش نسب ولا شرائح جاهزة هنا).
+    // الأعمدة موجودة في schema الأساسي للقواعد الجديدة، وده بضيفها للقواعد القديمة بس.
+    id: '034_hr_statutory_deductions',
+    apply: (sqlite) => {
+      const cols = sqlite.prepare(`PRAGMA table_info(payroll_runs)`).all() as Array<{ name: string }>
+      const has = (name: string): boolean => cols.some((c) => c.name === name)
+      for (const [name, ddl] of [
+        ['employee_insurance_int', 'INTEGER NOT NULL DEFAULT 0'],
+        ['employer_insurance_int', 'INTEGER NOT NULL DEFAULT 0'],
+        ['income_tax_int', 'INTEGER NOT NULL DEFAULT 0'],
+        ['insurance_base_int', 'INTEGER NOT NULL DEFAULT 0'],
+        ['taxable_annual_int', 'INTEGER NOT NULL DEFAULT 0']
+      ] as Array<[string, string]>) {
+        if (!has(name)) sqlite.exec(`ALTER TABLE payroll_runs ADD COLUMN ${name} ${ddl}`)
+      }
+      sqlite
+        .prepare(
+          `INSERT OR IGNORE INTO app_settings (key, value, unit, min, max, is_example) VALUES
+             ('hr_insurance_employee_pct', '', '%', 0, 100, 1),
+             ('hr_insurance_employer_pct', '', '%', 0, 100, 1),
+             ('hr_insurance_wage_min_int', '', 'ج.م', 0, 1000000, 1),
+             ('hr_insurance_wage_max_int', '', 'ج.م', 0, 1000000, 1),
+             ('hr_tax_brackets_json', '', '', NULL, NULL, 1)`
+        )
+        .run()
+    }
+  },
+  {
     // الزمن القياسي والكفاءة (حل 23 من ورقة الحلول) + سجل تغييرات الأسعار
     // وإصدارات العرض (حل 29). إضافات بس: جداول جديدة، ومفيش عمود قديم بيتغير.
     id: '033_standard_time_and_price_history',
