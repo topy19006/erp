@@ -1101,6 +1101,8 @@ export interface ExportResult {
 export type LicenseStatusCode =
   | 'valid'
   | 'grace_period'
+  /** نسخة تجريبية على الجهاز من غير ملف ترخيص — بتشتغل أول تشغيل. */
+  | 'trial'
   | 'missing'
   | 'expired'
   | 'invalid_signature'
@@ -1114,6 +1116,8 @@ export interface LicenseStatus {
   customerName?: string
   expiresAt?: string
   graceDaysRemaining?: number
+  /** أيام النسخة التجريبية الباقية (لما status = trial). */
+  trialDaysRemaining?: number
   messageKey: string
 }
 

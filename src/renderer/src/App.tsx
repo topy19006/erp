@@ -135,6 +135,17 @@ export function App() {
 
   return (
     <HashRouter>
+      {license.status === 'trial' && (
+        <div
+          dir="rtl"
+          className="bg-warning-container text-on-warning-container text-[12px] px-3 py-1.5 flex flex-wrap items-center gap-x-3 gap-y-1 border-b border-warning/30"
+        >
+          <span>{t('license.trialBanner', { days: license.trialDaysRemaining ?? 0 })}</span>
+          <span dir="ltr" className="opacity-80">
+            {t('license.trialHint', { fp: license.machineFingerprint })}
+          </span>
+        </div>
+      )}
       <AppShell session={session} license={license} onLogout={() => void handleLogout()}>
         <Routes>
           <Route path="/" element={<DashboardPage />} />

@@ -10,7 +10,7 @@ import { DEFAULT_GRACE_PERIOD_DAYS } from '@shared/constants'
  * Corresponding private key is NEVER shipped in the application.
  */
 export const EMBEDDED_PUBLIC_KEY_PEM = `-----BEGIN PUBLIC KEY-----
-MCowBQYDK2VwAyEAf2/VfwgCj0W9ubqP+B3HPjcX5itXxSqUnzjpUk2YQOE=
+MCowBQYDK2VwAyEAEz8qABdXbIb0SgPjC7wgmC1JJ4LVnCtML752SrY0JdM=
 -----END PUBLIC KEY-----`
 
 export interface LicensePayload {
@@ -193,6 +193,69 @@ export function verifyLicenseContent(
     customerName: payload.customerName,
     expiresAt: payload.expiresAt,
     messageKey: 'license.status.expired'
+  }
+}
+
+/**
+ * نسخة تجريبية على الجهاز: أول تشغيل من غير ملف ترخيص بيكتب ملف تجربة صغير
+ * بتاريخ أول تشغيل، والبرنامج بيشتغل `trialDays` يوم. بعد كده بيرجع يطلب ترخيص.
+ *
+ * الغرض إن صاحب المصنع يشغّل البرنامج فورًا من غير أي عقبة، من غير ما نبعته
+ * ملف ترخيص قبل ما نعرف بصمة جهازه.
+ */
+export function loadLicenseOrStartTrial(
+  licenseFilePath: string,
+  trialFilePath: string,
+  trialDays: number,
+  defaultGraceDays = DEFAULT_GRACE_PERIOD_DAYS
+): LicenseStatus {
+  const machineFingerprint = getMachineFingerprint()
+  if (existsSync(licenseFilePath)) {
+    return verifyLicenseContent(readFileSync(licenseFilePath, 'utf8'), {
+      machineFingerprint,
+      defaultGraceDays
+    })
+  }
+
+  const days = Number.isFinite(trialDays) && trialDays > 0 ? Math.floor(trialDays) : 0
+  if (days <= 0) {
+    return { status: 'missing', allowed: false, machineFingerprint, messageKey: 'license.status.missing' }
+  }
+
+  let firstRunAt: number | null = null
+  if (existsSync(trialFilePath)) {
+    try {
+      const parsed = JSON.parse(readFileSync(trialFilePath, 'utf8')) as { firstRunAt?: string }
+      const at = parsed.firstRunAt ? Date.parse(parsed.firstRunAt) : NaN
+      if (Number.isFinite(at)) firstRunAt = at
+    } catch {
+      firstRunAt = null
+    }
+  }
+  if (firstRunAt === null) {
+    firstRunAt = Date.now()
+    mkdirSync(dirname(trialFilePath), { recursive: true })
+    writeFileSync(trialFilePath, JSON.stringify({ firstRunAt: new Date(firstRunAt).toISOString() }), 'utf8')
+  }
+
+  const dayMs = 24 * 60 * 60 * 1000
+  const endsAt = firstRunAt + days * dayMs
+  const remaining = Math.ceil((endsAt - Date.now()) / dayMs)
+  if (remaining > 0) {
+    return {
+      status: 'trial',
+      allowed: true,
+      machineFingerprint,
+      trialDaysRemaining: remaining,
+      expiresAt: new Date(endsAt).toISOString().slice(0, 10),
+      messageKey: 'license.status.trial'
+    }
+  }
+  return {
+    status: 'missing',
+    allowed: false,
+    machineFingerprint,
+    messageKey: 'license.status.missing'
   }
 }
 

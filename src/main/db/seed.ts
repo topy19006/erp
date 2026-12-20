@@ -41,6 +41,7 @@ export function seedDatabaseIfEmpty(sqlite: Database.Database): void {
       ['factory_name', 'مصنع علام للملابس والطباعة', '', null, null],
       ['backup_folder', '', 'path', null, null],
       ['license_grace_days', '7', 'يوم', '1', '30'],
+      ['license_trial_days', '30', 'يوم', '0', '365'],
       ['default_vat_pct', '14', '%', '0', '30'],
       ['default_waste_pct', '5', '%', '0', '50'],
       ['silk_screen_waste_pct', '3.5', '%', '0', '25'],
