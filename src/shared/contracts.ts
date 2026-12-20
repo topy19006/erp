@@ -638,6 +638,74 @@ export const PrintEmploymentContractSchema = z.object({
   employeeId: z.number().int().positive()
 })
 
+// ---------------------------------------------------------------------------
+// أجهزة البصمة: ربط مباشر، ملف من فلاشة، واستقبال تلقائي.
+// ---------------------------------------------------------------------------
+export const SaveHrDeviceSchema = z.object({
+  id: z.number().int().positive().optional(),
+  name: z.string().min(1).max(120),
+  kind: z.enum(['lan', 'file', 'adms']),
+  ip: z.string().max(64).optional(),
+  port: z.number().int().min(1).max(65535).optional(),
+  commPassword: z.string().max(64).optional(),
+  serialNo: z.string().max(64).optional(),
+  model: z.string().max(120).optional(),
+  isActive: z.boolean().optional(),
+  notes: z.string().max(300).optional()
+})
+
+export const HrDeviceIdSchema = z.object({ id: z.number().int().positive() })
+
+export const HrDeviceSyncSchema = z.object({
+  id: z.number().int().positive(),
+  fromDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  toDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+})
+
+export const HrImportAttendanceFileSchema = z.object({
+  deviceId: z.number().int().positive().nullable().optional()
+})
+
+export const HrDeviceUserQuerySchema = z.object({
+  deviceId: z.number().int().positive().optional()
+})
+
+export const HrMapDeviceUserSchema = z.object({
+  id: z.number().int().positive(),
+  employeeId: z.number().int().positive().nullable()
+})
+
+export const HrAutoMapSchema = z.object({
+  deviceId: z.number().int().positive().optional()
+})
+
+export const HrPunchQuerySchema = z.object({
+  employeeId: z.number().int().positive().optional(),
+  from: z.string().max(19).optional(),
+  to: z.string().max(19).optional(),
+  limit: z.number().int().min(1).max(1000).optional()
+})
+
+export const HrProposeSchema = z.object({
+  month: z.string().regex(/^\d{4}-\d{2}$/),
+  employeeId: z.number().int().positive().optional()
+})
+
+export const HrApplyAttendanceSchema = z.object({
+  employeeId: z.number().int().positive(),
+  workDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  overwriteManual: z.boolean().optional()
+})
+
+export const HrApplyProposalSchema = z.object({
+  month: z.string().regex(/^\d{4}-\d{2}$/),
+  employeeId: z.number().int().positive().optional()
+})
+
+export const HrAdmsPortSchema = z.object({
+  port: z.number().int().min(1).max(65535).optional()
+})
+
 export const GeneratePayrollSchema = z.object({
   month: z.string().regex(/^\d{4}-\d{2}$/),
   overtimeHoursByEmployee: z.record(z.string(), z.number().min(0)).default({}),
@@ -3438,6 +3506,28 @@ export interface IpcApi {
   saveHrEndOfService: (input: { employeeId: number; lastWorkDate: string; notes?: string }) => Promise<ReturnType<typeof import('@main/modules/hr/gratuityService').saveEndOfService>>
   listHrAlerts: () => Promise<ReturnType<typeof import('@main/modules/hr/hrAlerts').listHrAlerts>>
   printEmploymentContract: (employeeId: number) => Promise<{ canceled: boolean; filePath?: string }>
+  listHrDevices: () => Promise<ReturnType<typeof import('@main/modules/hr/devices/store').listDevices>>
+  saveHrDevice: (input: Parameters<typeof import('@main/modules/hr/devices/store').saveDevice>[2]) => Promise<ReturnType<typeof import('@main/modules/hr/devices/store').saveDevice>>
+  deleteHrDevice: (id: number) => Promise<void>
+  testHrDevice: (id: number) => Promise<{ ok: boolean; message: string }>
+  syncHrDevice: (input: { id: number; fromDate: string; toDate: string }) => Promise<Awaited<ReturnType<typeof import('@main/modules/hr/devices/sync').syncDevice>>>
+  importHrAttendanceFile: (input: { deviceId?: number | null }) => Promise<
+    | { canceled: true }
+    | ({ canceled: false; filePath: string } & Awaited<
+        ReturnType<typeof import('@main/modules/hr/devices/sync').importAttendanceFromPath>
+      >)
+  >
+  listHrDeviceUsers: (deviceId?: number) => Promise<ReturnType<typeof import('@main/modules/hr/devices/store').listDeviceUsers>>
+  mapHrDeviceUser: (input: { id: number; employeeId: number | null }) => Promise<void>
+  autoMapHrDeviceUsers: (deviceId?: number) => Promise<{ mapped: number }>
+  listHrPunches: (filter?: { employeeId?: number; from?: string; to?: string; limit?: number }) => Promise<ReturnType<typeof import('@main/modules/hr/devices/store').listPunches>>
+  proposeHrAttendance: (input: { month: string; employeeId?: number }) => Promise<ReturnType<typeof import('@main/modules/hr/devices/apply').proposeAttendance>>
+  applyHrDeviceAttendance: (input: { employeeId: number; workDate: string; overwriteManual?: boolean }) => Promise<{ lateMinutes: number; earlyLeaveMinutes: number }>
+  applyHrAttendanceProposal: (input: { month: string; employeeId?: number }) => Promise<ReturnType<typeof import('@main/modules/hr/devices/apply').applyProposal>>
+  getHrAdmsStatus: () => Promise<ReturnType<typeof import('@main/modules/hr/devices/admsServer').getAdmsState>>
+  startHrAdms: (port?: number) => Promise<Awaited<ReturnType<typeof import('@main/modules/hr/devices/admsServer').startAdmsServer>>>
+  stopHrAdms: () => Promise<void>
+  testHrAdmsPort: (port: number) => Promise<{ ok: boolean; message: string }>
   updateUser: (input: { id: number; fullName: string; role: UserRole }) => Promise<UserDto>
   resetUserPassword: (userId: number, newPassword: string) => Promise<void>
   unlockUserAccount: (userId: number) => Promise<void>

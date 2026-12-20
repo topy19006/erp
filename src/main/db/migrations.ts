@@ -703,6 +703,85 @@ const STARTUP_MIGRATIONS_LIST: StartupMigration[] = [
     `,
   },
   {
+    // أجهزة البصمة: أجهزة، مستخدمين على الجهاز، بصمات خام، وسجل مزامنة.
+    // كلها إضافات: مفيش عمود قديم بيتغير.
+    id: '039_hr_attendance_devices',
+    apply: (sqlite) => {
+      const cols = sqlite.prepare(`PRAGMA table_info(hr_daily_attendance)`).all() as Array<{ name: string }>
+      if (!cols.some((c) => c.name === 'applied_from_device')) {
+        sqlite.exec(`ALTER TABLE hr_daily_attendance ADD COLUMN applied_from_device INTEGER NOT NULL DEFAULT 0`)
+      }
+      sqlite.exec(`
+        CREATE TABLE IF NOT EXISTS hr_devices (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          name TEXT NOT NULL,
+          kind TEXT NOT NULL DEFAULT 'lan',
+          ip TEXT NOT NULL DEFAULT '',
+          port INTEGER NOT NULL DEFAULT 4370,
+          comm_password TEXT NOT NULL DEFAULT '',
+          serial_no TEXT NOT NULL DEFAULT '',
+          model TEXT NOT NULL DEFAULT '',
+          is_active INTEGER NOT NULL DEFAULT 1,
+          last_sync_at TEXT,
+          last_sync_status TEXT NOT NULL DEFAULT '',
+          notes TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS hr_device_users (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          device_id INTEGER NOT NULL REFERENCES hr_devices(id),
+          device_user_id TEXT NOT NULL,
+          device_name TEXT NOT NULL DEFAULT '',
+          employee_id INTEGER REFERENCES employees(id),
+          last_seen_at TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL,
+          UNIQUE(device_id, device_user_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_hr_device_users_emp ON hr_device_users(employee_id);
+
+        CREATE TABLE IF NOT EXISTS hr_punches (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          device_id INTEGER REFERENCES hr_devices(id),
+          device_serial TEXT NOT NULL DEFAULT '',
+          device_user_id TEXT NOT NULL,
+          employee_id INTEGER REFERENCES employees(id),
+          punch_at TEXT NOT NULL,
+          punch_kind TEXT NOT NULL DEFAULT 'unknown',
+          source TEXT NOT NULL DEFAULT 'lan',
+          dedupe_key TEXT NOT NULL UNIQUE,
+          raw TEXT NOT NULL DEFAULT '',
+          applied_attendance_id INTEGER,
+          imported_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_hr_punches_emp_day ON hr_punches(employee_id, punch_at);
+        CREATE INDEX IF NOT EXISTS idx_hr_punches_at ON hr_punches(punch_at);
+
+        CREATE TABLE IF NOT EXISTS hr_device_sync_log (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          device_id INTEGER REFERENCES hr_devices(id),
+          started_at TEXT NOT NULL,
+          finished_at TEXT,
+          status TEXT NOT NULL DEFAULT 'running',
+          users_count INTEGER NOT NULL DEFAULT 0,
+          punches_new INTEGER NOT NULL DEFAULT 0,
+          punches_dup INTEGER NOT NULL DEFAULT 0,
+          message TEXT NOT NULL DEFAULT ''
+        );
+      `)
+
+      sqlite.exec(`
+        INSERT OR IGNORE INTO app_settings (key, value, unit, min, max, is_example) VALUES
+          ('hr_attendance_push_enabled', '0', '', NULL, NULL, 1),
+          ('hr_attendance_push_port', '8081', 'منفذ', 1, 65535, 1),
+          ('hr_attendance_lan_timeout_sec', '10', 'ثانية', 1, 120, 1),
+          ('hr_attendance_auto_apply', '0', '', NULL, NULL, 1),
+          ('hr_attendance_round_minutes', '0', 'دقيقة', 0, 60, 1),
+          ('hr_attendance_day_cutoff', '04:00', '', NULL, NULL, 1);
+      `)
+    },
+  },
+  {
     // الزمن القياسي والكفاءة (حل 23 من ورقة الحلول) + سجل تغييرات الأسعار
     // وإصدارات العرض (حل 29). إضافات بس: جداول جديدة، ومفيش عمود قديم بيتغير.
     id: '033_standard_time_and_price_history',

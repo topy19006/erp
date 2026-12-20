@@ -3235,6 +3235,63 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
       ON hr_leave_ledger(employee_id, entry_type, year, month, ref);
     CREATE INDEX IF NOT EXISTS idx_hr_leave_ledger_emp ON hr_leave_ledger(employee_id);
 
+    CREATE TABLE IF NOT EXISTS hr_devices (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      kind TEXT NOT NULL DEFAULT 'lan',
+      ip TEXT NOT NULL DEFAULT '',
+      port INTEGER NOT NULL DEFAULT 4370,
+      comm_password TEXT NOT NULL DEFAULT '',
+      serial_no TEXT NOT NULL DEFAULT '',
+      model TEXT NOT NULL DEFAULT '',
+      is_active INTEGER NOT NULL DEFAULT 1,
+      last_sync_at TEXT,
+      last_sync_status TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS hr_device_users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      device_id INTEGER NOT NULL REFERENCES hr_devices(id),
+      device_user_id TEXT NOT NULL,
+      device_name TEXT NOT NULL DEFAULT '',
+      employee_id INTEGER REFERENCES employees(id),
+      last_seen_at TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      UNIQUE(device_id, device_user_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_hr_device_users_emp ON hr_device_users(employee_id);
+
+    CREATE TABLE IF NOT EXISTS hr_punches (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      device_id INTEGER REFERENCES hr_devices(id),
+      device_serial TEXT NOT NULL DEFAULT '',
+      device_user_id TEXT NOT NULL,
+      employee_id INTEGER REFERENCES employees(id),
+      punch_at TEXT NOT NULL,
+      punch_kind TEXT NOT NULL DEFAULT 'unknown',
+      source TEXT NOT NULL DEFAULT 'lan',
+      dedupe_key TEXT NOT NULL UNIQUE,
+      raw TEXT NOT NULL DEFAULT '',
+      applied_attendance_id INTEGER,
+      imported_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_hr_punches_emp_day ON hr_punches(employee_id, punch_at);
+    CREATE INDEX IF NOT EXISTS idx_hr_punches_at ON hr_punches(punch_at);
+
+    CREATE TABLE IF NOT EXISTS hr_device_sync_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      device_id INTEGER REFERENCES hr_devices(id),
+      started_at TEXT NOT NULL,
+      finished_at TEXT,
+      status TEXT NOT NULL DEFAULT 'running',
+      users_count INTEGER NOT NULL DEFAULT 0,
+      punches_new INTEGER NOT NULL DEFAULT 0,
+      punches_dup INTEGER NOT NULL DEFAULT 0,
+      message TEXT NOT NULL DEFAULT ''
+    );
+
     CREATE TABLE IF NOT EXISTS hr_end_of_service (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       employee_id INTEGER NOT NULL REFERENCES employees(id),
@@ -3252,6 +3309,7 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
   ensureColumn('hr_shifts', 'early_leave_deduction_per_min_int', `INTEGER NOT NULL DEFAULT 0`)
   ensureColumn('hr_daily_attendance', 'early_leave_minutes', `INTEGER NOT NULL DEFAULT 0`)
   ensureColumn('hr_daily_attendance', 'shift_id', `INTEGER`)
+  ensureColumn('hr_daily_attendance', 'applied_from_device', `INTEGER NOT NULL DEFAULT 0`)
 
   sqlite.exec(`
 
