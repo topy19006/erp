@@ -221,10 +221,10 @@ export function CustomersPage() {
                 <option value="both">{t('parties.roleBoth')}</option>
               </Select>
             </div>
-            <div className="overflow-x-auto">
+            <div className="sys-table-wrap">
               <table className="w-full text-sm text-right border-collapse">
                 <thead>
-                  <tr className="border-b border-border text-text-muted">
+                  <tr className="sys-thead">
                     <th className="p-2">{t('parties.colCode')}</th>
                     <th className="p-2">{t('parties.name')}</th>
                     <th className="p-2">{t('parties.role')}</th>

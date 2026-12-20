@@ -163,10 +163,10 @@ export function DtfPricingQuotationsTab() {
       </Section>
 
       <Section title={t('dtf.quotesTitle')}>
-        <div className="overflow-x-auto text-xs">
+        <div className="sys-table-wrap">
           <table className="w-full text-right border-collapse">
             <thead>
-              <tr className="border-b border-border text-text-muted">
+              <tr className="sys-thead">
                 <th className="py-2 px-3">{t('dtf.colQuoteNo')}</th>
                 <th className="py-2 px-3">{t('sewing.customer')}</th>
                 <th className="py-2 px-3">{t('common.date')}</th>
