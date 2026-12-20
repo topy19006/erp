@@ -8,7 +8,10 @@ import { Badge } from '@renderer/components/ui/Feedback'
 import { Section } from '@renderer/components/ui/Layout'
 import { useToastStore } from '@renderer/components/ui/Toast'
 import { SilkPrintPreviewModal } from './SilkPrintPreviewModal'
+import { TechPackPanel } from './TechPackPanel'
 import { SilkSettlementModal } from './SilkSettlementModal'
+import { SizeMatrixGrid } from '@renderer/components/shared/SizeMatrixGrid'
+import { DEFAULT_SIZES, gridToMatrix, matrixTotals, normalizeQty } from '@shared/sizeMatrix'
 import { ProfitBreakEvenCard } from '@renderer/components/shared/ProfitBreakEvenCard'
 import { localIsoDate } from '@renderer/lib/format'
 
@@ -41,7 +44,18 @@ export function SilkScreenOrdersTab() {
   const [productName, setProductName] = useState('')
   const [designName, setDesignName] = useState('')
   const [priority, setPriority] = useState<'normal' | 'urgent' | 'critical'>('normal')
-  const [qty, setQty] = useState('')
+  // حل 13: الشبكة هي مصدر الكمية — الخلية = مقاس × لون، والإجمالي بيتجمع لوحده
+  const [matrixValues, setMatrixValues] = useState<Record<string, string>>({})
+  const [garmentColors] = useState<string[]>(['أسود'])
+  const matrixCells = garmentColors.flatMap((color) =>
+    DEFAULT_SIZES.map((size) => ({
+      size,
+      color,
+      qty: normalizeQty(matrixValues[`${size}|${color}`])
+    }))
+  )
+  const matrixTotal = matrixTotals(matrixCells).total
+  const qty = String(matrixTotal)
   const [blanksSource, setBlanksSource] = useState<'own' | 'customer'>('customer')
   const [sellingPrice, setSellingPrice] = useState('')
   const [matCost, setMatCost] = useState<number | null>(null)
@@ -59,6 +73,10 @@ export function SilkScreenOrdersTab() {
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault()
+    if (matrixTotal <= 0) {
+      pushToast('error', t('silkscreen.sizeEntryEmpty'))
+      return
+    }
     try {
       const created = await window.api.createSilkOrderV2({
         sourceType,
@@ -77,7 +95,12 @@ export function SilkScreenOrdersTab() {
         isRush: priority !== 'normal',
         sellingPricePerPiece: Number(sellingPrice) || 0,
         approveImmediately: true,
-        matrix: [{ size: 'M', garmentColor: 'أسود', qty: Number(qty) || 100, blanksSource }],
+        matrix: gridToMatrix(matrixCells, { sizes: DEFAULT_SIZES, colors: garmentColors }).map((cell) => ({
+          size: cell.size,
+          garmentColor: cell.color,
+          qty: cell.qty,
+          blanksSource
+        })),
         positions: [
           {
             positionType: 'front',
@@ -170,7 +193,20 @@ export function SilkScreenOrdersTab() {
             <option value="urgent">{t('silkscreen.priorityUrgent')}</option>
             <option value="critical">{t('silkscreen.priorityCritical')}</option>
           </Select>
-          <Input label={t('sewing.qty')} type="number" value={qty} onChange={(e) => setQty(e.target.value)} required />
+          <div className="col-span-full">
+            <p className="text-xs font-semibold text-text-muted mb-1">{t('silkscreen.sizeEntryTitle')}</p>
+            <SizeMatrixGrid
+              sizes={DEFAULT_SIZES}
+              colors={garmentColors}
+              values={matrixValues}
+              onChange={(key, value) =>
+                setMatrixValues((prev) => ({ ...prev, [key]: value }))
+              }
+            />
+            <p className="text-xs text-text-muted mt-1">
+              {t('silkscreen.sizeEntryTotal')}: <strong className="tabular-nums">{matrixTotal}</strong>
+            </p>
+          </div>
           <Select label={t('silkscreen.blanksSourceLabel')} value={blanksSource} onChange={(e) => setBlanksSource(e.target.value as 'own' | 'customer')}>
             <option value="customer">{t('silkscreen.blanksCustomer')}</option>
             <option value="own">{t('silkscreen.blanksOwn')}</option>
@@ -333,6 +369,8 @@ export function SilkScreenOrdersTab() {
           )}
         </Section>
       )}
+
+      {detail && <TechPackPanel orderId={detail.id} />}
 
       <SilkPrintPreviewModal
         open={previewOpen}

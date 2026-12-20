@@ -81,6 +81,13 @@ const api: IpcApi = {
   createApprovedDepartmentOrder: (input) => invoke('costing:create-approved-order', input),
   exportTableXlsx: (kind, id) => invoke('export:table-xlsx', { kind, id }),
   exportTableDoc: (kind, id, format) => invoke('export:table-doc', { kind, id, format }),
+  listApprovalLimits: () => invoke('settings:approval-limits'),
+  setApprovalLimit: (input) => invoke('settings:set-approval-limit', input),
+  checkDiscount: (input) => invoke('settings:check-discount', input),
+  listTechPackApprovals: (orderId) => invoke('silkscreen:tech-pack-approvals', { orderId }),
+  attachTechPack: (orderId) => invoke('silkscreen:attach-tech-pack', { orderId }),
+  approveTechPack: (orderId, kind, note) =>
+    invoke('silkscreen:approve-tech-pack', { orderId, kind, note }),
   exportDocument: (kind, id, format) => invoke('export:document', { kind, id, format }),
   previewDocument: (kind, id) => invoke('export:document-preview', { kind, id }),
   getSilkOrderSettlementSummary: (productionOrderId) =>

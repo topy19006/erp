@@ -3,15 +3,7 @@ import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import type { ColumnDef } from '@tanstack/react-table'
 import { z } from 'zod'
-import {
-  Building2,
-  CheckCheck,
-  Database,
-  FileText,
-  Settings as SettingsIcon,
-  ShieldAlert,
-  Upload
-} from 'lucide-react'
+import { Building2, CheckCheck, Database, FileText, Settings as SettingsIcon, ShieldAlert, Upload, FileCheck2 } from 'lucide-react'
 import type { AppSettingDto, BackupLogDto } from '@shared/contracts'
 import { formatDateTime } from '@renderer/lib/format'
 import { BrandLockup } from '@renderer/components/ui/Brand'
@@ -32,11 +24,12 @@ import { ConfirmDialog } from '@renderer/components/ui/Modal'
 import { PageHeader } from '@renderer/components/ui/PageHeader'
 import { Section } from '@renderer/components/ui/Layout'
 import { Tabs } from '@renderer/components/ui/Tabs'
+import { ApprovalLimitsTab } from './ApprovalLimitsTab'
 import { useToastStore } from '@renderer/components/ui/Toast'
 import { SystemAuditTab } from './SystemAuditTab'
 import { SystemHealthBackupTab } from './SystemHealthBackupTab'
 
-type SysTab = 'company' | 'settings' | 'backup_health' | 'audit'
+type SysTab = 'company' | 'settings' | 'backup_health' | 'audit' | 'approvals'
 
 const COMPANY_KEYS = [
   { key: 'company_name', labelKey: 'settings.companyName' },
@@ -270,7 +263,12 @@ export function SettingsPage() {
             badge: exampleCount > 0 ? exampleCount : undefined
           },
           { value: 'backup_health', label: t('settings.tabBackup'), icon: <Database size={14} /> },
-          { value: 'audit', label: t('settings.tabAudit'), icon: <ShieldAlert size={14} /> }
+          { value: 'audit', label: t('settings.tabAudit'), icon: <ShieldAlert size={14} /> },
+          {
+            value: 'approvals',
+            label: t('settings.tabApprovals'),
+            icon: <FileCheck2 size={14} />
+          }
         ]}
       />
 
@@ -554,6 +552,7 @@ export function SettingsPage() {
         />
       )}
 
+      {tab === 'approvals' && <ApprovalLimitsTab />}
       {tab === 'audit' && <SystemAuditTab />}
 
       <ConfirmDialog

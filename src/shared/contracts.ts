@@ -2697,6 +2697,45 @@ export interface IpcApi {
     kind: 'invoices' | 'production_orders' | 'cost_materials' | 'customers' | 'cost_sheet',
     id?: number
   ) => Promise<{ canceled: boolean; filePath?: string; rows?: number }>
+  listApprovalLimits: () => Promise<
+    Array<{
+      role: string
+      maxDiscountAmountInt: number
+      maxDiscountPctBp: number
+      maxDiscountAmountEgp: number
+      maxDiscountPct: number
+      updatedAt: string
+    }>
+  >
+  setApprovalLimit: (input: {
+    role: string
+    maxDiscountAmountEgp: number
+    maxDiscountPct: number
+  }) => Promise<{ role: string; maxDiscountAmountEgp: number; maxDiscountPct: number }>
+  listTechPackApprovals: (orderId: number) => Promise<
+    Array<{
+      id: number
+      orderId: number
+      kind: 'customer' | 'production'
+      filePath: string
+      fileHash: string
+      approvedByName: string
+      approvedAt: string
+      note: string
+    }>
+  >
+  attachTechPack: (
+    orderId: number
+  ) => Promise<{ canceled: boolean; filePath?: string; hash?: string }>
+  approveTechPack: (
+    orderId: number,
+    kind: 'customer' | 'production',
+    note?: string
+  ) => Promise<{ id: number; kind: string; approvedByName: string; approvedAt: string; fileHash: string }>
+  checkDiscount: (input: {
+    amountInt: number
+    pctBp: number
+  }) => Promise<{ allowed: boolean; reason: string }>
   exportTableDoc: (
     kind: 'invoices' | 'production_orders' | 'cost_materials' | 'customers' | 'cost_sheet',
     id: number | undefined,

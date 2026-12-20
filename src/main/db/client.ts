@@ -2895,6 +2895,26 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
     );
     CREATE INDEX IF NOT EXISTS idx_cost_materials_dept ON cost_materials(department, is_active);
 
+    CREATE TABLE IF NOT EXISTS approval_limits (
+      role TEXT PRIMARY KEY,
+      max_discount_amount_int INTEGER NOT NULL DEFAULT 0,
+      max_discount_pct_bp INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS tech_pack_approvals (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+      kind TEXT NOT NULL,
+      file_path TEXT NOT NULL DEFAULT '',
+      file_hash TEXT NOT NULL DEFAULT '',
+      approved_by INTEGER REFERENCES users(id),
+      approved_by_name TEXT NOT NULL DEFAULT '',
+      approved_at TEXT NOT NULL,
+      note TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS idx_tech_pack_approvals_order ON tech_pack_approvals(production_order_id);
+
     CREATE TABLE IF NOT EXISTS cost_recipes (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       department TEXT NOT NULL,
