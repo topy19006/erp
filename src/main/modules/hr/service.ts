@@ -14,6 +14,7 @@ import { MONEY_SCALE, fromMoneyInt, fromQtyInt, toMoneyInt } from '@shared/money
 import { getMappedAccountCode, postHardenedJournalEntry } from '@main/modules/accounting/accCore'
 import { writeAuditLog } from '@main/services/audit'
 import { computeLateMinutes } from './hrV2'
+import { computeStatutory, loadStatutorySettings } from './statutory'
 
 export interface PayrollCalcInput {
   payType: PayType
@@ -403,6 +404,10 @@ export function generatePayrollRun(
 
   const hourlyRateEgp = getSettingNum('hourly_rate_egp', 45)
   const overtimeMultiplier = getSettingNum('overtime_multiplier', 1.5)
+  const statutorySettings = loadStatutorySettings(sqlite)
+  let totalEmployeeInsuranceInt = 0
+  let totalEmployerInsuranceInt = 0
+  let totalIncomeTaxInt = 0
   const absenceBasisRaw = (
     sqlite.prepare(`SELECT value FROM app_settings WHERE key = 'payroll_absence_basis'`).get() as
       | { value: string }
@@ -444,8 +449,10 @@ export function generatePayrollRun(
       `INSERT INTO payroll_runs (
         month, employee_id, base_amount_int, piecework_amount_int,
         overtime_amount_int, allowance_amount_int, bonus_amount_int,
-        loan_deduction_int, deductions_int, net_pay_int, status, created_at
-      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'posted', ?)`
+        loan_deduction_int, deductions_int, net_pay_int,
+        employee_insurance_int, employer_insurance_int, income_tax_int,
+        insurance_base_int, taxable_annual_int, status, created_at
+      ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'posted', ?)`
     )
 
     let totalNetPayInt = 0
@@ -606,6 +613,13 @@ export function generatePayrollRun(
       const actualDeductionsInt = calc.deductionsInt + settledCarryInt
       const preLoanNetInt = Math.max(0, grossPlusExtrasInt - actualDeductionsInt)
 
+      // التأمينات وضريبة المرتبات: بتتحسب بس لو المستخدم دخّل الإعدادات (مفيش نسب افتراضية)
+      const statutory = computeStatutory(grossPlusExtrasInt, statutorySettings)
+      const afterStatutoryInt = Math.max(
+        0,
+        preLoanNetInt - statutory.employeeInsuranceInt - statutory.incomeTaxInt
+      )
+
       if (shortfallInt > 0) {
         sqlite
           .prepare(
@@ -627,12 +641,12 @@ export function generatePayrollRun(
       let loanDeductionInt = 0
       const matchedInsts: Array<{ id: number; loanId: number; amountInt: number }> = []
       for (const inst of pendingInsts) {
-        if (loanDeductionInt + inst.amountInt <= preLoanNetInt) {
+        if (loanDeductionInt + inst.amountInt <= afterStatutoryInt) {
           loanDeductionInt += inst.amountInt
           matchedInsts.push(inst)
         }
       }
-      const netPayInt = preLoanNetInt - loanDeductionInt
+      const netPayInt = afterStatutoryInt - loanDeductionInt
 
       const runRes = insertRun.run(
         input.month,
@@ -645,6 +659,11 @@ export function generatePayrollRun(
         loanDeductionInt,
         actualDeductionsInt,
         netPayInt,
+        statutory.employeeInsuranceInt,
+        statutory.employerInsuranceInt,
+        statutory.incomeTaxInt,
+        statutory.insuranceBaseInt,
+        statutory.taxableAnnualInt,
         nowIso
       )
       const runId = Number(runRes.lastInsertRowid)
@@ -664,7 +683,16 @@ export function generatePayrollRun(
           .run(inst.amountInt, inst.amountInt, inst.loanId)
       }
 
-      const deptGrossInt = netPayInt + loanDeductionInt
+      totalEmployeeInsuranceInt += statutory.employeeInsuranceInt
+      totalEmployerInsuranceInt += statutory.employerInsuranceInt
+      totalIncomeTaxInt += statutory.incomeTaxInt
+
+      const deptGrossInt =
+        netPayInt +
+        loanDeductionInt +
+        statutory.employeeInsuranceInt +
+        statutory.incomeTaxInt +
+        statutory.employerInsuranceInt
       if (deptGrossInt > 0) {
         deptWagesMap.set(emp.department, (deptWagesMap.get(emp.department) ?? 0) + deptGrossInt)
       }
@@ -676,7 +704,8 @@ export function generatePayrollRun(
       .prepare(`UPDATE sewing_operation_logs SET payroll_locked = 1 WHERE substr(work_date, 1, 7) = ?`)
       .run(input.month)
 
-    const totalDebitInt = totalNetPayInt + totalLoanDedInt
+    const statutoryLiabilitiesInt = totalEmployeeInsuranceInt + totalIncomeTaxInt + totalEmployerInsuranceInt
+    const totalDebitInt = totalNetPayInt + totalLoanDedInt + statutoryLiabilitiesInt
     if (totalDebitInt > 0) {
       const wagesExpAcc = getMappedAccountCode(sqlite, 'wages_expense')
       const wagesPayAcc = getMappedAccountCode(sqlite, 'wages_payable')
@@ -689,8 +718,10 @@ export function generatePayrollRun(
       if (totalLoanDedInt > 0) {
         jeLines.push({ accountCode: advAcc, debitInt: 0, creditInt: totalLoanDedInt })
       }
-      if (totalNetPayInt > 0) {
-        jeLines.push({ accountCode: wagesPayAcc, debitInt: 0, creditInt: totalNetPayInt })
+      // التأمينات وضريبة المرتبات بتفضل مستحقة على نفس حساب الرواتب المستحقة لحد ما تتورّد للجهة
+      const payableCreditInt = totalNetPayInt + statutoryLiabilitiesInt
+      if (payableCreditInt > 0) {
+        jeLines.push({ accountCode: wagesPayAcc, debitInt: 0, creditInt: payableCreditInt })
       }
 
       const je = postHardenedJournalEntry(sqlite, actorUserId, role, {
@@ -713,7 +744,15 @@ export function generatePayrollRun(
       action: 'GENERATE_PAYROLL',
       tableName: 'payroll_runs',
       recordId: input.month,
-      newValue: { month: input.month, count: emps.length, totalNetPayInt, totalLoanDedInt }
+      newValue: {
+        month: input.month,
+        count: emps.length,
+        totalNetPayInt,
+        totalLoanDedInt,
+        totalEmployeeInsuranceInt,
+        totalEmployerInsuranceInt,
+        totalIncomeTaxInt
+      }
     })
   })()
 
@@ -1054,6 +1093,10 @@ export interface PaySlipData {
   overtimeAmountInt: number | null
   deductionsInt: number | null
   netPayInt: number | null
+  employeeInsuranceInt: number | null
+  employerInsuranceInt: number | null
+  incomeTaxInt: number | null
+  insuranceBaseInt: number | null
   advanceAmountInt: number | null
   presentDays: number
   lateDays: number
@@ -1085,6 +1128,10 @@ export function getPaySlipData(
         overtime_amount_int: number
         deductions_int: number
         net_pay_int: number
+        employee_insurance_int: number
+        employer_insurance_int: number
+        income_tax_int: number
+        insurance_base_int: number
         employeeCode: string
         employeeName: string
         department: Department
@@ -1111,6 +1158,10 @@ export function getPaySlipData(
     overtimeAmountInt: showSalary ? run.overtime_amount_int : null,
     deductionsInt: showSalary ? run.deductions_int : null,
     netPayInt: showSalary ? run.net_pay_int : null,
+    employeeInsuranceInt: showSalary ? (run.employee_insurance_int ?? 0) : null,
+    employerInsuranceInt: showSalary ? (run.employer_insurance_int ?? 0) : null,
+    incomeTaxInt: showSalary ? (run.income_tax_int ?? 0) : null,
+    insuranceBaseInt: showSalary ? (run.insurance_base_int ?? 0) : null,
     advanceAmountInt: summary?.advanceAmountInt ?? null,
     presentDays: summary?.presentDays ?? 0,
     lateDays: summary?.lateDays ?? 0,

@@ -562,6 +562,25 @@ const STARTUP_MIGRATIONS_LIST: StartupMigration[] = [
     `
   },
   {
+    // التأمينات وضريبة المرتبات: إعدادات يدخلها المستخدم (مفيش نسب ولا شرائح جاهزة هنا).
+    // أعمدة المسير بتتضاف بـ0، والمفاتيح بتتضاف فاضية — البرنامج بيشتغل زي ما هو لحد ما المستخدم يدخلها.
+    id: '034_hr_statutory_deductions',
+    sql: `
+      ALTER TABLE payroll_runs ADD COLUMN employee_insurance_int INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE payroll_runs ADD COLUMN employer_insurance_int INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE payroll_runs ADD COLUMN income_tax_int INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE payroll_runs ADD COLUMN insurance_base_int INTEGER NOT NULL DEFAULT 0;
+      ALTER TABLE payroll_runs ADD COLUMN taxable_annual_int INTEGER NOT NULL DEFAULT 0;
+
+      INSERT OR IGNORE INTO app_settings (key, value, unit, min, max, is_example) VALUES
+        ('hr_insurance_employee_pct', '', '%', 0, 100, 1),
+        ('hr_insurance_employer_pct', '', '%', 0, 100, 1),
+        ('hr_insurance_wage_min_int', '', 'ج.م', 0, 1000000, 1),
+        ('hr_insurance_wage_max_int', '', 'ج.م', 0, 1000000, 1),
+        ('hr_tax_brackets_json', '', '', NULL, NULL, 1);
+    `,
+  },
+  {
     // الزمن القياسي والكفاءة (حل 23 من ورقة الحلول) + سجل تغييرات الأسعار
     // وإصدارات العرض (حل 29). إضافات بس: جداول جديدة، ومفيش عمود قديم بيتغير.
     id: '033_standard_time_and_price_history',
