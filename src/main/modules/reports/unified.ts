@@ -26,10 +26,10 @@ export function getUnifiedExecutiveReport(
               COALESCE(SUM(actual_cost_int), 0) AS actCostInt,
               COALESCE(SUM(${ORDER_COST_SQL}), 0) AS usedCostInt,
               COALESCE(SUM(CASE WHEN ${ORDER_COST_SOURCE_SQL} = 'none' THEN 1 ELSE 0 END), 0) AS missingCostCount
-       FROM production_orders
-       WHERE deleted_at IS NULL AND status != 'cancelled'
-         AND start_date BETWEEN ? AND ?
-         AND (? IS NULL OR department = ?)
+       FROM production_orders po
+       WHERE po.deleted_at IS NULL AND po.status != 'cancelled'
+         AND po.start_date BETWEEN ? AND ?
+         AND (? IS NULL OR po.department = ?)
        GROUP BY department`
     )
     .all(input.fromDate, input.toDate, deptFilter, deptFilter) as Array<{
