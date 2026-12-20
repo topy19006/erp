@@ -52,7 +52,8 @@ const MODULE_MATRIX: Record<PermissionModule, Record<PermissionAction, readonly 
     export: NON_OPERATOR
   },
   hr: {
-    view: ALL_ROLES,
+    // الرواتب والحضور والسلف مش من حق مشرف التشغيل (صنايعي) — بيشوف ورديته بس من شاشة الورشة.
+    view: NON_OPERATOR,
     create: ALL_ROLES,
     edit: EDITORS,
     delete: ADMIN_ONLY,

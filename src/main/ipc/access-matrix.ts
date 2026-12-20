@@ -292,7 +292,8 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
 
   // أرض الورشة: لوحة الإنتاج، الحالات، الموافقة، صرف المواد، تذاكر الوقت، الفعلي مقابل المقدّر
   'production-floor:board': { kind: 'permission', module: 'production', action: 'view' },
-  'profitability:report': { kind: 'permission', module: 'reports', action: 'view' },
+  // الربحية والتكاليف ممنوعة على مشرف التشغيل وأمين المخزن.
+  'profitability:report': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
   // 15 + 26: تسليم السلك سكرين (جزئي) وتوقف الماكينة
   'silkscreen:delivery-summary': { kind: 'permission', module: 'production', action: 'view' },
   'silkscreen:create-delivery': { kind: 'roles', roles: ['admin', 'manager', 'storekeeper'] },
