@@ -55,7 +55,7 @@ export async function exportReportToExcel(
   title: string
 ): Promise<void> {
   const workbook = new ExcelJS.Workbook()
-  workbook.creator = 'ALLAM Textile ERP'
+  workbook.creator = ''
   const sheet = workbook.addWorksheet('Report', {
     views: [{ rightToLeft: true }]
   })
@@ -110,7 +110,12 @@ function escapeHtml(raw: string): string {
     .replace(/"/g, '&quot;')
 }
 
-export function buildReportPdfHtml(report: ReportResult, title: string, dateRange: string): string {
+export function buildReportPdfHtml(
+  report: ReportResult,
+  title: string,
+  dateRange: string,
+  brandName = ''
+): string {
   const ths = report.columns
     .map((c) => `<th>${escapeHtml(ARABIC_LABELS[c.labelKey] ?? c.key)}</th>`)
     .join('')
@@ -190,7 +195,7 @@ export function buildReportPdfHtml(report: ReportResult, title: string, dateRang
 <body>
   <div class="header">
     <div>
-      <div class="brand">ALLAM Textile ERP — ${escapeHtml(title)}</div>
+      <div class="brand">${escapeHtml(brandName)} — ${escapeHtml(title)}</div>
       <div class="meta">${escapeHtml(dateRange)}</div>
     </div>
     <div class="meta">${escapeHtml(new Date().toISOString().slice(0, 10))}</div>
@@ -208,10 +213,11 @@ export async function exportReportToPdf(
   report: ReportResult,
   filePath: string,
   title: string,
-  dateRange: string
+  dateRange: string,
+  brandName = ''
 ): Promise<void> {
   const { BrowserWindow } = await import('electron')
-  const html = buildReportPdfHtml(report, title, dateRange)
+  const html = buildReportPdfHtml(report, title, dateRange, brandName)
   const win = new BrowserWindow({
     show: false,
     webPreferences: {

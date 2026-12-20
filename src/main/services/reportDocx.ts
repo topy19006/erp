@@ -42,7 +42,7 @@ export function buildReportDocx(payload: ReportDocxPayload): Buffer {
 
   blocks.push({
     kind: 'note',
-    text: `اتطبع من ALLAM Textile ERP — ${new Date().toISOString().slice(0, 10)}`
+    text: `تاريخ الطباعة: ${new Date().toISOString().slice(0, 10)}`
   })
 
   return buildDocxDocument({ title: payload.title, blocks })

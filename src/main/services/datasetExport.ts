@@ -1,5 +1,6 @@
 import type Database from 'better-sqlite3'
 import { buildDocxDocument } from './docxWriter'
+import { getCompanyBranding } from '@main/modules/system/service'
 import { printDocumentToPdf } from './documentPdf'
 import { writeDocumentXlsx } from './documentXlsx'
 import type { DocxDocument } from './documentsExport'
@@ -42,11 +43,40 @@ export async function exportDataset(
   filePath: string
 ): Promise<{ rows: number }> {
   const doc = buildDatasetDocument(input)
+  const branding = getCompanyBranding(sqlite)
+  const companyName = branding.companyName.trim() || 'اسم الشركة غير مُعرَّف في الإعدادات'
+  const header = {
+    name: companyName,
+    address: branding.companyAddress,
+    phone: branding.companyPhone,
+    taxId: branding.companyTaxId,
+    commercialReg: branding.companyCommercialReg
+  }
   if (input.format === 'xlsx') {
-    await writeDocumentXlsx(doc, filePath)
+    await writeDocumentXlsx(doc, filePath, header)
   } else if (input.format === 'docx') {
     const { writeFile } = await import('fs/promises')
-    await writeFile(filePath, buildDocxDocument({ title: doc.title, blocks: doc.blocks }))
+    const headerBlocks = [
+      { kind: 'heading' as const, text: companyName },
+      ...(branding.companyAddress || branding.companyPhone
+        ? [
+            {
+              kind: 'paragraph' as const,
+              text: [branding.companyAddress, branding.companyPhone].filter(Boolean).join(' — ')
+            }
+          ]
+        : []),
+      ...(branding.companyTaxId
+        ? [{ kind: 'paragraph' as const, text: `الرقم الضريبي: ${branding.companyTaxId}` }]
+        : []),
+      ...(branding.companyCommercialReg
+        ? [{ kind: 'paragraph' as const, text: `السجل التجاري: ${branding.companyCommercialReg}` }]
+        : [])
+    ]
+    await writeFile(
+      filePath,
+      buildDocxDocument({ title: doc.title, blocks: [...headerBlocks, ...doc.blocks], creator: companyName })
+    )
   } else {
     await printDocumentToPdf(sqlite, doc, filePath)
   }

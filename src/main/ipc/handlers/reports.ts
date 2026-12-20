@@ -9,6 +9,7 @@ import { generateReport } from '@main/modules/reports/service'
 import { exportExecutiveExcelPack, exportUnifiedReportFile, getDepartmentOrdersDrilldown, getUnifiedExecutiveReport } from '@main/modules/reports/unified'
 import { exportReportToExcel, exportReportToPdf } from '@main/services/export'
 import { writeAuditLog } from '@main/services/audit'
+import { getCompanyBranding } from '@main/modules/system/service'
 
 /** مخطط تحقق لأمر ReportsUnifiedExecutiveInput */
 const ReportsUnifiedExecutiveInput =   z
@@ -155,7 +156,14 @@ export function reportsHandlers(): IpcHandlerDef[] {
         if (parsed.format === 'excel') {
           await exportReportToExcel(report, saveResult.filePath, title)
         } else {
-          await exportReportToPdf(report, saveResult.filePath, title, `${parsed.from} → ${parsed.to}`)
+          const branding = getCompanyBranding(ctx.sqlite)
+          await exportReportToPdf(
+            report,
+            saveResult.filePath,
+            title,
+            `${parsed.from} → ${parsed.to}`,
+            branding.companyName.trim() || 'اسم الشركة غير مُعرَّف في الإعدادات'
+          )
         }
 
         writeAuditLog(ctx.sqlite, {
