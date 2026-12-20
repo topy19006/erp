@@ -1238,6 +1238,64 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
   seedSetting.run('silk_default_curing_time_sec', '90', 'ثانية', '10', '600')
   seedSetting.run('silk_default_squeegee_notes', 'ضغط متوسط - زاوية 75 درجة', 'نص', '0', '0')
 
+  // مسودات الفورم (حل 2): المسودة بتعيش بعد قفل الشاشة أو انقطاع الكهربا،
+  // وكل مستخدم عنده مسوداته لوحده على نفس الجهاز.
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS form_drafts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id),
+      scope TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      UNIQUE(user_id, scope)
+    );
+    CREATE INDEX IF NOT EXISTS idx_form_drafts_updated_at ON form_drafts(updated_at);
+  `)
+  seedSetting.run('draft_retention_days', '14', 'يوم', '1', '365')
+
+  // أسباب عيوب السلك سكرين (حل 16): قائمة ثابتة بكود واسم زي جدول الخياطة،
+  // بدل نص حر كل عامل بيكتبه بطريقته.
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS silk_defect_reasons (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE,
+      name_ar TEXT NOT NULL,
+      is_active INTEGER NOT NULL DEFAULT 1
+    );
+  `)
+  const seedSilkDefect = sqlite.prepare(
+    `INSERT OR IGNORE INTO silk_defect_reasons (code, name_ar, is_active) VALUES (?, ?, 1)`
+  )
+  seedSilkDefect.run('SDF-01', 'ترحيل الحبر بين الألوان')
+  seedSilkDefect.run('SDF-02', 'انسداد في الشاشة / شبكة مسدودة')
+  seedSilkDefect.run('SDF-03', 'اختلاف درجة اللون عن المعتمد')
+  seedSilkDefect.run('SDF-04', 'عدم تطابق الطبقات (ريجستريشن)')
+  seedSilkDefect.run('SDF-05', 'طبعة ناقصة / حبر قليل')
+  seedSilkDefect.run('SDF-06', 'حبر زايد / تلطيخ')
+  seedSilkDefect.run('SDF-07', 'تصلب ناقص أو زيادة حرارة (كيورنج)')
+  seedSilkDefect.run('SDF-08', 'الحبر بيطلع في الغسيل / ثبات ضعيف')
+  seedSilkDefect.run('SDF-09', 'خدش أو ثقب في الشبلونة أثر على الطبعة')
+  seedSilkDefect.run('SDF-10', 'اتساخ القطعة (حبر أو زيت)')
+  seedSilkDefect.run('SDF-11', 'تمدّد أو انكماش القماش أثر على المقاس')
+  seedSilkDefect.run('SDF-12', 'عيب في القطعة نفسها (خامة)')
+
+  const stageCols = new Set(
+    (sqlite.prepare(`PRAGMA table_info(silk_stage_logs)`).all() as Array<{ name: string }>).map(
+      (c) => c.name
+    )
+  )
+  if (!stageCols.has('defect_reason_id')) {
+    sqlite.exec(
+      `ALTER TABLE silk_stage_logs ADD COLUMN defect_reason_id INTEGER REFERENCES silk_defect_reasons(id)`
+    )
+  }
+
+  // نسخة التصميم جوه مجلد البرنامج وبصمتها (حل 5): الأمر ما يفضلش بلا تصميم
+  // لو الفلاشة اتشالت أو الملف الأصلي اتحرك.
+  addSsCol('design_image_hash', `TEXT NOT NULL DEFAULT ''`)
+  addSsCol('design_image_bytes', `INTEGER NOT NULL DEFAULT 0`)
+  addSsCol('design_image_stored_at', `TEXT NOT NULL DEFAULT ''`)
+
   // DTF Part A tables & seeds
   sqlite.exec(`
     CREATE TABLE IF NOT EXISTS dtf_printers (

@@ -2575,3 +2575,22 @@ export const unitConversions = sqliteTable('unit_conversions', {
   note: text('note').notNull().default(''),
   updatedAt: text('updated_at').notNull()
 })
+
+/** مسودات الفورمات (حل 2): كل مستخدم له مسودة لكل نموذج على نفس الجهاز. */
+export const formDrafts = sqliteTable('form_drafts', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  userId: integer('user_id')
+    .notNull()
+    .references(() => users.id),
+  scope: text('scope').notNull(),
+  payloadJson: text('payload_json').notNull(),
+  updatedAt: text('updated_at').notNull()
+})
+
+/** أسباب عيوب السلك سكرين (حل 16): قائمة بكود واسم بدل نص حر. */
+export const silkDefectReasons = sqliteTable('silk_defect_reasons', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  code: text('code').notNull().unique(),
+  nameAr: text('name_ar').notNull(),
+  isActive: integer('is_active').notNull().default(1)
+})

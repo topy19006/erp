@@ -1415,6 +1415,9 @@ export const CreateSilkOrderV2Schema = z.object({
   startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   designImagePath: z.string().max(300).default(''),
+  /** بصمة نسخة التصميم اللي جوّه البرنامج (حل 5). */
+  designImageHash: z.string().max(80).optional(),
+  designImageBytes: z.number().int().min(0).optional(),
   artworkFilePath: z.string().max(300).optional(),
   designVersion: z.string().max(20).default('v1'),
   customerApproved: z.boolean().default(false),
@@ -1507,10 +1510,33 @@ export const RecordSilkStageLogSchema = z.object({
   inkReturnedG: z.number().int().min(0).default(0),
   spoiledOwnQty: z.number().int().min(0).default(0),
   spoiledCustomerQty: z.number().int().min(0).default(0),
+  /** سبب العيب من القائمة الثابتة (حل 16) — إلزامي لو فيه عيوب. */
+  defectReasonId: z.number().int().positive().nullable().optional(),
   defectReason: z.string().max(250).default(''),
   /** أجر القطعة المسجّل على السطر (حل 17) — بيتبعت كعدد صحيح مُقاس ×10000. */
   pieceRateInt: z.number().int().min(0).default(0)
 })
+
+/** سبب عيب سلك سكرين (حل 16). */
+export const SaveSilkDefectReasonSchema = z.object({
+  id: z.number().int().positive().nullable().optional(),
+  code: z.string().min(2).max(12),
+  nameAr: z.string().min(2).max(120),
+  isActive: z.boolean().optional()
+})
+
+/** مسح كارت الأمر (حل 20). */
+export const ScanOrderCodeSchema = z.object({ code: z.string().min(1).max(60) })
+
+/** ربط نسخة تصميم بأمر (حل 5). */
+export const SilkOrderIdOnlySchema = z.object({ orderId: z.number().int().positive() })
+
+/** مسودة فورم (حل 2). */
+export const SaveFormDraftSchema = z.object({
+  scope: z.string().min(1).max(64),
+  payload: z.unknown()
+})
+export const FormDraftScopeSchema = z.object({ scope: z.string().min(1).max(64) })
 
 export const RecordSilkInkBatchSchema = z.object({
   productionOrderId: z.number().int().positive(),
@@ -1627,6 +1653,8 @@ export interface SilkShopFloorSnapshotDto {
     leftoverAction: string
     notes: string
   }>
+  /** توزيع العيوب على أسبابها (حل 16). */
+  defectsByReason: import('@main/modules/silkscreen/defects').SilkDefectBreakdownRow[]
 }
 
 export interface SilkVarianceRowDto {
@@ -2401,6 +2429,8 @@ export interface IpcApi {
   getProductionOrderDetails: (orderId: number) => Promise<ProductionOrderDetailsDto>
   updateProductionOrderActualCost: (input: z.infer<typeof UpdateActualCostSchema>) => Promise<ProductionOrderDto>
   printProductionJobCard: (orderId: number) => Promise<ExportResult>
+  /** مسح كارت الأمر (حل 20): بيرجع الأمر وحالته والخطوة الجاية. */
+  scanProductionOrder: (code: string) => Promise<import('@main/modules/production/orderScan').ScannedOrderDto | null>
   transitionProductionOrderStatus: (orderId: number, nextStatus: ProductionStatus) => Promise<ProductionOrderDto>
   getSilkDeliverySummary: (orderId: number) => Promise<SilkDeliverySummaryDto>
   createSilkDelivery: (
@@ -2485,6 +2515,37 @@ export interface IpcApi {
     paymentId: number
   ) => Promise<{ canceled: boolean; filePath?: string; receiptNumber?: string }>
   pickSilkDesignImage: () => Promise<string | null>
+  /** اختيار ملف تصميم ونسخه جوّه البرنامج + بصمته (حل 5). */
+  pickSilkDesignFile: () => Promise<import('@main/modules/silkscreen/designCopy').DesignCopyDto | null>
+  /** ربط نسخة تصميم بأمر موجود (للأوامر القديمة اللي لسه على مسار خارجي). */
+  attachSilkDesignCopy: (
+    orderId: number
+  ) => Promise<{ canceled: boolean; copy?: import('@main/modules/silkscreen/designCopy').DesignCopyDto }>
+  /** فحص نسخة التصميم: موجودة؟ بنفس البصمة؟ */
+  verifySilkDesignCopy: (
+    orderId: number
+  ) => Promise<import('@main/modules/silkscreen/designCopy').DesignCopyCheckDto>
+  /** أسباب عيوب السلك سكرين (حل 16). */
+  listSilkDefectReasons: (
+    activeOnly?: boolean
+  ) => Promise<import('@main/modules/silkscreen/defects').SilkDefectReasonDto[]>
+  saveSilkDefectReason: (
+    input: z.infer<typeof SaveSilkDefectReasonSchema>
+  ) => Promise<import('@main/modules/silkscreen/defects').SilkDefectReasonDto>
+  getSilkDefectBreakdown: (
+    orderId?: number
+  ) => Promise<import('@main/modules/silkscreen/defects').SilkDefectBreakdownRow[]>
+  /** مسودات الفورم (حل 2): حفظ تلقائي قبل ما الأمر يتعمل. */
+  saveFormDraft: (input: z.infer<typeof SaveFormDraftSchema>) => Promise<{
+    savedAt: string
+    cleared: boolean
+    bytes: number
+  }>
+  getFormDraft: (
+    scope: string
+  ) => Promise<{ scope: string; payload: unknown; savedAt: string; version: number } | null>
+  listFormDrafts: () => Promise<Array<{ scope: string; savedAt: string; bytes: number }>>
+  deleteFormDraft: (scope: string) => Promise<void>
   previewDtfCost: (input: DtfCostingInput) => Promise<CostingPreviewDto>
   createDtfOrder: (input: z.infer<typeof CreateDtfOrderSchema>) => Promise<ProductionOrderDto>
   listDtfPrinters: () => Promise<import('@main/modules/dtf/master').DtfPrinterDto[]>

@@ -53,6 +53,72 @@ function errorMessage(err: unknown): string {
   return err instanceof Error ? err.message : String(err)
 }
 
+/**
+ * شريط مسح كارت الأمر (حل 20): المشرف بيمسح الباركود اللي على الكارت
+ * فيفتح الأمر على طول — بدل ما يدور عليه في القوائم.
+ */
+function ScanOrderBar({ onOpen }: { onOpen: (id: number) => void }): JSX.Element {
+  const pushToast = useToastStore((s) => s.push)
+  const [code, setCode] = useState('')
+  const [scanned, setScanned] = useState<{ orderId: number; label: string } | null>(null)
+
+  const submit = async (): Promise<void> => {
+    const raw = code.trim()
+    if (!raw) return
+    try {
+      const found = await window.api.scanProductionOrder(raw)
+      if (!found) {
+        pushToast('error', 'الكود ده مش بتاع أمر إنتاج')
+        setScanned(null)
+        return
+      }
+      setCode('')
+      setScanned({ orderId: found.orderId, label: `${found.orderNumber} — ${found.customerName}` })
+      pushToast('success', `${found.orderNumber}: ${found.nextActionLabel}`)
+      onOpen(found.orderId)
+    } catch (err) {
+      pushToast('error', errorMessage(err))
+    }
+  }
+
+  return (
+    <div className="flex flex-wrap items-end gap-2">
+      <div className="w-64">
+        <Input
+          label="امسح باركود كارت الأمر"
+          value={code}
+          onChange={(e) => setCode(e.target.value)}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') {
+              e.preventDefault()
+              void submit()
+            }
+          }}
+        />
+      </div>
+      <Button size="sm" variant="secondary" onClick={() => void submit()}>
+        فتح الأمر
+      </Button>
+      {scanned && (
+        <Button
+          size="sm"
+          variant="outline"
+          onClick={async () => {
+            try {
+              await window.api.printProductionJobCard(scanned.orderId)
+            } catch (err) {
+              pushToast('error', errorMessage(err))
+            }
+          }}
+        >
+          <FileText className="ml-1 h-3.5 w-3.5" />
+          طباعة كارت {scanned.label.split(' —')[0]}
+        </Button>
+      )}
+    </div>
+  )
+}
+
 /** قائمة أوامر مختصرة تُستخدم في اللوحة والاختيار في باقي التبويبات. */
 function OrderRowLine({
   row,
@@ -1046,6 +1112,7 @@ export function ProductionFloorPage(): JSX.Element {
   return (
     <div className="space-y-4">
       <PageHeader title={t('floor.title')} subtitle={t('floor.subtitle')} />
+      <ScanOrderBar onOpen={openOrder} />
       <Tabs
         value={tab}
         onValueChange={setTab}
