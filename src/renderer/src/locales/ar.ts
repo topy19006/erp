@@ -2830,6 +2830,12 @@ export const ar = {
     whatsappBuy: 'شراء الترخيص',
     whatsappRenew: 'تجديد الترخيص',
     plansLink: 'الخطط والأسعار',
+    diagnosticsTitle: 'تشخيص قراءة الترخيص المدموج',
+    diagnosticsHint:
+      'لو الترخيص جاي مع النسخة ومتفعّلش، السطور دي بتقول المسارات اللي البرنامج جرّبها ونتيجة كل واحد — ابعتها للدعم لو الترخيص مش بيتقرأ.',
+    diagnosticsPlatform: 'النظام:',
+    diagnosticsResources: 'مجلد الموارد:',
+    diagnosticsTried: 'المسارات اللي اتجرّبت:',
     plans: {
       title: 'خطط وأسعار الترخيص',
       subtitle: 'اختار الخطة اللي تناسبك، والتفعيل بيتم على نفس الجهاز.',

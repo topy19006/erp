@@ -1,7 +1,6 @@
-import { useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
-import type { LicenseActivationError, LicenseStatus } from '@shared/contracts'
+import type { LicenseActivationError, LicenseDiagnostics, LicenseStatus } from '@shared/contracts'
 import { AlertTriangle, Check, Copy, MessageCircle, ShieldCheck, Upload } from 'lucide-react'
 import { Button } from '@renderer/components/ui/Button'
 import { Icon } from '@renderer/components/ui/Icon'
@@ -33,6 +32,25 @@ export function LicenseActivationPage({ license, onActivated }: LicenseActivatio
   const [codeError, setCodeError] = useState<string | null>(null)
   const [licenseJson, setLicenseJson] = useState('')
   const [copied, setCopied] = useState(false)
+  // تشخيص قراءة الترخيص المدموج: بيظهر بس لو الترخيص مش مفعّل، عشان أي فشل
+  // يبقى مفهوم للعميل وللدعم بدل شاشة تفعيل صامتة.
+  const [diagnostics, setDiagnostics] = useState<LicenseDiagnostics | null>(null)
+
+  useEffect(() => {
+    if (license.allowed) return
+    let alive = true
+    window.api
+      .getLicenseDiagnostics()
+      .then((value) => {
+        if (alive) setDiagnostics(value)
+      })
+      .catch(() => {
+        // التشخيص رفاهية — فشله ما يمنعش شاشة التفعيل
+      })
+    return () => {
+      alive = false
+    }
+  }, [license.allowed])
 
   async function handleCopy() {
     await navigator.clipboard.writeText(license.machineFingerprint)
@@ -133,12 +151,12 @@ export function LicenseActivationPage({ license, onActivated }: LicenseActivatio
             <span className="text-sm font-bold text-text">{t('license.whatsappTitle')}</span>
             <span className="text-xs text-text-subtle">{t('license.whatsappNote')}</span>
           </div>
-          <Link
-            to="/license/plans"
+          <a
+            href="#/license/plans"
             className="shrink-0 inline-flex items-center h-9 px-3 rounded-lg border border-primary/40 text-primary text-xs font-semibold hover:bg-primary-container/40 transition-colors"
           >
             {t('license.plansLink')}
-          </Link>
+          </a>
         </div>
         <div className="flex flex-wrap gap-space-sm">
           <a
@@ -163,6 +181,44 @@ export function LicenseActivationPage({ license, onActivated }: LicenseActivatio
           </a>
         </div>
       </div>
+
+      {/* تشخيص قراءة الترخيص المدموج — بيبان بس لما الترخيص مش مفعّل */}
+      {!license.allowed && diagnostics && (
+        <details className="sys-card p-space-lg flex flex-col gap-space-sm">
+          <summary className="text-sm font-bold text-text cursor-pointer">
+            {t('license.diagnosticsTitle')}
+          </summary>
+          <div className="flex flex-col gap-1 pt-space-sm text-xs text-text-subtle">
+            <span>{t('license.diagnosticsHint')}</span>
+            <div className="grid grid-cols-1 gap-1 pt-1">
+              <div className="flex gap-2">
+                <span className="font-semibold shrink-0">{t('license.diagnosticsPlatform')}</span>
+                <code dir="ltr" className="break-all">
+                  {diagnostics.platform} · packaged={String(diagnostics.isPackaged)}
+                </code>
+              </div>
+              <div className="flex gap-2">
+                <span className="font-semibold shrink-0">{t('license.diagnosticsResources')}</span>
+                <code dir="ltr" className="break-all">
+                  {diagnostics.resourcesPath ?? '—'}
+                </code>
+              </div>
+              <div className="flex gap-2">
+                <span className="font-semibold shrink-0">{t('license.diagnosticsTried')}</span>
+                <div className="flex flex-col gap-0.5">
+                  {diagnostics.attempts.length === 0 && <code dir="ltr">—</code>}
+                  {diagnostics.attempts.map((attempt) => (
+                    <code key={attempt.file} dir="ltr" className="break-all">
+                      {attempt.outcome}
+                      {attempt.status ? ` (${attempt.status})` : ''} · {attempt.file}
+                    </code>
+                  ))}
+                </div>
+              </div>
+            </div>
+          </div>
+        </details>
+      )}
 
       {/* بصمة الجهاز */}
       <div className="sys-card p-space-lg flex flex-col gap-space-sm">
