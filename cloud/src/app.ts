@@ -12,9 +12,16 @@ import {
   adminStats
 } from './admin'
 import { createSessionToken, readCookie, timingSafeEqual, verifySessionToken } from './auth'
-import { hitRateLimit, logRequest, pruneLog, pruneRateLimits } from './db'
+import { hitRateLimit, listPlans, logRequest, pruneLog, pruneRateLimits } from './db'
 
 const SESSION_COOKIE = 'allam_admin'
+
+/** ترويسات CORS للـendpoints العامة (قراءة فقط). */
+const PUBLIC_CORS = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-methods': 'GET, OPTIONS',
+  'access-control-allow-headers': 'content-type'
+}
 const SESSION_TTL_SECONDS = 12 * 60 * 60
 const MAX_BODY_BYTES = 8 * 1024
 
@@ -105,6 +112,38 @@ export function createApp(options: AppOptions): App {
               "default-src 'self'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; form-action 'self'; base-uri 'none'; frame-ancestors 'none'"
           }
         })
+      }
+
+      // كتالوج الخطط — عام بدون auth، عشان البرنامج يعرض الأسعار الحقيقية.
+      if (path === '/plans') {
+        if (request.method === 'OPTIONS') {
+          return new Response(null, { status: 204, headers: PUBLIC_CORS })
+        }
+        if (request.method === 'GET') {
+          const rows = await listPlans(env.DB)
+          return new Response(
+            JSON.stringify({
+              plans: rows.map((row) => ({
+                key: row.key === 'annual' ? 'yearly' : row.key,
+                name_ar: row.name_ar,
+                days: row.days,
+                price: row.price_egp
+              })),
+              currency: 'EGP',
+              vat_rate: 0.14,
+              serverTime: now.toISOString()
+            }),
+            {
+              status: 200,
+              headers: {
+                'content-type': 'application/json; charset=utf-8',
+                'cache-control': 'public, max-age=300',
+                ...PUBLIC_CORS
+              }
+            }
+          )
+        }
+        return json({ ok: false, error: 'method_not_allowed', message: 'GET فقط' }, 405)
       }
 
       if (request.method === 'GET' && path === '/health') {
