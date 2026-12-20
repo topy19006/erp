@@ -565,7 +565,15 @@ const api: IpcApi = {
   getLicensePlans: () => invoke('license:get-plans'),
   selectLicenseFile: () => invoke('license:select-file'),
   runOfflineUpdate: (packagePath?: string) =>
-    invoke('updater:run', { packagePath })
+    invoke('updater:run', { packagePath }),
+  // أمر البيع (بيع مباشر) وجدولة الآلات
+  listSalesOrders: () => invoke('sales:list-orders'),
+  getSalesOrder: (salesOrderId) => invoke('sales:get-order', { salesOrderId }),
+  createSalesOrderFromQuote: (input) => invoke('sales:create-from-quote', input),
+  setSalesOrderStatus: (input) => invoke('sales:set-status', input),
+  getMachineSchedule: (input) => invoke('schedule:get', input ?? {}),
+  saveSchedulePlan: (input) => invoke('schedule:save-plan', input),
+  saveScheduleConfig: (input) => invoke('schedule:save-config', input)
 }
 
 const windowControls = {

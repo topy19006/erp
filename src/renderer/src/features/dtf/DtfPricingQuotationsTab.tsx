@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { quotationStatusLabel } from '@renderer/lib/status'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { FileDown, ArrowRightLeft } from 'lucide-react'
+import { FileDown, ArrowRightLeft, ShoppingCart } from 'lucide-react'
 import { fromMoneyInt } from '@shared/money'
 import { Button } from '@renderer/components/ui/Button'
 import { Input, Select } from '@renderer/components/ui/FormControls'
@@ -205,9 +205,28 @@ export function DtfPricingQuotationsTab() {
                           await qc.invalidateQueries({ queryKey: ['dtf-orders-v2'] })
                         }}
                       >
-                        <ArrowRightLeft className="w-3.5 h-3.5 ml-1" />{t('dtf.convertToOrder')}
+                        <ArrowRightLeft className="w-3.5 h-3.5 ml-1" />{t('salesOrders.convertToProduction')}
                       </Button>
                     )}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={Boolean(q.convertedOrderId)}
+                      title={t('salesOrders.badgeSales')}
+                      onClick={async () => {
+                        const order = await window.api.createSalesOrderFromQuote({
+                          quoteKind: 'dtf',
+                          quotationId: q.id
+                        })
+                        pushToast(
+                          'success',
+                          t('salesOrders.createdFromQuote', { number: order.orderNumber })
+                        )
+                        await qc.invalidateQueries({ queryKey: ['sales-orders'] })
+                      }}
+                    >
+                      <ShoppingCart className="w-3.5 h-3.5 ml-1" />{t('salesOrders.createFromQuote')}
+                    </Button>
                   </td>
                 </tr>
               ))}

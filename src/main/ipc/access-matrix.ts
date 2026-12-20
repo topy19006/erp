@@ -591,3 +591,18 @@ export function rolesForAccess(access: IpcAccess): readonly UserRole[] {
   if (access.kind === 'roles') return access.roles
   return rolesForPermission(access.module, access.action)
 }
+
+// ===== أمر البيع (بيع مباشر) وجدولة الآلات =====
+// أمر البيع مستند تجاري بسعر العرض: نفس صلاحيات عروض الأسعار (بيع وتحرير).
+// الجدولة عرض وتخطيط: القراءة لكل الأدوار، والترتيب اليدوي لكل من يحرّك الأوامر،
+// والمعدلات التقديرية للمدير والمسؤول.
+const SALES_AND_SCHEDULE_ACCESS: Record<string, IpcAccess> = {
+  'sales:list-orders': { kind: 'permission', module: 'production', action: 'view' },
+  'sales:get-order': { kind: 'permission', module: 'production', action: 'view' },
+  'sales:create-from-quote': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'sales:set-status': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'schedule:get': { kind: 'permission', module: 'production', action: 'view' },
+  'schedule:save-plan': { kind: 'roles', roles: ['admin', 'manager', 'accountant', 'operator'] },
+  'schedule:save-config': { kind: 'roles', roles: ['admin', 'manager'] }
+}
+Object.assign(IPC_ACCESS, SALES_AND_SCHEDULE_ACCESS)

@@ -3,7 +3,7 @@ import { quotationStatusLabel } from '@renderer/lib/status'
 import { useRememberedId } from '@renderer/lib/lastUsed'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { AlertTriangle, ArrowRightLeft, FileText, Plus } from 'lucide-react'
+import { AlertTriangle, ArrowRightLeft, FileText, Plus, ShoppingCart } from 'lucide-react'
 import { fromMoneyInt } from '@shared/money'
 import { Button } from '@renderer/components/ui/Button'
 import { Badge } from '@renderer/components/ui/Feedback'
@@ -221,9 +221,25 @@ export function LcPricingQuotationsTab() {
                     </Button>
                     {!q.convertedOrderId && (
                       <Button size="sm" variant="secondary" onClick={() => convertMut.mutate(q.id)}>
-                        <ArrowRightLeft className="w-4 h-4 ml-1" /> تحويل لأمر قص
+                        <ArrowRightLeft className="w-4 h-4 ml-1" /> {t('salesOrders.convertToProduction')}
                       </Button>
                     )}
+                    <Button
+                      size="sm"
+                      variant="ghost"
+                      disabled={Boolean(q.convertedOrderId)}
+                      title={t('salesOrders.badgeSales')}
+                      onClick={async () => {
+                        const order = await window.api.createSalesOrderFromQuote({
+                          quoteKind: 'lc',
+                          quotationId: q.id
+                        })
+                        setMsg(t('salesOrders.createdFromQuote', { number: order.orderNumber }))
+                        await qc.invalidateQueries({ queryKey: ['sales-orders'] })
+                      }}
+                    >
+                      <ShoppingCart className="w-4 h-4 ml-1" />{t('salesOrders.createFromQuote')}
+                    </Button>
                   </td>
                 </tr>
               ))}
