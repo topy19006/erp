@@ -6,6 +6,7 @@ import {
   renderPrintShell,
   type PrintCompany
 } from '@main/services/printShell'
+import { silkPositionLabel } from '@shared/productionWorkflow'
 
 /**
  * خطة التشغيل اليومية للصنايعي (حل 22).
@@ -18,13 +19,7 @@ import {
  * مفيش أي أسعار أو تكاليف على الورقة: دي ورقة أرض، بتتعلق على الماكينة.
  */
 
-const POSITION_LABELS: Record<string, string> = {
-  front: 'أمامي',
-  back: 'خلفي',
-  sleeve: 'كم',
-  pocket: 'جيب',
-  hem: 'ذيل'
-}
+
 
 export interface SilkDailyPlanColorDto {
   colorName: string
@@ -186,7 +181,7 @@ export function buildDailyWorkPlan(sqlite: Database.Database, workDate: string):
       positionType: string
       widthCm: number
       heightCm: number
-    }>).map((p) => `${POSITION_LABELS[p.positionType] ?? p.positionType} ${p.widthCm}×${p.heightCm}`)
+    }>).map((p) => `${silkPositionLabel(p.positionType)} ${p.widthCm}×${p.heightCm}`)
 
     const notes = (notesStmt.all(order.id) as Array<{ noteText: string }>).map((n) => n.noteText)
 

@@ -1518,6 +1518,58 @@ export const QuoteConversionStatsSchema = z.object({
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
+/** بحث وفلترة وصفحات في أوامر السلك سكرين (حل 13). */
+export const SearchSilkOrdersSchema = z.object({
+  search: z.string().max(120).optional(),
+  status: z
+    .enum(['draft', 'approved', 'in_progress', 'completed', 'delivered', 'cancelled', 'all'])
+    .optional(),
+  customerId: z.number().int().positive().nullable().optional(),
+  fromDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  toDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  page: z.number().int().min(1).max(100000).optional(),
+  pageSize: z.number().int().min(1).max(200).optional()
+})
+
+/** تكرار أمر من أمر قديم (حل 19). */
+export const DuplicateSilkOrderSchema = z.object({
+  sourceOrderId: z.number().int().positive(),
+  startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  approveImmediately: z.boolean().optional()
+})
+
+/** سجل صيانة ماكينات السلك سكرين (حل 23). */
+export const SILK_MACHINE_TYPE_VALUES = ['squeegee', 'press', 'flash_dryer', 'other'] as const
+export const SILK_MAINT_TYPE_VALUES = [
+  'clean',
+  'lubricate',
+  'blade_replace',
+  'screen_repair',
+  'heating_check',
+  'other'
+] as const
+
+export const RecordSilkMaintenanceSchema = z.object({
+  machineType: z.enum(SILK_MACHINE_TYPE_VALUES),
+  machineName: z.string().max(80).optional(),
+  maintType: z.enum(SILK_MAINT_TYPE_VALUES),
+  maintDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  costEgp: z.number().min(0).max(10_000_000),
+  notes: z.string().max(300).optional()
+})
+
+export const SilkMaintenanceFilterSchema = z.object({
+  machineType: z.enum(SILK_MACHINE_TYPE_VALUES).optional()
+})
+
+/** مشاركة أمر/عرض سعر السلك سكرين على واتساب (حل 30). */
+export const ShareSilkOrderSchema = z.object({
+  orderId: z.number().int().positive(),
+  /** pdf: يصدّر أمر التشغيل PDF الأول وبعدين يفتح واتساب. */
+  mode: z.enum(['message', 'pdf']).default('message'),
+  /** نص معدّل من المستخدم قبل الإرسال — لو فاضي بيتبني من الأمر. */
+  text: z.string().max(2000).optional()
 })
 
 export const IssueSilkMaterialSchema = z.object({
@@ -2343,7 +2395,7 @@ export const LcReportKindSchema = z.enum([
 
 export interface SmartAlertDto {
   id: string
-  type: 'overdue_order' | 'low_stock' | 'unpaid_invoice'
+  type: 'overdue_order' | 'low_stock' | 'unpaid_invoice' | 'cheque_due' | 'collection_due' | 'maintenance_due'
   severity: 'danger' | 'warning' | 'info'
   title: string
   subtitle: string
@@ -2516,6 +2568,29 @@ export interface IpcApi {
   saveSilkColorRecipe: (input: z.infer<typeof SaveSilkColorRecipeSchema>) => Promise<SilkColorRecipeDto>
   previewSilkScreenV2: (input: z.infer<typeof SilkCalculatorPreviewSchema>) => Promise<SilkCalculatorPreviewDto>
   listSilkOrdersV2: () => Promise<SilkOrderSummaryDto[]>
+  searchSilkOrdersV2: (
+    filters?: z.infer<typeof SearchSilkOrdersSchema>
+  ) => Promise<import('@main/modules/silkscreen/orders').SilkOrderSearchResult>
+  duplicateSilkOrder: (
+    input: z.infer<typeof DuplicateSilkOrderSchema>
+  ) => Promise<SilkOrderDetailV2Dto>
+  listSilkMaintenance: (filters?: z.infer<typeof SilkMaintenanceFilterSchema>) => Promise<{
+    rows: import('@main/modules/silkscreen/maintenance').SilkMaintenanceRow[]
+    status: import('@main/modules/silkscreen/maintenance').SilkMaintenanceStatus[]
+    costByMachine: import('@main/modules/silkscreen/maintenance').SilkMaintenanceCostRow[]
+  }>
+  recordSilkMaintenance: (
+    input: z.infer<typeof RecordSilkMaintenanceSchema>
+  ) => Promise<import('@main/modules/silkscreen/maintenance').SilkMaintenanceRow>
+  buildSilkOrderShareMessage: (
+    orderId: number
+  ) => Promise<import('@main/modules/silkscreen/share').SilkOrderShareDto>
+  shareSilkOrderWhatsApp: (input: z.infer<typeof ShareSilkOrderSchema>) => Promise<{
+    opened: boolean
+    canceled?: boolean
+    filePath?: string
+    phone: string
+  }>
   getSilkOrderDetailV2: (orderId: number) => Promise<SilkOrderDetailV2Dto>
   createSilkOrderV2: (input: z.infer<typeof CreateSilkOrderV2Schema>) => Promise<SilkOrderDetailV2Dto>
   listSilkQuotations: () => Promise<import('@main/modules/silkscreen/quotes').SilkQuotationDto[]>

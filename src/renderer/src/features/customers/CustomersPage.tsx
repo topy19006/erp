@@ -333,7 +333,7 @@ export function CustomersPage() {
           <div className="mt-4 space-y-1 text-sm">
             {(specsQ.data ?? []).map((s) => (
               <div key={s.id} className="p-2 bg-surface-subtle rounded border flex justify-between">
-                <span><strong>[{s.department}]</strong> {s.specKey}</span>
+                <span><strong>[{t(`departments.${s.department}`)}]</strong> {s.specKey}</span>
                 <span>{s.specValue}</span>
               </div>
             ))}

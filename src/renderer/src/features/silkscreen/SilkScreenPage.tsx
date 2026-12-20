@@ -36,6 +36,7 @@ import {
 } from './SilkScreenMasterTabs'
 import { SilkScreenOrdersTab } from './SilkScreenOrdersTab'
 import { SilkScreenQuotesTab } from './SilkScreenQuotesTab'
+import { SilkMaintenanceTab } from './SilkMaintenanceTab'
 import { SilkScreenCalibrationTab, SilkScreenShopFloorTab } from './SilkScreenShopFloorTab'
 import { SilkDailyPlanTab } from './SilkDailyPlanTab'
 import { SilkQualityTab } from './SilkQualityTab'
@@ -52,6 +53,7 @@ type SilkTab =
   | 'screens'
   | 'recipes'
   | 'quotes'
+  | 'maintenance'
 
 interface ColorRowState {
   name: string
@@ -353,7 +355,8 @@ export function SilkScreenPage() {
           { value: 'presses', label: t('silkscreen.tabPresses') },
           { value: 'screens', label: t('silkscreen.tabScreens') },
           { value: 'recipes', label: t('silkscreen.tabRecipes'), badge: recipesQ.data?.length },
-          { value: 'quotes', label: t('silkscreen.tabQuotes') }
+          { value: 'quotes', label: t('silkscreen.tabQuotes') },
+          { value: 'maintenance', label: t('silkscreen.tabMaintenance') }
         ]}
       />
 
@@ -1144,6 +1147,7 @@ export function SilkScreenPage() {
       {tab === 'screens' && <SilkScreenScreensTab />}
       {tab === 'recipes' && <SilkScreenRecipesTab />}
       {tab === 'quotes' && <SilkScreenQuotesTab />}
+      {tab === 'maintenance' && <SilkMaintenanceTab />}
     </div>
   )
 }

@@ -68,7 +68,7 @@ function ScanOrderBar({ onOpen }: { onOpen: (id: number) => void }): JSX.Element
     try {
       const found = await window.api.scanProductionOrder(raw)
       if (!found) {
-        pushToast('error', 'الكود ده مش بتاع أمر إنتاج')
+        pushToast('error', 'هذا الكود لا يخص أمر إنتاج')
         setScanned(null)
         return
       }

@@ -431,10 +431,52 @@ export const STARTUP_MIGRATIONS: StartupMigration[] = [
     `
   },
   {
+    // صيانة ماكينات السلك سكرين (حل 23) + إعدادات التنبيهات الجديدة (حل 18 و23 و30).
+    // جدول جديد بس، والصفوف الجديدة في app_settings بـINSERT OR IGNORE فمفيش قيمة
+    // موجودة بتتغير. الجداول والفهارس بتتعمل كذلك في ensureSchemaAndIndexes.
+    id: '029_silk_maintenance_and_alert_settings',
+    sql: `
+      CREATE TABLE IF NOT EXISTS silk_machine_maintenance (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        machine_type TEXT NOT NULL DEFAULT 'press',
+        machine_name TEXT NOT NULL DEFAULT '',
+        maint_type TEXT NOT NULL DEFAULT 'clean',
+        maint_date TEXT NOT NULL,
+        cost_int INTEGER NOT NULL DEFAULT 0,
+        pieces_since_last_int INTEGER NOT NULL DEFAULT 0,
+        notes TEXT NOT NULL DEFAULT '',
+        created_by INTEGER REFERENCES users(id),
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_silk_maint_machine ON silk_machine_maintenance(machine_type, maint_date);
+
+      INSERT OR IGNORE INTO app_settings (key, value, unit, min, max, is_example)
+      VALUES ('acc_cheque_due_lead_days', '7', 'يوم', '0', '90', 1),
+             ('collection_due_lead_days', '7', 'يوم', '0', '90', 1),
+             ('silk_maint_interval_pieces', '0', 'قطعة', '0', '1000000', 1),
+             ('whatsapp_country_code', '20', '', NULL, NULL, 1);
+    `
+  },
+  {
+    // فهارس السلك سكرين الناقصة (حل 13): القوايم والتجميعات كانت بتعدي على
+    // الجداول كلها بلا فهرس. الفهارس إضافية ومش بتغير أي بيانات.
+    id: '030_silk_indexes',
+    sql: `
+      CREATE INDEX IF NOT EXISTS idx_silk_matrix_order ON silk_order_matrix(production_order_id);
+      CREATE INDEX IF NOT EXISTS idx_silk_colors_order ON silk_order_colors(production_order_id, sort_order);
+      CREATE INDEX IF NOT EXISTS idx_silk_positions_order ON silk_order_positions(production_order_id);
+      CREATE INDEX IF NOT EXISTS idx_silk_notes_order ON silk_order_notes(production_order_id);
+      CREATE INDEX IF NOT EXISTS idx_silk_stage_logs_order ON silk_stage_logs(production_order_id, work_date);
+      CREATE INDEX IF NOT EXISTS idx_silk_stage_logs_emp_date ON silk_stage_logs(employee_id, work_date);
+      CREATE INDEX IF NOT EXISTS idx_silk_stage_logs_work_date ON silk_stage_logs(work_date);
+      CREATE INDEX IF NOT EXISTS idx_silk_screens_status ON silk_screens(status);
+    `
+  },
+  {
     // عروض أسعار السلك سكرين (حل 12) وربط أمر السلك بالفاتورة المحاسبية (حل 11).
     // جداول إضافية بس: مفيش عمود قديم بيتغيّر، والفاتورة بتستخدم invoices.production_order_id
     // اللي موجود بالفعل من ensureSchemaAndIndexes.
-    id: '029_silk_quotes_and_invoicing',
+    id: '031_silk_quotes_and_invoicing',
     sql: `
       CREATE TABLE IF NOT EXISTS silk_quotations (
         id INTEGER PRIMARY KEY AUTOINCREMENT,

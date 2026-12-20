@@ -831,7 +831,9 @@ export const silkScreens = sqliteTable('silk_screens', {
   chemicalCostInt: integer('chemical_cost_int').notNull().default(0),
   prepMinutes: integer('prep_minutes').notNull().default(30),
   createdAt: text('created_at').notNull()
-})
+}, (table) => ({
+  statusIdx: index('idx_silk_screens_status').on(table.status)
+}))
 
 export const silkColorRecipes = sqliteTable('silk_color_recipes', {
   id: integer('id').primaryKey({ autoIncrement: true }),
@@ -852,36 +854,48 @@ export const silkColorRecipeItems = sqliteTable('silk_color_recipe_items', {
   ratioPctX100: integer('ratio_pct_x100').notNull() // sum = 10000 (100%)
 })
 
-export const silkOrderMatrix = sqliteTable('silk_order_matrix', {
-  id: integer('id').primaryKey({ autoIncrement: true }),
-  productionOrderId: integer('production_order_id')
-    .notNull()
-    .references(() => productionOrders.id),
-  size: text('size').notNull(),
-  garmentColor: text('garment_color').notNull(),
-  qty: integer('qty').notNull(),
-  blanksSource: text('blanks_source').notNull().default('customer'), // own | customer
-  blankItemId: integer('blank_item_id').references(() => items.id),
-  issuedQty: integer('issued_qty').notNull().default(0),
-  garmentHex: text('garment_hex').notNull().default('#111827'),
-  rollBoxRef: text('roll_box_ref').notNull().default('')
-})
+export const silkOrderMatrix = sqliteTable(
+  'silk_order_matrix',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    productionOrderId: integer('production_order_id')
+      .notNull()
+      .references(() => productionOrders.id),
+    size: text('size').notNull(),
+    garmentColor: text('garment_color').notNull(),
+    qty: integer('qty').notNull(),
+    blanksSource: text('blanks_source').notNull().default('customer'), // own | customer
+    blankItemId: integer('blank_item_id').references(() => items.id),
+    issuedQty: integer('issued_qty').notNull().default(0),
+    garmentHex: text('garment_hex').notNull().default('#111827'),
+    rollBoxRef: text('roll_box_ref').notNull().default('')
+  },
+  (table) => ({
+    orderIdx: index('idx_silk_matrix_order').on(table.productionOrderId)
+  })
+)
 
-export const silkOrderPositions = sqliteTable('silk_order_positions', {
-  id: integer('id').primaryKey({ autoIncrement: true }),
-  productionOrderId: integer('production_order_id')
-    .notNull()
-    .references(() => productionOrders.id),
-  positionType: text('position_type').notNull().default('front'), // front | back | sleeve | pocket | hem
-  widthCm: integer('width_cm').notNull().default(25),
-  heightCm: integer('height_cm').notNull().default(30),
-  offsetFromCollarCm: integer('offset_from_collar_cm').notNull().default(8),
-  offsetFromCenterCm: integer('offset_from_center_cm').notNull().default(0),
-  referencePoint: text('reference_point').notNull().default('collar'),
-  perSizeOverridesJson: text('per_size_overrides_json').notNull().default('{}'),
-  rotationDeg: integer('rotation_deg').notNull().default(0),
-  notes: text('notes').notNull().default('')
-})
+export const silkOrderPositions = sqliteTable(
+  'silk_order_positions',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    productionOrderId: integer('production_order_id')
+      .notNull()
+      .references(() => productionOrders.id),
+    positionType: text('position_type').notNull().default('front'), // front | back | sleeve | pocket | hem
+    widthCm: integer('width_cm').notNull().default(25),
+    heightCm: integer('height_cm').notNull().default(30),
+    offsetFromCollarCm: integer('offset_from_collar_cm').notNull().default(8),
+    offsetFromCenterCm: integer('offset_from_center_cm').notNull().default(0),
+    referencePoint: text('reference_point').notNull().default('collar'),
+    perSizeOverridesJson: text('per_size_overrides_json').notNull().default('{}'),
+    rotationDeg: integer('rotation_deg').notNull().default(0),
+    notes: text('notes').notNull().default('')
+  },
+  (table) => ({
+    orderIdx: index('idx_silk_positions_order').on(table.productionOrderId)
+  })
+)
 
 export const silkOrderColors = sqliteTable('silk_order_colors', {
   id: integer('id').primaryKey({ autoIncrement: true }),
@@ -989,6 +1003,21 @@ export const silkQualityIssues = sqliteTable('silk_quality_issues', {
   chargedTo: text('charged_to').notNull().default('shop'), // shop | customer
   note: text('note').notNull().default(''),
   createdByUserId: integer('created_by_user_id').references(() => users.id),
+  createdAt: text('created_at').notNull()
+})
+
+/** سجل صيانة ماكينات السلك سكرين (حل 23): الساقية والمكبس والفانوس. */
+export const silkMachineMaintenance = sqliteTable('silk_machine_maintenance', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  machineType: text('machine_type').notNull().default('press'), // squeegee | press | flash_dryer | other
+  machineName: text('machine_name').notNull().default(''),
+  maintType: text('maint_type').notNull().default('clean'),
+  maintDate: text('maint_date').notNull(),
+  costInt: integer('cost_int').notNull().default(0),
+  /** القطع اللي اشتغلت بين الصيانة اللي قبلها والصيانة دي. */
+  piecesSinceLastInt: integer('pieces_since_last_int').notNull().default(0),
+  notes: text('notes').notNull().default(''),
+  createdBy: integer('created_by').references(() => users.id),
   createdAt: text('created_at').notNull()
 })
 

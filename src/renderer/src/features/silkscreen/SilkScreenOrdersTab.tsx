@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { fromMoneyInt } from '@shared/money'
@@ -12,6 +12,8 @@ import { useToastStore } from '@renderer/components/ui/Toast'
 import { SilkPrintPreviewModal } from './SilkPrintPreviewModal'
 import { TechPackPanel } from './TechPackPanel'
 import { SilkSettlementModal } from './SilkSettlementModal'
+import { SilkShareModal } from './SilkShareModal'
+import { SilkRepeatOrderModal } from './SilkRepeatOrderModal'
 import { SizeMatrixGrid } from '@renderer/components/shared/SizeMatrixGrid'
 import { DEFAULT_SIZES, gridToMatrix, matrixTotals, normalizeQty } from '@shared/sizeMatrix'
 import { ProfitBreakEvenCard } from '@renderer/components/shared/ProfitBreakEvenCard'
@@ -26,9 +28,33 @@ export function SilkScreenOrdersTab() {
   const qc = useQueryClient()
   const pushToast = useToastStore((s) => s.push)
 
+  // فلتر وبحث وصفحات (حل 13) — القايمة كانت بترجع كل الأوامر بلا فلتر ولا تاريخ
+  const [search, setSearch] = useState('')
+  const [statusFilter, setStatusFilter] = useState<
+    'all' | 'draft' | 'approved' | 'in_progress' | 'completed' | 'delivered' | 'cancelled'
+  >('all')
+  const [customerFilter, setCustomerFilter] = useState<number>(0)
+  const [fromDate, setFromDate] = useState('')
+  const [toDate, setToDate] = useState('')
+  const [page, setPage] = useState(1)
+  const [pageSize, setPageSize] = useState(20)
+
+  useEffect(() => {
+    setPage(1)
+  }, [search, statusFilter, customerFilter, fromDate, toDate, pageSize])
+
   const ordersQ = useQuery({
-    queryKey: ['silk-orders-v2'],
-    queryFn: () => window.api.listSilkOrdersV2()
+    queryKey: ['silk-orders-search', search, statusFilter, customerFilter, fromDate, toDate, page, pageSize],
+    queryFn: () =>
+      window.api.searchSilkOrdersV2({
+        search: search.trim() || undefined,
+        status: statusFilter,
+        customerId: customerFilter > 0 ? customerFilter : undefined,
+        fromDate: fromDate || undefined,
+        toDate: toDate || undefined,
+        page,
+        pageSize
+      })
   })
   const customersQ = useQuery({
     queryKey: ['parties', 'customer'],
@@ -79,6 +105,8 @@ export function SilkScreenOrdersTab() {
   const [noteText, setNoteText] = useState('')
   const [previewOpen, setPreviewOpen] = useState(false)
   const [settleOrderId, setSettleOrderId] = useState<number | null>(null)
+  const [shareOrderId, setShareOrderId] = useState<number | null>(null)
+  const [repeatSource, setRepeatSource] = useState<{ id: number; orderNumber: string } | null>(null)
 
   // حل 2: مسودة الفورم بتتحفظ في القاعدة بعد ما الكتابة تهدى لحظة، وبترجع لو
   // الجهاز اتقفل أو الكهربا قطعت قبل ما الأمر يتعمل.
@@ -179,6 +207,7 @@ export function SilkScreenOrdersTab() {
       setSelectedId(created.id)
       draft.clearDraft()
       await qc.invalidateQueries({ queryKey: ['silk-orders-v2'] })
+      await qc.invalidateQueries({ queryKey: ['silk-orders-search'] })
     } catch (err) {
       pushToast('error', err instanceof Error ? err.message : t('common.error'))
     }
@@ -197,6 +226,7 @@ export function SilkScreenOrdersTab() {
       await window.api.transitionSilkOrderStatus({ orderId: selectedId, nextStatus, reason })
       pushToast('success', t('common.saved'))
       await qc.invalidateQueries({ queryKey: ['silk-orders-v2'] })
+      await qc.invalidateQueries({ queryKey: ['silk-orders-search'] })
       await qc.invalidateQueries({ queryKey: ['silk-order-detail', selectedId] })
     } catch (err) {
       pushToast('error', err instanceof Error ? err.message : t('common.error'))
@@ -215,6 +245,13 @@ export function SilkScreenOrdersTab() {
   }
 
   const detail = detailQ.data
+  const ordersPage = ordersQ.data
+  const orders = ordersPage?.rows ?? []
+  const totalOrders = ordersPage?.total ?? 0
+  const fromRow = totalOrders === 0 ? 0 : (ordersPage!.page - 1) * ordersPage!.pageSize + 1
+  const toRow = ordersPage ? Math.min(ordersPage.page * ordersPage.pageSize, totalOrders) : 0
+  const hasPrev = (ordersPage?.page ?? 1) > 1
+  const hasNext = ordersPage ? ordersPage.page * ordersPage.pageSize < totalOrders : false
 
   const designCopyQ = useQuery({
     queryKey: ['silk-design-copy', selectedId],
@@ -227,7 +264,7 @@ export function SilkScreenOrdersTab() {
     try {
       const res = await window.api.attachSilkDesignCopy(selectedId)
       if (res.canceled || !res.copy) return
-      pushToast('success', `اتنسخت نسخة التصميم جوّه البرنامج — بصمة ${res.copy.hash.slice(0, 8)}`)
+      pushToast('success', `تم نسخ نسخة التصميم داخل البرنامج — البصمة ${res.copy.hash.slice(0, 8)}`)
       await qc.invalidateQueries({ queryKey: ['silk-design-copy', selectedId] })
       await qc.invalidateQueries({ queryKey: ['silk-order-detail', selectedId] })
     } catch (err) {
@@ -302,7 +339,7 @@ export function SilkScreenOrdersTab() {
                     setDesignImageBytes(picked.bytes)
                     pushToast(
                       'success',
-                      `التصميم اتنسخ جوّه البرنامج — ${picked.fileName} (بصمة ${picked.hash.slice(0, 8)})`
+                      `تم نسخ التصميم داخل البرنامج — ${picked.fileName} (البصمة ${picked.hash.slice(0, 8)})`
                     )
                   }
                 } catch (err) {
@@ -316,7 +353,7 @@ export function SilkScreenOrdersTab() {
           </div>
           {designImageHash && (
             <p className="col-span-full text-[11px] text-emerald-700">
-              نسخة التصميم محفوظة جوّه البرنامج — بصمة <span className="font-mono">{designImageHash.slice(0, 12)}</span>
+              نسخة التصميم محفوظة داخل البرنامج — البصمة <span className="font-mono">{designImageHash.slice(0, 12)}</span>
               {designImageBytes > 0 && ` — ${(designImageBytes / 1024).toFixed(0)} كيلوبايت`}
             </p>
           )}
@@ -344,6 +381,70 @@ export function SilkScreenOrdersTab() {
       </Section>
 
       <Section title={t('silkscreen.tabOrders')}>
+        <div className="grid grid-cols-2 md:grid-cols-6 gap-2 items-end mb-3">
+          <Input
+            label={t('silkscreen.filterSearch')}
+            placeholder={t('silkscreen.filterSearchPlaceholder')}
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+          />
+          <Select
+            label={t('silkscreen.filterStatus')}
+            value={statusFilter}
+            onChange={(e) => setStatusFilter(e.target.value as typeof statusFilter)}
+          >
+            <option value="all">{t('silkscreen.filterAll')}</option>
+            <option value="draft">{t('productionStatus.draft')}</option>
+            <option value="approved">{t('productionStatus.approved')}</option>
+            <option value="in_progress">{t('productionStatus.in_progress')}</option>
+            <option value="completed">{t('productionStatus.completed')}</option>
+            <option value="delivered">{t('productionStatus.delivered')}</option>
+            <option value="cancelled">{t('productionStatus.cancelled')}</option>
+          </Select>
+          <Select
+            label={t('silkscreen.filterCustomer')}
+            value={customerFilter}
+            onChange={(e) => setCustomerFilter(Number(e.target.value))}
+          >
+            <option value={0}>{t('silkscreen.filterAll')}</option>
+            {(customersQ.data ?? []).map((c) => (
+              <option key={c.id} value={c.id}>
+                {c.name}
+              </option>
+            ))}
+          </Select>
+          <Input
+            label={t('silkscreen.filterFromDate')}
+            type="date"
+            value={fromDate}
+            onChange={(e) => setFromDate(e.target.value)}
+          />
+          <Input
+            label={t('silkscreen.filterToDate')}
+            type="date"
+            value={toDate}
+            onChange={(e) => setToDate(e.target.value)}
+          />
+          <div className="flex flex-col gap-1">
+            <span className="text-xs text-text-muted">
+              {t('silkscreen.filterResults', { count: totalOrders })}
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="ghost"
+              onClick={() => {
+                setSearch('')
+                setStatusFilter('all')
+                setCustomerFilter(0)
+                setFromDate('')
+                setToDate('')
+              }}
+            >
+              {t('silkscreen.filterClear')}
+            </Button>
+          </div>
+        </div>
         <div className="overflow-x-auto text-xs">
           <table className="w-full text-right border-collapse">
             <thead>
@@ -359,7 +460,7 @@ export function SilkScreenOrdersTab() {
               </tr>
             </thead>
             <tbody>
-              {(ordersQ.data ?? []).map((o) => (
+              {orders.map((o) => (
                 <tr
                   key={o.id}
                   onClick={() => setSelectedId(o.id)}
@@ -404,8 +505,51 @@ export function SilkScreenOrdersTab() {
                   </td>
                 </tr>
               ))}
+              {orders.length === 0 && (
+                <tr>
+                  <td colSpan={8} className="py-4 px-3 text-center text-text-subtle">
+                    {ordersQ.isLoading ? t('common.loading') : t('silkscreen.noOrders')}
+                  </td>
+                </tr>
+              )}
             </tbody>
           </table>
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-2 mt-3 text-xs">
+          <div className="flex items-center gap-2">
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              disabled={!hasPrev}
+              onClick={() => setPage((p) => Math.max(1, p - 1))}
+            >
+              {t('silkscreen.pagePrev')}
+            </Button>
+            <span className="tabular-nums text-text-muted">
+              {t('silkscreen.pageInfo', { from: fromRow, to: toRow, total: totalOrders })}
+            </span>
+            <Button
+              type="button"
+              size="sm"
+              variant="secondary"
+              disabled={!hasNext}
+              onClick={() => setPage((p) => p + 1)}
+            >
+              {t('silkscreen.pageNext')}
+            </Button>
+          </div>
+          <Select
+            label={t('silkscreen.pageSizeLabel')}
+            value={pageSize}
+            onChange={(e) => setPageSize(Number(e.target.value))}
+          >
+            {[20, 50, 100].map((n) => (
+              <option key={n} value={n}>
+                {n}
+              </option>
+            ))}
+          </Select>
         </div>
       </Section>
 
@@ -419,6 +563,16 @@ export function SilkScreenOrdersTab() {
               </Button>
               <Button size="sm" variant="outline" onClick={() => setSettleOrderId(detail.id)}>
                 تحصيل مالي / تسوية
+              </Button>
+              <Button size="sm" variant="secondary" onClick={() => setShareOrderId(detail.id)}>
+                {t('silkscreen.shareBtn')}
+              </Button>
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => setRepeatSource({ id: detail.id, orderNumber: detail.orderNumber })}
+              >
+                {t('silkscreen.repeatOrderBtn')}
               </Button>
               {detail.approvalLocked && (
                 <Badge tone="warning">{t('silkscreen.approvalLockedBadge')}</Badge>
@@ -464,14 +618,14 @@ export function SilkScreenOrdersTab() {
           <div className="mb-3 flex flex-wrap items-center gap-2 text-[11.5px]">
             {designCopyStatus === 'ok' && (
               <Badge tone="success">
-                نسخة التصميم جوّه البرنامج سليمة (بصمة {(designCopyQ.data?.expectedHash ?? '').slice(0, 8)})
+                نسخة التصميم داخل البرنامج سليمة (البصمة {(designCopyQ.data?.expectedHash ?? '').slice(0, 8)})
               </Badge>
             )}
             {designCopyStatus === 'missing' && (
-              <Badge tone="danger">ملف التصميم مش موجود — النسخة الأصلية اتحركت أو اتشالت</Badge>
+              <Badge tone="danger">ملف التصميم غير موجود — النسخة الأصلية نُقلت أو حُذفت</Badge>
             )}
             {designCopyStatus === 'changed' && (
-              <Badge tone="warning">ملف التصميم اتغيّر بعد ما اتسجل — راجع إن ده نفس التصميم المعتمد</Badge>
+              <Badge tone="warning">ملف التصميم تغيّر بعد التسجيل — تأكد أنه نفس التصميم المعتمد</Badge>
             )}
             <Button size="sm" variant="outline" type="button" onClick={handleAttachDesignCopy}>
               اربط / حدّث نسخة التصميم
@@ -499,6 +653,12 @@ export function SilkScreenOrdersTab() {
       <SilkSettlementModal
         orderId={settleOrderId}
         onClose={() => setSettleOrderId(null)}
+      />
+      <SilkShareModal orderId={shareOrderId} onClose={() => setShareOrderId(null)} />
+      <SilkRepeatOrderModal
+        source={repeatSource}
+        onClose={() => setRepeatSource(null)}
+        onCreated={(id) => setSelectedId(id)}
       />
     </div>
   )

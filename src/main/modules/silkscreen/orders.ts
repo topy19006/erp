@@ -415,61 +415,94 @@ export function createSilkOrderV2(
   return tx()
 }
 
-export function listSilkOrdersV2(sqlite: Database.Database, role: UserRole) {
-  const showCost = canViewCostAndProfit(role)
-  const rows = sqlite
-    .prepare(
-      `SELECT po.id, po.order_number AS orderNumber, po.customer_id AS customerId,
-              c.name AS customerName, po.status, po.start_date AS startDate,
-              po.due_date AS dueDate, po.qty,
-              po.estimated_cost_int AS estimatedCostInt,
-              po.actual_cost_int AS actualCostInt,
-              po.selling_price_int AS sellingPriceInt,
-              po.profit_int AS profitInt,
-              po.profit_margin_pct_int AS profitMarginPctInt,
-              sod.design_name AS designName, sod.source_type AS sourceType,
-              sod.priority, sod.has_actual_data AS hasActualData,
-              (SELECT COALESCE(SUM(p.amount_int), 0) FROM silk_order_payments p
-                WHERE p.production_order_id = po.id) AS paidInt,
-              (SELECT COALESCE(SUM(sl.good_qty), 0) FROM silk_stage_logs sl
-                WHERE sl.production_order_id = po.id) AS printedQty
-       FROM production_orders po
-       JOIN customers c ON c.id = po.customer_id
-       JOIN silkscreen_order_details sod ON sod.production_order_id = po.id
-       WHERE po.department = 'silk_screen' AND po.deleted_at IS NULL
-       ORDER BY po.id DESC`
-    )
-    .all() as Array<{
-    id: number
-    orderNumber: string
-    customerId: number
-    customerName: string
-    status: SilkOrderStatus
-    startDate: string
-    dueDate: string
-    qty: number
-    estimatedCostInt: number
-    actualCostInt: number
-    sellingPriceInt: number
-    profitInt: number
-    profitMarginPctInt: number
-    designName: string
-    sourceType: 'internal_sewing' | 'external'
-    priority: 'normal' | 'urgent' | 'critical'
-    hasActualData: number
-    paidInt: number
-    printedQty: number
-  }>
+/**
+ * استعلام واحد للقايمة (حل 13): الإجماليات بتتحسب بـJOIN على مجموعتين مجمّعتين
+ * مرة واحدة بدل استعلامين جوّه كل صف، والفهارس على production_order_id بتخلي
+ * التجميع مقروء من الفهرس مش من الجدول كله.
+ */
+const SILK_ORDER_LIST_SELECT = `
+  SELECT po.id, po.order_number AS orderNumber, po.customer_id AS customerId,
+         c.name AS customerName, po.status, po.start_date AS startDate,
+         po.due_date AS dueDate, po.qty,
+         po.estimated_cost_int AS estimatedCostInt,
+         po.actual_cost_int AS actualCostInt,
+         po.selling_price_int AS sellingPriceInt,
+         po.profit_int AS profitInt,
+         po.profit_margin_pct_int AS profitMarginPctInt,
+         sod.design_name AS designName, sod.source_type AS sourceType,
+         sod.priority, sod.has_actual_data AS hasActualData,
+         COALESCE(pay.paidInt, 0) AS paidInt,
+         COALESCE(st.printedQty, 0) AS printedQty
+  FROM production_orders po
+  JOIN customers c ON c.id = po.customer_id
+  JOIN silkscreen_order_details sod ON sod.production_order_id = po.id
+  LEFT JOIN (
+    SELECT production_order_id, SUM(amount_int) AS paidInt
+    FROM silk_order_payments GROUP BY production_order_id
+  ) pay ON pay.production_order_id = po.id
+  LEFT JOIN (
+    SELECT production_order_id, SUM(good_qty) AS printedQty
+    FROM silk_stage_logs GROUP BY production_order_id
+  ) st ON st.production_order_id = po.id
+  WHERE po.department = 'silk_screen' AND po.deleted_at IS NULL`
 
-  return rows.map((r) => {
-    // الفوترة على الكمية المنتجة فعلًا، وحالة السداد الثلاثية
-    const billableQty = r.printedQty > 0 ? r.printedQty : r.qty
-    const unitPriceInt = r.qty > 0 ? Math.round(r.sellingPriceInt / r.qty) : r.sellingPriceInt
-    const totalDueInt = unitPriceInt * billableQty
-    const remainingInt = Math.max(0, totalDueInt - r.paidInt)
-    const paymentStatus: 'unpaid' | 'partial' | 'paid' =
-      r.paidInt <= 0 ? 'unpaid' : totalDueInt > 0 && r.paidInt >= totalDueInt ? 'paid' : 'partial'
-    return {
+interface SilkOrderListRow {
+  id: number
+  orderNumber: string
+  customerId: number
+  customerName: string
+  status: SilkOrderStatus
+  startDate: string
+  dueDate: string
+  qty: number
+  estimatedCostInt: number
+  actualCostInt: number
+  sellingPriceInt: number
+  profitInt: number
+  profitMarginPctInt: number
+  designName: string
+  sourceType: 'internal_sewing' | 'external'
+  priority: 'normal' | 'urgent' | 'critical'
+  hasActualData: number
+  paidInt: number
+  printedQty: number
+}
+
+export interface SilkOrderSummaryRow {
+  id: number
+  orderNumber: string
+  customerId: number
+  customerName: string
+  status: SilkOrderStatus
+  startDate: string
+  dueDate: string
+  qty: number
+  estimatedCostInt: number | null
+  actualCostInt: number | null
+  sellingPriceInt: number | null
+  profitInt: number | null
+  profitMarginPctInt: number | null
+  designName: string
+  sourceType: 'internal_sewing' | 'external'
+  priority: 'normal' | 'urgent' | 'critical'
+  hasActualData: boolean
+  paidInt: number
+  printedQty: number
+  billableQty: number
+  totalDueInt: number
+  remainingInt: number
+  paymentStatus: 'unpaid' | 'partial' | 'paid'
+}
+
+function mapSilkOrderRow(r: SilkOrderListRow, showCost: boolean): SilkOrderSummaryRow {
+  // الفوترة على الكمية المنتجة فعلًا، وحالة السداد الثلاثية
+  const billableQty = r.printedQty > 0 ? r.printedQty : r.qty
+  const unitPriceInt = r.qty > 0 ? Math.round(r.sellingPriceInt / r.qty) : r.sellingPriceInt
+  const totalDueInt = unitPriceInt * billableQty
+  const remainingInt = Math.max(0, totalDueInt - r.paidInt)
+  const paymentStatus: 'unpaid' | 'partial' | 'paid' =
+    r.paidInt <= 0 ? 'unpaid' : totalDueInt > 0 && r.paidInt >= totalDueInt ? 'paid' : 'partial'
+  return {
     ...r,
     billableQty,
     totalDueInt,
@@ -481,7 +514,291 @@ export function listSilkOrdersV2(sqlite: Database.Database, role: UserRole) {
     sellingPriceInt: showCost ? r.sellingPriceInt : null,
     profitInt: showCost ? r.profitInt : null,
     profitMarginPctInt: showCost ? r.profitMarginPctInt : null
-    }
+  }
+}
+
+export function listSilkOrdersV2(
+  sqlite: Database.Database,
+  role: UserRole
+): SilkOrderSummaryRow[] {
+  const showCost = canViewCostAndProfit(role)
+  const rows = sqlite
+    .prepare(`${SILK_ORDER_LIST_SELECT} ORDER BY po.id DESC`)
+    .all() as SilkOrderListRow[]
+  return rows.map((r) => mapSilkOrderRow(r, showCost))
+}
+
+export interface SilkOrderSearchFilters {
+  /** بحث في رقم الأمر واسم العميل والتصميم والمنتج — بيتطبع عربي (تشكيل/همزات/تاء مربوطة). */
+  search?: string
+  status?: SilkOrderStatus | 'all'
+  customerId?: number | null
+  /** من تاريخ (بتاريخ الميعاد) — YYYY-MM-DD. */
+  fromDate?: string
+  /** لتاريخ (بتاريخ الميعاد) — YYYY-MM-DD. */
+  toDate?: string
+  page?: number
+  pageSize?: number
+}
+
+export interface SilkOrderSearchResult {
+  rows: SilkOrderSummaryRow[]
+  total: number
+  page: number
+  pageSize: number
+}
+
+const SILK_ORDER_PAGE_SIZE_DEFAULT = 20
+const SILK_ORDER_PAGE_SIZE_MAX = 200
+
+/** تطبيع بسيط للبحث العربي: تشكيل وتطويل وهمزات وتاء مربوطة وياء. */
+function normalizeSearchText(raw: string): string {
+  return String(raw)
+    .replace(/[\u064B-\u065F\u0670\u0640]/g, '')
+    .replace(/[أإآ]/g, 'ا')
+    .replace(/ى/g, 'ي')
+    .replace(/ة/g, 'ه')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toLowerCase()
+}
+
+/**
+ * قايمة أوامر السلك سكرين مع فلتر وبحث وصفحات (حل 13).
+ *
+ * الفلترة بالحالة والعميل والتاريخ بتحصل في SQL (وبتستخدم فهارس production_orders)،
+ * والبحث النصي بيتطبع عربي وبعدين بيقسّم لصفحات — عشان «الإجمالي» يبقى إجمالي
+ * النتائج المطابقة فعلًا مش إجمالي الصفحة.
+ */
+export function searchSilkOrdersV2(
+  sqlite: Database.Database,
+  role: UserRole,
+  filters: SilkOrderSearchFilters = {}
+): SilkOrderSearchResult {
+  const showCost = canViewCostAndProfit(role)
+  const where: string[] = []
+  const params: unknown[] = []
+
+  if (filters.status && filters.status !== 'all') {
+    where.push('po.status = ?')
+    params.push(filters.status)
+  }
+  if (filters.customerId) {
+    where.push('po.customer_id = ?')
+    params.push(filters.customerId)
+  }
+  if (filters.fromDate) {
+    where.push('po.due_date >= ?')
+    params.push(filters.fromDate)
+  }
+  if (filters.toDate) {
+    where.push('po.due_date <= ?')
+    params.push(filters.toDate)
+  }
+
+  const sql = `${SILK_ORDER_LIST_SELECT}${where.length > 0 ? ` AND ${where.join(' AND ')}` : ''} ORDER BY po.id DESC`
+  const all = sqlite.prepare(sql).all(...params) as SilkOrderListRow[]
+
+  const q = normalizeSearchText(filters.search ?? '')
+  const matched =
+    q.length === 0
+      ? all
+      : all.filter((r) => {
+          const haystack = normalizeSearchText(
+            `${r.orderNumber} ${r.customerName} ${r.designName} ${r.customerId}`
+          )
+          return haystack.includes(q)
+        })
+
+  const pageSize = Math.min(
+    Math.max(filters.pageSize ?? SILK_ORDER_PAGE_SIZE_DEFAULT, 1),
+    SILK_ORDER_PAGE_SIZE_MAX
+  )
+  const page = Math.max(filters.page ?? 1, 1)
+  const start = (page - 1) * pageSize
+
+  return {
+    rows: matched.slice(start, start + pageSize).map((r) => mapSilkOrderRow(r, showCost)),
+    total: matched.length,
+    page,
+    pageSize
+  }
+}
+
+export interface DuplicateSilkOrderInput {
+  sourceOrderId: number
+  /** بداية الأمر الجديد — افتراضيًا النهاردة. */
+  startDate?: string
+  /** ميعاد التسليم — افتراضيًا نفس مدة الأمر القديم من بدايته لميعاده. */
+  dueDate?: string
+  approveImmediately?: boolean
+}
+
+function isoDateOnly(d: Date): string {
+  return d.toISOString().slice(0, 10)
+}
+
+function addDays(isoDate: string, days: number): string {
+  const d = new Date(`${isoDate}T00:00:00Z`)
+  d.setUTCDate(d.getUTCDate() + days)
+  return isoDateOnly(d)
+}
+
+/**
+ * تكرار أمر من أمر قديم (حل 19).
+ *
+ * العميل والتصميم والمقاسات والألوان والمواضع بتتنسخ من الأمر الأصلي، والكمية
+ * وسعر القطعة بيتاخدوا من الأمر نفسه — مفيش رقم بيتكتب من جديد. الأمر الجديد
+ * بيبدأ مسودة (أو معتمد لو المستخدم طلب) وبلا أي صرف أو إنتاج.
+ */
+export function duplicateSilkOrder(
+  sqlite: Database.Database,
+  actorUserId: number,
+  role: UserRole,
+  input: DuplicateSilkOrderInput
+) {
+  const sourceMeta = sqlite
+    .prepare(
+      `SELECT po.id, po.start_date AS startDate, po.due_date AS dueDate,
+              po.deleted_at AS deletedAt, sod.customer_approved AS customerApproved,
+              sod.customer_approved_at AS customerApprovedAt
+       FROM production_orders po
+       JOIN silkscreen_order_details sod ON sod.production_order_id = po.id
+       WHERE po.id = ? AND po.department = 'silk_screen'`
+    )
+    .get(input.sourceOrderId) as
+    | {
+        id: number
+        startDate: string
+        dueDate: string
+        deletedAt: string | null
+        customerApproved: number
+        customerApprovedAt: string
+      }
+    | undefined
+  if (!sourceMeta) throw new Error('أمر السلك سكرين الأصلي غير موجود')
+  if (sourceMeta.deletedAt) throw new Error('الأمر الأصلي محذوف — مش ممكن التكرار منه')
+
+  const source = getSilkOrderDetailV2(sqlite, 'admin', input.sourceOrderId)
+
+  const positions = sqlite
+    .prepare(
+      `SELECT position_type AS positionType, width_cm AS widthCm, height_cm AS heightCm,
+              offset_from_collar_cm AS offsetFromCollarCm, offset_from_center_cm AS offsetFromCenterCm,
+              reference_point AS referencePoint, per_size_overrides_json AS perSizeOverridesJson,
+              rotation_deg AS rotationDeg, notes
+       FROM silk_order_positions WHERE production_order_id = ? ORDER BY id ASC`
+    )
+    .all(input.sourceOrderId) as Array<{
+    positionType: 'front' | 'back' | 'sleeve' | 'pocket' | 'hem'
+    widthCm: number
+    heightCm: number
+    offsetFromCollarCm: number
+    offsetFromCenterCm: number
+    referencePoint: string
+    perSizeOverridesJson: string
+    rotationDeg: number
+    notes: string
+  }>
+
+  const colors = sqlite
+    .prepare(
+      `SELECT color_name AS colorName, hex_code AS hexCode, pantone_code AS pantoneCode,
+              is_underbase AS isUnderbase, ink_type_id AS inkTypeId, recipe_id AS recipeId,
+              mesh_count AS meshCount, area_cm2 AS areaCm2, coverage_pct AS coveragePct,
+              screen_id AS screenId, screen_mode AS screenMode, flash_after AS flashAfter,
+              notes, garment_color AS garmentColor, garment_hex AS garmentHex
+       FROM silk_order_colors WHERE production_order_id = ? ORDER BY sort_order ASC`
+    )
+    .all(input.sourceOrderId) as Array<{
+    colorName: string
+    hexCode: string
+    pantoneCode: string
+    isUnderbase: number
+    inkTypeId: number | null
+    recipeId: number | null
+    meshCount: number
+    areaCm2: number
+    coveragePct: number
+    screenId: number | null
+    screenMode: string
+    flashAfter: number
+    notes: string
+    garmentColor: string
+    garmentHex: string
+  }>
+
+  const startDate = input.startDate ?? isoDateOnly(new Date())
+  const sourceSpanDays = Math.max(
+    0,
+    Math.round(
+      (new Date(`${sourceMeta.dueDate}T00:00:00Z`).getTime() -
+        new Date(`${sourceMeta.startDate}T00:00:00Z`).getTime()) /
+        86_400_000
+    )
+  )
+  const dueDate = input.dueDate ?? addDays(startDate, sourceSpanDays)
+  const unitPrice =
+    source.qty > 0 && source.sellingPriceInt !== null
+      ? source.sellingPriceInt / MONEY_SCALE / source.qty
+      : 0
+
+  return createSilkOrderV2(sqlite, actorUserId, role, {
+    sourceType: source.sourceType,
+    // أمر جديد مش مربوط بأمر خياطة قديم — الربط بيتم لو المستخدم عمله بنفسه
+    sewingOrderId: null,
+    customerId: source.customerId,
+    productName: source.productName,
+    designName: source.designName,
+    positionsText: source.positionsText,
+    pressType: source.pressType,
+    fabricType: source.fabricType,
+    priority: source.priority,
+    startDate,
+    dueDate,
+    designImagePath: source.designImagePath,
+    designVersion: source.designVersion,
+    customerApproved: sourceMeta.customerApproved === 1,
+    customerApprovedAt: sourceMeta.customerApprovedAt || undefined,
+    isRush: source.priority !== 'normal',
+    sellingPricePerPiece: unitPrice,
+    approveImmediately: input.approveImmediately === true,
+    matrix: source.matrix.map((m) => ({
+      size: m.size,
+      garmentColor: m.garmentColor,
+      qty: m.qty,
+      blanksSource: m.blanksSource,
+      blankItemId: m.blankItemId
+    })),
+    positions: positions.map((p) => ({
+      positionType: p.positionType,
+      widthCm: p.widthCm,
+      heightCm: p.heightCm,
+      offsetFromCollarCm: p.offsetFromCollarCm,
+      offsetFromCenterCm: p.offsetFromCenterCm,
+      referencePoint: p.referencePoint,
+      perSizeOverridesJson: p.perSizeOverridesJson,
+      rotationDeg: p.rotationDeg,
+      notes: p.notes
+    })),
+    colors: colors.map((c) => ({
+      colorName: c.colorName,
+      hexCode: c.hexCode,
+      pantoneCode: c.pantoneCode,
+      isUnderbase: c.isUnderbase === 1,
+      inkTypeId: c.inkTypeId,
+      recipeId: c.recipeId,
+      meshCount: c.meshCount,
+      areaCm2: c.areaCm2,
+      coveragePct: c.coveragePct,
+      // شبلونة مستعملة بتفضل مربوطة، والشبلونة الجديدة بتتعمل من الأول للأمر الجديد
+      screenId: c.screenMode === 'reuse' ? c.screenId : null,
+      screenMode: c.screenMode === 'reuse' ? 'reuse' : 'new',
+      flashAfter: c.flashAfter === 1,
+      notes: c.notes,
+      garmentColor: c.garmentColor,
+      garmentHex: c.garmentHex
+    }))
   })
 }
 

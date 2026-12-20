@@ -7,7 +7,8 @@ import { Input } from '@renderer/components/ui/FormControls'
 import { Badge, EmptyState } from '@renderer/components/ui/Feedback'
 import { Section } from '@renderer/components/ui/Layout'
 import { useToastStore } from '@renderer/components/ui/Toast'
-import { localIsoDate } from '@renderer/lib/format'
+import { formatInt, localIsoDate } from '@renderer/lib/format'
+import { silkPositionLabel } from '@shared/productionWorkflow'
 
 const PRIORITY_LABEL: Record<string, string> = {
   critical: 'عاجل جدًا',
@@ -73,19 +74,19 @@ export function SilkDailyPlanTab() {
             <div className="grid grid-cols-2 gap-3 text-sm md:grid-cols-4">
               <div>
                 <div className="text-slate-500">{t('silkscreen.dailyPlanOrders')}</div>
-                <div className="text-lg font-bold">{plan.totals.orders}</div>
+                <div className="text-lg font-bold">{formatInt(plan.totals.orders)}</div>
               </div>
               <div>
                 <div className="text-slate-500">{t('silkscreen.dailyPlanRemaining')}</div>
-                <div className="text-lg font-bold">{plan.totals.remainingQty}</div>
+                <div className="text-lg font-bold">{formatInt(plan.totals.remainingQty)}</div>
               </div>
               <div>
                 <div className="text-slate-500">{t('silkscreen.dailyPlanScreens')}</div>
-                <div className="text-lg font-bold">{plan.totals.screens}</div>
+                <div className="text-lg font-bold">{formatInt(plan.totals.screens)}</div>
               </div>
               <div>
                 <div className="text-slate-500">{t('silkscreen.dailyPlanInk')}</div>
-                <div className="text-lg font-bold">{plan.totals.plannedInkG} جم</div>
+                <div className="text-lg font-bold">{formatInt(plan.totals.plannedInkG)} جم</div>
               </div>
             </div>
           </Section>
@@ -99,9 +100,12 @@ export function SilkDailyPlanTab() {
                 {order.priority !== 'normal' && (
                   <Badge tone="danger">{PRIORITY_LABEL[order.priority] ?? order.priority}</Badge>
                 )}
-                <span>{t('silkscreen.dailyPlanDue')}: {order.dueDate || '—'}</span>
                 <span>
-                  {t('silkscreen.dailyPlanRemaining')}: {order.remainingQty} / {order.qty}
+                  {t('silkscreen.dailyPlanDue')}: <span dir="ltr">{order.dueDate || '—'}</span>
+                </span>
+                <span>
+                  {t('silkscreen.dailyPlanRemaining')}: {formatInt(order.remainingQty)} /{' '}
+                  {formatInt(order.qty)}
                 </span>
                 {order.curingTempC > 0 && (
                   <span>
@@ -112,7 +116,8 @@ export function SilkDailyPlanTab() {
               </div>
               {order.positions.length > 0 && (
                 <p className="mb-2 text-xs text-slate-500">
-                  {t('silkscreen.dailyPlanPositions')}: {order.positions.join(' / ')}
+                  {t('silkscreen.dailyPlanPositions')}:{' '}
+                  {order.positions.map(silkPositionLabel).join(' / ')}
                 </p>
               )}
               {order.colors.length === 0 ? (
