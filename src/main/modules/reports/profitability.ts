@@ -6,6 +6,7 @@ import type {
   ProfitabilityRowDto
 } from '@shared/profitabilityContracts'
 import { readNumberSetting } from '@main/modules/production/materials'
+import { ORDER_COST_SQL, ORDER_COST_SOURCE_SQL, type OrderCostSource } from './orderCost'
 
 /** أقل هامش مقبول % — من الإعدادات، مش رقم في الكود. */
 export const LOW_MARGIN_SETTING_KEY = 'profitability_low_margin_pct'
@@ -29,6 +30,7 @@ interface OrderRow {
   qty: number
   revenueInt: number
   costInt: number
+  costSource: OrderCostSource
   dueDate: string
   productName: string
 }
@@ -45,6 +47,7 @@ interface Accumulator {
   wipValueInt: number
   overdueCount: number
   overdueValueInt: number
+  missingCostCount: number
 }
 
 function emptyAcc(key: string, name: string, isDept: boolean): Accumulator {
@@ -59,7 +62,8 @@ function emptyAcc(key: string, name: string, isDept: boolean): Accumulator {
     wipCount: 0,
     wipValueInt: 0,
     overdueCount: 0,
-    overdueValueInt: 0
+    overdueValueInt: 0,
+    missingCostCount: 0
   }
 }
 
@@ -86,6 +90,7 @@ function addTo(acc: Accumulator, row: OrderRow, today: string): void {
     acc.wipCount += 1
     acc.wipValueInt += row.costInt
   }
+  if (row.costSource === 'none') acc.missingCostCount += 1
   if (isOverdue(row.dueDate, row.status, today)) {
     acc.overdueCount += 1
     acc.overdueValueInt += row.revenueInt
@@ -109,6 +114,7 @@ function toDto(acc: Accumulator, lowMarginPct: number): ProfitabilityRowDto {
     wipValueInt: acc.wipValueInt,
     overdueCount: acc.overdueCount,
     overdueValueInt: acc.overdueValueInt,
+    missingCostCount: acc.missingCostCount,
     lowMargin: acc.revenueInt > 0 && pct < lowMarginPct * 10000
   }
 }
@@ -140,7 +146,8 @@ export function getProfitabilityReport(
               po.status AS status,
               po.qty AS qty,
               po.selling_price_int AS revenueInt,
-              CASE WHEN po.actual_cost_int > 0 THEN po.actual_cost_int ELSE po.estimated_cost_int END AS costInt,
+              ${ORDER_COST_SQL} AS costInt,
+              ${ORDER_COST_SOURCE_SQL} AS costSource,
               po.due_date AS dueDate,
               COALESCE(
                 NULLIF(sod.garment_model, ''),
@@ -202,6 +209,7 @@ export function getProfitabilityReport(
     wipValueInt: totals.wipValueInt,
     overdueCount: totals.overdueCount,
     overdueValueInt: totals.overdueValueInt,
+    missingCostCount: totals.missingCostCount,
     lowMarginCustomers: customers.filter((c) => c.lowMargin).length
   }
 

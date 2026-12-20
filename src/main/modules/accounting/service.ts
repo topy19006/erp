@@ -188,7 +188,10 @@ export function postSystemJournalEntry(
     referenceType: input.referenceType,
     referenceId: input.referenceId,
     lines: input.lines,
-    createdAt: input.createdAt
+    // تاريخ القيد هو اللي بيحدد الفترة المالية والتقارير. لو المتصل مدّدش
+    // createdAt صريح، بنستخدم تاريخ القيد نفسه — قبل كده كان بياخد وقت التنفيذ،
+    // فأي قيد بتاريخ قديم كان بيقع في الشهر الغلط (وتقارير الفترة تطلع أصفار).
+    createdAt: input.createdAt ?? `${entryDate}T12:00:00.000Z`
   })
   sqlite
     .prepare(
