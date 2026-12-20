@@ -3,6 +3,7 @@ import {
   getLicenseById,
   getStats,
   globalLog,
+  insertDevice,
   insertLicense,
   listDevices,
   listLicenses,
@@ -15,9 +16,17 @@ import {
 import { generateActivationCode } from './handlers'
 import type { ApiResult, Env, RequestMeta } from './handlers'
 import { verifyAdminPassword } from './auth'
-import { PERPETUAL_EXPIRES_AT } from './license'
+import { PERPETUAL_EXPIRES_AT, signLicense } from './license'
 
 const MAX_DAYS = 3650
+
+const FINGERPRINT_PATTERN = /^ALLAM-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/
+
+function normalizeFingerprint(value: unknown): string | null {
+  if (typeof value !== 'string') return null
+  const fp = value.trim().toUpperCase().replace(/[ \t\n]+/g, '')
+  return FINGERPRINT_PATTERN.test(fp) ? fp : null
+}
 
 function addDays(dateIso: string, days: number): string {
   const date = new Date(`${dateIso}T00:00:00.000Z`)
@@ -150,6 +159,103 @@ export async function adminCreateLicense(
   }
   await insertLicense(env.DB, row)
   return { status: 201, body: { ok: true, license: { id: row.id, code: row.code, expiresAt: row.expires_at } } }
+}
+
+/**
+ * يولّد ملف ترخيص موقّع (.lic) لبصمة جهاز معيّنة من اللوحة، بمفتاح الـWorker.
+ * بيسجّل الترخيص والجهاز في قاعدة البيانات كمان عشان يظهر في القائمة
+ * ويتقدر يتجدد/يتلغى زي أي ترخيص تاني.
+ */
+export async function adminLicenseFile(
+  env: Env,
+  input: {
+    customerName?: unknown
+    contact?: unknown
+    note?: unknown
+    machineFingerprint?: unknown
+    kind?: unknown
+    days?: unknown
+    graceDays?: unknown
+  },
+  meta: RequestMeta
+): Promise<{ status: number; body: ApiResult }> {
+  const customerName = asString(input.customerName, 120)
+  if (!customerName) {
+    return { status: 400, body: { ok: false, error: 'bad_request', message: 'اسم الشركة مطلوب' } }
+  }
+
+  const fingerprint = normalizeFingerprint(input.machineFingerprint)
+  if (!fingerprint) {
+    return {
+      status: 400,
+      body: {
+        ok: false,
+        error: 'bad_request',
+        message: 'بصمة الجهاز مطلوبة بالشكل ALLAM-XXXX-XXXX-XXXX-XXXX'
+      }
+    }
+  }
+
+  const kindInput = typeof input.kind === 'string' ? input.kind : 'annual'
+  if (!['trial', 'annual', 'perpetual'].includes(kindInput)) {
+    return { status: 400, body: { ok: false, error: 'bad_request', message: 'نوع الترخيص غير معروف' } }
+  }
+  const kind = kindInput as LicenseKind
+  const days = asInt(input.days, kind === 'trial' ? 30 : 365, 1, MAX_DAYS)
+  const graceDays = asInt(input.graceDays, 7, 0, 90)
+  const issuedAt = todayIso(meta.now)
+  const expiresAt = kind === 'perpetual' ? PERPETUAL_EXPIRES_AT : addDays(issuedAt, days)
+  const nowIso = meta.now.toISOString()
+
+  let code = generateActivationCode()
+  for (let attempt = 0; attempt < 5; attempt += 1) {
+    const clash = await env.DB.prepare('SELECT id FROM licenses WHERE code = ?').bind(code).first()
+    if (!clash) break
+    code = generateActivationCode()
+  }
+
+  const row: LicenseRow = {
+    id: `lic_${crypto.randomUUID()}`,
+    code,
+    customer_name: customerName,
+    contact: asString(input.contact, 120),
+    note: asString(input.note, 500),
+    edition: 'standard',
+    kind,
+    status: 'active',
+    issued_at: issuedAt,
+    expires_at: expiresAt,
+    grace_days: graceDays,
+    max_devices: 1,
+    created_at: nowIso,
+    updated_at: nowIso
+  }
+  await insertLicense(env.DB, row)
+  await insertDevice(env.DB, {
+    id: `dev_${crypto.randomUUID()}`,
+    license_id: row.id,
+    fingerprint,
+    machine_name: null,
+    app_version: null,
+    activated_at: nowIso,
+    last_seen_at: null,
+    deactivated_at: null
+  })
+
+  const signed = await signLicense(
+    { customerName, machineFingerprint: fingerprint, issuedAt, expiresAt, graceDays, edition: 'standard' },
+    env.LICENSE_PRIVATE_KEY
+  )
+
+  return {
+    status: 201,
+    body: {
+      ok: true,
+      license: { id: row.id, code: row.code, expiresAt, fingerprint },
+      fileName: `license-${fingerprint}.lic`,
+      file: JSON.stringify(signed, null, 2)
+    }
+  }
 }
 
 export async function adminExtend(

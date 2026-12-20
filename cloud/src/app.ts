@@ -1,6 +1,7 @@
 import { activate, deactivate, heartbeat, type Env, type RequestMeta } from './handlers'
 import {
   adminCreateLicense,
+  adminLicenseFile,
   adminDeactivateDevice,
   adminExtend,
   adminLicenseDetail,
@@ -229,6 +230,13 @@ export function createApp(options: AppOptions): App {
 
     if (route === 'log' && request.method === 'GET') {
       const result = await adminLog(env, 50)
+      return json(result.body, result.status)
+    }
+
+    if (route === 'license-file' && request.method === 'POST') {
+      const body = await readJson(request)
+      if (!body) return json({ ok: false, error: 'bad_request', message: 'صيغة الطلب غير صحيحة' }, 400)
+      const result = await adminLicenseFile(env, body, meta)
       return json(result.body, result.status)
     }
 
