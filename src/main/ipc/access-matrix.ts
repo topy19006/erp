@@ -305,6 +305,7 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'silkscreen:pick-design-image': { kind: 'permission', module: 'production', action: 'view' },
   'silkscreen:list-quotes': { kind: 'permission', module: 'production', action: 'view' },
   'silkscreen:create-quote': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'silkscreen:get-quote': { kind: 'permission', module: 'production', action: 'view' },
   'silkscreen:set-quote-status': { kind: 'roles', roles: ['admin', 'manager', 'accountant', 'operator'] },
   'silkscreen:convert-quote': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
   'silk:issue-invoice': { kind: 'permission', module: 'accounting', action: 'approve' },

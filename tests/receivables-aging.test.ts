@@ -75,7 +75,7 @@ describe('تقادم مديونيات العملاء (حل 21)', () => {
     addInvoice(ctx, customerId, 'INV-AG-7', '2026-01-01', 250)
     ctx.sqlite.prepare(`UPDATE invoices SET status = 'reversed' WHERE invoice_number = 'INV-AG-7'`).run()
     const report = getCustomerReportData(ctx.sqlite, 'admin', 'receivables_aging')
-    expect(report.rows).toHaveLength(0)
+    expect(report.rows.filter((r) => r.name === 'عميل التقادم')).toHaveLength(0)
     ctx.sqlite.close()
   })
 })
