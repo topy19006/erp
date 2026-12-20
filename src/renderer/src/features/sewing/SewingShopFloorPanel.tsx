@@ -1,4 +1,9 @@
 import { useEffect, useState } from 'react'
+import {
+  MachineInput,
+  ShiftInput,
+  useEntryDefaults
+} from '@renderer/components/shared/MachineShiftFields'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { useNavigate } from 'react-router-dom'
@@ -62,6 +67,8 @@ export function SewingShopFloorPanel() {
 
   // Cutting form
   const [cutDate, setCutDate] = useState(today)
+  const [cutShift, setCutShift] = useState('')
+  const [cutMachine, setCutMachine] = useState('')
   const [cutItemId, setCutItemId] = useState<number>(0)
   const [cutOwnerType, setCutOwnerType] = useState<OwnerType>('own')
   const [cutMeters, setCutMeters] = useState('50')
@@ -78,6 +85,8 @@ export function SewingShopFloorPanel() {
 
   // Stage quick-entry form
   const [workDate, setWorkDate] = useState(today)
+  const [entryShift, setEntryShift] = useState('')
+  const [entryMachine, setEntryMachine] = useState('')
   const [stage, setStage] = useState<SewingStage>('sewing')
   const [employeeId, setEmployeeId] = useState<number>(0)
   const [operationId, setOperationId] = useState<number>(0)
@@ -106,6 +115,17 @@ export function SewingShopFloorPanel() {
   const [closeCustodyAction, setCloseCustodyAction] = useState<'none' | 'return' | 'waste'>('none')
   const [wasteReason, setWasteReason] = useState('')
 
+  // افتراضي الماكينة والوردية: آخر ماكينة للعامل + وردية الوقت الحالي.
+  const entryDefaults = useEntryDefaults('sewing_own', employeeId)
+  useEffect(() => {
+    const d = entryDefaults.data
+    if (!d) return
+    setCutMachine((prev) => prev || d.machineName)
+    setCutShift((prev) => prev || d.shiftName)
+    setEntryMachine((prev) => prev || d.machineName)
+    setEntryShift((prev) => prev || d.shiftName)
+  }, [entryDefaults.data])
+
   const snap = snapshotQuery.data
 
   const handleRecordCutting = async (e: React.FormEvent) => {
@@ -115,6 +135,8 @@ export function SewingShopFloorPanel() {
       await window.api.recordCuttingLog({
         productionOrderId: selectedOrderId,
         cutDate,
+        shiftName: cutShift || undefined,
+        machineName: cutMachine || undefined,
         itemId: cutItemId,
         ownerType: cutOwnerType,
         metersConsumed: Number(cutMeters),
@@ -139,6 +161,8 @@ export function SewingShopFloorPanel() {
         productionOrderId: selectedOrderId,
         workDate,
         stage,
+        shiftName: entryShift || undefined,
+        machineName: entryMachine || undefined,
         employeeId,
         operationId: operationId > 0 ? operationId : null,
         bundleCode: '',
@@ -366,6 +390,20 @@ export function SewingShopFloorPanel() {
               value={minutesWorked}
               onChange={(e) => setMinutesWorked(e.target.value)}
             />
+            <MachineInput
+              department="sewing_own"
+              employeeId={employeeId}
+              value={entryMachine}
+              onChange={setEntryMachine}
+              listKey="entry"
+            />
+            <ShiftInput
+              department="sewing_own"
+              employeeId={employeeId}
+              value={entryShift}
+              onChange={setEntryShift}
+              listKey="entry"
+            />
             <Input
               label={t('sewing.stageGood')}
               type="number"
@@ -447,6 +485,20 @@ export function SewingShopFloorPanel() {
             <option value="own">{t('sewing.ownerOwn')}</option>
             <option value="customer">{t('sewing.ownerCustomer')}</option>
           </Select>
+          <MachineInput
+            department="sewing_own"
+            employeeId={employeeId}
+            value={cutMachine}
+            onChange={setCutMachine}
+            listKey="cut"
+          />
+          <ShiftInput
+            department="sewing_own"
+            employeeId={employeeId}
+            value={cutShift}
+            onChange={setCutShift}
+            listKey="cut"
+          />
           <Input
             label={t('sewing.metersConsumedLabel')}
             type="number"

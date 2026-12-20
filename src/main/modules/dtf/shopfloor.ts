@@ -5,6 +5,7 @@ import { toMoneyInt, toQtyInt } from '@shared/money'
 import { perHourToPerMinute } from '@shared/units'
 import { writeAuditLog } from '@main/services/audit'
 import { listDtfConsumables, listDtfConsumptionRates, saveDtfConsumptionRate } from './master'
+import { resolveEntryShift } from '@main/modules/production/shiftDefaults'
 import { packDtfGangSheet } from './nesting'
 import { postDtfLaborAndOverheadToWip, postDtfWasteFromWip } from './postings'
 
@@ -231,6 +232,8 @@ export interface RecordDtfSheetLogInput {
   pressedDefectQty: number
   spoiledOwnGarments: number
   spoiledCustGarments: number
+  /** وردية سطر التشغيل. فاضية = بتتحسب من وقت التسجيل. */
+  shiftName?: string
 }
 
 export function recordDtfSheetLog(
@@ -262,8 +265,8 @@ export function recordDtfSheetLog(
          (sheet_id, work_date, employee_id, start_time, end_time, meters_printed_int,
           meters_spoiled_int, spoil_reason, cmyk_ink_ml, white_ink_ml, powder_out_g,
           powder_returned_g, curing_minutes, pressed_good_qty, pressed_defect_qty,
-          spoiled_own_garments, spoiled_cust_garments, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          spoiled_own_garments, spoiled_cust_garments, shift_name, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         sheet.id,
@@ -283,6 +286,7 @@ export function recordDtfSheetLog(
         input.pressedDefectQty,
         input.spoiledOwnGarments,
         input.spoiledCustGarments,
+        resolveEntryShift(sqlite, input.shiftName),
         now
       )
     const logId = Number(info.lastInsertRowid)
