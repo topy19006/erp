@@ -28,6 +28,8 @@ import { draftsHandlers } from './drafts'
 import { etaHandlers } from './eta'
 import { salesHandlers } from './sales'
 import { scheduleHandlers } from './schedule'
+import { custodyHandlers } from './custody'
+import { auditViewHandlers } from './auditView'
 
 /** كل أوامر IPC في النظام، مجمّعة من ملفات النطاقات. */
 export function allIpcHandlers(): IpcHandlerDef[] {
@@ -61,5 +63,7 @@ export function allIpcHandlers(): IpcHandlerDef[] {
     ...etaHandlers(),
     ...salesHandlers(),
     ...scheduleHandlers(),
+    ...custodyHandlers(),
+    ...auditViewHandlers(),
   ]
 }

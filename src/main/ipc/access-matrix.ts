@@ -577,6 +577,16 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'silk:settlement-summary': { kind: 'permission', module: 'accounting', action: 'view' },
   'silk:record-payment': { kind: 'permission', module: 'accounting', action: 'approve' },
 
+  // عهدة العملاء: كشف للكل، وتسجيل/صرف/إرجاع لأمين المخزن والإدارة
+  'customers:custody-overview': { kind: 'permission', module: 'customers', action: 'view' },
+  'customers:custody-receipt': { kind: 'roles', roles: ['admin', 'manager', 'storekeeper'] },
+  'customers:custody-issue': { kind: 'roles', roles: ['admin', 'manager', 'storekeeper'] },
+  'customers:custody-return': { kind: 'roles', roles: ['admin', 'manager', 'storekeeper'] },
+
+  // سجل التدقيق المرئي: المدير والمالك فقط
+  'system:audit-view': { kind: 'roles', roles: ['admin', 'manager'] },
+  'system:audit-view-export': { kind: 'roles', roles: ['admin', 'manager'] },
+
 }
 
 /** يعيد مدخل المصفوفة لأمر معيّن، أو يرفض الأمر إن لم يُعرّف له دور. */

@@ -3704,6 +3704,26 @@ export interface IpcApi {
       | 'issue_voucher',
     id: number
   ) => Promise<{ title: string; html: string }>
+  // عهدة العملاء
+  getCustodyOverview: (
+    partyId: number
+  ) => Promise<import('@main/modules/customers/custody').CustodyOverviewDto>
+  recordCustodyReceipt: (
+    input: import('@main/modules/customers/custody').CustodyReceiptInput
+  ) => Promise<StockMovementDto>
+  issueCustodyToOrder: (
+    input: import('@main/modules/customers/custody').CustodyIssueInput
+  ) => Promise<StockMovementDto>
+  returnCustody: (
+    input: import('@main/modules/customers/custody').CustodyReturnInput
+  ) => Promise<StockMovementDto>
+  // سجل التدقيق المرئي
+  getAuditView: (
+    filters?: import('@main/modules/system/auditView').AuditViewFilters
+  ) => Promise<import('@main/modules/system/auditView').AuditViewResultDto>
+  exportAuditView: (
+    filters?: import('@main/modules/system/auditView').AuditViewFilters
+  ) => Promise<{ canceled: boolean; filePath?: string; rows?: number }>
 }
 
 export const ORDER_STATUS_LIST = ORDER_STATUSES
