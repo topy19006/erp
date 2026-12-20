@@ -63,25 +63,29 @@
             <span id="fpHint" class="hint">الشركة بتلاقيها في شاشة «الترخيص» جوه البرنامج.</span>
           </div>
 
-          <div class="grid2">
-            <div class="field">
-              <label>المدة</label>
-              <div class="segmented" role="group">
-                <button type="button" class="seg active" data-mode="days">عدد أيام</button>
-                <button type="button" class="seg" data-mode="perpetual">دائم</button>
-              </div>
-              <div id="daysWrap" class="inline-input">
-                <input id="days" type="number" min="1" max="36500" step="1" value="365" />
-                <span>يوم</span>
-              </div>
-            </div>
-
-            <div class="field">
-              <label for="grace">أيام السماح</label>
-              <input id="grace" type="number" min="0" max="365" step="1" value="7" />
-              <span class="hint">البرنامج بيفضل شغال بعد تاريخ الانتهاء بالمدة دي.</span>
+          <div class="field">
+            <label>المدة</label>
+            <div class="presets" id="presets" role="group">
+              <button type="button" class="preset" data-preset="1">يومي</button>
+              <button type="button" class="preset" data-preset="30">٣٠ يوم</button>
+              <button type="button" class="preset" data-preset="90">ربع سنوي</button>
+              <button type="button" class="preset active" data-preset="365">سنوي</button>
+              <button type="button" class="preset" data-preset="perpetual">دائم</button>
+              <button type="button" class="preset" data-preset="custom">مخصص</button>
             </div>
           </div>
+
+          <div class="inline-row">
+            <div id="daysWrap" class="inline-input hidden">
+              <span>عدد الأيام</span>
+              <input id="days" type="number" min="1" max="36500" step="1" value="365" />
+            </div>
+            <div class="inline-input">
+              <span>أيام السماح</span>
+              <input id="grace" type="number" min="0" max="365" step="1" value="7" />
+            </div>
+          </div>
+          <p class="hint row-hint">البرنامج بيفضل شغال بعد تاريخ الانتهاء بأيام السماح.</p>
 
           <div id="expiryPreview" class="preview">تاريخ الانتهاء: —</div>
 
