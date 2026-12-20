@@ -402,14 +402,11 @@ export function listPayrollRuns(
               pr.bonus_amount_int AS bonusAmountInt,
               pr.loan_deduction_int AS loanDeductionInt,
               pr.deductions_int AS deductionsInt,
-<<<<<<< ours
               pr.employee_insurance_int AS employeeInsuranceInt,
               pr.employer_insurance_int AS employerInsuranceInt,
               pr.income_tax_int AS incomeTaxInt,
-=======
               pr.early_leave_deduction_int AS earlyLeaveDeductionInt,
               pr.overtime_hours_x100 AS overtimeHoursX100,
->>>>>>> theirs
               pr.net_pay_int AS netPayInt,
               pr.disbursed_amount_int AS disbursedAmountInt,
               pr.disbursed_at AS disbursedAt,
@@ -435,14 +432,11 @@ export function listPayrollRuns(
     bonusAmountInt: number
     loanDeductionInt: number
     deductionsInt: number
-<<<<<<< ours
     employeeInsuranceInt: number
     employerInsuranceInt: number
     incomeTaxInt: number
-=======
     earlyLeaveDeductionInt: number
     overtimeHoursX100: number
->>>>>>> theirs
     netPayInt: number
     disbursedAmountInt: number
     disbursedAt: string | null
@@ -465,14 +459,11 @@ export function listPayrollRuns(
     bonusAmountInt: showSalary ? r.bonusAmountInt : null,
     loanDeductionInt: showSalary ? r.loanDeductionInt : null,
     deductionsInt: showSalary ? r.deductionsInt : null,
-<<<<<<< ours
     employeeInsuranceInt: showSalary ? (r.employeeInsuranceInt ?? 0) : null,
     employerInsuranceInt: showSalary ? (r.employerInsuranceInt ?? 0) : null,
     incomeTaxInt: showSalary ? (r.incomeTaxInt ?? 0) : null,
-=======
     earlyLeaveDeductionInt: showSalary ? r.earlyLeaveDeductionInt : null,
     overtimeHoursX100: r.overtimeHoursX100,
->>>>>>> theirs
     netPayInt: showSalary ? r.netPayInt : null,
     disbursedAmountInt: showSalary ? r.disbursedAmountInt : null,
     disbursedAt: r.disbursedAt,

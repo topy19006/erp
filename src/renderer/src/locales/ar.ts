@@ -42,7 +42,6 @@ export const ar = {
     confirm: 'تأكيد',
     cancel: 'إلغاء',
     save: 'حفظ',
-    saving: 'جاري الحفظ...',
     saveChanges: 'حفظ التغييرات',
     delete: 'حذف',
     add: 'إضافة',
