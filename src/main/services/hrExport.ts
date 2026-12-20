@@ -1,7 +1,12 @@
 import { PRINT_LOGO_HTML } from '../brand/printLogo'
+import type Database from 'better-sqlite3'
+import { getCompanyBranding } from '@main/modules/system/service'
+import { renderPrintShell } from './printShell'
+import { toMoneyInt } from '@shared/money'
 import ExcelJS from 'exceljs'
 import { writeFile } from 'fs/promises'
-import type { PayrollRunDto } from '@shared/contracts'
+import type { PayrollRunDto, PayType } from '@shared/contracts'
+import type { Department } from '@shared/constants'
 import { formatMoney } from '@shared/money'
 import type {
   AttendanceMatrixExportData,
@@ -419,6 +424,11 @@ export async function exportPaySlipToPdf(slip: PaySlipData, filePath: string): P
         <tr><td>بدل الساعات الإضافية</td><td>${escapeHtml(fmt(slip.overtimeAmountInt))}</td></tr>
         <tr><td>إجمالي الخصومات والسلف (شامل سلف: ${escapeHtml(fmt(slip.advanceAmountInt))})</td><td>${escapeHtml(fmt(slip.deductionsInt))}</td></tr>
         ${
+          (slip.earlyLeaveDeductionInt ?? 0) > 0
+            ? `<tr><td>منها خصم انصراف مبكر</td><td>${escapeHtml(fmt(slip.earlyLeaveDeductionInt))}</td></tr>`
+            : ''
+        }
+        ${
           (slip.employeeInsuranceInt ?? 0) > 0 || (slip.incomeTaxInt ?? 0) > 0
             ? `<tr><td>تأمينات اجتماعية — حصة العامل (أجر الاشتراك: ${escapeHtml(fmt(slip.insuranceBaseInt))})</td><td>${escapeHtml(fmt(slip.employeeInsuranceInt))}</td></tr>
                <tr><td>ضريبة كسب العمل</td><td>${escapeHtml(fmt(slip.incomeTaxInt))}</td></tr>`
@@ -440,4 +450,117 @@ export async function exportPaySlipToPdf(slip: PaySlipData, filePath: string): P
 </body></html>`
 
   await renderHtmlToPdf(html, filePath, false)
+}
+
+
+export interface EmploymentContractData {
+  employeeCode: string
+  employeeName: string
+  nationalId: string
+  phone: string
+  department: Department
+  jobTitle: string
+  contractNumber: string
+  contractType: 'permanent' | 'fixed' | 'temporary'
+  contractStart: string
+  contractEnd: string
+  probationDays: number
+  hireDate: string
+  payType: PayType
+  baseSalaryOrRateEgp: number | null
+  fixedAllowanceEgp: number | null
+  shiftName: string
+  shiftStart: string
+  shiftEnd: string
+  annualLeaveDays: number
+}
+
+const CONTRACT_TYPE_LABELS: Record<string, string> = {
+  permanent: 'دائم',
+  fixed: 'محدد المدة',
+  temporary: 'مؤقت'
+}
+
+/**
+ * طباعة عقد العمل من بيانات ملف الموظف على ورقة الشركة الموحّدة.
+ * أي حقل فاضي بيتطبع «—» بدل ما يطلع عقد ناقص من غير ما حد ياخد باله.
+ */
+export async function exportEmploymentContractToPdf(
+  sqlite: Database.Database,
+  data: EmploymentContractData,
+  filePath: string
+): Promise<void> {
+  const branding = getCompanyBranding(sqlite)
+  const val = (v: string | number | null | undefined): string => {
+    if (v === null || v === undefined) return '—'
+    const text = String(v).trim()
+    return text === '' ? '—' : escapeHtml(text)
+  }
+  const money = (egp: number | null): string =>
+    egp === null ? '—' : `${formatMoney(toMoneyInt(egp))} ج.م`
+
+  const rows: Array<[string, string]> = [
+    ['كود الموظف', val(data.employeeCode)],
+    ['اسم الموظف', val(data.employeeName)],
+    ['الرقم القومي', val(data.nationalId)],
+    ['الهاتف', val(data.phone)],
+    ['القسم', val(DEPT_LABELS[data.department] ?? data.department)],
+    ['المسمى الوظيفي', val(data.jobTitle)],
+    ['رقم العقد', val(data.contractNumber)],
+    ['نوع العقد', val(CONTRACT_TYPE_LABELS[data.contractType] ?? data.contractType)],
+    ['تاريخ بداية العقد', val(data.contractStart || data.hireDate)],
+    ['تاريخ نهاية العقد', val(data.contractEnd)],
+    ['مدة التجربة', data.probationDays > 0 ? `${data.probationDays} يوم` : '—'],
+    ['نظام الأجر', val(PAY_TYPE_LABELS[data.payType] ?? data.payType)],
+    ['الأجر الأساسي', money(data.baseSalaryOrRateEgp)],
+    ['البدل الشهري', money(data.fixedAllowanceEgp)],
+    ['الوردية', data.shiftName ? `${escapeHtml(data.shiftName)} من ${val(data.shiftStart)} إلى ${val(data.shiftEnd)}` : '—'],
+    ['الإجازة السنوية', data.annualLeaveDays > 0 ? `${data.annualLeaveDays} يوم في السنة` : '—']
+  ]
+
+  const bodyHtml = `
+    <p>أبرم هذا العقد بين الشركة المذكورة في رأس المستند، وبين الموظف المذكورة بياناته أدناه،
+    على الشروط التالية:</p>
+    <table>
+      <tbody>
+        ${rows.map(([label, value]) => `<tr><th style="width:34%">${label}</th><td>${value}</td></tr>`).join('')}
+      </tbody>
+    </table>
+    <p>يلتزم الطرفان بأحكام قانون العمل المصري رقم ١٢ لسنة ٢٠٠٣ ولوائحه، وتُحتسب الإجازة السنوية
+    والمكافأة والمستحقات على أساس مدة الخدمة والأجر وقت انتهاء العلاقة.</p>
+    <div style="display:flex;justify-content:space-between;margin-top:36px;font-size:12px">
+      <div>توقيع الموظف: ............................</div>
+      <div>عن الشركة: ............................</div>
+    </div>
+    <div style="margin-top:18px;font-size:12px">التاريخ: ............................</div>
+  `
+
+  const html = renderPrintShell({
+    title: 'عقد عمل',
+    subtitle: data.contractNumber ? `رقم العقد ${data.contractNumber}` : undefined,
+    bodyHtml,
+    company: {
+      name: branding.companyName || 'اسم الشركة غير مُعرَّف في الإعدادات',
+      address: branding.companyAddress || '',
+      phone: branding.companyPhone || '',
+      taxId: branding.companyTaxId || '',
+      commercialReg: branding.companyCommercialReg || '',
+      footerNote: branding.printFooterNote || '',
+      logoDataUrl: branding.logoDataUrl
+    },
+    docCode: 'HR-CONTRACT'
+  })
+
+  const { BrowserWindow } = await import('electron')
+  const win = new BrowserWindow({
+    show: false,
+    webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false }
+  })
+  try {
+    await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
+    const pdf = await win.webContents.printToPDF({ pageSize: 'A4', printBackground: true })
+    await writeFile(filePath, pdf)
+  } finally {
+    win.destroy()
+  }
 }

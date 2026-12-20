@@ -3,7 +3,7 @@ import { ExportDatasetMenu } from '@renderer/features/_shared/ExportDatasetMenu'
 import { hrStatusLabel, leaveTypeLabel } from '@renderer/lib/status'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { Ban, Check, Plus, Trash2, X } from 'lucide-react'
+import { Ban, CalendarClock, Check, Plus, Trash2, X } from 'lucide-react'
 import type { EmployeeDto } from '@shared/contracts'
 import { fromMoneyInt } from '@shared/money'
 import { Button } from '@renderer/components/ui/Button'
@@ -41,6 +41,29 @@ export function HrLeavesLoansTab({
   const boxesQ = useQuery({
     queryKey: ['acc-boxes'],
     queryFn: () => window.api.listCashBoxes()
+  })
+
+  const ledgerQ = useQuery({
+    queryKey: ['hr-leave-ledger'],
+    queryFn: () => window.api.listHrLeaveLedger()
+  })
+  const accrualMut = useMutation({
+    mutationFn: () => window.api.runHrLeaveAccrual(month),
+    onSuccess: (res) => {
+      pushToast('success', t('hr.accrualDone', { count: res.inserted }))
+      void qc.invalidateQueries({ queryKey: ['hr-leave-ledger'] })
+      void qc.invalidateQueries({ queryKey: ['hr-employees'] })
+    },
+    onError: (err) => pushToast('error', err instanceof Error ? err.message : String(err))
+  })
+  const carryoverMut = useMutation({
+    mutationFn: () => window.api.applyHrLeaveCarryover(Number(month.slice(0, 4))),
+    onSuccess: (res) => {
+      pushToast('success', t('hr.carryoverDone', { count: res.employees }))
+      void qc.invalidateQueries({ queryKey: ['hr-leave-ledger'] })
+      void qc.invalidateQueries({ queryKey: ['hr-employees'] })
+    },
+    onError: (err) => pushToast('error', err instanceof Error ? err.message : String(err))
   })
 
   const firstEmpId = employees[0]?.id ?? 0
@@ -351,6 +374,57 @@ export function HrLeavesLoansTab({
               ))}
             </tbody>
           </table>
+        </Section>
+
+        <Section title={t('hr.leaveAccrualTitle')} description={t('hr.leaveAccrualHint')}>
+          <div className="flex flex-wrap items-center gap-2 mb-3">
+            <Button
+              size="sm"
+              onClick={() => accrualMut.mutate()}
+              disabled={accrualMut.isPending}
+            >
+              <CalendarClock className="w-4 h-4 ml-1" />
+              {t('hr.runAccrual', { month })}
+            </Button>
+            <Button
+              size="sm"
+              variant="secondary"
+              onClick={() => carryoverMut.mutate()}
+              disabled={carryoverMut.isPending}
+            >
+              {t('hr.runCarryover')}
+            </Button>
+          </div>
+          {(ledgerQ.data ?? []).length === 0 ? (
+            <p className="text-xs text-text-muted">{t('hr.ledgerEmpty')}</p>
+          ) : (
+            <div className="max-h-72 overflow-y-auto">
+              <table className="w-full text-xs text-right border-collapse">
+                <thead>
+                  <tr className="border-b text-text-muted">
+                    <th className="p-2">{t('hr.employee')}</th>
+                    <th className="p-2">{t('hr.ledgerType')}</th>
+                    <th className="p-2">{t('hr.ledgerMonth')}</th>
+                    <th className="p-2">{t('hr.ledgerDays')}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(ledgerQ.data ?? []).slice(0, 200).map((row) => (
+                    <tr key={row.id} className="border-b">
+                      <td className="p-2">{row.employeeName}</td>
+                      <td className="p-2">{t(`hr.ledgerTypes.${row.entryType}`)}</td>
+                      <td className="p-2 tabular-nums">
+                        {row.year}-{String(row.month).padStart(2, '0')}
+                      </td>
+                      <td className="p-2 tabular-nums font-semibold">
+                        {(row.daysX100 / 100).toFixed(2)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
         </Section>
       </div>
     </div>

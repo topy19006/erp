@@ -443,6 +443,101 @@ const BASE_DEFS: SettingDef[] = [
     help: 'ساعة الإضافي بتتضرب في الرقم ده فوق أجر الساعة العادي.',
     kind: 'number'
   },
+  {
+    key: 'hr_overtime_multiplier_weekday',
+    group: 'hr',
+    label: 'معامل الإضافي في اليوم العادي',
+    help: 'لو اتسجل، بيغلب المعامل القديم في أيام العمل العادية.',
+    kind: 'number'
+  },
+  {
+    key: 'hr_overtime_multiplier_weekend',
+    group: 'hr',
+    label: 'معامل الإضافي في العطلة الأسبوعية',
+    help: 'معامل ساعات الإضافي في أيام العطلة الأسبوعية المحددة تحت.',
+    kind: 'number'
+  },
+  {
+    key: 'hr_overtime_multiplier_holiday',
+    group: 'hr',
+    label: 'معامل الإضافي في العطلة الرسمية',
+    help: 'معامل ساعات الإضافي في العطلات الرسمية المسجلة في شاشة الموارد البشرية.',
+    kind: 'number'
+  },
+  {
+    key: 'hr_weekend_days',
+    group: 'hr',
+    label: 'أيام العطلة الأسبوعية',
+    help: 'أرقام الأيام مفصولة بفاصلة: الأحد 0 والسبت 6. فاضي يعني مفيش عطلة أسبوعية.',
+    kind: 'text'
+  },
+  {
+    key: 'hr_annual_leave_days',
+    group: 'hr',
+    label: 'أيام الإجازة السنوية في السنة',
+    help: 'المرجع: قانون العمل 12 لسنة 2003 مادة 47. الرصيد الشهري = الأيام ÷ 12.',
+    kind: 'number'
+  },
+  {
+    key: 'hr_leave_carryover_max_days',
+    group: 'hr',
+    label: 'أقصى رصيد إجازات بيترحّل',
+    help: 'الزائد عن الرقم ده بيتصفّى آخر السنة. فاضي يعني الرصيد بيترحّل كله.',
+    kind: 'number'
+  },
+  {
+    key: 'hr_gratuity_wage_basis',
+    group: 'hr',
+    label: 'أجر حساب مكافأة نهاية الخدمة',
+    help: 'الأجر الأساسي لوحده أو الأساسي مع البدل.',
+    kind: 'enum',
+    options: [
+      { value: 'base', label: 'الأجر الأساسي' },
+      { value: 'base_allowance', label: 'الأجر الأساسي مع البدل' }
+    ]
+  },
+  {
+    key: 'hr_gratuity_month_days',
+    group: 'hr',
+    label: 'أيام الشهر في أجر اليوم',
+    help: 'بتستخدم في تحويل الأجر الشهري لأجر يوم لحساب المكافأة.',
+    kind: 'number'
+  },
+  {
+    key: 'hr_probation_days',
+    group: 'hr',
+    label: 'مدة التجربة الافتراضية',
+    help: 'بتتحط تلقائيًا على ملف الموظف الجديد، وتقدر تعدلها لكل موظف.',
+    kind: 'number'
+  },
+  {
+    key: 'hr_probation_alert_days',
+    group: 'hr',
+    label: 'تنبيه قبل انتهاء التجربة',
+    help: 'عدد الأيام اللي قبل نهاية مدة التجربة اللي يظهر فيها التنبيه. صفر يوقف التنبيه.',
+    kind: 'number'
+  },
+  {
+    key: 'hr_doc_expiry_alert_days',
+    group: 'hr',
+    label: 'تنبيه قبل انتهاء الإقامة أو التأمين',
+    help: 'عدد الأيام اللي قبل انتهاء المستند اللي يظهر فيها التنبيه. صفر يوقف التنبيه.',
+    kind: 'number'
+  },
+  {
+    key: 'hr_absence_alert_days',
+    group: 'hr',
+    label: 'حد الغياب المتكرر',
+    help: 'عدد أيام الغياب في الشهر اللي بعده يظهر تنبيه. صفر يوقف التنبيه.',
+    kind: 'number'
+  },
+  {
+    key: 'hr_payroll_alert_day',
+    group: 'hr',
+    label: 'يوم تنبيه مسير الرواتب',
+    help: 'بعد اليوم ده من الشهر، لو مسير الشهر اللي فات مش مرحّل يظهر تنبيه. صفر يوقف التنبيه.',
+    kind: 'number'
+  },
 
   // ------------------------------------------------------------- المصروفات
   {

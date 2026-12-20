@@ -2238,6 +2238,70 @@ export const hrPayrollDebts = sqliteTable(
   })
 )
 
+export const hrEmployeeShifts = sqliteTable(
+  'hr_employee_shifts',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    employeeId: integer('employee_id')
+      .notNull()
+      .references(() => employees.id),
+    shiftId: integer('shift_id')
+      .notNull()
+      .references(() => hrShifts.id),
+    effectiveFrom: text('effective_from').notNull().default(''),
+    effectiveTo: text('effective_to').notNull().default(''),
+    weekdays: text('weekdays').notNull().default(''),
+    notes: text('notes').notNull().default(''),
+    createdAt: text('created_at').notNull()
+  },
+  (table) => ({
+    empIdx: index('idx_hr_emp_shifts_emp').on(table.employeeId)
+  })
+)
+
+export const hrHolidays = sqliteTable('hr_holidays', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  holidayDate: text('holiday_date').notNull().unique(),
+  name: text('name').notNull(),
+  createdAt: text('created_at').notNull()
+})
+
+export const hrLeaveLedger = sqliteTable(
+  'hr_leave_ledger',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    employeeId: integer('employee_id')
+      .notNull()
+      .references(() => employees.id),
+    entryType: text('entry_type').notNull(),
+    entryDate: text('entry_date').notNull(),
+    year: integer('year').notNull(),
+    month: integer('month').notNull(),
+    daysX100: integer('days_x100').notNull().default(0),
+    ref: text('ref').notNull().default(''),
+    notes: text('notes').notNull().default(''),
+    createdAt: text('created_at').notNull()
+  },
+  (table) => ({
+    empIdx: index('idx_hr_leave_ledger_emp').on(table.employeeId)
+  })
+)
+
+export const hrEndOfService = sqliteTable('hr_end_of_service', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  employeeId: integer('employee_id')
+    .notNull()
+    .references(() => employees.id),
+  lastWorkDate: text('last_work_date').notNull(),
+  serviceYearsX100: integer('service_years_x100').notNull().default(0),
+  wageInt: integer('wage_int').notNull().default(0),
+  amountInt: integer('amount_int').notNull().default(0),
+  breakdownJson: text('breakdown_json').notNull().default('[]'),
+  notes: text('notes').notNull().default(''),
+  createdBy: integer('created_by'),
+  createdAt: text('created_at').notNull()
+})
+
 export const hrDailyAttendance = sqliteTable(
   'hr_daily_attendance',
   {
