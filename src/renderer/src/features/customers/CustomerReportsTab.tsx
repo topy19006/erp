@@ -114,11 +114,21 @@ export function CustomerReportsTab() {
             <tbody>
               {payload.rows.map((r, i) => (
                 <tr key={i} className="border-b border-slate-100">
-                  {payload.columns.map((c) => (
-                    <td key={c.key} className="p-2">
-                      {String(r[c.key] ?? '—')}
-                    </td>
-                  ))}
+                  {payload.columns.map((c) => {
+                    const raw = r[c.key]
+                    const isNum = typeof raw === 'number'
+                    return (
+                      <td key={c.key} className="p-2">
+                        {isNum ? (
+                          <span dir="ltr" className="tabular-nums">
+                            {new Intl.NumberFormat('en-US', { maximumFractionDigits: 2 }).format(raw)}
+                          </span>
+                        ) : (
+                          String(raw ?? '—')
+                        )}
+                      </td>
+                    )
+                  })}
                 </tr>
               ))}
             </tbody>

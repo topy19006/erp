@@ -691,6 +691,7 @@ export const en = {
       draft: 'Draft',
       sent: 'Sent',
       accepted: 'Accepted',
+      converted: 'Converted',
       rejected: 'Rejected'
     },
     invoiceNumber: 'Order invoice',

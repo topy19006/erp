@@ -1,3 +1,4 @@
+import { formatMoney } from '@renderer/lib/format'
 import { useEffect, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -10,6 +11,12 @@ import { KpiTile, TotalBar } from '@renderer/components/ui/SystemV2'
 import { useToastStore } from '@renderer/components/ui/Toast'
 import { localIsoDate } from '@renderer/lib/format'
 import { useErrorText } from '@renderer/lib/errors'
+
+const PAYMENT_METHOD_LABEL: Record<string, string> = {
+  cash: 'نقدي',
+  bank: 'بنك',
+  transfer: 'تحويل'
+}
 
 export function SilkSettlementModal({
   orderId,
@@ -47,7 +54,7 @@ export function SilkSettlementModal({
 
   useEffect(() => {
     if (summaryQ.data) {
-      const rem = fromMoneyInt(summaryQ.data.remainingInt).toFixed(2)
+      const rem = formatMoney(summaryQ.data.remainingInt)
       setAmountEgp(Number(rem) > 0 ? rem : '')
       setNotes(t('silkscreen.settleNotesDefault', { number: summaryQ.data.orderNumber }))
     }
@@ -103,16 +110,16 @@ export function SilkSettlementModal({
         <div className="space-y-4 text-xs">
           <TotalBar
             label={t('silkscreen.settleRemaining')}
-            amount={remEgp.toFixed(2)}
+            amount={formatMoney(s.remainingInt)}
             currency={t('common.currencyEgp')}
             splits={[
-              { label: t('silkscreen.settleTotalDue'), value: fromMoneyInt(s.totalDueInt).toFixed(2) },
-              { label: t('silkscreen.settlePaid'), value: fromMoneyInt(s.totalPaidInt).toFixed(2) }
+              { label: t('silkscreen.settleTotalDue'), value: formatMoney(s.totalDueInt) },
+              { label: t('silkscreen.settlePaid'), value: formatMoney(s.totalPaidInt) }
             ]}
           />
           <div className="grid grid-cols-2 gap-2.5">
-            <KpiTile label={t('silkscreen.settleTotalDue')} value={fromMoneyInt(s.totalDueInt).toFixed(2)} unit={t('common.currencyEgp')} />
-            <KpiTile label={t('silkscreen.settlePaid')} value={fromMoneyInt(s.totalPaidInt).toFixed(2)} unit={t('common.currencyEgp')} tone="primary" />
+            <KpiTile label={t('silkscreen.settleTotalDue')} value={formatMoney(s.totalDueInt)} unit={t('common.currencyEgp')} />
+            <KpiTile label={t('silkscreen.settlePaid')} value={formatMoney(s.totalPaidInt)} unit={t('common.currencyEgp')} tone="primary" />
           </div>
 
           {/* الفاتورة المحاسبية (حل 11): التحصيل بيتقفل على حساب العملاء مش على الإيراد مباشرة */}
@@ -120,7 +127,7 @@ export function SilkSettlementModal({
             <KpiTile
               label={t('silkscreen.invoiceNumber')}
               value={s.invoice ? s.invoice.invoiceNumber : t('silkscreen.noInvoice')}
-              unit={s.invoice ? t('silkscreen.invoiceTotal') + ' ' + fromMoneyInt(s.invoice.totalAmountInt).toFixed(2) : undefined}
+              unit={s.invoice ? t('silkscreen.invoiceTotal') + ' ' + formatMoney(s.invoice.totalAmountInt) : undefined}
             />
             <div className="flex justify-end">
               {s.needsInvoice && (
@@ -177,7 +184,7 @@ export function SilkSettlementModal({
           <div className="sys-notice">
             <span>{t('silkscreen.settleAfterPayment')}</span>
             <b className="tabular-nums" style={{ color: postRem === 0 ? 'var(--primary)' : 'var(--warning)' }}>
-              {postRem.toFixed(2)} {t('common.currencyEgp')}
+              <span dir="ltr">{new Intl.NumberFormat('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(postRem)}</span> {t('common.currencyEgp')}
             </b>
           </div>
 
@@ -204,11 +211,11 @@ export function SilkSettlementModal({
                   className="flex items-center justify-between px-3 h-9 rounded-[var(--radius-control)] bg-surface border border-border text-[12.5px]"
                 >
                   <span className="text-text-muted">
-                    {p.paymentDate} — {p.cashBoxName} ({p.paymentMethod})
+                    {p.paymentDate} — {p.cashBoxName} ({PAYMENT_METHOD_LABEL[p.paymentMethod] ?? p.paymentMethod})
                   </span>
                   <div className="flex items-center gap-2">
                     <b className="tabular-nums" style={{ color: 'var(--primary)' }}>
-                      {fromMoneyInt(p.amountInt).toFixed(2)} {t('common.currencyEgp')}
+                      {formatMoney(p.amountInt)} {t('common.currencyEgp')}
                     </b>
                     <Button
                       type="button"

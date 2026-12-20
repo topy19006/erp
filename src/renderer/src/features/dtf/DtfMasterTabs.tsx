@@ -9,6 +9,12 @@ import { useToastStore } from '@renderer/components/ui/Toast'
 import { useSettings } from '@renderer/lib/settings'
 import { localIsoDate } from '@renderer/lib/format'
 
+const DTF_QUALITY_LABEL: Record<string, string> = {
+  draft: 'سريع',
+  normal: 'عادي',
+  high: 'عالي'
+}
+
 const DTF_KIND_LABEL: Record<string, string> = {
   film: 'فيلم',
   powder: 'بودرة',
@@ -213,7 +219,7 @@ export function DtfRatesTab() {
           <tbody>
             {(q.data ?? []).map((r) => (
               <tr key={r.id} className="border-b border-border/40">
-                <td className="py-2 px-3 font-semibold">{r.qualityMode}</td>
+                <td className="py-2 px-3 font-semibold">{DTF_QUALITY_LABEL[r.qualityMode] ?? r.qualityMode}</td>
                 <td className="py-2 px-3 tabular-nums">{r.cmykMlPerM2}</td>
                 <td className="py-2 px-3 tabular-nums">{r.whiteMlPerM2}</td>
                 <td className="py-2 px-3 tabular-nums">{r.powderGPerM2}</td>
