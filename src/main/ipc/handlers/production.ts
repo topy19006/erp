@@ -2,7 +2,8 @@ import type { IpcHandlerDef } from '../registry'
 import { command, query } from '../registry'
 import { dialog } from 'electron'
 import { z } from 'zod'
-import { LaborEfficiencyRangeSchema, SaveLaborStandardSchema, TransitionOrderStatusSchema, UpdateActualCostSchema } from '@shared/contracts'
+import { LaborEfficiencyRangeSchema, ProductionLogInputSchema, SaveLaborStandardSchema, TransitionOrderStatusSchema, UpdateActualCostSchema } from '@shared/contracts'
+import { addProductionLog, listProductionLogs } from '@main/modules/production/logs'
 import { DEPARTMENTS } from '@shared/constants'
 import { getProductionOrderDetails, listProductionOrders, printProductionJobCardPdf, transitionProductionOrderStatus, updateProductionOrderActualCost } from '@main/modules/production/core'
 import { archiveOldOrders, previewArchivableOrders, unarchiveOrder } from '@main/modules/production/archive'
@@ -91,6 +92,18 @@ export function productionHandlers(): IpcHandlerDef[] {
           parsed.nextStatus
         )
       }
+    }),
+    command({
+      channel: 'production:log-output',
+      input: ProductionLogInputSchema,
+      handler: ({ ctx, session, input }) =>
+        addProductionLog(ctx.sqlite, session.userId, session.role, input)
+    }),
+    command({
+      channel: 'production:list-logs',
+      input: z.object({ orderId: z.number().int().positive() }),
+      handler: ({ ctx, session, input }) =>
+        listProductionLogs(ctx.sqlite, session.role, input.orderId)
     }),
     command({
       channel: 'production:archive-preview',

@@ -17,10 +17,12 @@ export function getDashboardData(
   const showProfit = canViewCostAndProfit(role)
   const currentMonthPrefix = new Date().toISOString().slice(0, 7) // YYYY-MM
 
+  // أوامر التشغيل الحقيقية: production_orders هي اللي البرنامج بيكتب فيها،
+  // جدول orders القديم كان بيفضل بيانات البذرة بس.
   const kpiOrders = sqlite
     .prepare(
-      `SELECT COUNT(*) AS cnt FROM orders
-       WHERE deleted_at IS NULL AND status IN ('draft', 'confirmed', 'in_progress')`
+      `SELECT COUNT(*) AS cnt FROM production_orders
+       WHERE deleted_at IS NULL AND status IN ('draft', 'confirmed', 'new', 'in_progress')`
     )
     .get() as { cnt: number }
 
@@ -60,8 +62,8 @@ export function getDashboardData(
 
   const ordersByDeptRows = sqlite
     .prepare(
-      `SELECT department, COUNT(*) AS count, COALESCE(SUM(total_amount_int), 0) AS revenueInt
-       FROM orders
+      `SELECT department, COUNT(*) AS count, COALESCE(SUM(selling_price_int), 0) AS revenueInt
+       FROM production_orders
        WHERE deleted_at IS NULL AND status != 'cancelled'
        GROUP BY department`
     )
@@ -70,9 +72,12 @@ export function getDashboardData(
   const latestOrderRows = sqlite
     .prepare(
       `SELECT o.id, o.order_number AS orderNumber, c.name AS customerName,
-              o.department, o.status, o.total_amount_int AS totalAmountInt,
-              o.total_cost_int AS totalCostInt, o.created_at AS createdAt
-       FROM orders o
+              o.department, o.status, o.qty,
+              o.selling_price_int AS totalAmountInt, o.profit_int AS profitInt,
+              COALESCE((SELECT SUM(pl.pieces_completed) FROM production_logs pl
+                         WHERE pl.order_id = o.id), 0) AS producedPieces,
+              o.created_at AS createdAt
+       FROM production_orders o
        INNER JOIN customers c ON c.id = o.customer_id
        WHERE o.deleted_at IS NULL
        ORDER BY o.created_at DESC, o.id DESC
@@ -85,7 +90,9 @@ export function getDashboardData(
     department: Department
     status: OrderStatus
     totalAmountInt: number
-    totalCostInt: number
+    profitInt: number
+    qty: number
+    producedPieces: number
     createdAt: string
   }>
 
@@ -95,8 +102,10 @@ export function getDashboardData(
     customerName: row.customerName,
     department: row.department,
     status: row.status,
+    qty: row.qty,
+    producedPieces: row.producedPieces,
     totalAmountInt: row.totalAmountInt,
-    profitInt: showProfit ? row.totalAmountInt - row.totalCostInt : null,
+    profitInt: showProfit ? row.profitInt : null,
     createdAt: row.createdAt
   }))
 

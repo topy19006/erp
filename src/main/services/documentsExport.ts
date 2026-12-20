@@ -5,6 +5,7 @@ import { buildDocxDocument, type DocxBlock } from './docxWriter'
 export type { DocxBlock } from './docxWriter'
 import { getCostSnapshot } from '@main/modules/costing/service'
 import { computePaymentTermLines, getPaymentTerms } from '@main/modules/production/paymentTerms'
+import { addressLabel, paymentTermsLabel } from '@shared/partyText'
 
 export type DocumentKind =
   | 'production_order'
@@ -177,11 +178,25 @@ export function buildInvoiceDocument(sqlite: Database.Database, invoiceId: numbe
               inv.paid_amount_int AS paidAmountInt,
               COALESCE(inv.production_order_id, inv.order_id) AS productionOrderId,
               c.name AS customerName,
+              COALESCE(p.payment_terms_days, 0) AS paymentTermsDays,
+              COALESCE((SELECT pc.email FROM party_contacts pc
+                         WHERE pc.party_id = p.id AND pc.email <> ''
+                         ORDER BY pc.is_primary DESC, pc.id LIMIT 1), '') AS customerEmail,
+              COALESCE((SELECT pa.address_line FROM party_addresses pa
+                         WHERE pa.party_id = p.id AND pa.address_line <> ''
+                         ORDER BY pa.is_primary DESC, pa.id LIMIT 1), '') AS addressLine,
+              COALESCE((SELECT pa.city FROM party_addresses pa
+                         WHERE pa.party_id = p.id AND pa.address_line <> ''
+                         ORDER BY pa.is_primary DESC, pa.id LIMIT 1), '') AS addressCity,
+              COALESCE((SELECT pa.governorate FROM party_addresses pa
+                         WHERE pa.party_id = p.id AND pa.address_line <> ''
+                         ORDER BY pa.is_primary DESC, pa.id LIMIT 1), '') AS addressGovernorate,
               COALESCE(tax.subtotal_amount_int, inv.total_amount_int) AS subtotalInt,
               COALESCE(tax.vat_amount_int, 0) AS vatInt,
               COALESCE(tax.vat_rate_pct_int, 0) AS vatRatePctInt
        FROM invoices inv
        INNER JOIN customers c ON c.id = inv.customer_id
+       LEFT JOIN parties p ON p.legacy_customer_id = inv.customer_id AND p.deleted_at IS NULL
        LEFT JOIN invoice_tax_details tax ON tax.invoice_id = inv.id
        WHERE inv.id = ?`
     )
@@ -195,6 +210,11 @@ export function buildInvoiceDocument(sqlite: Database.Database, invoiceId: numbe
         paidAmountInt: number
         productionOrderId: number | null
         customerName: string
+        paymentTermsDays: number
+        customerEmail: string
+        addressLine: string
+        addressCity: string
+        addressGovernorate: string
         subtotalInt: number
         vatInt: number
         vatRatePctInt: number
@@ -219,6 +239,9 @@ export function buildInvoiceDocument(sqlite: Database.Database, invoiceId: numbe
         rows: [
           ['البيان', 'التفاصيل'],
           ['العميل', invoice.customerName],
+          ['العنوان', addressLabel(invoice) || '—'],
+          ['البريد الإلكتروني', invoice.customerEmail || '—'],
+          ['شروط السداد', paymentTermsLabel(invoice.paymentTermsDays)],
           ['أمر الإنتاج', orderNumber],
           ['تاريخ الإصدار', invoice.issuedAt],
           ['تاريخ الاستحقاق', invoice.dueDate],
@@ -381,8 +404,37 @@ export function buildCustomerStatementDocument(
   customerId: number
 ): DocxDocument {
   const customer = sqlite
-    .prepare(`SELECT name, phone, balance_int AS balanceInt FROM customers WHERE id = ?`)
-    .get(customerId) as { name: string; phone: string; balanceInt: number } | undefined
+    .prepare(
+      `SELECT c.name, c.phone, c.balance_int AS balanceInt,
+              COALESCE(p.payment_terms_days, 0) AS paymentTermsDays,
+              COALESCE((SELECT pc.email FROM party_contacts pc
+                         WHERE pc.party_id = p.id AND pc.email <> ''
+                         ORDER BY pc.is_primary DESC, pc.id LIMIT 1), '') AS email,
+              COALESCE((SELECT pa.address_line FROM party_addresses pa
+                         WHERE pa.party_id = p.id AND pa.address_line <> ''
+                         ORDER BY pa.is_primary DESC, pa.id LIMIT 1), '') AS addressLine,
+              COALESCE((SELECT pa.city FROM party_addresses pa
+                         WHERE pa.party_id = p.id AND pa.address_line <> ''
+                         ORDER BY pa.is_primary DESC, pa.id LIMIT 1), '') AS addressCity,
+              COALESCE((SELECT pa.governorate FROM party_addresses pa
+                         WHERE pa.party_id = p.id AND pa.address_line <> ''
+                         ORDER BY pa.is_primary DESC, pa.id LIMIT 1), '') AS addressGovernorate
+       FROM customers c
+       LEFT JOIN parties p ON p.legacy_customer_id = c.id AND p.deleted_at IS NULL
+       WHERE c.id = ?`
+    )
+    .get(customerId) as
+    | {
+        name: string
+        phone: string
+        balanceInt: number
+        paymentTermsDays: number
+        email: string
+        addressLine: string
+        addressCity: string
+        addressGovernorate: string
+      }
+    | undefined
   if (!customer) throw new Error('العميل غير موجود')
 
   const invoices = sqlite
@@ -423,6 +475,9 @@ export function buildCustomerStatementDocument(
         rows: [
           ['البيان', 'التفاصيل'],
           ['الهاتف', customer.phone || '—'],
+          ['العنوان', addressLabel(customer) || '—'],
+          ['البريد الإلكتروني', customer.email || '—'],
+          ['شروط السداد', paymentTermsLabel(customer.paymentTermsDays)],
           ['الرصيد الحالي', money(customer.balanceInt)]
         ]
       },

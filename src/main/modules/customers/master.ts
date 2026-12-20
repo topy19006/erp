@@ -99,6 +99,12 @@ export interface SavePartyMasterInput {
   defaultSalesperson?: string
   preferredContactMethod?: string
   paymentTermsDays?: number
+  /** إيميل التواصل الأساسي: بيتحفظ على جهة الاتصال الأساسية. */
+  email?: string
+  /** العنوان الأساسي: بيتحفظ على عنوان الفاتورة. */
+  addressLine?: string
+  addressCity?: string
+  addressGovernorate?: string
   creditLimitEgp?: number
   openingBalanceEgp?: number
   openingBalanceType?: 'debit' | 'credit'
@@ -318,6 +324,52 @@ export function savePartyMaster(
       }
     }
 
+    // إيميل وعنوان مختصرين من نموذج العميل السريع: لو المستخدم بعت قايمة
+    // جهات اتصال أو عناوين كاملة، دي هي اللي تتحفظ، وإلا بنحدّث الصف الأساسي.
+    if (input.contacts === undefined && input.email !== undefined) {
+      const email = String(input.email ?? '').trim()
+      const primary = sqlite
+        .prepare(
+          `SELECT id FROM party_contacts WHERE party_id = ? ORDER BY is_primary DESC, id LIMIT 1`
+        )
+        .get(partyId) as { id: number } | undefined
+      if (primary) {
+        sqlite.prepare(`UPDATE party_contacts SET email = ? WHERE id = ?`).run(email, primary.id)
+      } else if (email) {
+        sqlite
+          .prepare(
+            `INSERT INTO party_contacts (party_id, name, role, phone, whatsapp, email, is_primary, notes)
+             VALUES (?, ?, '', '', '', ?, 1, '')`
+          )
+          .run(partyId, input.name, email)
+      }
+    }
+
+    if (input.addresses === undefined && (input.addressLine !== undefined || input.addressCity !== undefined || input.addressGovernorate !== undefined)) {
+      const line = String(input.addressLine ?? '').trim()
+      const city = String(input.addressCity ?? '').trim()
+      const gov = String(input.addressGovernorate ?? '').trim()
+      const primaryAddr = sqlite
+        .prepare(
+          `SELECT id FROM party_addresses WHERE party_id = ? ORDER BY is_primary DESC, id LIMIT 1`
+        )
+        .get(partyId) as { id: number } | undefined
+      if (primaryAddr) {
+        sqlite
+          .prepare(
+            `UPDATE party_addresses SET governorate = ?, city = ?, address_line = ? WHERE id = ?`
+          )
+          .run(gov, city, line, primaryAddr.id)
+      } else if (line) {
+        sqlite
+          .prepare(
+            `INSERT INTO party_addresses (party_id, address_type, governorate, city, address_line, is_primary)
+             VALUES (?, 'billing', ?, ?, ?, 1)`
+          )
+          .run(partyId, gov, city, line)
+      }
+    }
+
     writeAuditLog(sqlite, {
       userId: actorUserId,
       action: input.id ? 'PARTY_MASTER_UPDATE' : 'PARTY_MASTER_CREATE',
@@ -346,6 +398,12 @@ export interface PartyMasterRowDto {
   tags: string[]
   defaultSalesperson: string
   paymentTermsDays: number
+  /** إيميل جهة الاتصال الأساسية. */
+  email: string
+  /** عنوان الفاتورة الأساسي. */
+  addressLine: string
+  addressCity: string
+  addressGovernorate: string
   creditLimitInt: number | null
   balanceInt: number | null
   defaultPriceTier: string
@@ -366,7 +424,19 @@ export function listPartyMaster(sqlite: Database.Database, actorRole: UserRole):
               balance_int AS balanceInt, default_price_tier AS defaultPriceTier,
               default_discount_pct_x100 AS defaultDiscountPctX100,
               legacy_customer_id AS legacyCustomerId, legacy_supplier_id AS legacySupplierId,
-              created_at AS createdAt
+              created_at AS createdAt,
+              COALESCE((SELECT pc.email FROM party_contacts pc
+                         WHERE pc.party_id = parties.id AND pc.email <> ''
+                         ORDER BY pc.is_primary DESC, pc.id LIMIT 1), '') AS email,
+              COALESCE((SELECT pa.address_line FROM party_addresses pa
+                         WHERE pa.party_id = parties.id AND pa.address_line <> ''
+                         ORDER BY pa.is_primary DESC, pa.id LIMIT 1), '') AS addressLine,
+              COALESCE((SELECT pa.city FROM party_addresses pa
+                         WHERE pa.party_id = parties.id AND pa.address_line <> ''
+                         ORDER BY pa.is_primary DESC, pa.id LIMIT 1), '') AS addressCity,
+              COALESCE((SELECT pa.governorate FROM party_addresses pa
+                         WHERE pa.party_id = parties.id AND pa.address_line <> ''
+                         ORDER BY pa.is_primary DESC, pa.id LIMIT 1), '') AS addressGovernorate
        FROM parties
        WHERE deleted_at IS NULL
        ORDER BY id DESC`
@@ -394,6 +464,10 @@ export function listPartyMaster(sqlite: Database.Database, actorRole: UserRole):
     tags: JSON.parse(String(r.tagsJson || '[]')) as string[],
     defaultSalesperson: r.defaultSalesperson,
     paymentTermsDays: r.paymentTermsDays,
+    email: r.email,
+    addressLine: r.addressLine,
+    addressCity: r.addressCity,
+    addressGovernorate: r.addressGovernorate,
     creditLimitInt: showFinancial ? r.creditLimitInt : null,
     balanceInt: showFinancial ? r.balanceInt : null,
     defaultPriceTier: r.defaultPriceTier,

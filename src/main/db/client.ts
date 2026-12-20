@@ -153,6 +153,7 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
       movement_type TEXT NOT NULL,
       qty_int INTEGER NOT NULL,
       unit_cost_int INTEGER NOT NULL,
+      created_by_user_id INTEGER REFERENCES users(id),
       created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_stock_movements_item_id ON stock_movements(item_id);
@@ -495,6 +496,8 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
   ensureColumn('stock_movements', 'delivery_note_no', `TEXT NOT NULL DEFAULT ''`)
   ensureColumn('stock_movements', 'reason', `TEXT NOT NULL DEFAULT ''`)
   ensureColumn('stock_movements', 'department', `TEXT`)
+  // مين عمل الحركة: بيتسجل عند كل صرف/استلام/تسوية ويتعرض في سجل الحركات
+  ensureColumn('stock_movements', 'created_by_user_id', `INTEGER REFERENCES users(id)`)
 
   ensureColumn('order_cost_lines', 'source', `TEXT NOT NULL DEFAULT 'own'`)
   ensureColumn('order_cost_lines', 'item_id', `INTEGER`)

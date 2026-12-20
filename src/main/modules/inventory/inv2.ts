@@ -699,8 +699,8 @@ export function postReceipt(sqlite: Database.Database, actorUserId: number, rece
         .prepare(
           `INSERT INTO stock_movements
              (item_id, location_id, owner_type, owner_customer_id, movement_type, qty_int, unit_cost_int,
-              delivery_note_no, reason, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+              delivery_note_no, reason, created_by_user_id, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           l.itemId,
@@ -712,6 +712,7 @@ export function postReceipt(sqlite: Database.Database, actorUserId: number, rece
           rec.ownerType === 'own' ? effectiveBaseCostInt : 0,
           rec.deliveryNoteNo,
           rec.receiptNumber,
+          actorUserId,
           nowIso
         )
 
