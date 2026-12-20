@@ -688,7 +688,8 @@ export const ar = {
     dtf: 'طباعة DTF',
     sewing_own: 'خياطة (إنتاج خاص)',
     sewing_cmt: 'خياطة (تشغيل للغير CMT)',
-    lc: 'قسم القص والنقش'
+    lc: 'قسم القص والنقش',
+    sewing: 'خياطة'
   },
   hrStatus: {
     pending: 'قيد المراجعة',
