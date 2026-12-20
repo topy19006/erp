@@ -195,7 +195,9 @@ export function getCashFlowStatement(
     if (totalWeight === 0) continue
     // توزيع نسبي: مجموع الأقسام لازم يساوي صافي الحركة النقدية للقيد بالظبط.
     let allocated = 0
-    const sorted = movement.counterparts.slice().sort((a, b) => Math.abs(b.amountInt) - Math.abs(a.amountInt))
+    const sorted = movement.counterparts
+      .slice()
+      .sort((a, b) => Math.abs(b.amountInt) - Math.abs(a.amountInt))
     for (let index = 0; index < sorted.length; index += 1) {
       const line = sorted[index]
       if (!line) continue

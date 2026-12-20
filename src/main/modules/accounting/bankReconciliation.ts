@@ -206,7 +206,9 @@ export async function parseBankStatementFile(filePath: string): Promise<ParsedBa
         const value = cell.value
         if (value === null || value === undefined) cells.push('')
         else if (value instanceof Date) cells.push(value.toISOString().slice(0, 10))
-        else if (typeof value === 'object' && 'result' in value) cells.push(String(value.result ?? ''))
+        else if (typeof value === 'object' && 'result' in value) {
+          cells.push(String(value.result ?? ''))
+        }
         else cells.push(String(value))
       })
       matrix.push(cells)
@@ -355,13 +357,17 @@ export function autoMatchReconciliation(
   )
   const tx = sqlite.transaction(() => {
     for (const line of lines) {
-      const sameAmount = candidates.filter((c) => c.netInt === line.amountInt && !used.has(c.entryId))
+      const sameAmount = candidates.filter(
+        (c) => c.netInt === line.amountInt && !used.has(c.entryId)
+      )
       if (sameAmount.length === 0) continue
       const haystack = `${line.reference} ${line.description}`.toLowerCase()
       const referenceHit = sameAmount.find((c) => haystack.includes(c.entryNumber.toLowerCase()))
       const nearest = sameAmount
         .slice()
-        .sort((a, b) => daysBetween(a.entryDate, line.txDate) - daysBetween(b.entryDate, line.txDate))[0]
+        .sort(
+          (a, b) => daysBetween(a.entryDate, line.txDate) - daysBetween(b.entryDate, line.txDate)
+        )[0]
       const chosen =
         referenceHit ??
         (nearest && daysBetween(nearest.entryDate, line.txDate) <= dateWindowDays ? nearest : null)
@@ -487,9 +493,10 @@ export function postReconciliationAdjustment(
     | undefined
   if (!line) throw new Error('بند الكشف غير موجود')
   if (line.amountInt === 0) throw new Error('بند الكشف بمبلغ صفر لا يحتاج تسوية')
-  if (sqlite.prepare(`SELECT 1 FROM acc_bank_statement_lines WHERE id = ? AND is_cleared = 1`).get(line.id)) {
-    throw new Error('البند مطابق بالفعل — لا يمكن تسجيل تسوية عليه')
-  }
+  const alreadyCleared = sqlite
+    .prepare(`SELECT 1 FROM acc_bank_statement_lines WHERE id = ? AND is_cleared = 1`)
+    .get(line.id)
+  if (alreadyCleared) throw new Error('البند مطابق بالفعل — لا يمكن تسجيل تسوية عليه')
   const contra = sqlite.prepare(`SELECT id FROM accounts WHERE code = ?`).get(input.accountCode)
   if (!contra) throw new Error(`حساب التسوية غير موجود: ${input.accountCode}`)
 

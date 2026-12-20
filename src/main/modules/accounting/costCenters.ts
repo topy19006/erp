@@ -47,7 +47,9 @@ export const DEFAULT_COST_CENTERS: Array<[string, string]> = [
 ]
 
 export function ensureDefaultCostCenters(sqlite: Database.Database): void {
-  const count = sqlite.prepare(`SELECT COUNT(*) AS cnt FROM acc_cost_centers`).get() as { cnt: number }
+  const count = sqlite
+    .prepare(`SELECT COUNT(*) AS cnt FROM acc_cost_centers`)
+    .get() as { cnt: number }
   if (count.cnt > 0) return
   const insert = sqlite.prepare(
     `INSERT OR IGNORE INTO acc_cost_centers (code, name_ar, is_active, notes, created_at)
@@ -206,7 +208,8 @@ export function getCostCenterReport(
   }
 
   for (const row of rows) {
-    const target = row.department && byCode.has(row.department) ? byCode.get(row.department)! : unassigned
+    const target =
+      row.department && byCode.has(row.department) ? byCode.get(row.department)! : unassigned
     if (!row.department || !byCode.has(row.department)) {
       // مركز متعرّف عليه في القيود بس مش معرّف في الجدول: يظهر باسم كوده بدل ما يختفي
       if (row.department) {
