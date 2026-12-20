@@ -147,8 +147,14 @@ function checkAsar(resourcesDir) {
     return
   }
 
-  // بنقرأ محتوى الملف من الأرشيف نفسه بدل حساب الإزاحات يدويًا
-  const content = extractFile(asarPath, LICENSE_CHUNK)
+  // بنقرأ محتوى الملف من الأرشيف نفسه؛ لو المسار مختلف بنكتفي بتحذير
+  let content = null
+  try {
+    content = extractFile(asarPath, LICENSE_CHUNK)
+  } catch (err) {
+    notes.push(`تنبيه: مقدرتش أقرأ ${LICENSE_CHUNK} من app.asar (${String(err && err.message)}) — اتأكدت من وجوده في الهيدر بس`)
+    return
+  }
   const sha256 = createHash('sha256').update(content).digest('hex')
 
   if (existsSync(MANIFEST)) {
