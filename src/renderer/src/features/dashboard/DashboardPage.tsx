@@ -186,7 +186,7 @@ export function DashboardPage() {
           return (
             <div className="flex flex-col gap-1 min-w-[110px]">
               <span className="tabular-nums text-xs text-text-muted">
-                {formatQty(producedPieces)} / {formatQty(qty)}
+                {producedPieces.toLocaleString('en-US')} / {qty.toLocaleString('en-US')}
               </span>
               <ProgressBar value={pct} />
             </div>
@@ -682,7 +682,7 @@ export function DashboardPage() {
             <p className="text-[12px] text-text-muted">
               {t('dashboard.logRemaining')}:{' '}
               <span className="font-bold tabular-nums">
-                {formatQty(Math.max(0, logOrder.qty - logOrder.producedPieces))}
+                {Math.max(0, logOrder.qty - logOrder.producedPieces).toLocaleString('en-US')}
               </span>
             </p>
             <Input
