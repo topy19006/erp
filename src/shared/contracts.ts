@@ -2744,6 +2744,36 @@ export interface IpcApi {
   printPaySlip: (req: z.infer<typeof PrintPaySlipSchema>) => Promise<ExportResult>
   getDashboard: (months?: number) => Promise<DashboardData>
   getSmartAlerts: () => Promise<SmartAlertDto[]>
+  /** توقع احتياج الحبر والشبلونات والفيلم مقابل الرصيد (حل 24). */
+  getSilkMaterialForecast: (input?: {
+    fromDate?: string
+    days?: number
+  }) => Promise<import('@main/modules/silkscreen/materialForecast').SilkMaterialForecast>
+  /** الموجز اليومي (حل 25). */
+  getDailyBrief: (input?: {
+    date?: string
+  }) => Promise<import('@main/modules/reports/dailyBrief').DailyBrief>
+  exportDailyBrief: (input: {
+    date?: string
+    format: 'pdf' | 'png'
+  }) => Promise<{ canceled: boolean; filePath?: string }>
+  /** إعدادات الشبكة وحالة الجهاز (حل 29). */
+  getNetworkStatus: () => Promise<{
+    config: import('@main/network/config').NetworkConfig
+    configPath: string
+    server: import('@main/network/server').NetworkServerStats | null
+    localAddress: string | null
+  }>
+  saveNetworkConfig: (
+    input: import('@main/network/config').NetworkConfig
+  ) => Promise<{
+    config: import('@main/network/config').NetworkConfig
+    restartRequired: boolean
+  }>
+  testNetworkConnection: (input: {
+    serverUrl: string
+    token: string
+  }) => Promise<{ ok: boolean; version?: string; error?: string }>
   getReport: (req: ReportRequest) => Promise<ReportResult>
   exportReport: (req: ExportReportRequest) => Promise<ExportResult>
   getLicenseStatus: () => Promise<LicenseStatus>

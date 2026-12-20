@@ -203,6 +203,13 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'reports:department-drilldown': { kind: 'permission', module: 'reports', action: 'view' },
   'reports:export-executive-pack': { kind: 'permission', module: 'reports', action: 'export' },
   'reports:get': { kind: 'permission', module: 'reports', action: 'view' },
+  'reports:daily-brief': { kind: 'permission', module: 'reports', action: 'view' },
+  'reports:daily-brief-preview': { kind: 'permission', module: 'reports', action: 'view' },
+  'reports:daily-brief-export': { kind: 'permission', module: 'reports', action: 'export' },
+  'silkscreen:material-forecast': { kind: 'permission', module: 'production', action: 'view' },
+  'network:status': { kind: 'roles', roles: ['admin', 'manager'] },
+  'network:save-config': { kind: 'roles', roles: ['admin'] },
+  'network:test': { kind: 'roles', roles: ['admin'] },
   'reports:export': { kind: 'permission', module: 'reports', action: 'export' },
 
   // المخزون
