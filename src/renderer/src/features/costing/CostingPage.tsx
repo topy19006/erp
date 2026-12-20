@@ -1,7 +1,7 @@
 import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { Plus, Trash2, Save, Package, ListChecks } from 'lucide-react'
+import { Plus, Trash2, Save, Package, ListChecks, Ruler } from 'lucide-react'
 import type { CostDepartmentKey, CostMaterialDto, CostRecipeDto } from '@shared/contracts'
 import {
   MATERIAL_UNITS,
@@ -21,6 +21,7 @@ import { StatCard } from '@renderer/components/ui/System'
 import { Icon } from '@renderer/components/ui/Icon'
 import { useToastStore } from '@renderer/components/ui/Toast'
 import { formatMoney } from '@renderer/lib/format'
+import { computeRollConsumption, DEFAULT_GAP_CM, DEFAULT_ROLL_LENGTH_M } from '@shared/rollConsumption'
 
 const DEPARTMENTS: Array<{ key: CostDepartmentKey; labelKey: string }> = [
   { key: 'silk_screen', labelKey: 'departments.silk_screen' },
@@ -50,7 +51,7 @@ const UNIT_LABELS: Record<string, string> = {
   hour: 'ساعة'
 }
 
-type TabKey = 'materials' | 'recipes'
+type TabKey = 'materials' | 'recipes' | 'roll'
 
 export function CostingPage() {
   const { t } = useTranslation()
@@ -103,7 +104,8 @@ export function CostingPage() {
         {(
           [
             ['materials', 'costing.tabMaterials', <Package size={15} key="m" />],
-            ['recipes', 'costing.tabRecipes', <ListChecks size={15} key="r" />]
+            ['recipes', 'costing.tabRecipes', <ListChecks size={15} key="r" />],
+            ['roll', 'costing.tabRoll', <Ruler size={15} key="rl" />]
           ] as Array<[TabKey, string, JSX.Element]>
         ).map(([key, label, icon]) => (
           <button
@@ -126,6 +128,7 @@ export function CostingPage() {
         <MaterialsTab department={allDepartments ? null : department} />
       )}
       {tab === 'recipes' && <RecipesTab department={department} />}
+      {tab === 'roll' && <RollTab department={department} />}
     </div>
   )
 }
@@ -821,5 +824,199 @@ function Field({ label, children }: { label: string; children: React.ReactNode }
       {label}
       {children}
     </label>
+  )
+}
+
+/** حاسبة استهلاك الرول: كام متر وكام رول لأمر طباعة/قص بعدد رسمات ومقاس معروف. */
+function RollTab({ department }: { department: CostDepartmentKey }) {
+  const { t } = useTranslation()
+  const materialsQ = useQuery({
+    queryKey: ['cost-materials', department],
+    queryFn: () => window.api.listCostMaterials(department)
+  })
+  const materials = materialsQ.data ?? []
+  const rollMaterials = materials.filter((m) => m.unit === 'm' || m.unit === 'm2')
+
+  const [widthChoice, setWidthChoice] = useState('60')
+  const [customWidth, setCustomWidth] = useState('')
+  const [pieceWidth, setPieceWidth] = useState('20')
+  const [pieceHeight, setPieceHeight] = useState('30')
+  const [gap, setGap] = useState(String(DEFAULT_GAP_CM))
+  const [qty, setQty] = useState('300')
+  const [rollLength, setRollLength] = useState(String(DEFAULT_ROLL_LENGTH_M))
+  const [materialId, setMaterialId] = useState('')
+
+  const selectedMaterial =
+    materials.find((m) => String(m.id) === materialId) ?? rollMaterials[0] ?? null
+  const effectiveWidth = widthChoice === 'custom' ? customWidth : widthChoice
+
+  const res = useMemo(
+    () =>
+      computeRollConsumption({
+        rollWidthCm: Number(effectiveWidth),
+        pieceWidthCm: Number(pieceWidth),
+        pieceHeightCm: Number(pieceHeight),
+        gapCm: Number(gap),
+        qty: Number(qty),
+        rollLengthM: Number(rollLength),
+        pricePerMeterEgp: selectedMaterial ? selectedMaterial.unitPriceEgp : null
+      }),
+    [effectiveWidth, pieceWidth, pieceHeight, gap, qty, rollLength, selectedMaterial]
+  )
+
+  const savedByRotation = res.rotated
+    ? Math.max(0, res.lengthWithoutRotationM - res.lengthWithRotationM)
+    : 0
+
+  return (
+    <div className="flex flex-col gap-[var(--space-md)]">
+      <Section title={t('costing.rollTitle')} description={t('costing.rollHint')}>
+        <div className="grid grid-cols-1 md:grid-cols-3 lg:grid-cols-4 gap-2.5">
+          <Field label={t('costing.rollWidth')}>
+            <div className="flex gap-1">
+              <Select value={widthChoice} onChange={(e) => setWidthChoice(e.target.value)}>
+                <option value="30">30 {t('costing.cm')}</option>
+                <option value="60">60 {t('costing.cm')}</option>
+                <option value="custom">{t('costing.rollCustomWidth')}</option>
+              </Select>
+              {widthChoice === 'custom' && (
+                <Input
+                  type="number"
+                  step="1"
+                  min="0"
+                  dir="ltr"
+                  value={customWidth}
+                  onChange={(e) => setCustomWidth(e.target.value)}
+                  className="w-[90px]"
+                />
+              )}
+            </div>
+          </Field>
+          <Field label={t('costing.pieceWidth')}>
+            <Input
+              type="number"
+              step="0.5"
+              min="0"
+              dir="ltr"
+              value={pieceWidth}
+              onChange={(e) => setPieceWidth(e.target.value)}
+            />
+          </Field>
+          <Field label={t('costing.pieceHeight')}>
+            <Input
+              type="number"
+              step="0.5"
+              min="0"
+              dir="ltr"
+              value={pieceHeight}
+              onChange={(e) => setPieceHeight(e.target.value)}
+            />
+          </Field>
+          <Field label={t('costing.gapBetween')}>
+            <Input
+              type="number"
+              step="0.1"
+              min="0"
+              dir="ltr"
+              value={gap}
+              onChange={(e) => setGap(e.target.value)}
+            />
+          </Field>
+          <Field label={t('costing.qtyRequired')}>
+            <Input
+              type="number"
+              step="1"
+              min="0"
+              dir="ltr"
+              value={qty}
+              onChange={(e) => setQty(e.target.value)}
+            />
+          </Field>
+          <Field label={t('costing.rollLength')}>
+            <Input
+              type="number"
+              step="1"
+              min="0"
+              dir="ltr"
+              value={rollLength}
+              onChange={(e) => setRollLength(e.target.value)}
+            />
+          </Field>
+          <Field label={t('costing.rollMaterial')}>
+            <Select value={selectedMaterial ? String(selectedMaterial.id) : ''} onChange={(e) => setMaterialId(e.target.value)}>
+              {rollMaterials.length === 0 && <option value="">{t('costing.rollNoMaterial')}</option>}
+              {rollMaterials.map((m) => (
+                <option key={m.id} value={String(m.id)}>
+                  {m.nameAr} — {formatMoney(Math.round(m.unitPriceEgp * 10000))} ج/{t('costing.perMeter')}
+                </option>
+              ))}
+            </Select>
+          </Field>
+        </div>
+      </Section>
+
+      {res.error ? (
+        <div className="rounded-[var(--radius-control)] border border-danger/30 bg-danger-container px-3 py-2 text-[13px] text-on-danger-container">
+          {res.error}
+        </div>
+      ) : (
+        <Section title={t('costing.rollResult')} description={t('costing.rollResultHint')}>
+          {res.rotated && (
+            <div className="mb-3 rounded-[var(--radius-control)] border border-primary/30 bg-primary-fixed px-3 py-2 text-[12px] text-on-primary-fixed">
+              {t('costing.rollRotated', { meters: savedByRotation.toFixed(2) })}
+            </div>
+          )}
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
+            <StatCard
+              label={t('costing.rollPerRow')}
+              value={String(res.piecesPerRow)}
+              caption={t('costing.rollPerRowCaption', {
+                w: res.placedWidthCm,
+                h: res.placedHeightCm
+              })}
+            />
+            <StatCard label={t('costing.rollRows')} value={String(res.rows)} />
+            <StatCard
+              label={t('costing.rollLengthNeeded')}
+              value={res.requiredLengthM.toFixed(2)}
+              unit={t('costing.meter')}
+              tone="primary"
+            />
+            <StatCard
+              label={t('costing.rollCount')}
+              value={String(res.rolls)}
+              caption={t('costing.rollLengthCaption', { len: rollLength })}
+            />
+            <StatCard
+              label={t('costing.rollWaste')}
+              value={`${res.wastePct.toFixed(1)}%`}
+              tone={res.wastePct > 40 ? 'warning' : 'neutral'}
+            />
+            <StatCard
+              label={t('costing.rollCost')}
+              value={res.materialCostEgp === null ? '—' : formatMoney(Math.round(res.materialCostEgp * 10000))}
+              unit="ج"
+              caption={
+                selectedMaterial
+                  ? t('costing.rollCostCaption', {
+                      price: formatMoney(Math.round(selectedMaterial.unitPriceEgp * 10000))
+                    })
+                  : t('costing.rollNoMaterial')
+              }
+            />
+            <StatCard
+              label={t('costing.rollConsumed')}
+              value={res.consumedAreaM2.toFixed(2)}
+              unit={t('costing.sqm')}
+            />
+            <StatCard
+              label={t('costing.rollUsed')}
+              value={res.usedAreaM2.toFixed(2)}
+              unit={t('costing.sqm')}
+            />
+          </div>
+        </Section>
+      )}
+    </div>
   )
 }
