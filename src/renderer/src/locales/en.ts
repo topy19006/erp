@@ -1213,6 +1213,20 @@ export const en = {
     urgencyFast: 'Fast (+15%)',
     urgencyUrgent: 'Urgent (+30%)',
     applied: 'Applied margin {{margin}}% · delivery factor {{factor}} ({{urgency}})',
+    history: {
+      title: 'Price change log',
+      hint: 'Every price change is recorded here: old value, new value, who did it and why.',
+      empty: 'No price changes recorded yet',
+      changedAt: 'Date',
+      entity: 'Item',
+      field: 'Field',
+      old: 'Before',
+      new: 'After',
+      by: 'By',
+      reason: 'Reason',
+      entity_price_level: 'Price level',
+      entity_silk_quotation: 'Silk quotation'
+    },
     quotes: {
       conversionTitle: 'Quotation conversion rate',
       fromDate: 'From',
@@ -1342,7 +1356,30 @@ export const en = {
       orders: 'Production orders',
       materials: 'Material issue',
       tickets: 'Time tickets',
-      variance: 'Actual vs estimated'
+      variance: 'Actual vs estimated',
+      efficiency: 'Standard time and efficiency'
+    },
+    efficiency: {
+      title: 'Standard time per stage',
+      subtitle: 'Minutes per piece plus setup minutes per order. Efficiency = expected / actual from time tickets.',
+      from: 'From',
+      to: 'To',
+      department: 'Department',
+      stage: 'Stage',
+      perPiece: 'Minutes / piece',
+      perOrder: 'Setup minutes / order',
+      minPerPiece: 'min/pc',
+      minPerOrder: 'min setup',
+      report: 'Labour efficiency in range',
+      reportHint: 'Actual minutes come from time tickets; standard from the values above. No standard shows as a dash, not zero.',
+      worker: 'Worker',
+      pieces: 'Pieces',
+      actual: 'Actual (min)',
+      standard: 'Standard (min)',
+      efficiency: 'Efficiency',
+      total: 'Total',
+      empty: 'No time tickets in this range',
+      saved: 'Standard time saved'
     },
     kpi: {
       overdue: 'Overdue orders',

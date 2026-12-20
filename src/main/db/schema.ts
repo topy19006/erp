@@ -2665,3 +2665,56 @@ export const integrityChecks = sqliteTable(
     checkedAtIdx: index('idx_integrity_checks_checked_at').on(table.checkedAt)
   })
 )
+
+/** الزمن القياسي لكل مرحلة — أساس حساب الكفاءة (حل 23). */
+export const laborEfficiencyTargets = sqliteTable(
+  'labor_efficiency_targets',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    department: text('department').notNull(),
+    stage: text('stage').notNull(),
+    standardMinutesPerPieceX1000: integer('standard_minutes_per_piece_x1000').notNull().default(0),
+    standardMinutesPerOrderX1000: integer('standard_minutes_per_order_x1000').notNull().default(0),
+    updatedByUserId: integer('updated_by_user_id').references(() => users.id),
+    updatedAt: text('updated_at').notNull()
+  },
+  (table) => ({
+    deptStage: uniqueIndex('labor_efficiency_targets_department_stage_unique').on(table.department, table.stage)
+  })
+)
+
+/** سجل تغييرات الأسعار (حل 29). */
+export const priceHistory = sqliteTable('price_history', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  entityType: text('entity_type').notNull(),
+  entityId: integer('entity_id').notNull(),
+  fieldName: text('field_name').notNull().default(''),
+  oldValueInt: integer('old_value_int'),
+  newValueInt: integer('new_value_int'),
+  reason: text('reason').notNull().default(''),
+  changedByUserId: integer('changed_by_user_id').references(() => users.id),
+  changedAt: text('changed_at').notNull()
+})
+
+/** إصدارات عرض السعر (حل 29). */
+export const silkQuotationVersions = sqliteTable(
+  'silk_quotation_versions',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    quotationId: integer('quotation_id').notNull(),
+    versionNo: integer('version_no').notNull(),
+    status: text('status').notNull().default(''),
+    qty: integer('qty').notNull().default(0),
+    unitPriceInt: integer('unit_price_int').notNull().default(0),
+    totalInt: integer('total_int').notNull().default(0),
+    note: text('note').notNull().default(''),
+    createdByUserId: integer('created_by_user_id').references(() => users.id),
+    createdAt: text('created_at').notNull()
+  },
+  (table) => ({
+    quoteVersion: uniqueIndex('silk_quotation_versions_quotation_id_version_no_unique').on(
+      table.quotationId,
+      table.versionNo
+    )
+  })
+)

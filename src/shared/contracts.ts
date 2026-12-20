@@ -2705,6 +2705,19 @@ export interface IpcApi {
   saveSilkColorRecipe: (input: z.infer<typeof SaveSilkColorRecipeSchema>) => Promise<SilkColorRecipeDto>
   previewSilkScreenV2: (input: z.infer<typeof SilkCalculatorPreviewSchema>) => Promise<SilkCalculatorPreviewDto>
   listSilkOrdersV2: () => Promise<SilkOrderSummaryDto[]>
+  listLaborStandards: () => Promise<import('@main/modules/production/efficiency').LaborStandardDto[]>
+  saveLaborStandard: (
+    input: z.infer<typeof SaveLaborStandardSchema>
+  ) => Promise<import('@main/modules/production/efficiency').LaborStandardDto>
+  getLaborEfficiency: (
+    range: z.infer<typeof LaborEfficiencyRangeSchema>
+  ) => Promise<import('@main/modules/production/efficiency').LaborEfficiencyReportDto>
+  listPriceHistory: (
+    filters?: z.infer<typeof PriceHistoryFilterSchema>
+  ) => Promise<import('@main/modules/costing/priceHistory').PriceHistoryRowDto[]>
+  listSilkQuotationVersions: (
+    quotationId: number
+  ) => Promise<import('@main/modules/costing/priceHistory').QuotationVersionDto[]>
   searchSilkOrdersV2: (
     filters?: z.infer<typeof SearchSilkOrdersSchema>
   ) => Promise<import('@main/modules/silkscreen/orders').SilkOrderSearchResult>
@@ -3338,3 +3351,25 @@ export const CostSnapshotRefSchema = z.object({
   refType: z.enum(['order', 'invoice']),
   refId: z.number().int().positive()
 })
+
+/** الزمن القياسي والكفاءة (حل 23). */
+export const SaveLaborStandardSchema = z.object({
+  department: z.string().min(1).max(40),
+  stage: z.string().min(1).max(80),
+  standardMinutesPerPiece: z.number().min(0).max(10_000),
+  standardMinutesPerOrder: z.number().min(0).max(100_000)
+})
+
+export const LaborEfficiencyRangeSchema = z.object({
+  fromDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  toDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+})
+
+/** سجل تغييرات الأسعار وإصدارات العرض (حل 29). */
+export const PriceHistoryFilterSchema = z.object({
+  entityType: z.string().max(40).optional(),
+  entityId: z.number().int().positive().optional(),
+  limit: z.number().int().min(1).max(1000).optional()
+})
+
+export const QuotationIdOnlySchema = z.object({ quotationId: z.number().int().positive() })

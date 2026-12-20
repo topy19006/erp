@@ -3,6 +3,7 @@ import type { UserRole } from '@shared/constants'
 import { fromMoneyInt, toMoneyInt } from '@shared/money'
 import { writeAuditLog } from '@main/services/audit'
 import { assertQuoteConvertible, defaultValidUntil, isExpired } from '@main/modules/costing/quoteValidity'
+import { recordPriceChange, recordQuotationVersion } from '@main/modules/costing/priceHistory'
 import { createSilkOrderV2, type CreateSilkOrderV2Input } from './orders'
 
 /**
@@ -241,6 +242,15 @@ export function createSilkQuotation(
     return id
   })()
 
+  recordPriceChange(sqlite, actorUserId, {
+    entityType: 'silk_quotation',
+    entityId: quoteId,
+    fieldName: 'unit_price_int',
+    oldValueInt: null,
+    newValueInt: toMoneyInt(input.unitPriceEgp),
+    reason: 'إنشاء عرض سعر'
+  })
+  recordQuotationVersion(sqlite, actorUserId, quoteId, 'إصدار أول عند إنشاء العرض')
   return getSilkQuotation(sqlite, quoteId)
 }
 
@@ -277,6 +287,12 @@ export function setSilkQuotationStatus(
       oldValue: { status: quote.status },
       newValue: { status: input.status, reason: input.reason ?? '' }
     })
+    recordQuotationVersion(
+      sqlite,
+      actorUserId,
+      input.quotationId,
+      input.status === 'rejected' ? `مرفوض: ${input.reason ?? ''}` : `تغيير الحالة إلى ${input.status}`
+    )
   })()
 
   return getSilkQuotation(sqlite, input.quotationId)

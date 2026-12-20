@@ -70,6 +70,7 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'costing:recipe-operations': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
   'costing:save-recipe-operation': { kind: 'roles', roles: ['admin', 'manager'] },
   'costing:delete-recipe-operation': { kind: 'roles', roles: ['admin'] },
+  'costing:price-history': { kind: 'permission', module: 'production', action: 'view' },
 
   // التصدير والطباعة
   'export:table-xlsx': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
@@ -285,6 +286,9 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'production:archive-preview': { kind: 'roles', roles: ['admin', 'manager'] },
   'production:archive-orders': { kind: 'roles', roles: ['admin'] },
   'production:unarchive-order': { kind: 'roles', roles: ['admin'] },
+  'production:labor-standards': { kind: 'permission', module: 'production', action: 'view' },
+  'production:save-labor-standard': { kind: 'roles', roles: ['admin', 'manager'] },
+  'production:labor-efficiency': { kind: 'permission', module: 'production', action: 'view' },
 
   // أرض الورشة: لوحة الإنتاج، الحالات، الموافقة، صرف المواد، تذاكر الوقت، الفعلي مقابل المقدّر
   'production-floor:board': { kind: 'permission', module: 'production', action: 'view' },
@@ -370,6 +374,7 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'silkscreen:record-quality-issue': { kind: 'roles', roles: ['admin', 'manager', 'operator'] },
   'silkscreen:list-quality-issues': { kind: 'permission', module: 'production', action: 'view' },
   'silkscreen:quality-summary': { kind: 'permission', module: 'production', action: 'view' },
+  'silkscreen:quotation-versions': { kind: 'permission', module: 'production', action: 'view' },
   'drafts:save': { kind: 'roles', roles: ['admin', 'manager', 'accountant', 'storekeeper', 'operator'] },
   'drafts:get': { kind: 'roles', roles: ['admin', 'manager', 'accountant', 'storekeeper', 'operator'] },
   'drafts:list': { kind: 'roles', roles: ['admin', 'manager', 'accountant', 'storekeeper', 'operator'] },
