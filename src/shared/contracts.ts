@@ -893,6 +893,139 @@ export interface BackupLogDto {
   integrityOk: boolean
   sizeBytes: number
   createdAt: string
+  /** النسخة مشفّرة (AES-256-GCM) ومفتاحها برّه مجلد النسخ. */
+  encrypted?: boolean
+  /** نسخة تانية على مسار تاني (فلاشة/هارد خارجي)، null لو مفيش مسار تاني مضبوط. */
+  secondaryPath?: string | null
+  /** نجحت النسخة التانية ولا لأ؛ null يعني مفيش مسار تاني. */
+  secondaryOk?: boolean | null
+}
+
+/** نوع مشكلة في حالة النسخ الاحتياطي — الواجهة بتترجم الكود. */
+export type BackupProblemCode =
+  | 'no_backup'
+  | 'stale'
+  | 'last_failed'
+  | 'secondary_missing'
+  | 'secondary_failed'
+  | 'encryption_off'
+
+export interface BackupProblemDto {
+  code: BackupProblemCode
+  severity: 'danger' | 'warning' | 'info'
+  /** رقم بيتحط في نص الرسالة (أيام مثلاً) */
+  value: number | null
+}
+
+export interface BackupHealthDto {
+  lastBackupAt: string | null
+  lastBackupAgeHours: number | null
+  lastBackupFilePath: string | null
+  lastBackupIntegrityOk: boolean | null
+  lastBackupEncrypted: boolean
+  alertDays: number
+  secondaryFolder: string
+  secondaryConfigured: boolean
+  lastSecondaryAt: string | null
+  lastSecondaryOk: boolean | null
+  secondaryCopyCount: number
+  encryptionEnabled: boolean
+  encryptionKeyExists: boolean
+  backupCount: number
+  problems: BackupProblemDto[]
+}
+
+/** صف في سلة المحذوفات: سجل محذوف حذفاً ناعماً وقابل للاسترجاع. */
+export interface RecycleBinRowDto {
+  table: string
+  tableLabel: string
+  recordId: number
+  label: string
+  code: string | null
+  deletedAt: string
+}
+
+/** نتيجة فحص سلامة قاعدة البيانات. */
+export interface IntegrityCheckDto {
+  id: number
+  checkedAt: string
+  mode: 'quick' | 'full'
+  ok: boolean
+  message: string
+  source: 'startup' | 'manual'
+  durationMs: number
+}
+
+/** أمر إنتاج جاهز للأرشفة (قديم ومُسلَّم). */
+export interface ArchiveCandidateDto {
+  id: number
+  orderNumber: string
+  customerName: string
+  department: string
+  status: string
+  dueDate: string
+  qty: number
+}
+
+export interface ArchivePreviewDto {
+  months: number
+  cutoffDate: string
+  count: number
+  rows: ArchiveCandidateDto[]
+  archivedCount: number
+}
+
+/** أنواع الاستيراد من Excel المدعومة. */
+export type ExcelImportKind = 'parties' | 'items' | 'opening_balances'
+
+export interface ExcelImportErrorDto {
+  rowIndex: number
+  label: string
+  error: string
+}
+
+export interface PartyImportRowDto {
+  name: string
+  phone: string
+  taxRegNo: string
+  partyRole: 'customer' | 'supplier' | 'both'
+  partyType: 'company' | 'individual'
+  creditLimitEgp: number
+}
+
+export interface ItemImportRowDto {
+  sku: string
+  name: string
+  unit: string
+  minQty: number
+  maxQty: number
+  openingQty: number
+  openingUnitCostEgp: number
+}
+
+export interface OpeningBalanceImportRowDto {
+  partyCode: string
+  partyName: string
+  balanceEgp: number
+  balanceType: 'debit' | 'credit'
+  balanceDate: string
+}
+
+export interface ExcelImportPreviewDto {
+  kind: ExcelImportKind
+  fileName: string
+  totalRows: number
+  validCount: number
+  errors: ExcelImportErrorDto[]
+  parties: PartyImportRowDto[]
+  items: ItemImportRowDto[]
+  openingBalances: OpeningBalanceImportRowDto[]
+}
+
+export interface ExcelImportCommitResultDto {
+  kind: ExcelImportKind
+  importedCount: number
+  errors: ExcelImportErrorDto[]
 }
 
 export interface DashboardKpis {
@@ -999,6 +1132,8 @@ export interface AppSessionInfo {
   appVersion: string
   dbPath: string
   lastBackupAt: string | null
+  /** الجلسة مقفولة بعد خمول — الشاشة لازم تطلب كلمة السر تاني. */
+  locked?: boolean
 }
 
 export type AttendanceStatus = 'present' | 'late' | 'absent' | 'leave'
@@ -2793,6 +2928,36 @@ export interface IpcApi {
   printPaySlip: (req: z.infer<typeof PrintPaySlipSchema>) => Promise<ExportResult>
   getDashboard: (months?: number) => Promise<DashboardData>
   getSmartAlerts: () => Promise<SmartAlertDto[]>
+  /** توقع احتياج الحبر والشبلونات والفيلم مقابل الرصيد (حل 24). */
+  getSilkMaterialForecast: (input?: {
+    fromDate?: string
+    days?: number
+  }) => Promise<import('@main/modules/silkscreen/materialForecast').SilkMaterialForecast>
+  /** الموجز اليومي (حل 25). */
+  getDailyBrief: (input?: {
+    date?: string
+  }) => Promise<import('@main/modules/reports/dailyBrief').DailyBrief>
+  exportDailyBrief: (input: {
+    date?: string
+    format: 'pdf' | 'png'
+  }) => Promise<{ canceled: boolean; filePath?: string }>
+  /** إعدادات الشبكة وحالة الجهاز (حل 29). */
+  getNetworkStatus: () => Promise<{
+    config: import('@main/network/config').NetworkConfig
+    configPath: string
+    server: import('@main/network/server').NetworkServerStats | null
+    localAddress: string | null
+  }>
+  saveNetworkConfig: (
+    input: import('@main/network/config').NetworkConfig
+  ) => Promise<{
+    config: import('@main/network/config').NetworkConfig
+    restartRequired: boolean
+  }>
+  testNetworkConnection: (input: {
+    serverUrl: string
+    token: string
+  }) => Promise<{ ok: boolean; version?: string; error?: string }>
   getReport: (req: ReportRequest) => Promise<ReportResult>
   exportReport: (req: ExportReportRequest) => Promise<ExportResult>
   getLicenseStatus: () => Promise<LicenseStatus>
@@ -2906,6 +3071,29 @@ export interface IpcApi {
   listRolePermissions: (roleName?: UserRole) => Promise<import('@main/modules/auth/service').RolePermissionDto[]>
   saveRolePermission: (input: Parameters<typeof import('@main/modules/auth/service').saveRolePermission>[2]) => Promise<import('@main/modules/auth/service').RolePermissionDto>
   runDatabaseMaintenance: () => Promise<{ quickCheckOk: boolean; beforeSizeBytes: number; afterSizeBytes: number }>
+  getBackupHealth: () => Promise<BackupHealthDto>
+  pickSecondaryBackupFolder: () => Promise<string | null>
+  exportBackupKey: () => Promise<{ canceled: boolean; filePath?: string }>
+  runIntegrityCheck: () => Promise<IntegrityCheckDto>
+  listIntegrityChecks: (limit?: number) => Promise<IntegrityCheckDto[]>
+  listRecycleBin: (input?: { table?: string; search?: string }) => Promise<RecycleBinRowDto[]>
+  restoreDeletedRecord: (table: string, recordId: number) => Promise<{ restored: boolean }>
+  lockSession: () => Promise<{ locked: boolean }>
+  unlockSession: (password: string) => Promise<{ locked: boolean; forcedLogout?: boolean }>
+  openLogFile: () => Promise<{ path: string; opened: boolean }>
+  logRendererError: (input: { message: string; stack?: string }) => Promise<{ logged: boolean }>
+  previewArchiveOrders: (months?: number) => Promise<ArchivePreviewDto>
+  archiveOrders: (months: number) => Promise<{ archivedCount: number; cutoffDate: string }>
+  unarchiveOrder: (orderId: number) => Promise<{ restored: boolean }>
+  previewExcelImport: (kind: ExcelImportKind) => Promise<ExcelImportPreviewDto | null>
+  commitExcelImport: (
+    kind: ExcelImportKind,
+    payload: {
+      parties?: PartyImportRowDto[]
+      items?: ItemImportRowDto[]
+      openingBalances?: OpeningBalanceImportRowDto[]
+    }
+  ) => Promise<ExcelImportCommitResultDto>
   getLoginHistory: (limit?: number) => Promise<import('@main/modules/system/service').AuditLogRowDto[]>
   getCompanyBranding: () => Promise<import('@main/modules/system/service').CompanyBrandingDto>
   getSewingPipelineFlow: () => Promise<import('@main/modules/sewing/shopfloor').SewingPipelineOrderDto[]>

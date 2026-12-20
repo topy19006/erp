@@ -4,6 +4,8 @@ import { useTranslation } from 'react-i18next'
 import type { AppSessionInfo, LicenseStatus } from '@shared/contracts'
 import { AppShell } from './components/AppShell'
 import { ToastContainer } from './components/ui/Toast'
+import { LockScreen } from './components/LockScreen'
+import { useIdleLock } from './lib/useIdleLock'
 import { DashboardPage } from './features/dashboard/DashboardPage'
 import { ReportsPage } from './features/reports/ReportsPage'
 import { ProfitabilityPage } from './features/profitability/ProfitabilityPage'
@@ -30,11 +32,13 @@ import { AccountingPage } from './features/accounting/AccountingPage'
 import { ExpensesPage } from './features/expenses/ExpensesPage'
 import { HrPage } from './features/hr/HrPage'
 import { UiGalleryPage } from './features/dev/UiGalleryPage'
+import { MaterialForecastPage } from './features/silkscreen/MaterialForecastPage'
+import { DailyBriefPage } from './features/reports/DailyBriefPage'
+import { NetworkPage } from './features/network/NetworkPage'
 
 export function App() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
-
   const sessionQuery = useQuery({
     queryKey: ['session'],
     queryFn: () => window.api.getSession()
@@ -43,6 +47,25 @@ export function App() {
   const licenseQuery = useQuery({
     queryKey: ['license'],
     queryFn: () => window.api.getLicenseStatus()
+  })
+
+  // إعدادات البرنامج بتتقرأ بعد الدخول بس (الأمر محمي بالأدوار).
+  const settingsQuery = useQuery({
+    queryKey: ['settings'],
+    queryFn: () => window.api.listSettings(),
+    enabled: Boolean(sessionQuery.data)
+  })
+  const idleLockMinutes = Number(
+    settingsQuery.data?.find((s) => s.key === 'session_idle_lock_minutes')?.value ?? 15
+  )
+
+  useIdleLock({
+    enabled: Boolean(sessionQuery.data) && !sessionQuery.data?.locked && !sessionQuery.data?.mustChangePassword,
+    minutes: idleLockMinutes,
+    onLock: () => {
+      const current = queryClient.getQueryData<AppSessionInfo | null>(['session'])
+      if (current) queryClient.setQueryData(['session'], { ...current, locked: true })
+    }
   })
 
   function handleSessionUpdate(next: AppSessionInfo | null) {
@@ -95,6 +118,21 @@ export function App() {
     )
   }
 
+  if (session.locked) {
+    return (
+      <>
+        <LockScreen
+          fullName={session.fullName}
+          onUnlocked={() => {
+            const current = queryClient.getQueryData<AppSessionInfo | null>(['session'])
+            queryClient.setQueryData(['session'], current ? { ...current, locked: false } : null)
+          }}
+        />
+        <ToastContainer />
+      </>
+    )
+  }
+
   return (
     <HashRouter>
       <AppShell session={session} license={license} onLogout={() => void handleLogout()}>
@@ -118,6 +156,9 @@ export function App() {
           <Route path="/expenses" element={<ExpensesPage />} />
           <Route path="/hr" element={<HrPage />} />
           <Route path="/reports" element={<ReportsPage />} />
+          <Route path="/daily-brief" element={<DailyBriefPage />} />
+          <Route path="/silk-forecast" element={<MaterialForecastPage />} />
+          <Route path="/network" element={<NetworkPage />} />
           <Route path="/profitability" element={<ProfitabilityPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route

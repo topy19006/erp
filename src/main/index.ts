@@ -14,9 +14,15 @@ import { runStartupMigrations } from './db/migrations'
 import {
   createDatabaseBackup,
   getBackupDirectory,
+  getBackupHealth,
   shouldRunDailyBackup
 } from './services/backup'
+import { runIntegrityCheck, shouldRunScheduledIntegrityCheck } from './modules/system/service'
 import { registerIpcHandlers } from './ipc/handlers'
+import { readNetworkConfig, type NetworkConfig } from './network/config'
+import { startNetworkServer, type NetworkServerHandle } from './network/server'
+import { createNetworkClient } from './network/client'
+import { allIpcHandlers } from './ipc/handlers/index'
 
 // Rotating local log file (5 MB max per file)
 log.transports.file.level = 'info'
@@ -33,6 +39,8 @@ let activeSqlite: Database.Database | null = null
 let activeBackupDir = ''
 let currentSession: AppSessionInfo | null = null
 let isQuitting = false
+let networkServer: NetworkServerHandle | null = null
+let networkConfig: NetworkConfig | null = null
 
 function createMainWindow(): BrowserWindow {
   const win = new BrowserWindow({
@@ -117,6 +125,28 @@ app.whenReady().then(async () => {
     const dbPath = join(dataDir, 'allam.db')
     const licensePath = join(userDataDir, 'license.lic')
 
+    // وضع الشبكة (حل 29): محلي افتراضياً — نفس السلوك القديم بالحرف.
+    networkConfig = readNetworkConfig(userDataDir)
+
+    if (networkConfig.mode === 'client') {
+      // جهاز تاني: مفيش قاعدة بيانات محلية. كل أمر بيتنفذ على الجهاز الرئيسي.
+      if (!networkConfig.serverUrl || !networkConfig.token) {
+        throw new Error(
+          'وضع الجهاز البعيد محتاج عنوان الجهاز الرئيسي وسر الاتصال في network.json'
+        )
+      }
+      const client = createNetworkClient({
+        serverUrl: networkConfig.serverUrl,
+        token: networkConfig.token
+      })
+      registerIpcHandlers(null, {
+        call: (channel, input) => client.call(channel, input)
+      })
+      mainWindow = createMainWindow()
+      log.info(`${APP_NAME} v${APP_VERSION} started as client → ${networkConfig.serverUrl}`)
+      return
+    }
+
     const { sqlite } = openDatabase(dbPath)
     activeSqlite = sqlite
     ensureSchemaAndIndexes(sqlite)
@@ -127,6 +157,21 @@ app.whenReady().then(async () => {
 
     if (shouldRunDailyBackup(sqlite)) {
       await createDatabaseBackup(sqlite, activeBackupDir, 'daily')
+    }
+
+    // فحص دوري لسلامة قاعدة البيانات: لو آخر فحص بقى قديم بيتعمل فحص سريع عند الإقلاع
+    // ونتيجته بتتسجل، والفشل بيتكتب في السجل المحلي.
+    if (shouldRunScheduledIntegrityCheck(sqlite)) {
+      const check = runIntegrityCheck(sqlite, null, 'startup', 'quick')
+      if (!check.ok) {
+        log.error(`DB integrity check failed at startup: ${check.message}`)
+      }
+      const health = getBackupHealth(sqlite, activeBackupDir)
+      for (const problem of health.problems) {
+        if (problem.severity === 'danger') {
+          log.warn(`Backup problem: ${problem.code}`)
+        }
+      }
     }
 
     ipcMain.on('window:minimize', () => mainWindow?.minimize())
@@ -146,8 +191,28 @@ app.whenReady().then(async () => {
       getSession: () => currentSession,
       setSession: (s) => {
         currentSession = s
-      }
+      },
+      userDataDir,
+      networkStats: () => networkServer?.stats() ?? null
     })
+
+    if (networkConfig.mode === 'server') {
+      if (!networkConfig.token) {
+        throw new Error('وضع الجهاز الرئيسي محتاج سر اتصال في network.json')
+      }
+      networkServer = await startNetworkServer({
+        sqlite,
+        defs: allIpcHandlers(),
+        host: networkConfig.host,
+        port: networkConfig.port,
+        token: networkConfig.token,
+        dbPath,
+        backupDir: defaultBackupDir,
+        licensePath,
+        appVersion: APP_VERSION
+      })
+      log.info(`Network server listening on ${networkServer.url}`)
+    }
 
     mainWindow = createMainWindow()
     log.info(`${APP_NAME} v${APP_VERSION} started. DB: ${dbPath}`)
@@ -166,6 +231,7 @@ app.on('before-quit', async (event) => {
   isQuitting = true
   event.preventDefault()
   try {
+    if (networkServer) await networkServer.close()
     const dir = getBackupDirectory(activeSqlite, activeBackupDir)
     await createDatabaseBackup(activeSqlite, dir, 'shutdown')
     activeSqlite.pragma('wal_checkpoint(TRUNCATE)')

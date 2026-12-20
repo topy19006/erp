@@ -64,7 +64,13 @@ export function seedDatabaseIfEmpty(sqlite: Database.Database): void {
       ['cogs_mode', 'hybrid', 'estimated | actual | hybrid', null, null],
       ['size_drop_table', 'S:6.5,M:7.5,L:8.5,XL:9.5,2XL:10.5', 'سقوط الطباعة (سم)', null, null],
       ['oven_criteria_json', '', 'معايير الفرن (JSON)', null, null],
-      ['document_hidden_sections', '{}', 'أقسام المستندات المخفية (JSON)', null, null]
+      ['document_hidden_sections', '{}', 'أقسام المستندات المخفية (JSON)', null, null],
+      ['backup_secondary_folder', '', 'مسار نسخة تانية (فلاشة/هارد خارجي)', null, null],
+      ['backup_encryption_enabled', '0', '1 = تشفير النسخ', null, null],
+      ['backup_alert_days', '3', 'يوم', '1', '90'],
+      ['session_idle_lock_minutes', '15', 'دقيقة (0 = بدون قفل)', '0', '240'],
+      ['archive_after_months', '12', 'شهر', '1', '120'],
+      ['integrity_check_interval_days', '7', 'يوم', '1', '90']
     ]
     for (const [k, v, u, min, max] of exampleSettings) {
       insertSetting.run(k, v, u, min, max)

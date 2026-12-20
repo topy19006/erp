@@ -20,13 +20,18 @@ function toIpcError(err: unknown): Error {
  * وترفض الإقلاع إن وُجد أمر بلا دور أو بلا مخطط تحقق.
  */
 export function registerIpcHandlersFrom(
-  ctx: HandlerContext,
-  defs: readonly IpcHandlerDef[]
+  /** في وضع الجهاز البعيد مفيش قاعدة بيانات محلية، فبيتبعت null. */
+  ctx: HandlerContext | null,
+  defs: readonly IpcHandlerDef[],
+  remote?: { call: (channel: string, input?: unknown) => Promise<unknown> }
 ): void {
   assertHandlerDefinitions(defs)
   for (const def of defs) {
     ipcMain.handle(def.channel, async (_event, rawInput: unknown) => {
       try {
+        // وضع الجهاز البعيد: نفس القناة، لكن التنفيذ على الجهاز الرئيسي.
+        if (remote) return await remote.call(def.channel, rawInput)
+        if (!ctx) throw new Error('مفيش اتصال بقاعدة البيانات ولا بالجهاز الرئيسي')
         return await runHandlerDef(def, ctx, rawInput)
       } catch (err) {
         throw toIpcError(err)

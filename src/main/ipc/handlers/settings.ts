@@ -66,6 +66,19 @@ export function settingsHandlers(): IpcHandlerDef[] {
       }
     }),
     query({
+      channel: 'settings:pick-secondary-backup-folder',
+      handler: async ({ ctx, session }) => {
+        const win = ctx.getMainWindow()
+        const picked = await dialog.showOpenDialog(win ?? undefined!, {
+          title: 'اختر مسار النسخة التانية (فلاشة أو هارد خارجي)',
+          properties: ['openDirectory', 'createDirectory']
+        })
+        if (picked.canceled || !picked.filePaths[0]) return null
+        updateSetting(ctx.sqlite, session.userId, 'backup_secondary_folder', picked.filePaths[0])
+        return picked.filePaths[0]
+      }
+    }),
+    query({
       channel: 'settings:approval-limits',
       handler: ({ ctx }) => listApprovalLimits(ctx.sqlite)
     }),

@@ -13,7 +13,8 @@ export const dialog = {
 
 export const shell = {
   openExternal: async (): Promise<void> => {},
-  showItemInFolder: (): void => {}
+  showItemInFolder: (): void => {},
+  openPath: async (): Promise<string> => ''
 }
 
 export const app = {
@@ -23,3 +24,4 @@ export const app = {
 }
 
 export class BrowserWindow {}
+
