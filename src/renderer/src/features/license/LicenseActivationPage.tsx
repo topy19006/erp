@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import type { LicenseActivationError, LicenseStatus } from '@shared/contracts'
 import { AlertTriangle, Check, Copy, MessageCircle, ShieldCheck, Upload } from 'lucide-react'
@@ -127,9 +128,17 @@ export function LicenseActivationPage({ license, onActivated }: LicenseActivatio
 
       {/* الشراء والتجديد */}
       <div className="sys-card p-space-lg flex flex-col gap-space-sm">
-        <div className="flex flex-col gap-0.5">
-          <span className="text-sm font-bold text-text">{t('license.whatsappTitle')}</span>
-          <span className="text-xs text-text-subtle">{t('license.whatsappNote')}</span>
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex flex-col gap-0.5">
+            <span className="text-sm font-bold text-text">{t('license.whatsappTitle')}</span>
+            <span className="text-xs text-text-subtle">{t('license.whatsappNote')}</span>
+          </div>
+          <Link
+            to="/license/plans"
+            className="shrink-0 inline-flex items-center h-9 px-3 rounded-lg border border-primary/40 text-primary text-xs font-semibold hover:bg-primary-container/40 transition-colors"
+          >
+            {t('license.plansLink')}
+          </Link>
         </div>
         <div className="flex flex-wrap gap-space-sm">
           <a
