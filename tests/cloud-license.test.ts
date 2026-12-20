@@ -68,7 +68,8 @@ import { sha256Hex } from '../cloud/src/auth'
 
 const SCHEMA = [
   readFileSync(join(__dirname, '..', 'cloud', 'migrations', '0001_init.sql'), 'utf8'),
-  readFileSync(join(__dirname, '..', 'cloud', 'migrations', '0002_license_plan_lock_price.sql'), 'utf8')
+  readFileSync(join(__dirname, '..', 'cloud', 'migrations', '0002_license_plan_lock_price.sql'), 'utf8'),
+  readFileSync(join(__dirname, '..', 'cloud', 'migrations', '0003_plan_catalog.sql'), 'utf8')
 ].join('\n')
 const PANEL = readFileSync(join(__dirname, '..', 'cloud', 'public', 'index.html'), 'utf8')
 const ADMIN_PASSWORD = 'test-owner-password'
@@ -819,5 +820,41 @@ describe('خطط المدة والسعر', () => {
     const extended = await adminExtend(harness.env, { id: license.id, plan: 'quarterly' }, meta())
     const body = extended.body as unknown as { expiresAt: string }
     expect(body.expiresAt).toBe(isoPlus(30 + 90))
+  })
+})
+
+
+describe('كتالوج الخطط العام GET /plans', () => {
+  it('بيرجّع الخطط الخمس بأسعارها ومددها من غير auth', async () => {
+    const response = await harness.app.handle(
+      new Request('http://license.test/plans', { method: 'GET' }),
+      harness.env
+    )
+    expect(response.status).toBe(200)
+    expect(response.headers.get('access-control-allow-origin')).toBe('*')
+    const body = (await response.json()) as {
+      plans: Array<{ key: string; name_ar: string; days: number | null; price: number }>
+    }
+    expect(body.plans).toHaveLength(5)
+    const byKey = Object.fromEntries(body.plans.map((plan) => [plan.key, plan]))
+    expect(byKey.daily.price).toBe(60)
+    expect(byKey.daily.days).toBe(1)
+    expect(byKey.monthly.price).toBe(600)
+    expect(byKey.monthly.days).toBe(30)
+    expect(byKey.quarterly.price).toBe(1500)
+    expect(byKey.quarterly.days).toBe(90)
+    expect(byKey.yearly.price).toBe(4800)
+    expect(byKey.yearly.days).toBe(365)
+    expect(byKey.perpetual.price).toBe(12000)
+    expect(byKey.perpetual.days).toBeNull()
+  })
+
+  it('بيرد على OPTIONS بترويسات CORS عشان المتصفح', async () => {
+    const response = await harness.app.handle(
+      new Request('http://license.test/plans', { method: 'OPTIONS' }),
+      harness.env
+    )
+    expect(response.status).toBe(204)
+    expect(response.headers.get('access-control-allow-origin')).toBe('*')
   })
 })

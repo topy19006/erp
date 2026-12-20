@@ -202,8 +202,24 @@
       // أسعار الخطط بالجنيه، قبل ضريبة ١٤٪. اختيار الخطة بيملّي خانة السعر
       // تلقائيًا، والمورد يقدر يعدّلها لأي عميل قبل الحفظ.
       const USE_DEFAULT_PRICES = true
+      // نسخة احتياطية لو الـendpoint مش متاح — الأرقام الحقيقية بتيجي من GET /plans.
       const DEFAULT_PRICES = { daily: 60, monthly: 600, quarterly: 1500, annual: 4800, perpetual: 12000 }
+      let PLAN_PRICES = { ...DEFAULT_PRICES }
       const VAT_RATE = 0.14
+      async function loadPlanPrices() {
+        try {
+          const res = await fetch('/plans')
+          if (!res.ok) return
+          const data = await res.json()
+          const map = {}
+          for (const plan of data.plans || []) {
+            map[plan.key === 'yearly' ? 'annual' : plan.key] = plan.price
+          }
+          if (Object.keys(map).length) PLAN_PRICES = { ...PLAN_PRICES, ...map }
+        } catch (error) {
+          // شبكة مقطوعة — بنكمل بالأسعار المحفوظة
+        }
+      }
       function planLabel(item) {
         return PLAN_LABEL[item.plan] || (item.kind === 'perpetual' ? 'دائم' : (item.kind === 'trial' ? 'تجريبي' : '—'))
       }
@@ -441,7 +457,7 @@
         }
         function fillDefaultPrice() {
           if (!USE_DEFAULT_PRICES) return
-          const price = DEFAULT_PRICES[form.plan.value]
+          const price = PLAN_PRICES[form.plan.value]
           form.priceEgp.value = price == null ? '' : String(price)
         }
         form.plan.addEventListener('change', () => {
@@ -639,6 +655,7 @@
       }
 
       ;(async function boot() {
+        await loadPlanPrices()
         try {
           await api('/session')
           showApp()

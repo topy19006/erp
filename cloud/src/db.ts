@@ -369,6 +369,22 @@ export async function getStats(
   }
 }
 
+export interface PlanRow {
+  key: string
+  name_ar: string
+  days: number | null
+  price_egp: number
+  sort_order: number
+}
+
+/** كتالوج الخطط — مصدر الأسعار والمدد الوحيد اللي البرنامج واللوحة بيقروا منه. */
+export async function listPlans(db: D1Database): Promise<PlanRow[]> {
+  const result = await db
+    .prepare('SELECT key, name_ar, days, price_egp, sort_order FROM plan_catalog ORDER BY sort_order')
+    .all<PlanRow>()
+  return result.results ?? []
+}
+
 export async function recentLog(db: D1Database, licenseId: string, limit = 20): Promise<LogRow[]> {
   const result = await db
     .prepare('SELECT * FROM api_log WHERE license_id = ? ORDER BY id DESC LIMIT ?')
