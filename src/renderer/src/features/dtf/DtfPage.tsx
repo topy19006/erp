@@ -408,7 +408,7 @@ export function DtfPage() {
                     <div className="p-2.5 rounded-lg bg-surface-muted">
                       <div className="text-text-muted">{t('dtf.costPerCm2Label')}</div>
                       <div className="font-bold text-sm tabular-nums">
-                        {preview.costPerCm2Int !== null ? fromMoneyInt(preview.costPerCm2Int).toFixed(4) : '—'}
+                        {preview.costPerCm2Int !== null ? fromMoneyInt(preview.costPerCm2Int).toFixed(2) : '—'}
                       </div>
                     </div>
                     <div className="p-2.5 rounded-lg bg-surface-muted">

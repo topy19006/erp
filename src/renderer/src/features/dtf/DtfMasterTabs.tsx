@@ -140,7 +140,7 @@ export function DtfConsumablesTab() {
                 <td className="py-2 px-3 font-semibold">{c.name}</td>
                 <td className="py-2 px-3">{DTF_KIND_LABEL[c.kind] ?? c.kind}</td>
                 <td className="py-2 px-3 tabular-nums">{fromMoneyInt(c.effectiveUnitCostInt).toFixed(2)}</td>
-                <td className="py-2 px-3 tabular-nums font-bold">{fromMoneyInt(c.derivedPerMlOrGInt).toFixed(4)}</td>
+                <td className="py-2 px-3 tabular-nums font-bold">{fromMoneyInt(c.derivedPerMlOrGInt).toFixed(2)}</td>
               </tr>
             ))}
           </tbody>
