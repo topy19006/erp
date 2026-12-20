@@ -12,6 +12,7 @@ interface LicenseActivationPageProps {
 const ACTIVATION_ERROR_KEYS: Record<LicenseActivationError, string> = {
   invalid_code: 'license.errors.invalidCode',
   device_limit: 'license.errors.deviceLimit',
+  fingerprint_mismatch: 'license.errors.fingerprintMismatch',
   suspended: 'license.errors.suspended',
   revoked: 'license.errors.revoked',
   expired: 'license.errors.expired',

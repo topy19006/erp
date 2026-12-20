@@ -121,6 +121,7 @@ async function postJson(
 const ACTIVATION_ERRORS: Record<string, LicenseActivationError> = {
   invalid_code: 'invalid_code',
   device_limit: 'device_limit',
+  fingerprint_mismatch: 'fingerprint_mismatch',
   suspended: 'suspended',
   revoked: 'revoked',
   expired: 'expired',

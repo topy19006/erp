@@ -56,6 +56,21 @@ export function normalizeFingerprint(input: string): string | null {
   return value
 }
 
+/**
+ * بصمة الجهاز بالصيغة اللي البرنامج بيطلّعها: ALLAM-XXXX-XXXX-XXXX-XXXX.
+ * بترجع null لو الصيغة غلط، و'' (فاضي) لو المستخدم مسح الخانة (يعني مفيش قفل).
+ */
+export function parseExpectedFingerprint(input: unknown): string | null | 'invalid' {
+  if (input === null || input === undefined) return null
+  if (typeof input !== 'string') return 'invalid'
+  const compact = input.trim().toUpperCase().replace(/\s+/g, '')
+  if (!compact) return null
+  const normalized = compact.replace(/-/g, '')
+  if (!/^ALLAM[0-9A-F]{16}$/.test(normalized)) return 'invalid'
+  const body = normalized.slice(5)
+  return `ALLAM-${body.slice(0, 4)}-${body.slice(4, 8)}-${body.slice(8, 12)}-${body.slice(12, 16)}`
+}
+
 function todayIso(now: Date): string {
   return now.toISOString().slice(0, 10)
 }
@@ -139,6 +154,29 @@ export async function activate(
     return {
       status: 403,
       body: { ok: false, error: 'expired', message: 'انتهت صلاحية هذا الترخيص' }
+    }
+  }
+
+  // الكود المقفول على بصمة معيّنة: أي جهاز تاني بيترفض، والمحاولة بتتسجل
+  // ببصمة الجهاز الغريب عشان تبان في تفاصيل العميل في اللوحة.
+  const expected = license.expected_fingerprint ?? null
+  if (expected && expected !== fingerprint) {
+    await logRequest(env.DB, {
+      ts: meta.now.toISOString(),
+      endpoint: 'activate',
+      license_id: license.id,
+      fingerprint,
+      ip: meta.ip,
+      status: 403,
+      reason: 'fingerprint_mismatch'
+    })
+    return {
+      status: 403,
+      body: {
+        ok: false,
+        error: 'fingerprint_mismatch',
+        message: 'الكود ده مقفول على جهاز العميل ومش شغال على الجهاز ده — تواصل مع المورد'
+      }
     }
   }
 

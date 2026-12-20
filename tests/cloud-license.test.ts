@@ -4,7 +4,14 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync, existsSync
 import { dirname, join } from 'path'
 import { tmpdir } from 'os'
 import { createApp } from '../cloud/src/app'
-import { adminCreateLicense, adminExtend, adminSetStatus } from '../cloud/src/admin'
+import {
+  adminCreateLicense,
+  adminExtend,
+  adminLicenseDetail,
+  adminSetFingerprint,
+  adminStats,
+  adminSetStatus
+} from '../cloud/src/admin'
 import type { Env } from '../cloud/src/handlers'
 import { canonicalLicensePayload, signLicense, verifyLicense } from '../cloud/src/license'
 
@@ -59,7 +66,10 @@ import { LICENSE_CLIENT_KEY } from '@shared/licenseConfig'
 import { TestD1 } from './stubs/d1'
 import { sha256Hex } from '../cloud/src/auth'
 
-const SCHEMA = readFileSync(join(__dirname, '..', 'cloud', 'migrations', '0001_init.sql'), 'utf8')
+const SCHEMA = [
+  readFileSync(join(__dirname, '..', 'cloud', 'migrations', '0001_init.sql'), 'utf8'),
+  readFileSync(join(__dirname, '..', 'cloud', 'migrations', '0002_license_plan_lock_price.sql'), 'utf8')
+].join('\n')
 const PANEL = readFileSync(join(__dirname, '..', 'cloud', 'public', 'index.html'), 'utf8')
 const ADMIN_PASSWORD = 'test-owner-password'
 
@@ -638,5 +648,176 @@ describe('البرنامج: التفعيل السحابي والحالة', () =>
     })
     expect(status.allowed).toBe(false)
     expect(status.status).toBe('invalid_signature')
+  })
+})
+
+describe('قفل الكود على بصمة جهاز محددة', () => {
+  const LOCKED = 'ALLAM-33D4-EE97-DA0B-12BD'
+
+  async function createLocked(fingerprint: string | null = LOCKED) {
+    const result = await adminCreateLicense(
+      harness.env,
+      {
+        customerName: 'مصنع مقفول',
+        kind: 'annual',
+        days: 30,
+        maxDevices: 1,
+        expectedFingerprint: fingerprint
+      },
+      meta()
+    )
+    return (result.body as unknown as { license: { id: string; code: string } }).license
+  }
+
+  it('بصمة محددة: التفعيل من نفس البصمة بينجح', async () => {
+    const license = await createLocked()
+    const response = await call('/v1/activate', { code: license.code, fingerprint: LOCKED })
+    expect(response.status).toBe(200)
+    expect(response.body.ok).toBe(true)
+  })
+
+  it('بصمة محددة: جهاز تاني بيترفض fingerprint_mismatch', async () => {
+    const license = await createLocked()
+    const response = await call('/v1/activate', {
+      code: license.code,
+      fingerprint: 'ALLAM-9999-8888-7777-6666'
+    })
+    expect(response.status).toBe(403)
+    expect(response.body.error).toBe('fingerprint_mismatch')
+  })
+
+  it('محاولة الجهاز الغريب بتتسجل ببصمته في سجل الترخيص', async () => {
+    const license = await createLocked()
+    await call('/v1/activate', { code: license.code, fingerprint: 'ALLAM-9999-8888-7777-6666' })
+    const detail = await adminLicenseDetail(harness.env, license.id)
+    const log = (detail.body as unknown as { log: Array<Record<string, unknown>> }).log
+    const mismatch = log.find((entry) => entry.reason === 'fingerprint_mismatch')
+    expect(mismatch).toBeTruthy()
+    expect(mismatch?.fingerprint).toBe('ALLAM-9999-8888-7777-6666')
+  })
+
+  it('من غير بصمة: أي جهاز بيفعّل زي الأول', async () => {
+    const license = await createLocked(null)
+    const response = await call('/v1/activate', {
+      code: license.code,
+      fingerprint: 'ALLAM-1234-5678-9ABC-DEF0'
+    })
+    expect(response.status).toBe(200)
+  })
+
+  it('صيغة بصمة غلط بترفض عند إنشاء العميل', async () => {
+    const result = await adminCreateLicense(
+      harness.env,
+      { customerName: 'غلط', kind: 'annual', days: 30, expectedFingerprint: 'ABC-123' },
+      meta()
+    )
+    expect(result.status).toBe(400)
+    expect((result.body as unknown as { error: string }).error).toBe('bad_fingerprint')
+  })
+
+  it('تغيير البصمة من اللوحة بيفتح الجهاز الجديد ويقفل القديم', async () => {
+    const license = await createLocked()
+    await call('/v1/activate', { code: license.code, fingerprint: LOCKED })
+    const updated = await adminSetFingerprint(
+      harness.env,
+      { id: license.id, expectedFingerprint: 'ALLAM-AAAA-BBBB-CCCC-DDDD' },
+      meta()
+    )
+    expect(updated.status).toBe(200)
+    const oldDevice = await call('/v1/activate', { code: license.code, fingerprint: LOCKED })
+    expect(oldDevice.status).toBe(403)
+    const newDevice = await call('/v1/activate', {
+      code: license.code,
+      fingerprint: 'ALLAM-AAAA-BBBB-CCCC-DDDD'
+    })
+    expect(newDevice.status).toBe(200)
+  })
+
+  it('البرنامج بيرجع خطأ واضح للواجهة لما الكود مقفول على جهاز تاني', async () => {
+    mockFetchToServer()
+    const license = await createLocked()
+    const result = await activateWithCode({
+      licensePath: harness.licensePath,
+      code: license.code,
+      apiBase: 'http://license.test'
+    })
+    expect(result.ok).toBe(false)
+    expect(result.error).toBe('fingerprint_mismatch')
+    expect(existsSync(harness.licensePath)).toBe(false)
+  })
+})
+
+describe('خطط المدة والسعر', () => {
+  function isoPlus(days: number): string {
+    const d = new Date()
+    d.setUTCDate(d.getUTCDate() + days)
+    return d.toISOString().slice(0, 10)
+  }
+
+  async function createWithPlan(plan: string, priceEgp?: number | null) {
+    const result = await adminCreateLicense(
+      harness.env,
+      { customerName: 'مصنع الخطط', plan, priceEgp: priceEgp ?? null },
+      meta()
+    )
+    return (result.body as unknown as {
+      license: { id: string; code: string; expiresAt: string; plan: string; priceEgp: number | null }
+    }).license
+  }
+
+  it('شهري = ٣٠ يوم من النهارده', async () => {
+    const license = await createWithPlan('monthly')
+    expect(license.expiresAt).toBe(isoPlus(30))
+    expect(license.plan).toBe('monthly')
+  })
+
+  it('ربع سنوي = ٩٠ يوم', async () => {
+    const license = await createWithPlan('quarterly')
+    expect(license.expiresAt).toBe(isoPlus(90))
+  })
+
+  it('سنوي = ٣٦٥ يوم', async () => {
+    const license = await createWithPlan('annual')
+    expect(license.expiresAt).toBe(isoPlus(365))
+  })
+
+  it('يومي = يوم واحد', async () => {
+    const license = await createWithPlan('daily')
+    expect(license.expiresAt).toBe(isoPlus(1))
+  })
+
+  it('الدائم: مفيش تاريخ انتهاء حقيقي', async () => {
+    const license = await createWithPlan('perpetual')
+    expect(license.expiresAt).toBe('2099-12-31')
+    const detail = await adminLicenseDetail(harness.env, license.id)
+    const body = detail.body as unknown as { license: { kind: string; plan: string } }
+    expect(body.license.kind).toBe('perpetual')
+    expect(body.license.plan).toBe('perpetual')
+  })
+
+  it('السعر بيتسجل، والإحصائية بتجمع المدفوع وتعدّ التراخيص المدفوعة', async () => {
+    await createWithPlan('annual', 5000)
+    await createWithPlan('monthly', 700.5)
+    await createWithPlan('quarterly', null)
+    const stats = await adminStats(harness.env, meta())
+    const s = (stats.body as unknown as { stats: { revenue_egp: number; paid_licenses: number } }).stats
+    expect(s.revenue_egp).toBeCloseTo(5700.5, 2)
+    expect(s.paid_licenses).toBe(2)
+  })
+
+  it('السعر السالب بيترفض', async () => {
+    const result = await adminCreateLicense(
+      harness.env,
+      { customerName: 'سعر غلط', plan: 'monthly', priceEgp: -5 },
+      meta()
+    )
+    expect(result.status).toBe(400)
+  })
+
+  it('التمديد بخطة بيضيف أيام الخطة على تاريخ الانتهاء الحالي', async () => {
+    const license = await createWithPlan('monthly')
+    const extended = await adminExtend(harness.env, { id: license.id, plan: 'quarterly' }, meta())
+    const body = extended.body as unknown as { expiresAt: string }
+    expect(body.expiresAt).toBe(isoPlus(30 + 90))
   })
 })
