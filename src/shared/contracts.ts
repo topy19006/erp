@@ -1518,6 +1518,8 @@ export const QuoteConversionStatsSchema = z.object({
   from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   today: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional()
+})
+
 /** بحث وفلترة وصفحات في أوامر السلك سكرين (حل 13). */
 export const SearchSilkOrdersSchema = z.object({
   search: z.string().max(120).optional(),
