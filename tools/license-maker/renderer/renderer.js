@@ -27,11 +27,15 @@ function shortFingerprint(hex) {
 
 function renderKey(status) {
   if (status && status.hasKey) {
+    const embedded = status.source === 'embedded'
     setChip(
-      (status.matchesEmbedded ? '✓ المفتاح جاهز · ' : '⚠ مفتاح مختلف · ') +
+      (status.matchesEmbedded ? '✓ ' : '⚠ ') +
+        (embedded ? 'المفتاح مدمج' : 'المفتاح جاهز') +
+        ' · ' +
         shortFingerprint(status.fingerprint),
       status.matchesEmbedded ? 'ok' : 'warn'
     )
+    show($('changeKeyBtn'), !embedded)
     const warn = $('keyWarn')
     if (status.matchesEmbedded) {
       show(warn, false)
