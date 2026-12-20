@@ -3,11 +3,12 @@ import { statusLabel } from '@renderer/lib/status'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRight, FileDown, Plus } from 'lucide-react'
-import { fromMoneyInt, fromQtyInt } from '@shared/money'
+import { fromMoneyInt } from '@shared/money'
 import { Button } from '@renderer/components/ui/Button'
 import { Input, Select } from '@renderer/components/ui/FormControls'
 import { Section } from '@renderer/components/ui/Layout'
 import { Tabs } from '@renderer/components/ui/Tabs'
+import { CustodyTab } from './CustodyTab'
 
 export function Customer360View({
   partyId,
@@ -225,37 +226,7 @@ export function Customer360View({
         </div>
       )}
 
-      {tab === 'custody' && (
-        <Section title={t('c360.custodyTitle')}>
-          <div className="grid grid-cols-5 gap-2 mb-4 text-sm bg-surface-subtle p-3 rounded border">
-            <div>{t('c360.received')} {fromQtyInt(d.custody.reconciliation.receivedInt).toNumber()}</div>
-            <div>{t('c360.used')} {fromQtyInt(d.custody.reconciliation.usedInt).toNumber()}</div>
-            <div>{t('c360.returned')} {fromQtyInt(d.custody.reconciliation.returnedInt).toNumber()}</div>
-            <div>{t('c360.waste')} {fromQtyInt(d.custody.reconciliation.wasteInt).toNumber()}</div>
-            <div><strong>{t('c360.remaining')} {fromQtyInt(d.custody.reconciliation.remainingInt).toNumber()}</strong></div>
-          </div>
-          <table className="w-full text-sm text-right border-collapse">
-            <thead>
-              <tr className="border-b text-text-muted">
-                <th className="p-2">{t('c360.colItem')}</th>
-                <th className="p-2">{t('c360.colLocation')}</th>
-                <th className="p-2">{t('c360.colQty')}</th>
-                <th className="p-2">{t('c360.colDaysHeld')}</th>
-              </tr>
-            </thead>
-            <tbody>
-              {d.custody.balances.map((b) => (
-                <tr key={b.id} className="border-b">
-                  <td className="p-2">{b.itemName}</td>
-                  <td className="p-2">{b.locationName}</td>
-                  <td className="p-2">{fromQtyInt(b.qtyInt).toNumber()} {b.unit}</td>
-                  <td className="p-2">{b.daysHeld} {t('c360.dayUnit')}</td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </Section>
-      )}
+      {tab === 'custody' && <CustodyTab partyId={partyId} />}
 
       {tab === 'designs' && (
         <Section title={t('c360.designsTitle')}>

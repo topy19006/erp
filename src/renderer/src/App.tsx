@@ -38,6 +38,7 @@ import { UiGalleryPage } from './features/dev/UiGalleryPage'
 import { MaterialForecastPage } from './features/silkscreen/MaterialForecastPage'
 import { DailyBriefPage } from './features/reports/DailyBriefPage'
 import { NetworkPage } from './features/network/NetworkPage'
+import { AuditLogPage } from './features/audit/AuditLogPage'
 
 export function App() {
   const { t } = useTranslation()
@@ -192,6 +193,16 @@ export function App() {
           <Route
             path="/users"
             element={session.role === 'admin' ? <UsersPage /> : <Navigate to="/" replace />}
+          />
+          <Route
+            path="/audit-log"
+            element={
+              session.role === 'admin' || session.role === 'manager' ? (
+                <AuditLogPage />
+              ) : (
+                <Navigate to="/" replace />
+              )
+            }
           />
           <Route path="/update" element={<UpdatePage role={session.role} />} />
           <Route

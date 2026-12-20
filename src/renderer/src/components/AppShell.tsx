@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { BarChart3, Bell, BookOpen, Boxes, Calculator, CalendarRange, ClipboardList, Columns3, DatabaseBackup, Download, Factory, Gauge, KeyRound, Keyboard, LayoutDashboard, LayoutGrid, LogOut, Minus, Monitor, Moon, Printer, Receipt, Scissors, Search, Settings, ShieldCheck, ShoppingCart, Square, Sun, TrendingUp, UserCheck, Users, X } from 'lucide-react'
+import { BarChart3, Bell, BookOpen, Boxes, Calculator, CalendarRange, ClipboardList, Columns3, DatabaseBackup, Download, Factory, Gauge, History, KeyRound, Keyboard, LayoutDashboard, LayoutGrid, LogOut, Minus, Monitor, Moon, Printer, Receipt, Scissors, Search, Settings, ShieldCheck, ShoppingCart, Square, Sun, TrendingUp, UserCheck, Users, X } from 'lucide-react'
 import type { AppSessionInfo, LicenseStatus } from '@shared/contracts'
 import {
   CommandPalette,
@@ -193,6 +193,9 @@ export function AppShell({ session, license, onLogout, children }: AppShellProps
             : []),
           ...(session.role === 'admin'
             ? [item('/users', t('nav.users'), <Icon icon={ShieldCheck} size={17} />)]
+            : []),
+          ...(session.role === 'admin' || session.role === 'manager'
+            ? [item('/audit-log', t('nav.auditLog'), <Icon icon={History} size={17} />)]
             : []),
           item('/update', t('nav.update'), <Icon icon={Download} size={17} />),
           item('/license', t('nav.license'), <Icon icon={KeyRound} size={17} />)

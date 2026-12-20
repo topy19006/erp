@@ -189,3 +189,33 @@ export function assertHandlerDefinitions(defs: readonly IpcHandlerDef[]): void {
 export function channelsOf(defs: readonly IpcHandlerDef[]): string[] {
   return defs.map((def) => def.channel)
 }
+
+/**
+ * أمر قراءة يستقبل مدخلات (كشف، بحث، تقرير بفلتر) — من غير ما يتحسب كتابة،
+ * فالوضع المحدود للترخيص مايمنعوش.
+ */
+export function readCommand<S extends ZodTypeAny, R>(options: {
+  channel: string
+  input: S
+  emptyInputIsValid?: boolean
+  handler: (args: { ctx: HandlerContext; session: AppSessionInfo; input: z.infer<S> }) => R | Promise<R>
+}): IpcHandlerDef {
+  const access = defineAccess(options.channel, 'session')
+  return {
+    channel: options.channel,
+    access,
+    expectsInput: true,
+    mutates: false,
+    schema: options.input,
+    validate: (rawInput) =>
+      validateIpcInput(options.input, rawInput, {
+        defaultToEmptyObject: options.emptyInputIsValid === true
+      }),
+    invoke: (ctx, session, input) =>
+      options.handler({
+        ctx,
+        session: session as AppSessionInfo,
+        input: input as z.infer<S>
+      })
+  }
+}

@@ -579,7 +579,17 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
 
   // إقرار ضريبة القيمة المضافة: شاشة وطباعة للمحاسب والإدارة
   'tax:vat-return': { kind: 'permission', module: 'accounting', action: 'view' },
-  'tax:export-vat-return': { kind: 'permission', module: 'accounting', action: 'export' }
+  'tax:export-vat-return': { kind: 'permission', module: 'accounting', action: 'export' },
+
+  // عهدة العملاء: كشف للكل، وتسجيل/صرف/إرجاع لأمين المخزن والإدارة
+  'customers:custody-overview': { kind: 'permission', module: 'customers', action: 'view' },
+  'customers:custody-receipt': { kind: 'roles', roles: ['admin', 'manager', 'storekeeper'] },
+  'customers:custody-issue': { kind: 'roles', roles: ['admin', 'manager', 'storekeeper'] },
+  'customers:custody-return': { kind: 'roles', roles: ['admin', 'manager', 'storekeeper'] },
+
+  // سجل التدقيق المرئي: المدير والمالك فقط
+  'system:audit-view': { kind: 'roles', roles: ['admin', 'manager'] },
+  'system:audit-view-export': { kind: 'roles', roles: ['admin', 'manager'] },
 
 }
 
