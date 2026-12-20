@@ -296,8 +296,11 @@ export function listProductionOrders(
     estimatedCostInt: showCost ? r.estimatedCostInt : null,
     actualCostInt: showCost ? r.actualCostInt : null,
     sellingPriceInt: r.sellingPriceInt,
-    profitInt: showCost ? r.profitInt : null,
-    profitMarginPctInt: showCost ? r.profitMarginPctInt : null,
+    // الربح مش معروف قبل ما التكلفة الفعلية تتحمل على الأمر: صفر هنا معناه
+    // «ربح صفر» وده رقم غلط، فبنرجّع null + علم إن التكلفة لسه ماتحسبتش.
+    profitInt: showCost && r.actualCostInt > 0 ? r.profitInt : null,
+    profitMarginPctInt: showCost && r.actualCostInt > 0 ? r.profitMarginPctInt : null,
+    profitKnown: showCost && r.actualCostInt > 0,
     garmentModel: r.garmentModel ?? undefined,
     sewingMode: r.sewingMode ?? undefined
   }))

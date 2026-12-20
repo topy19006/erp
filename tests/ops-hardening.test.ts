@@ -416,3 +416,43 @@ describe('قفل الشاشة بعد خمول', () => {
     expect(isSessionLocked()).toBe(false)
   })
 })
+
+describe('ربح أمر الإنتاج قبل تحميل التكلفة', () => {
+  it('بيرجع «غير معروف» بدل صفر لحد ما التكلفة الفعلية تتحمل', () => {
+    const customerId = insertCustomer('C-902', 'عميل تكلفة')
+    const orderId = insertProductionOrder({
+      orderNumber: 'PO-PROFIT-1',
+      customerId,
+      status: 'in_progress',
+      dueDate: '2026-12-31'
+    })
+
+    const before = listProductionOrders(sqlite, 'admin').find((o) => o.id === orderId)
+    expect(before).toBeDefined()
+    expect(before!.actualCostInt).toBe(0)
+    expect(before!.profitKnown).toBe(false)
+    expect(before!.profitInt).toBeNull()
+    expect(before!.profitMarginPctInt).toBeNull()
+
+    sqlite.prepare(`UPDATE production_orders SET actual_cost_int = 40000, selling_price_int = 55000 WHERE id = ?`).run(orderId)
+
+    const after = listProductionOrders(sqlite, 'admin').find((o) => o.id === orderId)
+    expect(after!.profitKnown).toBe(true)
+    expect(after!.profitInt).toBe(15000)
+  })
+
+  it('مش بيوري الربح لدور مالوش صلاحية التكلفة', () => {
+    const customerId = insertCustomer('C-903', 'عميل صلاحية')
+    const orderId = insertProductionOrder({
+      orderNumber: 'PO-PROFIT-2',
+      customerId,
+      status: 'in_progress',
+      dueDate: '2026-12-31'
+    })
+    sqlite.prepare(`UPDATE production_orders SET actual_cost_int = 10000 WHERE id = ?`).run(orderId)
+
+    const opRow = listProductionOrders(sqlite, 'operator').find((o) => o.id === orderId)
+    expect(opRow!.profitInt).toBeNull()
+    expect(opRow!.profitKnown).toBe(false)
+  })
+})
