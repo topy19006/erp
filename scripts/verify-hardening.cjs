@@ -17,6 +17,7 @@ const { createHash } = require('crypto')
 const { existsSync, readdirSync, readFileSync, statSync } = require('fs')
 const path = require('path')
 const { getCurrentFuseWire } = require('@electron/fuses')
+const { getRawHeader, extractFile } = require('@electron/asar')
 const { REQUIRED_FUSES, FUSE_LABELS } = require('./fuse-config.cjs')
 
 const projectRoot = path.join(__dirname, '..')
@@ -76,7 +77,6 @@ function resolveTargets(input) {
  * integrity resources وترمي «Unexpected token».
  */
 function readAsarHeader(asarPath) {
-  const { getRawHeader, extractFile } = require('@electron/asar')
   const { header, headerSize } = getRawHeader(asarPath)
   return { buffer: null, header, dataStart: 8 + headerSize }
 }
