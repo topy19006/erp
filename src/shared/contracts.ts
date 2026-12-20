@@ -3036,6 +3036,17 @@ export interface IpcApi {
   listInvCategories: () => Promise<ReturnType<typeof import('@main/modules/inventory/inv2').listInvCategories>>
   saveInvCategory: (input: { id?: number; name: string; parentId?: number | null }) => Promise<{ id: number }>
   listItemMaster: () => Promise<ReturnType<typeof import('@main/modules/inventory/inv2').listItemMaster>>
+  listPurchaseOrders: () => Promise<ReturnType<typeof import('@main/modules/inventory/inv2').listPurchaseOrders>>
+  updatePurchaseOrder: (input: {
+    id: number
+    supplierId?: number | null
+    orderedQtyBase?: number
+    unitPriceEgp?: number
+    expectedDate?: string
+    notes?: string
+  }) => Promise<{ id: number }>
+  approvePurchaseOrder: (id: number) => Promise<{ id: number; status: string }>
+  cancelPurchaseOrder: (id: number) => Promise<{ id: number; status: string }>
   saveItemMaster: (input: import('@main/modules/inventory/inv2').SaveItemMasterInput) => Promise<{ id: number }>
   archiveItem: (itemId: number) => Promise<void>
   generateItemVariants: (input: { parentItemId: number; colors: string[]; sizes: string[] }) => Promise<{ createdIds: number[] }>
