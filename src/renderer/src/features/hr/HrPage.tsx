@@ -12,6 +12,7 @@ import {
   Clock,
   Download,
   FileSpreadsheet,
+  Fingerprint,
   Pencil,
   Printer,
   RotateCcw,
@@ -22,6 +23,7 @@ import {
 } from 'lucide-react'
 import { HrAnalyticsTab } from './HrAnalyticsTab'
 import { HrLeavesLoansTab } from './HrLeavesLoansTab'
+import { HrDevicesTab } from './HrDevicesTab'
 import { DEPARTMENTS, type Department } from '@shared/constants'
 import {
   PAY_TYPES,
@@ -49,7 +51,7 @@ import {
 import { Icon } from '@renderer/components/ui/Icon'
 import { ConfirmDialog, Drawer, Modal, useUnsavedChangesGuard } from '@renderer/components/ui/Modal'
 import { PageHeader } from '@renderer/components/ui/PageHeader'
-import { Tabs } from '@renderer/components/ui/Tabs'
+import { TabGroups } from '@renderer/components/ui/TabGroups'
 import { useToastStore } from '@renderer/components/ui/Toast'
 
 /** شهور بأسماء عربية وأرقام لاتينية (نفس باقي الشاشة). */
@@ -67,7 +69,14 @@ function monthOptions(current: string): Array<{ value: string; label: string }> 
   return out
 }
 
-type HrTab = 'analytics' | 'employees' | 'daily' | 'attendance' | 'leaves_loans' | 'payroll'
+type HrTab =
+  | 'analytics'
+  | 'employees'
+  | 'daily'
+  | 'attendance'
+  | 'devices'
+  | 'leaves_loans'
+  | 'payroll'
 type AdjDraft = { absentDays: string; advance: string; notes: string }
 type DailyDraft = {
   status: AttendanceStatus
@@ -161,6 +170,15 @@ export function HrPage() {
   const [shiftId, setShiftId] = useState<number>(0)
   const [fixedAllowance, setFixedAllowance] = useState('0')
   const [annualLeaveBalance, setAnnualLeaveBalance] = useState('21')
+  const [jobTitle, setJobTitle] = useState('')
+  const [contractNumber, setContractNumber] = useState('')
+  const [contractType, setContractType] = useState<'permanent' | 'fixed' | 'temporary'>('permanent')
+  const [contractStart, setContractStart] = useState('')
+  const [contractEnd, setContractEnd] = useState('')
+  const [probationDays, setProbationDays] = useState('0')
+  const [residencyExpiry, setResidencyExpiry] = useState('')
+  const [insuranceExpiry, setInsuranceExpiry] = useState('')
+  const [leaveAccrualStart, setLeaveAccrualStart] = useState('')
   const [empNotes, setEmpNotes] = useState('')
   const [disburseBoxId, setDisburseBoxId] = useState<number>(0)
   const [empErrors, setEmpErrors] = useState<Record<string, string>>({})
@@ -184,6 +202,11 @@ export function HrPage() {
   const shiftsQuery = useQuery({
     queryKey: ['hr-shifts'],
     queryFn: () => window.api.listHrShifts()
+  })
+
+  const alertsQuery = useQuery({
+    queryKey: ['hr-alerts'],
+    queryFn: () => window.api.listHrAlerts()
   })
 
   const boxesQuery = useQuery({
@@ -241,6 +264,15 @@ export function HrPage() {
     setDepartment('sewing_own')
     setPayType('monthly')
     setRate('5000')
+    setJobTitle('')
+    setContractNumber('')
+    setContractType('permanent')
+    setContractStart('')
+    setContractEnd('')
+    setProbationDays('0')
+    setResidencyExpiry('')
+    setInsuranceExpiry('')
+    setLeaveAccrualStart('')
     setEmpErrors({})
     setEmpModal(true)
   }
@@ -267,6 +299,15 @@ export function HrPage() {
         : '0'
     )
     setAnnualLeaveBalance(String(emp.annualLeaveBalance ?? 21))
+    setJobTitle(emp.jobTitle ?? '')
+    setContractNumber(emp.contractNumber ?? '')
+    setContractType(emp.contractType ?? 'permanent')
+    setContractStart(emp.contractStart ?? '')
+    setContractEnd(emp.contractEnd ?? '')
+    setProbationDays(String(emp.probationDays ?? 0))
+    setResidencyExpiry(emp.residencyExpiry ?? '')
+    setInsuranceExpiry(emp.insuranceExpiry ?? '')
+    setLeaveAccrualStart(emp.leaveAccrualStart ?? '')
     setEmpNotes(emp.notes ?? '')
     setEmpErrors({})
     setEmpModal(true)
@@ -472,6 +513,15 @@ export function HrPage() {
         hireDate,
         status: empStatus,
         shiftId: shiftId > 0 ? shiftId : null,
+        jobTitle,
+        contractNumber,
+        contractType,
+        contractStart,
+        contractEnd,
+        probationDays: Math.max(0, Math.round(Number(probationDays) || 0)),
+        residencyExpiry,
+        insuranceExpiry,
+        leaveAccrualStart,
         fixedAllowance: Number(fixedAllowance) || 0,
         annualLeaveBalance: Math.max(0, Math.round(Number(annualLeaveBalance) || 21)),
         notes: empNotes
@@ -879,6 +929,32 @@ export function HrPage() {
         }
       />
 
+      {(alertsQuery.data ?? []).length > 0 && (
+        <div className="sys-card p-4">
+          <div className="flex items-center justify-between mb-2">
+            <h3 className="text-sm font-bold">{t('hr.alertsTitle')}</h3>
+            <span className="text-xs text-text-muted">
+              {t('hr.alertsCount', { count: alertsQuery.data?.length ?? 0 })}
+            </span>
+          </div>
+          <div className="flex flex-col gap-1.5">
+            {(alertsQuery.data ?? []).slice(0, 6).map((alert) => (
+              <div
+                key={alert.id}
+                className={`flex items-center justify-between rounded-lg border px-3 py-2 text-xs ${
+                  alert.severity === 'danger'
+                    ? 'border-rose-300 bg-rose-50 text-rose-800'
+                    : 'border-amber-300 bg-amber-50 text-amber-900'
+                }`}
+              >
+                <strong>{alert.title}</strong>
+                <span>{alert.subtitle}</span>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
       {/* HR KPI Summary Row */}
       <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
         <HeroCard
@@ -926,43 +1002,71 @@ export function HrPage() {
 
       {/* Tabs + Department Filter */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Tabs
+        <TabGroups
           value={tab}
           onValueChange={(v) => handleTabChange(v as HrTab)}
-          items={[
+          groups={[
             {
-              value: 'analytics',
-              label: t('hr.tabAnalytics'),
-              icon: <Icon icon={BarChart3} size={14} />
+              value: 'group_overview',
+              label: t('hr.groupOverview'),
+              icon: <Icon icon={BarChart3} size={14} />,
+              items: [{ value: 'analytics', label: t('hr.tabAnalytics') }]
             },
             {
-              value: 'employees',
-              label: t('hr.employeesTab'),
-              badge: employeesQuery.data?.length
+              value: 'group_people',
+              label: t('hr.groupPeople'),
+              icon: <Icon icon={Users} size={14} />,
+              items: [
+                {
+                  value: 'employees',
+                  label: t('hr.employeesTab'),
+                  badge: employeesQuery.data?.length
+                }
+              ]
             },
             {
-              value: 'daily',
-              label: t('hr.dailyTab')
+              value: 'group_attendance',
+              label: t('hr.groupAttendance'),
+              icon: <Icon icon={Clock} size={14} />,
+              items: [
+                { value: 'daily', label: t('hr.dailyTab') },
+                {
+                  value: 'attendance',
+                  label: t('hr.attendanceTab'),
+                  badge: hasDirtyEdits ? dirtyRows.length : undefined
+                },
+                {
+                  value: 'devices',
+                  label: t('hr.devicesTab'),
+                  icon: <Icon icon={Fingerprint} size={14} />
+                }
+              ]
             },
             {
-              value: 'attendance',
-              label: t('hr.attendanceTab'),
-              badge: hasDirtyEdits ? dirtyRows.length : undefined
+              value: 'group_entitlements',
+              label: t('hr.groupEntitlements'),
+              icon: <Icon icon={CalendarDays} size={14} />,
+              items: [{ value: 'leaves_loans', label: t('hr.tabLeavesLoans') }]
             },
             {
-              value: 'leaves_loans',
-              label: t('hr.tabLeavesLoans'),
-              icon: <Icon icon={CalendarDays} size={14} />
-            },
-            {
-              value: 'payroll',
-              label: t('hr.payrollTab'),
-              badge: payrollQuery.data?.length
+              value: 'group_payroll',
+              label: t('hr.groupPayroll'),
+              icon: <Icon icon={Wallet} size={14} />,
+              items: [
+                {
+                  value: 'payroll',
+                  label: t('hr.payrollTab'),
+                  badge: payrollQuery.data?.length
+                }
+              ]
             }
           ]}
         />
 
-        {tab !== 'payroll' && tab !== 'analytics' && tab !== 'leaves_loans' && (
+        {tab !== 'payroll' &&
+          tab !== 'analytics' &&
+          tab !== 'leaves_loans' &&
+          tab !== 'devices' && (
           <div className="w-48">
             <Select
               value={deptFilter}
@@ -984,6 +1088,8 @@ export function HrPage() {
         <HrAnalyticsTab month={month} />
       ) : tab === 'leaves_loans' ? (
         <HrLeavesLoansTab employees={employeesQuery.data ?? []} month={month} />
+      ) : tab === 'devices' ? (
+        <HrDevicesTab month={month} />
       ) : tab === 'employees' ? (
         <DataTable
           data={filteredEmployees}
@@ -1069,6 +1175,7 @@ export function HrPage() {
                     <th className="py-[var(--cell-py)] px-[var(--cell-px)]">{t('hr.checkIn')}</th>
                     <th className="py-[var(--cell-py)] px-[var(--cell-px)]">{t('hr.checkOut')}</th>
                     <th className="py-[var(--cell-py)] px-[var(--cell-px)]">{t('hr.lateMinutes')}</th>
+                    <th className="py-[var(--cell-py)] px-[var(--cell-px)]">{t('hr.earlyLeaveMinutes')}</th>
                     <th className="py-[var(--cell-py)] px-[var(--cell-px)]">{t('hr.overtimeHours')}</th>
                     <th className="py-[var(--cell-py)] px-[var(--cell-px)]">{t('hr.dailyDeduction')}</th>
                     <th className="py-[var(--cell-py)] px-[var(--cell-px)]">{t('hr.notes')}</th>
@@ -1125,6 +1232,9 @@ export function HrPage() {
                             }
                             className="w-20 h-8 px-2 rounded-lg bg-surface border border-border-strong text-xs tabular-nums"
                           />
+                        </td>
+                        <td className="py-[var(--cell-py)] px-[var(--cell-px)] text-xs tabular-nums text-text-muted">
+                          {row.earlyLeaveMinutes}
                         </td>
                         <td className="py-[var(--cell-py)] px-[var(--cell-px)]">
                           <input
@@ -1474,6 +1584,27 @@ export function HrPage() {
                   <span>{t('hr.printPaySlip')}</span>
                 </Button>
               )}
+              <Button
+                size="sm"
+                variant="secondary"
+                type="button"
+                onClick={() => {
+                  if (!profileEmp) return
+                  void window.api
+                    .printEmploymentContract(profileEmp.id)
+                    .then((res) => {
+                      if (!res.canceled && res.filePath) {
+                        pushToast('success', t('hr.exportedOk', { path: res.filePath }))
+                      }
+                    })
+                    .catch((err: unknown) =>
+                      pushToast('error', err instanceof Error ? err.message : String(err))
+                    )
+                }}
+              >
+                <Icon icon={Printer} size={13} />
+                <span>{t('hr.printContract')}</span>
+              </Button>
             </div>
 
             <div className="flex flex-col gap-2">
@@ -1600,6 +1731,32 @@ export function HrPage() {
               value={annualLeaveBalance}
               onChange={(e) => setAnnualLeaveBalance(e.target.value)}
             />
+          </div>
+          <div className="pt-2 border-t border-border">
+            <h4 className="text-xs font-bold mb-3">{t('hr.contractSection')}</h4>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+              <Input label={t('hr.jobTitle')} value={jobTitle} onChange={(e) => setJobTitle(e.target.value)} />
+              <Input label={t('hr.contractNumber')} value={contractNumber} onChange={(e) => setContractNumber(e.target.value)} />
+              <Select
+                label={t('hr.contractType')}
+                value={contractType}
+                onChange={(e) => setContractType(e.target.value as 'permanent' | 'fixed' | 'temporary')}
+              >
+                <option value="permanent">{t('hr.contractTypes.permanent')}</option>
+                <option value="fixed">{t('hr.contractTypes.fixed')}</option>
+                <option value="temporary">{t('hr.contractTypes.temporary')}</option>
+              </Select>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-4">
+              <Input label={t('hr.contractStart')} type="date" value={contractStart} onChange={(e) => setContractStart(e.target.value)} />
+              <Input label={t('hr.contractEnd')} type="date" value={contractEnd} onChange={(e) => setContractEnd(e.target.value)} />
+              <Input label={t('hr.probationDays')} type="number" value={probationDays} onChange={(e) => setProbationDays(e.target.value)} />
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mt-4">
+              <Input label={t('hr.residencyExpiry')} type="date" value={residencyExpiry} onChange={(e) => setResidencyExpiry(e.target.value)} />
+              <Input label={t('hr.insuranceExpiry')} type="date" value={insuranceExpiry} onChange={(e) => setInsuranceExpiry(e.target.value)} />
+              <Input label={t('hr.leaveAccrualStart')} type="date" value={leaveAccrualStart} onChange={(e) => setLeaveAccrualStart(e.target.value)} />
+            </div>
           </div>
           <Input label={t('hr.notes')} value={empNotes} onChange={(e) => setEmpNotes(e.target.value)} />
           <div className="flex justify-end gap-2 pt-2 border-t border-border">

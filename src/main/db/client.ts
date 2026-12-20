@@ -304,6 +304,32 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
       vat_rate_pct_int INTEGER NOT NULL DEFAULT 0
     );
 
+    CREATE TABLE IF NOT EXISTS invoice_lines (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      invoice_id INTEGER NOT NULL REFERENCES invoices(id),
+      line_no INTEGER NOT NULL,
+      item_id INTEGER REFERENCES items(id),
+      description TEXT NOT NULL,
+      item_code TEXT NOT NULL DEFAULT '',
+      unit TEXT NOT NULL DEFAULT '',
+      qty_x1000 INTEGER NOT NULL DEFAULT 0,
+      unit_price_int INTEGER NOT NULL DEFAULT 0,
+      discount_int INTEGER NOT NULL DEFAULT 0,
+      net_int INTEGER NOT NULL DEFAULT 0,
+      vat_rate_pct_int INTEGER NOT NULL DEFAULT 0,
+      vat_int INTEGER NOT NULL DEFAULT 0,
+      total_int INTEGER NOT NULL DEFAULT 0,
+      source TEXT NOT NULL DEFAULT 'manual',
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_invoice_lines_invoice ON invoice_lines(invoice_id);
+
+    CREATE TABLE IF NOT EXISTS eta_config (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS employees (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       code TEXT NOT NULL UNIQUE,
@@ -402,6 +428,22 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
       created_at TEXT NOT NULL
     );
 
+    -- طبقات تكلفة FIFO: كل توريد بيفتح طبقة بسعره، والصرف بياخد من الأقدم للأحدث.
+    CREATE TABLE IF NOT EXISTS inv_cost_layers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      item_id INTEGER NOT NULL REFERENCES items(id),
+      source_type TEXT NOT NULL DEFAULT 'purchase_receipt',
+      source_movement_id INTEGER,
+      qty_in_int INTEGER NOT NULL,
+      qty_remaining_int INTEGER NOT NULL,
+      unit_cost_int INTEGER NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_inv_cost_layers_item
+      ON inv_cost_layers(item_id, created_at, id);
+    CREATE INDEX IF NOT EXISTS idx_inv_cost_layers_open
+      ON inv_cost_layers(item_id, qty_remaining_int);
+
     CREATE TABLE IF NOT EXISTS stock_balances (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       item_id INTEGER NOT NULL REFERENCES items(id),
@@ -486,6 +528,9 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
   ensureColumn('production_orders', 'quality_clause', `TEXT NOT NULL DEFAULT ''`)
 
   ensureColumn('stock_movements', 'production_order_id', `INTEGER`)
+  // تكلفة الحركة الإجمالية: مع FIFO الصرف ممكن ياخد من أكتر من طبقة بسعر مختلف،
+  // فسعر الوحدة المقرّب لوحده مش كفاية لتسجيل القيمة بالظبط.
+  ensureColumn('stock_movements', 'total_cost_int', `INTEGER NOT NULL DEFAULT 0`)
   // الفواتير بترتبط بأمر إنتاج حقيقي: order_id القديم بيفضل للجدول القديم orders
   ensureColumn('invoices', 'production_order_id', `INTEGER REFERENCES production_orders(id)`)
   ensureColumn('stock_movements', 'location_id', `INTEGER`)
@@ -498,6 +543,29 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
   ensureColumn('stock_movements', 'department', `TEXT`)
   // مين عمل الحركة: بيتسجل عند كل صرف/استلام/تسوية ويتعرض في سجل الحركات
   ensureColumn('stock_movements', 'created_by_user_id', `INTEGER REFERENCES users(id)`)
+  // الحركات القديمة اللي اتسجلت قبل العمود: اسمها موجود في audit_log
+  // (action = STOCK_MOVEMENT و record_id = رقم الحركة) — بنرجّعه منها بدل ما يفضل فاضي.
+  sqlite
+    .prepare(
+      `UPDATE stock_movements
+          SET created_by_user_id = (
+            SELECT al.user_id FROM audit_log al
+             WHERE al.table_name = 'stock_movements'
+               AND al.action = 'STOCK_MOVEMENT'
+               AND al.record_id = CAST(stock_movements.id AS TEXT)
+               AND al.user_id IS NOT NULL
+             ORDER BY al.id DESC LIMIT 1
+          )
+        WHERE created_by_user_id IS NULL
+          AND EXISTS (
+            SELECT 1 FROM audit_log al
+             WHERE al.table_name = 'stock_movements'
+               AND al.action = 'STOCK_MOVEMENT'
+               AND al.record_id = CAST(stock_movements.id AS TEXT)
+               AND al.user_id IS NOT NULL
+          )`
+    )
+    .run()
 
   ensureColumn('order_cost_lines', 'source', `TEXT NOT NULL DEFAULT 'own'`)
   ensureColumn('order_cost_lines', 'item_id', `INTEGER`)
@@ -2607,6 +2675,63 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
   addJeCol('reversed_entry_id', `INTEGER`)
   addJeCol('attachment_path', `TEXT NOT NULL DEFAULT ''`)
 
+  // الفواتير: خصم وإضافة على مستوى الفاتورة (ترحيل إضافي فقط، القيم الافتراضية صفر)
+  const invCols = (
+    sqlite.prepare(`PRAGMA table_info(invoices)`).all() as Array<{ name: string }>
+  ).map((c) => c.name)
+  const addInvCol = (col: string, ddl: string) => {
+    if (!invCols.includes(col)) sqlite.exec(`ALTER TABLE invoices ADD COLUMN ${col} ${ddl}`)
+  }
+  addInvCol('discount_kind', `TEXT NOT NULL DEFAULT 'none'`)
+  addInvCol('discount_value_int', `INTEGER NOT NULL DEFAULT 0`)
+  addInvCol('discount_amount_int', `INTEGER NOT NULL DEFAULT 0`)
+  addInvCol('addition_amount_int', `INTEGER NOT NULL DEFAULT 0`)
+  addInvCol('addition_note', `TEXT NOT NULL DEFAULT ''`)
+
+  // المطابقة البنكية: فترة الكشف والرصيد الافتتاحي واتجاه البنود ونوع المطابقة.
+  const tableExists = (name: string): boolean =>
+    Boolean(
+      sqlite.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?`).get(name)
+    )
+  const recCols = (
+    sqlite.prepare(`PRAGMA table_info(acc_bank_reconciliations)`).all() as Array<{ name: string }>
+  ).map((c) => c.name)
+  const addRecCol = (col: string, ddl: string) => {
+    // القاعدة الجديدة بتتعمل بكل الأعمدة من CREATE TABLE، فالـALTER للقواعد القديمة بس
+    if (!tableExists('acc_bank_reconciliations')) return
+    if (!recCols.includes(col)) {
+      sqlite.exec(`ALTER TABLE acc_bank_reconciliations ADD COLUMN ${col} ${ddl}`)
+    }
+  }
+  addRecCol('statement_opening_int', `INTEGER NOT NULL DEFAULT 0`)
+  addRecCol('period_from', `TEXT NOT NULL DEFAULT ''`)
+  addRecCol('period_to', `TEXT NOT NULL DEFAULT ''`)
+  addRecCol('import_file_name', `TEXT NOT NULL DEFAULT ''`)
+
+  const bsCols = (
+    sqlite.prepare(`PRAGMA table_info(acc_bank_statement_lines)`).all() as Array<{ name: string }>
+  ).map((c) => c.name)
+  const addBsCol = (col: string, ddl: string) => {
+    if (!tableExists('acc_bank_statement_lines')) return
+    if (!bsCols.includes(col)) {
+      sqlite.exec(`ALTER TABLE acc_bank_statement_lines ADD COLUMN ${col} ${ddl}`)
+    }
+  }
+  addBsCol('direction', `TEXT NOT NULL DEFAULT 'debit'`)
+  addBsCol('match_type', `TEXT NOT NULL DEFAULT 'none'`)
+
+  // مراكز التكلفة: جدول تعريف بس، والقيود بتربط عليه من عمود department الموجود
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS acc_cost_centers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE,
+      name_ar TEXT NOT NULL,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+  `)
+
   sqlite.exec(`
     CREATE TABLE IF NOT EXISTS account_mapping (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2801,6 +2926,7 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
     ['accrued_expense', '2400', 'مصروفات مستحقة'],
     ['opening_equity', '3100', 'رأس المال / الأرصدة الافتتاحية'],
     ['sales_revenue', '4100', 'إيرادات المبيعات'],
+    ['sales_additions', '4200', 'إيرادات خدمات وشحن على الفواتير'],
     ['internal_elimination', '4900', 'مقاصة الخدمات الداخلية'],
     ['asset_gain', '4300', 'أرباح بيع أصول'],
     ['depreciation_expense', '5270', 'مصروف الإهلاك'],
@@ -2856,6 +2982,10 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
   }
 
   seedSetting.run('vat_rate_pct', '14', '%', '0', '50')
+  // طريقة تقييم المخزون: weighted_avg (الافتراضي) أو fifo — تتغيّر من الإعدادات
+  seedSetting.run('inventory_cost_method', 'weighted_avg', 'weighted_avg | fifo', null, null)
+  // نشاط المنشأة كما هو مكتوب في البطاقة الضريبية — بيطبع في إقرار ض.ق.م
+  seedSetting.run('company_activity', '', '', null, null)
   seedSetting.run('acc_cheque_bounce_fee_egp', '50', 'ج.م', '0', '5000')
 
   // ACC Part B: Bank reconciliation, budgets, retained earnings & settings
@@ -2868,6 +2998,10 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
       ledger_balance_int INTEGER NOT NULL DEFAULT 0,
       difference_int INTEGER NOT NULL DEFAULT 0,
       status TEXT NOT NULL DEFAULT 'draft',
+      statement_opening_int INTEGER NOT NULL DEFAULT 0,
+      period_from TEXT NOT NULL DEFAULT '',
+      period_to TEXT NOT NULL DEFAULT '',
+      import_file_name TEXT NOT NULL DEFAULT '',
       created_by INTEGER REFERENCES users(id),
       created_at TEXT NOT NULL
     );
@@ -2880,7 +3014,9 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
       description TEXT NOT NULL DEFAULT '',
       amount_int INTEGER NOT NULL,
       matched_journal_entry_id INTEGER,
-      is_cleared INTEGER NOT NULL DEFAULT 0
+      is_cleared INTEGER NOT NULL DEFAULT 0,
+      direction TEXT NOT NULL DEFAULT 'debit',
+      match_type TEXT NOT NULL DEFAULT 'none'
     );
 
     CREATE TABLE IF NOT EXISTS acc_budgets (
@@ -3050,6 +3186,22 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
   ensureColumn('employees', 'fixed_allowance_int', `INTEGER NOT NULL DEFAULT 0`)
   ensureColumn('employees', 'annual_leave_balance', `INTEGER NOT NULL DEFAULT 21`)
   ensureColumn('employees', 'notes', `TEXT NOT NULL DEFAULT ''`)
+  ensureColumn('employees', 'job_title', `TEXT NOT NULL DEFAULT ''`)
+  ensureColumn('employees', 'contract_number', `TEXT NOT NULL DEFAULT ''`)
+  ensureColumn('employees', 'contract_type', `TEXT NOT NULL DEFAULT 'permanent'`)
+  ensureColumn('employees', 'contract_start', `TEXT NOT NULL DEFAULT ''`)
+  ensureColumn('employees', 'contract_end', `TEXT NOT NULL DEFAULT ''`)
+  ensureColumn('employees', 'probation_days', `INTEGER NOT NULL DEFAULT 0`)
+  ensureColumn('employees', 'residency_expiry', `TEXT NOT NULL DEFAULT ''`)
+  ensureColumn('employees', 'insurance_expiry', `TEXT NOT NULL DEFAULT ''`)
+  ensureColumn('employees', 'leave_accrual_start', `TEXT NOT NULL DEFAULT ''`)
+  ensureColumn('payroll_runs', 'early_leave_deduction_int', `INTEGER NOT NULL DEFAULT 0`)
+  ensureColumn('payroll_runs', 'overtime_hours_x100', `INTEGER NOT NULL DEFAULT 0`)
+  ensureColumn('payroll_runs', 'employee_insurance_int', `INTEGER NOT NULL DEFAULT 0`)
+  ensureColumn('payroll_runs', 'employer_insurance_int', `INTEGER NOT NULL DEFAULT 0`)
+  ensureColumn('payroll_runs', 'income_tax_int', `INTEGER NOT NULL DEFAULT 0`)
+  ensureColumn('payroll_runs', 'insurance_base_int', `INTEGER NOT NULL DEFAULT 0`)
+  ensureColumn('payroll_runs', 'taxable_annual_int', `INTEGER NOT NULL DEFAULT 0`)
 
   ensureColumn('payroll_runs', 'allowance_amount_int', `INTEGER NOT NULL DEFAULT 0`)
   ensureColumn('payroll_runs', 'bonus_amount_int', `INTEGER NOT NULL DEFAULT 0`)
@@ -3070,6 +3222,119 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
       late_deduction_per_min_int INTEGER NOT NULL DEFAULT 0,
       is_default INTEGER NOT NULL DEFAULT 0
     );
+
+    CREATE TABLE IF NOT EXISTS hr_employee_shifts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      employee_id INTEGER NOT NULL REFERENCES employees(id),
+      shift_id INTEGER NOT NULL REFERENCES hr_shifts(id),
+      effective_from TEXT NOT NULL DEFAULT '',
+      effective_to TEXT NOT NULL DEFAULT '',
+      weekdays TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_hr_emp_shifts_emp ON hr_employee_shifts(employee_id);
+
+    CREATE TABLE IF NOT EXISTS hr_holidays (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      holiday_date TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS hr_leave_ledger (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      employee_id INTEGER NOT NULL REFERENCES employees(id),
+      entry_type TEXT NOT NULL,
+      entry_date TEXT NOT NULL,
+      year INTEGER NOT NULL,
+      month INTEGER NOT NULL,
+      days_x100 INTEGER NOT NULL DEFAULT 0,
+      ref TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_hr_leave_ledger_once
+      ON hr_leave_ledger(employee_id, entry_type, year, month, ref);
+    CREATE INDEX IF NOT EXISTS idx_hr_leave_ledger_emp ON hr_leave_ledger(employee_id);
+
+    CREATE TABLE IF NOT EXISTS hr_devices (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      name TEXT NOT NULL,
+      kind TEXT NOT NULL DEFAULT 'lan',
+      ip TEXT NOT NULL DEFAULT '',
+      port INTEGER NOT NULL DEFAULT 4370,
+      comm_password TEXT NOT NULL DEFAULT '',
+      serial_no TEXT NOT NULL DEFAULT '',
+      model TEXT NOT NULL DEFAULT '',
+      is_active INTEGER NOT NULL DEFAULT 1,
+      last_sync_at TEXT,
+      last_sync_status TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS hr_device_users (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      device_id INTEGER NOT NULL REFERENCES hr_devices(id),
+      device_user_id TEXT NOT NULL,
+      device_name TEXT NOT NULL DEFAULT '',
+      employee_id INTEGER REFERENCES employees(id),
+      last_seen_at TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL,
+      UNIQUE(device_id, device_user_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_hr_device_users_emp ON hr_device_users(employee_id);
+
+    CREATE TABLE IF NOT EXISTS hr_punches (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      device_id INTEGER REFERENCES hr_devices(id),
+      device_serial TEXT NOT NULL DEFAULT '',
+      device_user_id TEXT NOT NULL,
+      employee_id INTEGER REFERENCES employees(id),
+      punch_at TEXT NOT NULL,
+      punch_kind TEXT NOT NULL DEFAULT 'unknown',
+      source TEXT NOT NULL DEFAULT 'lan',
+      dedupe_key TEXT NOT NULL UNIQUE,
+      raw TEXT NOT NULL DEFAULT '',
+      applied_attendance_id INTEGER,
+      imported_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_hr_punches_emp_day ON hr_punches(employee_id, punch_at);
+    CREATE INDEX IF NOT EXISTS idx_hr_punches_at ON hr_punches(punch_at);
+
+    CREATE TABLE IF NOT EXISTS hr_device_sync_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      device_id INTEGER REFERENCES hr_devices(id),
+      started_at TEXT NOT NULL,
+      finished_at TEXT,
+      status TEXT NOT NULL DEFAULT 'running',
+      users_count INTEGER NOT NULL DEFAULT 0,
+      punches_new INTEGER NOT NULL DEFAULT 0,
+      punches_dup INTEGER NOT NULL DEFAULT 0,
+      message TEXT NOT NULL DEFAULT ''
+    );
+
+    CREATE TABLE IF NOT EXISTS hr_end_of_service (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      employee_id INTEGER NOT NULL REFERENCES employees(id),
+      last_work_date TEXT NOT NULL,
+      service_years_x100 INTEGER NOT NULL DEFAULT 0,
+      wage_int INTEGER NOT NULL DEFAULT 0,
+      amount_int INTEGER NOT NULL DEFAULT 0,
+      breakdown_json TEXT NOT NULL DEFAULT '[]',
+      notes TEXT NOT NULL DEFAULT '',
+      created_by INTEGER,
+      created_at TEXT NOT NULL
+    );
+  `)
+
+  ensureColumn('hr_shifts', 'early_leave_deduction_per_min_int', `INTEGER NOT NULL DEFAULT 0`)
+  ensureColumn('hr_daily_attendance', 'early_leave_minutes', `INTEGER NOT NULL DEFAULT 0`)
+  ensureColumn('hr_daily_attendance', 'shift_id', `INTEGER`)
+  ensureColumn('hr_daily_attendance', 'applied_from_device', `INTEGER NOT NULL DEFAULT 0`)
+
+  sqlite.exec(`
 
     CREATE TABLE IF NOT EXISTS hr_loans (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -3364,6 +3629,80 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
       }
     }
   }
+
+  // الماكينة والوردية على تسجيل الإنتاج: عشان تقرير الهالك يتقسم على ماكينة
+  // ووردية من حركة مسجّلة، مش «غير مسجل». فاضية = غير مسجل (مش إجباري على العامل).
+  // لازم تكون بعد إنشاء كل الجداول فوق، عشان ensureColumn بيعمل PRAGMA على جدول موجود.
+  ensureColumn('silk_stage_logs', 'machine_name', `TEXT NOT NULL DEFAULT ''`)
+  ensureColumn('sewing_operation_logs', 'machine_name', `TEXT NOT NULL DEFAULT ''`)
+  ensureColumn('sewing_operation_logs', 'shift_name', `TEXT NOT NULL DEFAULT ''`)
+  ensureColumn('sewing_cutting_logs', 'machine_name', `TEXT NOT NULL DEFAULT ''`)
+  ensureColumn('sewing_cutting_logs', 'shift_name', `TEXT NOT NULL DEFAULT ''`)
+  ensureColumn('dtf_sheet_logs', 'shift_name', `TEXT NOT NULL DEFAULT ''`)
+  ensureColumn('lc_shopfloor_logs', 'shift_name', `TEXT NOT NULL DEFAULT ''`)
+  // أمر البيع (بيع مباشر) وجدولة الآلات: جداول مستقلة تمامًا عن أوامر التشغيل.
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS sales_orders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_number TEXT NOT NULL UNIQUE,
+      customer_id INTEGER NOT NULL REFERENCES customers(id),
+      order_date TEXT NOT NULL,
+      delivery_date TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'draft',
+      source_type TEXT NOT NULL DEFAULT 'manual',
+      source_quote_kind TEXT NOT NULL DEFAULT '',
+      source_quote_id INTEGER,
+      source_quote_number TEXT NOT NULL DEFAULT '',
+      subtotal_int INTEGER NOT NULL DEFAULT 0,
+      discount_kind TEXT NOT NULL DEFAULT 'none',
+      discount_value_int INTEGER NOT NULL DEFAULT 0,
+      discount_amount_int INTEGER NOT NULL DEFAULT 0,
+      vat_int INTEGER NOT NULL DEFAULT 0,
+      total_int INTEGER NOT NULL DEFAULT 0,
+      notes TEXT NOT NULL DEFAULT '',
+      cancel_reason TEXT NOT NULL DEFAULT '',
+      created_by_user_id INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_sales_orders_customer ON sales_orders(customer_id);
+    CREATE INDEX IF NOT EXISTS idx_sales_orders_status_date ON sales_orders(status, order_date);
+    -- عرض السعر بيتحول لأمر بيع واحد بس، حتى لو اتداس على الزرار مرتين.
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_sales_orders_source_quote
+      ON sales_orders(source_quote_kind, source_quote_id)
+      WHERE source_quote_id IS NOT NULL;
+
+    CREATE TABLE IF NOT EXISTS sales_order_lines (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      sales_order_id INTEGER NOT NULL REFERENCES sales_orders(id),
+      line_no INTEGER NOT NULL,
+      item_id INTEGER REFERENCES items(id),
+      description TEXT NOT NULL,
+      unit TEXT NOT NULL DEFAULT '',
+      qty_x1000 INTEGER NOT NULL DEFAULT 0,
+      unit_price_int INTEGER NOT NULL DEFAULT 0,
+      discount_int INTEGER NOT NULL DEFAULT 0,
+      net_int INTEGER NOT NULL DEFAULT 0,
+      vat_rate_pct_int INTEGER NOT NULL DEFAULT 0,
+      vat_int INTEGER NOT NULL DEFAULT 0,
+      total_int INTEGER NOT NULL DEFAULT 0,
+      note TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS idx_sales_order_lines_order ON sales_order_lines(sales_order_id);
+
+    CREATE TABLE IF NOT EXISTS machine_schedule_entries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+      department TEXT NOT NULL,
+      stage TEXT NOT NULL,
+      lane_key TEXT NOT NULL,
+      seq INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL,
+      updated_by_user_id INTEGER REFERENCES users(id)
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS machine_schedule_entries_order_stage_unique
+      ON machine_schedule_entries(production_order_id, stage);
+    CREATE INDEX IF NOT EXISTS idx_machine_schedule_lane ON machine_schedule_entries(lane_key, seq);
+  `)
 }
 
 /**

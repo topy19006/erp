@@ -3,6 +3,7 @@ import type Database from 'better-sqlite3'
 import { canViewCostAndProfit, type UserRole } from '@shared/constants'
 import { fromMoneyInt, fromQtyInt } from '@shared/money'
 import { getReorderSuggestions } from './inv2'
+import { getInventoryCostMethod, getLayerBalancesMap, getOwnStockValueInt } from './costLayers'
 
 function getSettingNum(sqlite: Database.Database, key: string, fallback: number): number {
   const row = sqlite.prepare(`SELECT value FROM app_settings WHERE key = ?`).get(key) as
@@ -135,14 +136,16 @@ export function getInv2ReportData(sqlite: Database.Database, role: UserRole, kin
   const showCost = canViewCostAndProfit(role)
 
   if (kind === 'valuation_vs_ledger') {
+    const costMethod = getInventoryCostMethod(sqlite)
+    const layerBalances = costMethod === 'fifo' ? getLayerBalancesMap(sqlite) : undefined
     const items = sqlite
       .prepare(
-        `SELECT i.code, i.name,
+        `SELECT i.id AS itemId, i.code, i.name,
                 COALESCE((SELECT SUM(sb.qty_int) FROM stock_balances sb WHERE sb.item_id = i.id AND sb.owner_type = 'own'), 0) AS ownQtyInt,
                 i.avg_cost_int AS avgCostInt
          FROM items i WHERE i.deleted_at IS NULL AND i.is_active = 1`
       )
-      .all() as Array<{ code: string; name: string; ownQtyInt: number; avgCostInt: number }>
+      .all() as Array<{ itemId: number; code: string; name: string; ownQtyInt: number; avgCostInt: number }>
 
     const ledgerRow = sqlite
       .prepare(
@@ -154,13 +157,22 @@ export function getInv2ReportData(sqlite: Database.Database, role: UserRole, kin
 
     let totalStockVal = new Decimal(0)
     const rows = items.map((r) => {
-      const val = fromQtyInt(r.ownQtyInt).mul(fromMoneyInt(r.avgCostInt)).toDecimalPlaces(2)
+      const valueInt = getOwnStockValueInt(
+        sqlite,
+        costMethod,
+        r.itemId,
+        r.ownQtyInt,
+        r.avgCostInt,
+        layerBalances
+      )
+      const val = fromMoneyInt(valueInt)
       totalStockVal = totalStockVal.plus(val)
+      const unitCostInt = r.ownQtyInt !== 0 ? valueInt / (r.ownQtyInt / 1000) : r.avgCostInt
       return {
         code: r.code,
         name: r.name,
         ownQty: fromQtyInt(r.ownQtyInt).toNumber(),
-        avgCostEgp: showCost ? fromMoneyInt(r.avgCostInt).toNumber() : '—',
+        avgCostEgp: showCost ? fromMoneyInt(unitCostInt).toNumber() : '—',
         valueEgp: showCost ? val.toNumber() : '—'
       }
     })
@@ -169,6 +181,7 @@ export function getInv2ReportData(sqlite: Database.Database, role: UserRole, kin
       title: 'تقييم المخزون (ملك المصنع فقط — عهدة العميل مستبعدة) ومطابقته بدفتر الأستاذ',
       note: 'ملاحظة: أمانات العملاء مستبعدة تماماً من التقييم المحاسبي',
       totalValuationEgp: showCost ? totalStockVal.toNumber() : null,
+      costMethod,
       ledger1300BalanceEgp: showCost ? fromMoneyInt(ledgerRow.netInt).toNumber() : null,
       columns: [
         { key: 'code', label: 'الكود' },
@@ -228,9 +241,11 @@ export function getInv2ReportData(sqlite: Database.Database, role: UserRole, kin
   }
 
   if (kind === 'abc_by_value') {
+    const abcMethod = getInventoryCostMethod(sqlite)
+    const abcLayers = abcMethod === 'fifo' ? getLayerBalancesMap(sqlite) : undefined
     const items = sqlite
       .prepare(
-        `SELECT i.code, i.name,
+        `SELECT i.id AS itemId, i.code, i.name,
                 (SELECT COALESCE(SUM(sb.qty_int), 0) FROM stock_balances sb
                   WHERE sb.item_id = i.id AND sb.owner_type = 'own') AS qtyInt,
                 i.avg_cost_int AS avgCostInt
@@ -239,13 +254,15 @@ export function getInv2ReportData(sqlite: Database.Database, role: UserRole, kin
            AND (SELECT COALESCE(SUM(sb.qty_int), 0) FROM stock_balances sb
                  WHERE sb.item_id = i.id AND sb.owner_type = 'own') > 0`
       )
-      .all() as Array<{ code: string; name: string; qtyInt: number; avgCostInt: number }>
+      .all() as Array<{ itemId: number; code: string; name: string; qtyInt: number; avgCostInt: number }>
 
     const valued = items
       .map((i) => ({
         code: i.code,
         name: i.name,
-        val: fromQtyInt(i.qtyInt).mul(fromMoneyInt(i.avgCostInt)).toNumber()
+        val: fromMoneyInt(
+          getOwnStockValueInt(sqlite, abcMethod, i.itemId, i.qtyInt, i.avgCostInt, abcLayers)
+        ).toNumber()
       }))
       .sort((a, b) => b.val - a.val)
 

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { BarChart3, Bell, BookOpen, Boxes, Calculator, ClipboardList, Columns3, DatabaseBackup, Download, Factory, Gauge, KeyRound, Keyboard, LayoutDashboard, LayoutGrid, LogOut, Minus, Monitor, Moon, Printer, Receipt, Scissors, Search, Settings, ShieldCheck, Square, Sun, TrendingUp, UserCheck, Users, X } from 'lucide-react'
+import { BarChart3, Bell, BookOpen, Boxes, Calculator, CalendarRange, ClipboardList, Columns3, DatabaseBackup, Download, Factory, Gauge, History, KeyRound, Keyboard, LayoutDashboard, LayoutGrid, LogOut, Minus, Monitor, Moon, Printer, Receipt, Scissors, Search, Settings, ShieldCheck, ShoppingCart, Square, Sun, TrendingUp, UserCheck, Users, X } from 'lucide-react'
 import type { AppSessionInfo, LicenseStatus } from '@shared/contracts'
 import {
   CommandPalette,
@@ -148,6 +148,8 @@ export function AppShell({ session, license, onLogout, children }: AppShellProps
         label: t('shell.sectionProduction'),
         items: [
           item('/orders', t('nav.orders'), <Icon icon={Factory} size={17} />),
+          item('/sales-orders', t('nav.salesOrders'), <Icon icon={ShoppingCart} size={17} />),
+          item('/machine-schedule', t('nav.machineSchedule'), <Icon icon={CalendarRange} size={17} />),
           item('/silk-screen', t('nav.silkScreen'), <Icon icon={BookOpen} size={17} />),
           item('/dtf', t('nav.dtf'), <Icon icon={Printer} size={17} />),
           item('/lc', t('nav.lc'), <Icon icon={Scissors} size={17} />),
@@ -191,6 +193,9 @@ export function AppShell({ session, license, onLogout, children }: AppShellProps
             : []),
           ...(session.role === 'admin'
             ? [item('/users', t('nav.users'), <Icon icon={ShieldCheck} size={17} />)]
+            : []),
+          ...(session.role === 'admin' || session.role === 'manager'
+            ? [item('/audit-log', t('nav.auditLog'), <Icon icon={History} size={17} />)]
             : []),
           item('/update', t('nav.update'), <Icon icon={Download} size={17} />),
           item('/license', t('nav.license'), <Icon icon={KeyRound} size={17} />)

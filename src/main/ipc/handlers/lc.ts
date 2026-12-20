@@ -1,6 +1,6 @@
 import type { IpcHandlerDef } from '../registry'
 import { command, query } from '../registry'
-import { dialog } from 'electron'
+
 import { z } from 'zod'
 import { AddLcRemnantSchema, CreateLcOrderSchema, CreateLcQuotationSchema, CreateLcSheetSchema, LcPreviewSchema, LcReportKindSchema, LcCommercialPriceSchema, RecordLcMaintenanceSchema, RecordLcShopfloorSchema, TransitionLcOrderSchema, SaveLcCompatibilitySchema } from '@shared/contracts'
 import { canViewCostAndProfit } from '@shared/constants'
@@ -13,6 +13,7 @@ import { calculateLcCommercialPrice, convertLcQuotationToOrder, createLcQuotatio
 import { getLcReportData } from '@main/modules/lc/reports'
 import { exportLcQuotationPdf, exportLcReportToFile } from '@main/services/lcReportsExport'
 import { addLcRemnant, listLcCompatibilityRules, listLcFinishingRates, listLcMachines, listLcMaterials, listLcProcessParams, listLcRemnants, saveLcCompatibilityRule } from '@main/modules/lc/master'
+import { saveDialog } from '@main/services/saveFile'
 
 /** مخطط تحقق لأمر LcGetOrderDetailInput */
 const LcGetOrderDetailInput = z.object({ orderId: z.number().int().positive() })
@@ -304,7 +305,7 @@ export function lcHandlers(): IpcHandlerDef[] {
       handler: async ({ ctx, session, input }) => {
         const parsed = input
         const win = ctx.getMainWindow()
-        const res = await dialog.showSaveDialog(win!, {
+        const res = await saveDialog(ctx, win, {
           title: 'حفظ أمر قص ونقش الفني (PDF A4)',
           defaultPath: `lc-tech-sheet-${parsed.orderId}.pdf`,
           filters: [{ name: 'PDF', extensions: ['pdf'] }]
@@ -362,7 +363,7 @@ export function lcHandlers(): IpcHandlerDef[] {
       handler: async ({ ctx, input }) => {
         const parsed = input
         const win = ctx.getMainWindow()
-        const res = await dialog.showSaveDialog(win!, {
+        const res = await saveDialog(ctx, win, {
           title: 'حفظ عرض سعر القص والنقش (PDF)',
           defaultPath: `lc-quotation-${parsed.quotationId}.pdf`,
           filters: [{ name: 'PDF', extensions: ['pdf'] }]
@@ -386,7 +387,7 @@ export function lcHandlers(): IpcHandlerDef[] {
       handler: async ({ ctx, session, input }) => {
         const parsed = input
         const win = ctx.getMainWindow()
-        const res = await dialog.showSaveDialog(win!, {
+        const res = await saveDialog(ctx, win, {
           title: 'تصدير تقرير القص والنقش',
           defaultPath: `lc-report-${parsed.kind}.${parsed.format === 'word' ? 'docx' : parsed.format}`,
           filters: [

@@ -1,4 +1,3 @@
-import { dialog } from 'electron'
 import { z } from 'zod'
 import { command, query, type IpcHandlerDef } from '../registry'
 import { getSilkMaterialForecast } from '@main/modules/silkscreen/materialForecast'
@@ -17,6 +16,7 @@ import {
   type NetworkConfig
 } from '@main/network/config'
 import { createNetworkClient } from '@main/network/client'
+import { saveDialog } from '@main/services/saveFile'
 
 /** مخطط توقع احتياج السلك سكرين. */
 const SilkMaterialForecastInput = z.object({
@@ -90,7 +90,7 @@ export function briefHandlers(): IpcHandlerDef[] {
         const brief = getDailyBrief(ctx.sqlite, { date: parsed.date })
         const win = ctx.getMainWindow()
         const ext = parsed.format
-        const res = await dialog.showSaveDialog(win ?? undefined!, {
+        const res = await saveDialog(ctx, win, {
           title: 'حفظ الموجز اليومي',
           defaultPath: `daily-brief-${brief.date}.${ext}`,
           filters: [

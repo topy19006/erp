@@ -1,4 +1,3 @@
-import { dialog } from 'electron'
 import { writeFile } from 'fs/promises'
 import { z } from 'zod'
 import type { IpcHandlerDef } from '../registry'
@@ -9,6 +8,7 @@ import { buildDocument, renderDocumentDocx } from '@main/services/documentsExpor
 import { renderDocumentHtml, printDocumentToPdf } from '@main/services/documentPdf'
 import { writeDocumentXlsx } from '@main/services/documentXlsx'
 import { exportDataset } from '@main/services/datasetExport'
+import { saveDialog } from '@main/services/saveFile'
 
 const ExportTableInput = z.object({
   kind: z.enum(['invoices', 'production_orders', 'cost_materials', 'customers', 'cost_sheet']),
@@ -60,7 +60,7 @@ export function exportHandlers(): IpcHandlerDef[] {
       input: ExportTableInput,
       handler: async ({ ctx, session, input }) => {
         const win = ctx.getMainWindow()
-        const res = await dialog.showSaveDialog(win!, {
+        const res = await saveDialog(ctx, win, {
           title: 'تصدير Excel',
           defaultPath: `${FILE_LABELS[input.kind] ?? input.kind}-${new Date()
             .toISOString()
@@ -85,7 +85,7 @@ export function exportHandlers(): IpcHandlerDef[] {
       handler: async ({ ctx, session, input }) => {
         const win = ctx.getMainWindow()
         const ext = input.format === 'word' ? 'docx' : 'pdf'
-        const res = await dialog.showSaveDialog(win!, {
+        const res = await saveDialog(ctx, win, {
           title: input.format === 'word' ? 'تصدير Word' : 'تصدير PDF',
           defaultPath: `${FILE_LABELS[input.kind] ?? input.kind}-${new Date()
             .toISOString()
@@ -127,7 +127,7 @@ export function exportHandlers(): IpcHandlerDef[] {
           pdf: { name: 'PDF', extensions: ['pdf'] },
           xlsx: { name: 'Excel', extensions: ['xlsx'] }
         }
-        const res = await dialog.showSaveDialog(win!, {
+        const res = await saveDialog(ctx, win, {
           title: FORMAT_TITLES[input.format] ?? 'تصدير',
           defaultPath: `${doc.title.replace(/[\\/:*?"<>|]/g, '-')}.${input.format}`,
           filters: [FORMAT_FILTERS[input.format]!]
@@ -173,7 +173,7 @@ export function exportHandlers(): IpcHandlerDef[] {
         }
         const win = ctx.getMainWindow()
         const safeName = input.title.replace(/[\\/:*?"<>|]/g, '-')
-        const res = await dialog.showSaveDialog(win!, {
+        const res = await saveDialog(ctx, win, {
           title: FORMAT_TITLES[input.format] ?? 'تصدير',
           defaultPath: `${safeName}-${new Date().toISOString().slice(0, 10)}.${input.format}`,
           filters: [FORMAT_FILTERS[input.format]!]

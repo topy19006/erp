@@ -9,6 +9,7 @@ import { seedDatabaseIfEmpty } from '@main/db/seed'
 import type { AppSessionInfo } from '@shared/contracts'
 import type { UserRole } from '@shared/constants'
 import { allIpcHandlers } from '@main/ipc/handlers/index'
+import { localHandlers } from '@main/ipc/handlers/local'
 import {
   IPC_ACCESS,
   getChannelAccess,
@@ -24,7 +25,7 @@ import {
 import { rolesForPermission } from '@main/ipc/permissions'
 import { formatZodError } from '@main/ipc/validation'
 
-const TOTAL_CHANNELS = 434
+const TOTAL_CHANNELS = 510
 
 function sessionFor(role: UserRole): AppSessionInfo {
   return {
@@ -76,7 +77,11 @@ describe('مصفوفة الصلاحيات لكل أمر IPC', () => {
     const channels = defs.map((def) => def.channel)
     expect(channels).toHaveLength(TOTAL_CHANNELS)
     expect(new Set(channels).size).toBe(TOTAL_CHANNELS)
-    expect([...channels].sort()).toEqual(Object.keys(IPC_ACCESS).sort())
+    // أوامر الشبكة المحلية (localHandlers) بتتسجل على الجهاز نفسه قبل الدخول،
+    // مش جوه أوامر الشغل — فبتتشال من المقارنة دي (اختبارها في network-multi-user).
+    const localChannels = new Set(localHandlers().map((def) => def.channel))
+    const businessAccess = Object.keys(IPC_ACCESS).filter((channel) => !localChannels.has(channel))
+    expect([...channels].sort()).toEqual(businessAccess.sort())
 
     for (const def of defs) {
       const access = getChannelAccess(def.channel)

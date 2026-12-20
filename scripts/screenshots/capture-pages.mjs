@@ -35,7 +35,8 @@ const H = 1000
 const USER = process.env.ALLAM_USER || 'admin'
 const PASS = process.env.ALLAM_PASS || ''
 
-/** كل صفحة في البرنامج: المسار + الاسم اللي يظهر فوق الصورة في الـPDF. */
+/** كل صفحة في البرنامج: المسار + الاسم اللي يظهر فوق الصورة في الـPDF
+ *  (وبعدهم اختياري: نص التاب اللي يتفتح جوه الصفحة قبل التصوير). */
 const PAGES = [
   ['/login', 'شاشة تسجيل الدخول'],
   ['/', 'لوحة التحكم'],
@@ -48,6 +49,10 @@ const PAGES = [
   ['/costing', 'الخامات والتكلفة'],
   ['/inventory', 'المخزن'],
   ['/accounting', 'الحسابات والفواتير'],
+  ['/accounting', 'الحسابات — دفتر الأستاذ', 'دفتر الأستاذ'],
+  ['/accounting', 'الحسابات — المطابقة البنكية', 'المطابقة البنكية'],
+  ['/accounting', 'الحسابات — التدفقات النقدية', 'التدفقات النقدية'],
+  ['/accounting', 'الحسابات — مراكز التكلفة', 'مراكز التكلفة'],
   ['/expenses', 'المصروفات'],
   ['/hr', 'الموارد البشرية والرواتب'],
   ['/reports', 'التقارير'],
@@ -144,7 +149,12 @@ const main = async () => {
   })
 
   const shots = []
-  for (const [route, label] of PAGES) {
+  const slug = (text) =>
+    text
+      .replace(/[^a-z0-9\u0600-\u06FF]+/gi, '-')
+      .replace(/^-|-$/g, '')
+
+  for (const [route, label, tabText] of PAGES) {
     if (route === '/login') {
       // شاشة الدخول: نصورها قبل تسجيل الدخول
       await ev(`window.api && window.api.logout ? window.api.logout() : null`)
@@ -162,8 +172,16 @@ const main = async () => {
       await ev(`location.hash = '#${route}'`)
       await sleep(1800)
     }
+    if (tabText) {
+      const clicked = await ev(
+        `(() => { const b=[...document.querySelectorAll('[role=tab]')].find(el=>el.textContent.trim()===${JSON.stringify(tabText)}); if(!b) return false; b.click(); return true })()`
+      )
+      if (!clicked) console.warn('التاب مش موجود:', tabText, 'في', route)
+      await sleep(1600)
+    }
     const data = await send('Page.captureScreenshot', { format: 'png', fromSurface: true })
-    const file = path.join(OUT, `${route.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'dashboard'}.png`)
+    const base = route.replace(/[^a-z0-9]+/gi, '-').replace(/^-|-$/g, '') || 'dashboard'
+    const file = path.join(OUT, `${base}${tabText ? `-${slug(tabText)}` : ''}.png`)
     await writeFile(file, Buffer.from(data.data, 'base64'))
     shots.push({ file, label })
     console.log('captured', label)

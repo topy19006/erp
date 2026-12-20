@@ -11,10 +11,31 @@ import {
   readBackupKey
 } from './backupCrypto'
 
-export type BackupTrigger = 'manual' | 'daily' | 'shutdown' | 'pre_migration' | 'pre_restore'
+export type BackupTrigger =
+  | 'manual'
+  | 'daily'
+  | 'scheduled'
+  | 'shutdown'
+  | 'pre_migration'
+  | 'pre_restore'
 
 const MAX_BACKUPS_TO_KEEP = 30
+export const MIN_BACKUPS_TO_KEEP = 1
+export const MAX_BACKUPS_TO_KEEP_LIMIT = 365
 const DEFAULT_ALERT_DAYS = 3
+
+/**
+ * عدد النسخ المحفوظة اللي المستخدم اختاره (افتراضي ٣٠). الأقدم بيتحذف بعد كل نسخة.
+ * القراءة بتتم من نفس جدول الإعدادات عشان الجدول والتنظيف يفضلوا متسقين.
+ */
+export function getBackupRetention(sqlite: Database.Database): number {
+  const raw = Number((readSetting(sqlite, 'backup_retention_count') ?? '').trim())
+  if (!Number.isFinite(raw)) return MAX_BACKUPS_TO_KEEP
+  const rounded = Math.round(raw)
+  if (rounded < MIN_BACKUPS_TO_KEEP) return MIN_BACKUPS_TO_KEEP
+  if (rounded > MAX_BACKUPS_TO_KEEP_LIMIT) return MAX_BACKUPS_TO_KEEP_LIMIT
+  return rounded
+}
 
 export interface BackupOptions {
   /** يشفر النسخة لو الإعداد مفعّل أو لو الطلب ده بيطلب التشفير صريحاً. */
@@ -161,7 +182,7 @@ export async function createDatabaseBackup(
         )
         .run(filePath, triggerType, integrityOk ? 1 : 0, sizeBytes, createdAt)
 
-  pruneOldBackups(sqlite, MAX_BACKUPS_TO_KEEP)
+  pruneOldBackups(sqlite, getBackupRetention(sqlite))
 
   return {
     id: Number(info.lastInsertRowid),

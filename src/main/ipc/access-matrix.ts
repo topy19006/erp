@@ -92,6 +92,10 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'settings:mark-reviewed': { kind: 'roles', roles: ['admin'] },
   'settings:pick-backup-folder': { kind: 'roles', roles: ['admin'] },
   'settings:pick-secondary-backup-folder': { kind: 'roles', roles: ['admin'] },
+  // ربط منظومة الفاتورة الإلكترونية (ETA): بيانات اعتماد نظام، للإدارة بس
+  'eta:get-config': { kind: 'roles', roles: ['admin'] },
+  'eta:save-config': { kind: 'roles', roles: ['admin'] },
+  'eta:test-connection': { kind: 'roles', roles: ['admin'] },
   // حدود الموافقة على الخصم (حل 30): القراءة للإدارة، والتحديد للمالك بس
   'settings:approval-limits': { kind: 'roles', roles: ['admin', 'manager'] },
   'settings:set-approval-limit': { kind: 'roles', roles: ['admin'] },
@@ -204,6 +208,23 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'acc:integrity-check': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
   'acc:controls-report': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
   'acc:export-statements-pdf': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  // التدفقات النقدية ومراكز التكلفة ودفتر الأستاذ
+  'acc:cash-flow': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'acc:general-ledger': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'acc:cost-centers': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'acc:save-cost-center': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'acc:archive-cost-center': { kind: 'roles', roles: ['admin', 'manager'] },
+  'acc:cost-center-report': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'acc:cost-center-lines': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  // المطابقة البنكية
+  'acc:bank-pick-statement': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'acc:bank-import-statement': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'acc:bank-list-reconciliations': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'acc:bank-reconciliation-detail': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'acc:bank-auto-match': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'acc:bank-match-line': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'acc:bank-unmatch-line': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'acc:bank-post-adjustment': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
 
   // المصروفات
   'expenses:list-v2': { kind: 'permission', module: 'expenses', action: 'view' },
@@ -227,6 +248,8 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'reports:department-drilldown': { kind: 'permission', module: 'reports', action: 'view' },
   'reports:export-executive-pack': { kind: 'permission', module: 'reports', action: 'export' },
   'reports:get': { kind: 'permission', module: 'reports', action: 'view' },
+  'reports:waste': { kind: 'permission', module: 'reports', action: 'view' },
+  'reports:export-waste': { kind: 'permission', module: 'reports', action: 'export' },
   'reports:daily-brief': { kind: 'permission', module: 'reports', action: 'view' },
   'reports:daily-brief-preview': { kind: 'permission', module: 'reports', action: 'view' },
   'reports:daily-brief-export': { kind: 'permission', module: 'reports', action: 'export' },
@@ -235,6 +258,7 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'network:save-config': { kind: 'roles', roles: ['admin'] },
   'network:test': { kind: 'roles', roles: ['admin'] },
   'reports:export': { kind: 'permission', module: 'reports', action: 'export' },
+  'production:entry-defaults': { kind: 'permission', module: 'production', action: 'view' },
 
   // المخزون
   'inventory:list-items': { kind: 'permission', module: 'inventory', action: 'view' },
@@ -502,6 +526,36 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'hr:disburse-payroll': { kind: 'permission', module: 'hr', action: 'approve' },
   'hr:reverse-payroll': { kind: 'permission', module: 'hr', action: 'approve' },
   'hr:analytics': { kind: 'permission', module: 'hr', action: 'view' },
+  'hr:list-employee-shifts': { kind: 'permission', module: 'hr', action: 'view' },
+  'hr:save-employee-shift': { kind: 'permission', module: 'hr', action: 'edit' },
+  'hr:delete-employee-shift': { kind: 'permission', module: 'hr', action: 'edit' },
+  'hr:list-holidays': { kind: 'permission', module: 'hr', action: 'view' },
+  'hr:save-holiday': { kind: 'permission', module: 'hr', action: 'edit' },
+  'hr:delete-holiday': { kind: 'permission', module: 'hr', action: 'edit' },
+  'hr:run-leave-accrual': { kind: 'permission', module: 'hr', action: 'approve' },
+  'hr:apply-leave-carryover': { kind: 'permission', module: 'hr', action: 'approve' },
+  'hr:list-leave-ledger': { kind: 'permission', module: 'hr', action: 'view' },
+  'hr:preview-gratuity': { kind: 'permission', module: 'hr', action: 'view' },
+  'hr:save-end-of-service': { kind: 'permission', module: 'hr', action: 'create' },
+  'hr:list-alerts': { kind: 'permission', module: 'hr', action: 'view' },
+  'hr:print-employment-contract': { kind: 'permission', module: 'hr', action: 'export' },
+  'hr:list-devices': { kind: 'permission', module: 'hr', action: 'view' },
+  'hr:save-device': { kind: 'permission', module: 'hr', action: 'edit' },
+  'hr:delete-device': { kind: 'permission', module: 'hr', action: 'delete' },
+  'hr:test-device': { kind: 'permission', module: 'hr', action: 'view' },
+  'hr:sync-device': { kind: 'permission', module: 'hr', action: 'edit' },
+  'hr:import-attendance-file': { kind: 'permission', module: 'hr', action: 'create' },
+  'hr:list-device-users': { kind: 'permission', module: 'hr', action: 'view' },
+  'hr:map-device-user': { kind: 'permission', module: 'hr', action: 'edit' },
+  'hr:auto-map-device-users': { kind: 'permission', module: 'hr', action: 'edit' },
+  'hr:list-punches': { kind: 'permission', module: 'hr', action: 'view' },
+  'hr:propose-attendance': { kind: 'permission', module: 'hr', action: 'view' },
+  'hr:apply-device-attendance': { kind: 'permission', module: 'hr', action: 'approve' },
+  'hr:apply-attendance-proposal': { kind: 'permission', module: 'hr', action: 'approve' },
+  'hr:adms-status': { kind: 'permission', module: 'hr', action: 'view' },
+  'hr:start-adms': { kind: 'permission', module: 'hr', action: 'edit' },
+  'hr:stop-adms': { kind: 'permission', module: 'hr', action: 'edit' },
+  'hr:test-adms-port': { kind: 'permission', module: 'hr', action: 'view' },
 
   // لوحة المعلومات
   'dashboard:get': { kind: 'permission', module: 'reports', action: 'view' },
@@ -523,6 +577,42 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'silk:settlement-summary': { kind: 'permission', module: 'accounting', action: 'view' },
   'silk:record-payment': { kind: 'permission', module: 'accounting', action: 'approve' },
 
+  // إقرار ضريبة القيمة المضافة: شاشة وطباعة للمحاسب والإدارة
+  'tax:vat-return': { kind: 'permission', module: 'accounting', action: 'view' },
+  'tax:export-vat-return': { kind: 'permission', module: 'accounting', action: 'export' },
+
+  // عهدة العملاء: كشف للكل، وتسجيل/صرف/إرجاع لأمين المخزن والإدارة
+  'customers:custody-overview': { kind: 'permission', module: 'customers', action: 'view' },
+  'customers:custody-receipt': { kind: 'roles', roles: ['admin', 'manager', 'storekeeper'] },
+  'customers:custody-issue': { kind: 'roles', roles: ['admin', 'manager', 'storekeeper'] },
+  'customers:custody-return': { kind: 'roles', roles: ['admin', 'manager', 'storekeeper'] },
+
+  // سجل التدقيق المرئي: المدير والمالك فقط
+  'system:audit-view': { kind: 'roles', roles: ['admin', 'manager'] },
+  'system:audit-view-export': { kind: 'roles', roles: ['admin', 'manager'] },
+  // الشبكة: إعداد الجهاز وحالة الاتصال (حل 26) — أوامر محلية بتشتغل قبل الدخول
+  'network:setup-state': { kind: 'public' },
+  'network:setup-save': { kind: 'public' },
+  'network:setup-test': { kind: 'public' },
+  'network:connection-status': { kind: 'public' },
+  'network:retry': { kind: 'public' },
+  'app:relaunch': { kind: 'public' },
+
+  // النسخ الاحتياطي المجدول والتحديث التلقائي
+  'backup:schedule': { kind: 'roles', roles: ['admin', 'manager'] },
+  'backup:save-schedule': { kind: 'roles', roles: ['admin'] },
+  'backup:pick-destination': { kind: 'roles', roles: ['admin'] },
+  'backup:test-destination': { kind: 'roles', roles: ['admin'] },
+  'backup:detect-drive': { kind: 'roles', roles: ['admin'] },
+  'update:state': {
+    kind: 'roles',
+    roles: ['admin', 'manager', 'accountant', 'storekeeper', 'operator']
+  },
+  'update:check': { kind: 'roles', roles: ['admin'] },
+  'update:download': { kind: 'roles', roles: ['admin'] },
+  'update:install': { kind: 'roles', roles: ['admin'] },
+  'update:save-prefs': { kind: 'roles', roles: ['admin'] },
+
 }
 
 /** يعيد مدخل المصفوفة لأمر معيّن، أو يرفض الأمر إن لم يُعرّف له دور. */
@@ -540,3 +630,18 @@ export function rolesForAccess(access: IpcAccess): readonly UserRole[] {
   if (access.kind === 'roles') return access.roles
   return rolesForPermission(access.module, access.action)
 }
+
+// ===== أمر البيع (بيع مباشر) وجدولة الآلات =====
+// أمر البيع مستند تجاري بسعر العرض: نفس صلاحيات عروض الأسعار (بيع وتحرير).
+// الجدولة عرض وتخطيط: القراءة لكل الأدوار، والترتيب اليدوي لكل من يحرّك الأوامر،
+// والمعدلات التقديرية للمدير والمسؤول.
+const SALES_AND_SCHEDULE_ACCESS: Record<string, IpcAccess> = {
+  'sales:list-orders': { kind: 'permission', module: 'production', action: 'view' },
+  'sales:get-order': { kind: 'permission', module: 'production', action: 'view' },
+  'sales:create-from-quote': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'sales:set-status': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'schedule:get': { kind: 'permission', module: 'production', action: 'view' },
+  'schedule:save-plan': { kind: 'roles', roles: ['admin', 'manager', 'accountant', 'operator'] },
+  'schedule:save-config': { kind: 'roles', roles: ['admin', 'manager'] }
+}
+Object.assign(IPC_ACCESS, SALES_AND_SCHEDULE_ACCESS)

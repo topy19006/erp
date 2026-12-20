@@ -148,6 +148,13 @@ export const invoices = sqliteTable(
     status: text('status').notNull(),
     totalAmountInt: integer('total_amount_int').notNull().default(0),
     paidAmountInt: integer('paid_amount_int').notNull().default(0),
+    // خصم/إضافة على مستوى الفاتورة فوق خصم السطور: الخصم يوزّع نسبياً على البنود،
+    // والإضافة (شحن/خدمات) تدخل الوعاء الضريبي وتتحسب إيراداً مستقلاً.
+    discountKind: text('discount_kind').notNull().default('none'), // none | percent | amount
+    discountValueInt: integer('discount_value_int').notNull().default(0),
+    discountAmountInt: integer('discount_amount_int').notNull().default(0),
+    additionAmountInt: integer('addition_amount_int').notNull().default(0),
+    additionNote: text('addition_note').notNull().default(''),
     issuedAt: text('issued_at').notNull(),
     dueDate: text('due_date').notNull()
   },
@@ -212,6 +219,27 @@ export const fabricRolls = sqliteTable(
   (table) => ({
     itemLocIdx: index('idx_fabric_rolls_item_loc').on(table.itemId, table.locationId),
     ownerIdx: index('idx_fabric_rolls_owner').on(table.ownerType, table.ownerCustomerId)
+  })
+)
+
+/** طبقات تكلفة FIFO: كل استلام بيفضل له صف بالكمية المتبقية وسعر وحدته. */
+export const invCostLayers = sqliteTable(
+  'inv_cost_layers',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    itemId: integer('item_id')
+      .notNull()
+      .references(() => items.id),
+    sourceType: text('source_type').notNull().default('purchase_receipt'),
+    sourceMovementId: integer('source_movement_id'),
+    qtyInInt: integer('qty_in_int').notNull(),
+    qtyRemainingInt: integer('qty_remaining_int').notNull(),
+    unitCostInt: integer('unit_cost_int').notNull(),
+    createdAt: text('created_at').notNull()
+  },
+  (table) => ({
+    itemIdx: index('idx_inv_cost_layers_item').on(table.itemId, table.createdAt, table.id),
+    openIdx: index('idx_inv_cost_layers_open').on(table.itemId, table.qtyRemainingInt)
   })
 )
 
@@ -495,6 +523,47 @@ export const invoiceTaxDetails = sqliteTable('invoice_tax_details', {
   vatRatePctInt: integer('vat_rate_pct_int').notNull().default(0)
 })
 
+/**
+ * سطور الفاتورة: نسخة ثابتة (snapshot) وقت الإصدار، مش مرجع حي للصنف.
+ * السعر أو الوصف أو الكود ممكن يتغيّر بعدين، والفاتورة المطبوعة والمرسلة
+ * للمصلحة لازم تفضل بنفس الأرقام اللي اتصدرت بيها.
+ */
+export const invoiceLines = sqliteTable(
+  'invoice_lines',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    invoiceId: integer('invoice_id')
+      .notNull()
+      .references(() => invoices.id),
+    lineNo: integer('line_no').notNull(),
+    itemId: integer('item_id').references(() => items.id),
+    description: text('description').notNull(),
+    /** كود الصنف وقت الإصدار (EGS/GS1 لاحقًا) — يتطبع ويتحفظ زي ما هو. */
+    itemCode: text('item_code').notNull().default(''),
+    unit: text('unit').notNull().default(''),
+    qtyX1000: integer('qty_x1000').notNull().default(0),
+    unitPriceInt: integer('unit_price_int').notNull().default(0),
+    discountInt: integer('discount_int').notNull().default(0),
+    netInt: integer('net_int').notNull().default(0),
+    vatRatePctInt: integer('vat_rate_pct_int').notNull().default(0),
+    vatInt: integer('vat_int').notNull().default(0),
+    totalInt: integer('total_int').notNull().default(0),
+    /** manual | derived | legacy_backfill | department */
+    source: text('source').notNull().default('manual'),
+    createdAt: text('created_at').notNull()
+  },
+  (table) => ({
+    invoiceIdx: index('idx_invoice_lines_invoice').on(table.invoiceId)
+  })
+)
+
+/** إعدادات ربط منظومة الفاتورة الإلكترونية (ETA) — مفتاح/قيمة، والسر مشفّر. */
+export const etaConfig = sqliteTable('eta_config', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+  updatedAt: text('updated_at').notNull()
+})
+
 export const expenses = sqliteTable(
   'expenses',
   {
@@ -678,6 +747,9 @@ export const sewingCuttingLogs = sqliteTable('sewing_cutting_logs', {
     .notNull()
     .references(() => productionOrders.id),
   cutDate: text('cut_date').notNull(),
+  /** الوردية والماكينة على سطر القص. فاضية = غير مسجل. */
+  shiftName: text('shift_name').notNull().default(''),
+  machineName: text('machine_name').notNull().default(''),
   itemId: integer('item_id')
     .notNull()
     .references(() => items.id),
@@ -733,6 +805,9 @@ export const sewingOperationLogs = sqliteTable(
       .references(() => productionOrders.id),
     workDate: text('work_date').notNull(),
     stage: text('stage').notNull(), // cutting | sewing | finishing | ironing | packing
+    /** الوردية والماكينة على سطر الإنتاج. فاضية = غير مسجل. */
+    shiftName: text('shift_name').notNull().default(''),
+    machineName: text('machine_name').notNull().default(''),
     employeeId: integer('employee_id')
       .notNull()
       .references(() => employees.id),
@@ -946,6 +1021,8 @@ export const silkStageLogs = sqliteTable('silk_stage_logs', {
     .references(() => productionOrders.id),
   workDate: text('work_date').notNull(),
   shiftName: text('shift_name').notNull().default('صباحي'),
+  /** الماكينة اللي اشتغل عليها السطر (ساقية/مكبس). فاضية = غير مسجل. */
+  machineName: text('machine_name').notNull().default(''),
   employeeId: integer('employee_id')
     .notNull()
     .references(() => employees.id),
@@ -1183,6 +1260,8 @@ export const dtfSheetLogs = sqliteTable('dtf_sheet_logs', {
     .notNull()
     .references(() => dtfSheets.id),
   workDate: text('work_date').notNull(),
+  /** الوردية على سطر التشغيل (الماكينة = طابعة الورقة). */
+  shiftName: text('shift_name').notNull().default(''),
   employeeId: integer('employee_id')
     .notNull()
     .references(() => employees.id),
@@ -1481,6 +1560,8 @@ export const lcShopfloorLogs = sqliteTable('lc_shopfloor_logs', {
   machineId: integer('machine_id')
     .notNull()
     .references(() => lcMachines.id),
+  /** الوردية على سطر التشغيل (الماكينة متسجّلة أصلاً بـ machine_id). */
+  shiftName: text('shift_name').notNull().default(''),
   operatorName: text('operator_name').notNull().default(''),
   startedAt: text('started_at').notNull().default(''),
   endedAt: text('ended_at').notNull().default(''),
@@ -2077,6 +2158,16 @@ export const accBankStatementLines = sqliteTable('acc_bank_statement_lines', {
   isCleared: integer('is_cleared', { mode: 'boolean' }).notNull().default(false)
 })
 
+// مراكز التكلفة: التعريف هنا، والربط ببنود القيود عبر journal_lines.department
+export const accCostCenters = sqliteTable('acc_cost_centers', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  code: text('code').notNull().unique(),
+  nameAr: text('name_ar').notNull(),
+  isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+  notes: text('notes').notNull().default(''),
+  createdAt: text('created_at').notNull()
+})
+
 export const accBudgets = sqliteTable('acc_budgets', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   fiscalYear: integer('fiscal_year').notNull(),
@@ -2239,6 +2330,137 @@ export const hrPayrollDebts = sqliteTable(
   })
 )
 
+export const hrEmployeeShifts = sqliteTable(
+  'hr_employee_shifts',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    employeeId: integer('employee_id')
+      .notNull()
+      .references(() => employees.id),
+    shiftId: integer('shift_id')
+      .notNull()
+      .references(() => hrShifts.id),
+    effectiveFrom: text('effective_from').notNull().default(''),
+    effectiveTo: text('effective_to').notNull().default(''),
+    weekdays: text('weekdays').notNull().default(''),
+    notes: text('notes').notNull().default(''),
+    createdAt: text('created_at').notNull()
+  },
+  (table) => ({
+    empIdx: index('idx_hr_emp_shifts_emp').on(table.employeeId)
+  })
+)
+
+export const hrHolidays = sqliteTable('hr_holidays', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  holidayDate: text('holiday_date').notNull().unique(),
+  name: text('name').notNull(),
+  createdAt: text('created_at').notNull()
+})
+
+export const hrLeaveLedger = sqliteTable(
+  'hr_leave_ledger',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    employeeId: integer('employee_id')
+      .notNull()
+      .references(() => employees.id),
+    entryType: text('entry_type').notNull(),
+    entryDate: text('entry_date').notNull(),
+    year: integer('year').notNull(),
+    month: integer('month').notNull(),
+    daysX100: integer('days_x100').notNull().default(0),
+    ref: text('ref').notNull().default(''),
+    notes: text('notes').notNull().default(''),
+    createdAt: text('created_at').notNull()
+  },
+  (table) => ({
+    empIdx: index('idx_hr_leave_ledger_emp').on(table.employeeId)
+  })
+)
+
+export const hrEndOfService = sqliteTable('hr_end_of_service', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  employeeId: integer('employee_id')
+    .notNull()
+    .references(() => employees.id),
+  lastWorkDate: text('last_work_date').notNull(),
+  serviceYearsX100: integer('service_years_x100').notNull().default(0),
+  wageInt: integer('wage_int').notNull().default(0),
+  amountInt: integer('amount_int').notNull().default(0),
+  breakdownJson: text('breakdown_json').notNull().default('[]'),
+  notes: text('notes').notNull().default(''),
+  createdBy: integer('created_by'),
+  createdAt: text('created_at').notNull()
+})
+
+export const hrDevices = sqliteTable('hr_devices', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: text('name').notNull(),
+  kind: text('kind').notNull().default('lan'),
+  ip: text('ip').notNull().default(''),
+  port: integer('port').notNull().default(4370),
+  commPassword: text('comm_password').notNull().default(''),
+  serialNo: text('serial_no').notNull().default(''),
+  model: text('model').notNull().default(''),
+  isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+  lastSyncAt: text('last_sync_at'),
+  lastSyncStatus: text('last_sync_status').notNull().default(''),
+  notes: text('notes').notNull().default(''),
+  createdAt: text('created_at').notNull()
+})
+
+export const hrDeviceUsers = sqliteTable(
+  'hr_device_users',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    deviceId: integer('device_id')
+      .notNull()
+      .references(() => hrDevices.id),
+    deviceUserId: text('device_user_id').notNull(),
+    deviceName: text('device_name').notNull().default(''),
+    employeeId: integer('employee_id').references(() => employees.id),
+    lastSeenAt: text('last_seen_at').notNull().default(''),
+    createdAt: text('created_at').notNull()
+  },
+  (table) => ({
+    empIdx: index('idx_hr_device_users_emp').on(table.employeeId)
+  })
+)
+
+export const hrPunches = sqliteTable(
+  'hr_punches',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    deviceId: integer('device_id').references(() => hrDevices.id),
+    deviceSerial: text('device_serial').notNull().default(''),
+    deviceUserId: text('device_user_id').notNull(),
+    employeeId: integer('employee_id').references(() => employees.id),
+    punchAt: text('punch_at').notNull(),
+    punchKind: text('punch_kind').notNull().default('unknown'),
+    source: text('source').notNull().default('lan'),
+    dedupeKey: text('dedupe_key').notNull().unique(),
+    raw: text('raw').notNull().default(''),
+    appliedAttendanceId: integer('applied_attendance_id'),
+    importedAt: text('imported_at').notNull()
+  },
+  (table) => ({
+    empDayIdx: index('idx_hr_punches_emp_day').on(table.employeeId, table.punchAt)
+  })
+)
+
+export const hrDeviceSyncLog = sqliteTable('hr_device_sync_log', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  deviceId: integer('device_id').references(() => hrDevices.id),
+  startedAt: text('started_at').notNull(),
+  finishedAt: text('finished_at'),
+  status: text('status').notNull().default('running'),
+  usersCount: integer('users_count').notNull().default(0),
+  punchesNew: integer('punches_new').notNull().default(0),
+  punchesDup: integer('punches_dup').notNull().default(0),
+  message: text('message').notNull().default('')
+})
+
 export const hrDailyAttendance = sqliteTable(
   'hr_daily_attendance',
   {
@@ -2254,6 +2476,7 @@ export const hrDailyAttendance = sqliteTable(
     // REAL in the bootstrap DDL; stored as a number here.
     overtimeHours: integer('overtime_hours').notNull().default(0),
     deductionAmountInt: integer('deduction_amount_int').notNull().default(0),
+    appliedFromDevice: integer('applied_from_device', { mode: 'boolean' }).notNull().default(false),
     notes: text('notes').notNull().default(''),
     createdAt: text('created_at').notNull()
   },
@@ -2717,5 +2940,101 @@ export const silkQuotationVersions = sqliteTable(
       table.quotationId,
       table.versionNo
     )
+  })
+)
+
+// ===== أمر البيع من عرض السعر (بيع منتج جاهز أو خدمة) =====
+
+/**
+ * أمر بيع: مستند بيع مباشر (منتج جاهز أو خدمة) مش أمر تصنيع.
+ * مالوش أي علاقة بـ production_orders، ومابيعملش أمر تشغيل ومابيحجزش ماكينة.
+ */
+export const salesOrders = sqliteTable(
+  'sales_orders',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    orderNumber: text('order_number').notNull().unique(),
+    customerId: integer('customer_id')
+      .notNull()
+      .references(() => customers.id),
+    orderDate: text('order_date').notNull(),
+    deliveryDate: text('delivery_date').notNull().default(''),
+    status: text('status').notNull().default('draft'), // draft | confirmed | delivered | cancelled
+    /** manual | quote — من عرض سعر ولا اتعمل بإيد المستخدم. */
+    sourceType: text('source_type').notNull().default('manual'),
+    /** silk | dtf | lc — نوع العرض اللي الأمر اتولد منه. */
+    sourceQuoteKind: text('source_quote_kind').notNull().default(''),
+    sourceQuoteId: integer('source_quote_id'),
+    sourceQuoteNumber: text('source_quote_number').notNull().default(''),
+    subtotalInt: integer('subtotal_int').notNull().default(0),
+    discountKind: text('discount_kind').notNull().default('none'), // none | percent | amount
+    discountValueInt: integer('discount_value_int').notNull().default(0),
+    discountAmountInt: integer('discount_amount_int').notNull().default(0),
+    vatInt: integer('vat_int').notNull().default(0),
+    totalInt: integer('total_int').notNull().default(0),
+    notes: text('notes').notNull().default(''),
+    cancelReason: text('cancel_reason').notNull().default(''),
+    createdByUserId: integer('created_by_user_id').references(() => users.id),
+    createdAt: text('created_at').notNull()
+  },
+  (table) => ({
+    customerIdx: index('idx_sales_orders_customer').on(table.customerId),
+    statusDateIdx: index('idx_sales_orders_status_date').on(table.status, table.orderDate)
+  })
+)
+
+export const salesOrderLines = sqliteTable(
+  'sales_order_lines',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    salesOrderId: integer('sales_order_id')
+      .notNull()
+      .references(() => salesOrders.id),
+    lineNo: integer('line_no').notNull(),
+    itemId: integer('item_id').references(() => items.id),
+    description: text('description').notNull(),
+    unit: text('unit').notNull().default(''),
+    qtyX1000: integer('qty_x1000').notNull().default(0),
+    unitPriceInt: integer('unit_price_int').notNull().default(0),
+    discountInt: integer('discount_int').notNull().default(0),
+    netInt: integer('net_int').notNull().default(0),
+    vatRatePctInt: integer('vat_rate_pct_int').notNull().default(0),
+    vatInt: integer('vat_int').notNull().default(0),
+    totalInt: integer('total_int').notNull().default(0),
+    note: text('note').notNull().default('')
+  },
+  (table) => ({
+    orderIdx: index('idx_sales_order_lines_order').on(table.salesOrderId)
+  })
+)
+
+// ===== جدولة الآلات (خط زمني للتخطيط بس — مش وعد ميعاد) =====
+
+/**
+ * ترتيب يدوي بيحفظه المستخدم من شاشة الجدولة: أي أمر على أي ماكينة وبأي ترتيب.
+ * الجدولة كلها بتتحسب من الأوامر + الترتيب ده؛ مفيش أي تعديل على تواريخ التسليم.
+ */
+export const machineScheduleEntries = sqliteTable(
+  'machine_schedule_entries',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    productionOrderId: integer('production_order_id')
+      .notNull()
+      .references(() => productionOrders.id),
+    department: text('department').notNull(),
+    stage: text('stage').notNull(),
+    /** مفتاح الماكينة/القسم (work_center:<id> أو dept:<department>). */
+    laneKey: text('lane_key').notNull(),
+    /** ترتيب المرحلة على الماكينة — الأصغر يبدأ الأول. */
+    seq: integer('seq').notNull().default(0),
+    updatedAt: text('updated_at').notNull(),
+    updatedByUserId: integer('updated_by_user_id').references(() => users.id)
+  },
+  (table) => ({
+    orderStage: uniqueIndex('machine_schedule_entries_order_stage_unique').on(
+      table.productionOrderId,
+      table.stage
+    ),
+    laneIdx: index('idx_machine_schedule_lane').on(table.laneKey, table.seq)
   })
 )

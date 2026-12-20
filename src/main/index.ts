@@ -1,7 +1,7 @@
 import { app, BrowserWindow, dialog, ipcMain, session } from 'electron'
 import log from 'electron-log'
 import { join } from 'path'
-import { mkdirSync } from 'fs'
+import { existsSync, mkdirSync, readFileSync } from 'fs'
 // Inline `is.dev` to avoid @electron-toolkit/utils being bundled inline
 // (which causes "Cannot read isPackaged of undefined" when ELECTRON_RUN_AS_NODE is set)
 const is = { dev: !app.isPackaged }
@@ -18,10 +18,16 @@ import {
   shouldRunDailyBackup
 } from './services/backup'
 import { runIntegrityCheck, shouldRunScheduledIntegrityCheck } from './modules/system/service'
-import { registerIpcHandlers } from './ipc/handlers'
-import { readNetworkConfig, type NetworkConfig } from './network/config'
+import { registerClientIpcHandlers, registerIpcHandlers, registerNetworkLocalHandlers } from './ipc/handlers'
+import type { HandlerContext } from './ipc/types'
+import { networkConfigPath, readNetworkConfig, type NetworkConfig } from './network/config'
+import { startBackupScheduler, type BackupSchedulerHandle } from './services/backupSchedule'
+import { initAutoUpdate, disposeAutoUpdate } from './services/autoUpdate'
 import { startNetworkServer, type NetworkServerHandle } from './network/server'
-import { createNetworkClient } from './network/client'
+import { createNetworkConnection, type NetworkConnection } from './network/connection'
+import { materializeRemoteFile, withLocalFilePath } from './network/files'
+import { configureMachineIdentity, warmMachineFingerprint } from './services/machineFingerprint'
+import { defaultTrialStorages, openTrialState } from './services/trialGuard'
 import { allIpcHandlers } from './ipc/handlers/index'
 
 // Rotating local log file (5 MB max per file)
@@ -41,6 +47,8 @@ let currentSession: AppSessionInfo | null = null
 let isQuitting = false
 let networkServer: NetworkServerHandle | null = null
 let networkConfig: NetworkConfig | null = null
+let networkConnection: NetworkConnection | null = null
+let backupScheduler: BackupSchedulerHandle | null = null
 
 function createMainWindow(): BrowserWindow {
   const win = new BrowserWindow({
@@ -85,6 +93,36 @@ function createMainWindow(): BrowserWindow {
   return win
 }
 
+/**
+ * هل الجهاز ده عليه ترخيص أو تجربة اتكتبت بالبصمة القديمة (قطعة واحدة)؟
+ * لو أيوه، بنتبنّى البصمة القديمة كهوية الجهاز عشان ملف الترخيص وبيانات
+ * التجربة يفضلوا صالحين بعد التحديث بدل ما يتقفلوا كأنهم تلاعب.
+ */
+function hasLegacyIdentity(
+  legacyFingerprint: string,
+  licensePath: string,
+  userDataDir: string
+): boolean {
+  try {
+    if (existsSync(licensePath)) {
+      const parsed = JSON.parse(readFileSync(licensePath, 'utf8')) as {
+        payload?: { machineFingerprint?: string }
+      }
+      if (parsed?.payload?.machineFingerprint === legacyFingerprint) return true
+    }
+  } catch {
+    // ملف ترخيص تالف — مش دليل على نسخة قديمة
+  }
+  try {
+    return defaultTrialStorages(userDataDir).some((storage) => {
+      const raw = storage.read()
+      return raw ? openTrialState(raw, legacyFingerprint) !== null : false
+    })
+  } catch {
+    return false
+  }
+}
+
 app.setAppUserModelId(APP_ID)
 
 app.on('second-instance', () => {
@@ -125,24 +163,94 @@ app.whenReady().then(async () => {
     const dbPath = join(dataDir, 'allam.db')
     const licensePath = join(userDataDir, 'license.lic')
 
-    // وضع الشبكة (حل 29): محلي افتراضياً — نفس السلوك القديم بالحرف.
+    // هوية الجهاز: بصمة مركّبة (لوحة + هارد + ماك) بتتثبت في machine-id.json عشان
+    // تغيير قطعة واحدة ما يقفلش الترخيص على العميل. الأجهزة اللي اشتغلت بنسخة
+    // قديمة (بصمة قطعة واحدة) بتتبنّى بصمتها القديمة بدل ما تتقفل بعد التحديث.
+    configureMachineIdentity({
+      anchorPath: join(userDataDir, 'machine-id.json'),
+      legacyProbe: (legacyFingerprint) =>
+        hasLegacyIdentity(legacyFingerprint, licensePath, userDataDir)
+    })
+    // قراءة السيريالات في الخلفية — أول طلب ترخيص بيوصل بعد فتح النافذة
+    warmMachineFingerprint()
+
+    // أزرار النافذة (شريط العنوان المخصص) — لازم تتسجل في كل الأوضاع،
+    // حتى شاشة الإعداد الأولى وقبل تسجيل الدخول.
+    ipcMain.on('window:minimize', () => mainWindow?.minimize())
+    ipcMain.on('window:maximize', () => {
+      if (!mainWindow) return
+      if (mainWindow.isMaximized()) mainWindow.unmaximize()
+      else mainWindow.maximize()
+    })
+    ipcMain.on('window:close', () => mainWindow?.close())
+
+    // وضع الشبكة (حل 26): محلي افتراضياً — نفس السلوك القديم بالحرف.
     networkConfig = readNetworkConfig(userDataDir)
+
+    /**
+     * سياق الأوامر المحلية: إعداد الشبكة وحالة الاتصال بتتنفذ على الجهاز نفسه
+     * قبل وجود قاعدة بيانات (أول تشغيل) وقبل تسجيل الدخول (جهاز عميل).
+     * الأوامر دي مش بتلمس sqlite خالص.
+     */
+    const localContext = (connection: NetworkConnection | null): HandlerContext => ({
+      sqlite: null as unknown as Database.Database,
+      dbPath: '',
+      backupDir: defaultBackupDir,
+      licensePath: '',
+      getMainWindow: () => mainWindow,
+      getSession: () => currentSession,
+      setSession: (s) => {
+        currentSession = s
+      },
+      userDataDir,
+      networkStats: () => networkServer?.stats() ?? null,
+      networkConnection: connection
+        ? {
+            retryNow: () => connection.retryNow(),
+            status: () => connection.status()
+          }
+        : undefined
+    })
+
+    // أول تشغيل: مفيش network.json. البرنامج بيسأل: الجهاز ده رئيسي ولا عميل؟
+    if (!existsSync(networkConfigPath(userDataDir))) {
+      registerNetworkLocalHandlers(localContext(null))
+      mainWindow = createMainWindow()
+      log.info(`${APP_NAME} v${APP_VERSION} first run: waiting for network setup`)
+      return
+    }
 
     if (networkConfig.mode === 'client') {
       // جهاز تاني: مفيش قاعدة بيانات محلية. كل أمر بيتنفذ على الجهاز الرئيسي.
       if (!networkConfig.serverUrl || !networkConfig.token) {
-        throw new Error(
-          'وضع الجهاز البعيد محتاج عنوان الجهاز الرئيسي وسر الاتصال في network.json'
-        )
+        // إعداد ناقص: نرجّع شاشة الإعداد بدل ما البرنامج يقفل.
+        log.warn('Client mode without server address/token: opening setup screen')
+        registerNetworkLocalHandlers(localContext(null))
+        mainWindow = createMainWindow()
+        return
       }
-      const client = createNetworkClient({
+      const connection = createNetworkConnection({
         serverUrl: networkConfig.serverUrl,
-        token: networkConfig.token
+        token: networkConfig.token,
+        onStatus: (status) => {
+          mainWindow?.webContents.send('network:connection-status', status)
+        }
       })
-      registerIpcHandlers(null, {
-        call: (channel, input) => client.call(channel, input)
+      networkConnection = connection
+      registerClientIpcHandlers(localContext(connection), {
+        call: async (channel, input) => {
+          const outcome = await connection.call(channel, input)
+          if (!outcome.file) return outcome.result
+          // الأمر كتب ملف على الجهاز الرئيسي (تصدير/طباعة): المستخدم بيحفظه
+          // على جهازه هو، وبنرجع له مساره.
+          const saved = await materializeRemoteFile(() => mainWindow, outcome.file)
+          if (saved.canceled) return { canceled: true }
+          if (saved.printed || !saved.filePath) return { canceled: false }
+          return withLocalFilePath(outcome.result, saved.filePath)
+        }
       })
       mainWindow = createMainWindow()
+      connection.start()
       log.info(`${APP_NAME} v${APP_VERSION} started as client → ${networkConfig.serverUrl}`)
       return
     }
@@ -174,15 +282,7 @@ app.whenReady().then(async () => {
       }
     }
 
-    ipcMain.on('window:minimize', () => mainWindow?.minimize())
-    ipcMain.on('window:maximize', () => {
-      if (!mainWindow) return
-      if (mainWindow.isMaximized()) mainWindow.unmaximize()
-      else mainWindow.maximize()
-    })
-    ipcMain.on('window:close', () => mainWindow?.close())
-
-    registerIpcHandlers({
+    const serverCtx: HandlerContext = {
       sqlite,
       dbPath,
       backupDir: defaultBackupDir,
@@ -194,7 +294,10 @@ app.whenReady().then(async () => {
       },
       userDataDir,
       networkStats: () => networkServer?.stats() ?? null
-    })
+    }
+    registerIpcHandlers(serverCtx)
+    // أوامر إعداد الشبكة وحالة الاتصال بتتنفذ محلياً في كل الأوضاع.
+    registerNetworkLocalHandlers(serverCtx)
 
     if (networkConfig.mode === 'server') {
       if (!networkConfig.token) {
@@ -215,6 +318,25 @@ app.whenReady().then(async () => {
     }
 
     mainWindow = createMainWindow()
+
+    // النسخ الاحتياطي المجدول: فحص أول بعد الإقلاع وبعدها كل دقيقة (الميعاد نفسه من الإعدادات).
+    backupScheduler = startBackupScheduler({
+      sqlite,
+      defaultBackupDir: activeBackupDir,
+      onRun: (entry) => {
+        log.info(`Scheduled backup created: ${entry.filePath} (integrity=${entry.integrityOk})`)
+      },
+      onError: (error) => log.error('Scheduled backup failed:', error)
+    })
+
+    // التحديث التلقائي: فحص أول بعد ٤٥ ثانية وبعدها كل ٦ ساعات (بيتقفل من الإعدادات).
+    initAutoUpdate({
+      getWindow: () => mainWindow,
+      sqlite,
+      currentVersion: APP_VERSION,
+      logger: (message) => log.info(`[updater] ${message}`)
+    })
+
     log.info(`${APP_NAME} v${APP_VERSION} started. DB: ${dbPath}`)
   } catch (err) {
     log.error('Startup failed:', err)
@@ -231,6 +353,10 @@ app.on('before-quit', async (event) => {
   isQuitting = true
   event.preventDefault()
   try {
+    networkConnection?.stop()
+    backupScheduler?.stop()
+    backupScheduler = null
+    disposeAutoUpdate()
     if (networkServer) await networkServer.close()
     const dir = getBackupDirectory(activeSqlite, activeBackupDir)
     await createDatabaseBackup(activeSqlite, dir, 'shutdown')

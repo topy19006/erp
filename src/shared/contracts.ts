@@ -286,9 +286,19 @@ export const TransitionSewingOrderSchema = z.object({
   reason: z.string().max(300).default('')
 })
 
+/** افتراضات تسجيل الإنتاج: آخر ماكينة للعامل في نفس القسم + وردية الوقت الحالي. */
+export const ProductionEntryDefaultsSchema = z.object({
+  department: z.enum(DEPARTMENTS),
+  employeeId: z.number().int().positive().nullable().optional(),
+  at: z.string().max(40).optional()
+})
+
 export const RecordCuttingLogSchema = z.object({
   productionOrderId: z.number().int().positive(),
   cutDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  /** الوردية والماكينة على سطر القص — فاضية = غير مسجل (الوردية بتتحسب من الوقت). */
+  shiftName: z.string().max(30).optional(),
+  machineName: z.string().max(60).optional(),
   itemId: z.number().int().positive(),
   rollId: z.number().int().positive().nullable().optional(),
   ownerType: z.enum(OWNER_TYPES),
@@ -303,6 +313,9 @@ export const RecordStageEntrySchema = z.object({
   productionOrderId: z.number().int().positive(),
   workDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   stage: z.enum(SEWING_STAGES),
+  /** الوردية والماكينة على سطر الإنتاج — فاضية = غير مسجل (الوردية بتتحسب من الوقت). */
+  shiftName: z.string().max(30).optional(),
+  machineName: z.string().max(60).optional(),
   employeeId: z.number().int().positive(),
   operationId: z.number().int().positive().nullable().optional(),
   bundleCode: z.string().max(60).default(''),
@@ -486,16 +499,43 @@ export const CreateDtfOrderSchema = z.object({
   costing: DtfCostingInputSchema
 })
 
-export const CreateInvoiceSchema = z.object({
-  /** يُترك فارغًا ليولّد النظام رقمًا متسلسلًا INV-YYYY-NNNN. */
-  invoiceNumber: z.string().trim().max(50).optional(),
-  customerId: z.number().int().positive(),
-  productionOrderId: z.number().int().positive().optional(),
-  /** قيمة البيع قبل ضريبة القيمة المضافة. */
-  totalAmount: z.number().positive(),
-  vatRate: z.number().min(0).max(100).default(0),
-  dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+export const InvoiceLineInputSchema = z.object({
+  description: z.string().trim().min(1).max(200),
+  itemId: z.number().int().positive().optional(),
+  /** كود الصنف وقت الإصدار (EGS/GS1 لاحقًا) — يُحفظ كما هو. */
+  itemCode: z.string().trim().max(60).default(''),
+  unit: z.string().trim().max(20).default(''),
+  quantity: z.number().positive(),
+  unitPrice: z.number().min(0),
+  /** خصم بمبلغ ثابت على السطر كله (مش نسبة). */
+  discount: z.number().min(0).default(0),
+  /** نسبة الضريبة للسطر؛ لو مش محددة بياخد نسبة الفاتورة. */
+  vatRate: z.number().min(0).max(100).optional()
 })
+
+export const CreateInvoiceSchema = z
+  .object({
+    /** يُترك فارغًا ليولّد النظام رقمًا متسلسلًا INV-YYYY-NNNN. */
+    invoiceNumber: z.string().trim().max(50).optional(),
+    customerId: z.number().int().positive(),
+    productionOrderId: z.number().int().positive().optional(),
+    /** قيمة البيع قبل ضريبة القيمة المضافة. تُحسب من السطور لو موجودة. */
+    totalAmount: z.number().positive().optional(),
+    vatRate: z.number().min(0).max(100).default(0),
+    dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    /** سطور الفاتورة: لو موجودة بتتحسب الإجماليات منها وتتخزن كنسخة ثابتة. */
+    lines: z.array(InvoiceLineInputSchema).min(1).max(200).optional(),
+    /** خصم على مستوى الفاتورة يوزّع نسبياً على السطور قبل الضريبة. */
+    discountKind: z.enum(['none', 'percent', 'amount']).optional(),
+    discountValue: z.number().min(0).max(1_000_000_000).optional(),
+    /** إضافة (شحن/خدمات) تدخل الوعاء الضريبي وتتحسب إيراداً مستقلاً. */
+    additionAmount: z.number().min(0).max(1_000_000_000).optional(),
+    additionNote: z.string().trim().max(200).optional()
+  })
+  .refine((value) => (value.lines && value.lines.length > 0) || typeof value.totalAmount === 'number', {
+    message: 'الفاتورة محتاجة سطور أو إجمالي',
+    path: ['totalAmount']
+  })
 
 export const RecordInvoicePaymentSchema = z.object({
   invoiceId: z.number().int().positive(),
@@ -507,7 +547,9 @@ export const ManualJournalLineSchema = z
   .object({
     accountCode: z.string().min(2).max(24),
     debit: z.number().min(0).default(0),
-    credit: z.number().min(0).default(0)
+    credit: z.number().min(0).default(0),
+    /** مركز التكلفة (department) المرتبط ببند القيد — اختياري. */
+    department: z.string().trim().max(60).nullish()
   })
   .refine((line) => (line.debit > 0) !== (line.credit > 0), {
     message: 'يجب أن يحتوي سطر القيد على مدين أو دائن فقط'
@@ -549,7 +591,132 @@ export const SaveEmployeeSchema = z.object({
   shiftId: z.number().int().positive().nullable().optional(),
   fixedAllowance: z.number().min(0).optional(),
   annualLeaveBalance: z.number().int().min(0).optional(),
-  notes: z.string().optional()
+  notes: z.string().optional(),
+  jobTitle: z.string().max(120).optional(),
+  contractNumber: z.string().max(60).optional(),
+  contractType: z.enum(['permanent', 'fixed', 'temporary']).optional(),
+  contractStart: z.string().max(10).optional(),
+  contractEnd: z.string().max(10).optional(),
+  probationDays: z.number().int().min(0).max(365).optional(),
+  residencyExpiry: z.string().max(10).optional(),
+  insuranceExpiry: z.string().max(10).optional(),
+  leaveAccrualStart: z.string().max(10).optional()
+})
+
+/** ربط موظف بوردية: موظف واحد يقدر يكون له أكتر من وردية في اليوم. */
+export const SaveEmployeeShiftSchema = z.object({
+  id: z.number().int().positive().optional(),
+  employeeId: z.number().int().positive(),
+  shiftId: z.number().int().positive(),
+  effectiveFrom: z.string().max(10).optional(),
+  effectiveTo: z.string().max(10).optional(),
+  weekdays: z.array(z.number().int().min(0).max(6)).optional(),
+  notes: z.string().max(300).optional()
+})
+
+export const DeleteEmployeeShiftSchema = z.object({ id: z.number().int().positive() })
+
+export const SaveHolidaySchema = z.object({
+  id: z.number().int().positive().optional(),
+  holidayDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  name: z.string().min(1).max(120)
+})
+
+export const DeleteHolidaySchema = z.object({ id: z.number().int().positive() })
+
+export const LeaveAccrualSchema = z.object({
+  throughMonth: z.string().regex(/^\d{4}-\d{2}$/)
+})
+
+export const LeaveCarryoverSchema = z.object({
+  year: z.number().int().min(2000).max(2200)
+})
+
+export const LeaveLedgerQuerySchema = z.object({
+  employeeId: z.number().int().positive().optional()
+})
+
+export const GratuityPreviewSchema = z.object({
+  employeeId: z.number().int().positive(),
+  lastWorkDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+})
+
+export const SaveEndOfServiceSchema = z.object({
+  employeeId: z.number().int().positive(),
+  lastWorkDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  notes: z.string().max(300).optional()
+})
+
+export const PrintEmploymentContractSchema = z.object({
+  employeeId: z.number().int().positive()
+})
+
+// ---------------------------------------------------------------------------
+// أجهزة البصمة: ربط مباشر، ملف من فلاشة، واستقبال تلقائي.
+// ---------------------------------------------------------------------------
+export const SaveHrDeviceSchema = z.object({
+  id: z.number().int().positive().optional(),
+  name: z.string().min(1).max(120),
+  kind: z.enum(['lan', 'file', 'adms']),
+  ip: z.string().max(64).optional(),
+  port: z.number().int().min(1).max(65535).optional(),
+  commPassword: z.string().max(64).optional(),
+  serialNo: z.string().max(64).optional(),
+  model: z.string().max(120).optional(),
+  isActive: z.boolean().optional(),
+  notes: z.string().max(300).optional()
+})
+
+export const HrDeviceIdSchema = z.object({ id: z.number().int().positive() })
+
+export const HrDeviceSyncSchema = z.object({
+  id: z.number().int().positive(),
+  fromDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  toDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+})
+
+export const HrImportAttendanceFileSchema = z.object({
+  deviceId: z.number().int().positive().nullable().optional()
+})
+
+export const HrDeviceUserQuerySchema = z.object({
+  deviceId: z.number().int().positive().optional()
+})
+
+export const HrMapDeviceUserSchema = z.object({
+  id: z.number().int().positive(),
+  employeeId: z.number().int().positive().nullable()
+})
+
+export const HrAutoMapSchema = z.object({
+  deviceId: z.number().int().positive().optional()
+})
+
+export const HrPunchQuerySchema = z.object({
+  employeeId: z.number().int().positive().optional(),
+  from: z.string().max(19).optional(),
+  to: z.string().max(19).optional(),
+  limit: z.number().int().min(1).max(1000).optional()
+})
+
+export const HrProposeSchema = z.object({
+  month: z.string().regex(/^\d{4}-\d{2}$/),
+  employeeId: z.number().int().positive().optional()
+})
+
+export const HrApplyAttendanceSchema = z.object({
+  employeeId: z.number().int().positive(),
+  workDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  overwriteManual: z.boolean().optional()
+})
+
+export const HrApplyProposalSchema = z.object({
+  month: z.string().regex(/^\d{4}-\d{2}$/),
+  employeeId: z.number().int().positive().optional()
+})
+
+export const HrAdmsPortSchema = z.object({
+  port: z.number().int().min(1).max(65535).optional()
 })
 
 export const GeneratePayrollSchema = z.object({
@@ -600,6 +767,15 @@ export interface EmployeeDto {
   fixedAllowanceInt?: number | null
   annualLeaveBalance?: number
   notes?: string
+  jobTitle?: string
+  contractNumber?: string
+  contractType?: 'permanent' | 'fixed' | 'temporary'
+  contractStart?: string
+  contractEnd?: string
+  probationDays?: number
+  residencyExpiry?: string
+  insuranceExpiry?: string
+  leaveAccrualStart?: string
   createdAt: string
 }
 
@@ -619,6 +795,8 @@ export interface PayrollRunDto {
   employeeInsuranceInt?: number | null
   employerInsuranceInt?: number | null
   incomeTaxInt?: number | null
+  earlyLeaveDeductionInt?: number | null
+  overtimeHoursX100?: number
   netPayInt: number | null
   disbursedAmountInt?: number | null
   disbursedAt?: string | null
@@ -636,6 +814,25 @@ export interface AccountDto {
   balanceInt: number
 }
 
+export interface InvoiceLineDto {
+  id: number
+  invoiceId: number
+  lineNo: number
+  itemId: number | null
+  description: string
+  itemCode: string
+  unit: string
+  qtyX1000: number
+  unitPriceInt: number
+  discountInt: number
+  netInt: number
+  vatRatePctInt: number
+  vatInt: number
+  totalInt: number
+  /** manual | derived | legacy_backfill | department */
+  source: string
+}
+
 export interface InvoiceDto {
   id: number
   invoiceNumber: string
@@ -646,11 +843,17 @@ export interface InvoiceDto {
   subtotalAmountInt: number
   vatAmountInt: number
   vatRatePctInt: number
+  discountKind: 'none' | 'percent' | 'amount'
+  discountValueInt: number
+  discountAmountInt: number
+  additionAmountInt: number
+  additionNote: string
   totalAmountInt: number
   paidAmountInt: number
   remainingInt: number
   issuedAt: string
   dueDate: string
+  lines: InvoiceLineDto[]
 }
 
 export interface CreditNoteDto {
@@ -919,6 +1122,62 @@ export interface AppSettingDto {
   min: string | null
   max: string | null
   isExample: boolean
+}
+
+/** بيئات منظومة الفاتورة الإلكترونية المصرية (ETA). */
+export const EtaEnvironmentSchema = z.enum(['preprod', 'production'])
+
+export const EtaAddressSchema = z.object({
+  governate: z.string().trim().max(80).default(''),
+  regionCity: z.string().trim().max(80).default(''),
+  street: z.string().trim().max(200).default(''),
+  buildingNumber: z.string().trim().max(40).default(''),
+  postalCode: z.string().trim().max(20).default(''),
+  floor: z.string().trim().max(20).default(''),
+  room: z.string().trim().max(20).default(''),
+  landmark: z.string().trim().max(120).default(''),
+  additionalInformation: z.string().trim().max(200).default('')
+})
+
+/**
+ * إعدادات الربط. `clientSecret` هنا **مدخل فقط** (يُشفّر قبل التخزين)،
+ * واللي بيرجع للواجهة هو `EtaConfigDto` من غير أي سر.
+ */
+export const EtaConfigInputSchema = z.object({
+  environment: EtaEnvironmentSchema.default('preprod'),
+  clientId: z.string().trim().max(200).default(''),
+  clientSecret: z.string().max(500).optional(),
+  rin: z.string().trim().max(20).default(''),
+  activityCode: z.string().trim().max(10).default(''),
+  branchId: z.string().trim().max(10).default('0'),
+  companyName: z.string().trim().max(200).default(''),
+  address: EtaAddressSchema.optional()
+})
+
+export interface EtaConfigDto {
+  environment: 'preprod' | 'production'
+  clientId: string
+  /** موجود ولا لأ — السر نفسه مايترجعش أبدًا للواجهة. */
+  hasClientSecret: boolean
+  rin: string
+  activityCode: string
+  branchId: string
+  companyName: string
+  address: z.infer<typeof EtaAddressSchema>
+  /** الإعدادات كافية للمحاولة؟ */
+  configured: boolean
+}
+
+export interface EtaConnectionTestDto {
+  ok: boolean
+  environment: 'preprod' | 'production'
+  identityUrl: string
+  apiUrl: string
+  tokenExpiresIn: number | null
+  documentTypes: number | null
+  invoiceVersion: string | null
+  /** رسالة عربية للواجهة، سواء نجح الاتصال أو فشل. */
+  message: string
 }
 
 export interface BackupLogDto {
@@ -1273,6 +1532,8 @@ export interface HrDailyAttendanceDto {
   checkIn: string
   checkOut: string
   lateMinutes: number
+  earlyLeaveMinutes: number
+  shiftId: number | null
   overtimeHours: number
   deductionAmountInt: number | null
   notes: string
@@ -1288,6 +1549,7 @@ export interface HrMonthlyAttendanceSummaryDto {
   absentDays: number
   leaveDays: number
   totalLateMinutes: number
+  totalEarlyLeaveMinutes: number
   totalOvertimeHours: number
   totalDeductionsInt: number | null
   advanceAmountInt: number | null
@@ -1821,6 +2083,8 @@ export const RecordSilkStageLogSchema = z.object({
   productionOrderId: z.number().int().positive(),
   workDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   shiftName: z.string().max(30).default('صباحي'),
+  /** الماكينة (ساقية/مكبس) — فاضية = غير مسجل. */
+  machineName: z.string().max(60).optional(),
   employeeId: z.number().int().positive(),
   goodQty: z.number().int().min(0),
   defectQty: z.number().int().min(0).default(0),
@@ -2235,6 +2499,8 @@ export const CreateDtfSheetSchema = z.object({
 export const RecordDtfSheetLogSchema = z.object({
   sheetId: z.number().int().positive(),
   workDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  /** وردية سطر التشغيل — فاضية = بتتحسب من وقت التسجيل. */
+  shiftName: z.string().max(30).optional(),
   employeeId: z.number().int().positive(),
   startTime: z.string().max(10).default(''),
   endTime: z.string().max(10).default(''),
@@ -2539,6 +2805,8 @@ export const CreateLcSheetSchema = z.object({
 
 export const RecordLcShopfloorSchema = z.object({
   sheetId: z.number().int().positive(),
+  /** وردية سطر التشغيل — فاضية = بتتحسب من وقت التسجيل. */
+  shiftName: z.string().max(30).optional(),
   productionOrderId: z.number().int().positive().nullable().optional(),
   operatorName: z.string().min(1).max(120),
   startedAt: z.string().optional(),
@@ -3011,6 +3279,9 @@ export interface IpcApi {
   listAccounts: () => Promise<AccountDto[]>
   listInvoices: () => Promise<InvoiceDto[]>
   createAndIssueInvoice: (input: z.infer<typeof CreateInvoiceSchema>) => Promise<InvoiceDto>
+  getEtaConfig: () => Promise<EtaConfigDto>
+  saveEtaConfig: (input: z.infer<typeof EtaConfigInputSchema>) => Promise<EtaConfigDto>
+  testEtaConnection: () => Promise<EtaConnectionTestDto>
   recordInvoicePayment: (input: z.infer<typeof RecordInvoicePaymentSchema>) => Promise<InvoiceDto>
   reverseInvoice: (invoiceId: number) => Promise<InvoiceDto>
   listCreditNotes: () => Promise<CreditNoteDto[]>
@@ -3075,6 +3346,18 @@ export interface IpcApi {
   }) => Promise<{ ok: boolean; version?: string; error?: string }>
   getReport: (req: ReportRequest) => Promise<ReportResult>
   exportReport: (req: ExportReportRequest) => Promise<ExportResult>
+  /** تقرير الهالك الموحّد لكل ماكينة ووردية (بند 8). */
+  getWasteReport: (
+    input: import('@shared/wasteReport').WasteReportInput
+  ) => Promise<import('@shared/wasteReport').WasteReportResult>
+  /** الماكينة والوردية المقترحين لشاشة تسجيل الإنتاج. */
+  getProductionEntryDefaults: (
+    input: z.infer<typeof ProductionEntryDefaultsSchema>
+  ) => Promise<import('@main/modules/production/shiftDefaults').EntryDefaults>
+  exportWasteReport: (
+    input: import('@shared/wasteReport').WasteReportInput,
+    format: 'excel' | 'pdf'
+  ) => Promise<ExportResult>
   getLicenseStatus: () => Promise<LicenseStatus>
   activateLicense: (licenseJson: string) => Promise<LicenseStatus>
   activateLicenseCode: (code: string) => Promise<LicenseActivationResult>
@@ -3159,6 +3442,52 @@ export interface IpcApi {
   getMonthEndCloseChecklist: (periodId: number) => Promise<ReturnType<typeof import('@main/modules/accounting/accClosing').getMonthEndCloseChecklist>>
   lockPeriodWithChecklist: (periodId: number) => Promise<void>
   runYearEndClose: (yearCode: number) => Promise<ReturnType<typeof import('@main/modules/accounting/accClosing').runYearEndClose>>
+  getCashFlowStatement: (fromDate: string, toDate: string) => Promise<ReturnType<typeof import('@main/modules/accounting/cashFlow').getCashFlowStatement>>
+  getGeneralLedger: (
+    fromDate: string,
+    toDate: string,
+    opts?: { accountCode?: string; department?: string }
+  ) => Promise<ReturnType<typeof import('@main/modules/accounting/accStatements').getGeneralLedger>>
+  listCostCenters: () => Promise<ReturnType<typeof import('@main/modules/accounting/costCenters').listCostCenters>>
+  saveCostCenter: (input: {
+    id?: number
+    code: string
+    name: string
+    isActive?: boolean
+    notes?: string
+  }) => Promise<{ id: number }>
+  archiveCostCenter: (id: number) => Promise<{ archived: boolean; deleted: boolean }>
+  getCostCenterReport: (fromDate: string, toDate: string) => Promise<ReturnType<typeof import('@main/modules/accounting/costCenters').getCostCenterReport>>
+  getCostCenterLines: (code: string, fromDate: string, toDate: string) => Promise<ReturnType<typeof import('@main/modules/accounting/costCenters').getCostCenterLines>>
+  pickBankStatementFile: () => Promise<{
+    filePath: string
+    fileName: string
+    rows: Array<{ txDate: string; description: string; reference: string; amountEgp: number }>
+    skipped: Array<{ line: number; reason: string }>
+  } | null>
+  importBankStatement: (input: {
+    bankAccountCode: string
+    periodFrom: string
+    periodTo: string
+    statementOpeningEgp: number
+    statementClosingEgp: number
+    fileName?: string
+    rows: Array<{ txDate: string; description: string; reference: string; amountEgp: number }>
+  }) => Promise<{ reconciliationId: number; matched: number; remaining: number }>
+  listBankReconciliations: () => Promise<ReturnType<typeof import('@main/modules/accounting/bankReconciliation').listReconciliations>>
+  getBankReconciliationDetail: (reconciliationId: number) => Promise<{
+    summary: ReturnType<typeof import('@main/modules/accounting/bankReconciliation').getReconciliationSummary>
+    lines: ReturnType<typeof import('@main/modules/accounting/bankReconciliation').listReconciliationLines>
+    candidates: ReturnType<typeof import('@main/modules/accounting/bankReconciliation').listBookCandidates>
+  }>
+  autoMatchBankReconciliation: (reconciliationId: number) => Promise<{ matched: number; remaining: number }>
+  matchBankStatementLine: (lineId: number, journalEntryId: number) => Promise<void>
+  unmatchBankStatementLine: (lineId: number) => Promise<void>
+  postBankReconciliationAdjustment: (input: {
+    lineId: number
+    accountCode: string
+    description: string
+  }) => Promise<{ entryId: number; entryNumber: string }>
   getFullTrialBalance: (fromDate: string, toDate: string) => Promise<ReturnType<typeof import('@main/modules/accounting/accStatements').getFullTrialBalance>>
   getIncomeStatement: (fromDate: string, toDate: string, opts?: { department?: string; includeElimination?: boolean }) => Promise<ReturnType<typeof import('@main/modules/accounting/accStatements').getIncomeStatement>>
   getBalanceSheet: (asOfDate: string) => Promise<ReturnType<typeof import('@main/modules/accounting/accStatements').getBalanceSheet>>
@@ -3195,6 +3524,41 @@ export interface IpcApi {
   disbursePayrollRun: (input: Parameters<typeof import('@main/modules/hr/hrV2').disbursePayrollRun>[3]) => Promise<{ disbursedCount: number; totalDisbursedInt: number }>
   reversePayrollRun: (month: string, reason: string) => Promise<void>
   getHrAnalytics: (month: string) => Promise<ReturnType<typeof import('@main/modules/hr/hrV2').getHrAnalytics>>
+  listEmployeeShifts: (employeeId?: number) => Promise<ReturnType<typeof import('@main/modules/hr/shifts').listEmployeeShifts>>
+  saveEmployeeShift: (input: Parameters<typeof import('@main/modules/hr/shifts').saveEmployeeShift>[2]) => Promise<ReturnType<typeof import('@main/modules/hr/shifts').saveEmployeeShift>>
+  deleteEmployeeShift: (id: number) => Promise<void>
+  listHrHolidays: () => Promise<ReturnType<typeof import('@main/modules/hr/holidays').listHolidays>>
+  saveHrHoliday: (input: Parameters<typeof import('@main/modules/hr/holidays').saveHoliday>[2]) => Promise<ReturnType<typeof import('@main/modules/hr/holidays').saveHoliday>>
+  deleteHrHoliday: (id: number) => Promise<void>
+  runHrLeaveAccrual: (throughMonth: string) => Promise<ReturnType<typeof import('@main/modules/hr/leave').runLeaveAccrual>>
+  applyHrLeaveCarryover: (year: number) => Promise<ReturnType<typeof import('@main/modules/hr/leave').applyYearEndCarryover>>
+  listHrLeaveLedger: (employeeId?: number) => Promise<ReturnType<typeof import('@main/modules/hr/leave').listLeaveLedger>>
+  previewHrGratuity: (input: { employeeId: number; lastWorkDate: string }) => Promise<ReturnType<typeof import('@main/modules/hr/gratuityService').previewGratuity>>
+  saveHrEndOfService: (input: { employeeId: number; lastWorkDate: string; notes?: string }) => Promise<ReturnType<typeof import('@main/modules/hr/gratuityService').saveEndOfService>>
+  listHrAlerts: () => Promise<ReturnType<typeof import('@main/modules/hr/hrAlerts').listHrAlerts>>
+  printEmploymentContract: (employeeId: number) => Promise<{ canceled: boolean; filePath?: string }>
+  listHrDevices: () => Promise<ReturnType<typeof import('@main/modules/hr/devices/store').listDevices>>
+  saveHrDevice: (input: Parameters<typeof import('@main/modules/hr/devices/store').saveDevice>[2]) => Promise<ReturnType<typeof import('@main/modules/hr/devices/store').saveDevice>>
+  deleteHrDevice: (id: number) => Promise<void>
+  testHrDevice: (id: number) => Promise<{ ok: boolean; message: string }>
+  syncHrDevice: (input: { id: number; fromDate: string; toDate: string }) => Promise<Awaited<ReturnType<typeof import('@main/modules/hr/devices/sync').syncDevice>>>
+  importHrAttendanceFile: (input: { deviceId?: number | null }) => Promise<
+    | { canceled: true }
+    | ({ canceled: false; filePath: string } & Awaited<
+        ReturnType<typeof import('@main/modules/hr/devices/sync').importAttendanceFromPath>
+      >)
+  >
+  listHrDeviceUsers: (deviceId?: number) => Promise<ReturnType<typeof import('@main/modules/hr/devices/store').listDeviceUsers>>
+  mapHrDeviceUser: (input: { id: number; employeeId: number | null }) => Promise<void>
+  autoMapHrDeviceUsers: (deviceId?: number) => Promise<{ mapped: number }>
+  listHrPunches: (filter?: { employeeId?: number; from?: string; to?: string; limit?: number }) => Promise<ReturnType<typeof import('@main/modules/hr/devices/store').listPunches>>
+  proposeHrAttendance: (input: { month: string; employeeId?: number }) => Promise<ReturnType<typeof import('@main/modules/hr/devices/apply').proposeAttendance>>
+  applyHrDeviceAttendance: (input: { employeeId: number; workDate: string; overwriteManual?: boolean }) => Promise<{ lateMinutes: number; earlyLeaveMinutes: number }>
+  applyHrAttendanceProposal: (input: { month: string; employeeId?: number }) => Promise<ReturnType<typeof import('@main/modules/hr/devices/apply').applyProposal>>
+  getHrAdmsStatus: () => Promise<ReturnType<typeof import('@main/modules/hr/devices/admsServer').getAdmsState>>
+  startHrAdms: (port?: number) => Promise<Awaited<ReturnType<typeof import('@main/modules/hr/devices/admsServer').startAdmsServer>>>
+  stopHrAdms: () => Promise<void>
+  testHrAdmsPort: (port: number) => Promise<{ ok: boolean; message: string }>
   updateUser: (input: { id: number; fullName: string; role: UserRole }) => Promise<UserDto>
   resetUserPassword: (userId: number, newPassword: string) => Promise<void>
   unlockUserAccount: (userId: number) => Promise<void>
@@ -3340,6 +3704,82 @@ export interface IpcApi {
       | 'issue_voucher',
     id: number
   ) => Promise<{ title: string; html: string }>
+  getVatReturn: (input: { fromDate: string; toDate: string }) => Promise<{
+    fromDate: string
+    toDate: string
+    vatRatePct: number
+    legalReference: string
+    preparedAt: string
+    company: {
+      name: string
+      taxId: string
+      commercialReg: string
+      activity: string
+      address: string
+      phone: string
+    }
+    months: Array<{
+      month: string
+      monthLabel: string
+      salesBaseInt: number
+      salesVatInt: number
+      purchasesBaseInt: number
+      purchasesVatInt: number
+      outputVatInt: number
+      inputVatInt: number
+      netVatInt: number
+    }>
+    totals: {
+      salesBaseInt: number
+      salesVatInt: number
+      purchasesBaseInt: number
+      purchasesVatInt: number
+      outputVatInt: number
+      inputVatInt: number
+      netVatInt: number
+    }
+  }>
+  exportVatReturn: (input: {
+    fromDate: string
+    toDate: string
+    format: 'pdf' | 'xlsx'
+  }) => Promise<{ canceled: boolean; filePath?: string }>
+  // عهدة العملاء
+  getCustodyOverview: (
+    partyId: number
+  ) => Promise<import('@main/modules/customers/custody').CustodyOverviewDto>
+  recordCustodyReceipt: (
+    input: import('@main/modules/customers/custody').CustodyReceiptInput
+  ) => Promise<StockMovementDto>
+  issueCustodyToOrder: (
+    input: import('@main/modules/customers/custody').CustodyIssueInput
+  ) => Promise<StockMovementDto>
+  returnCustody: (
+    input: import('@main/modules/customers/custody').CustodyReturnInput
+  ) => Promise<StockMovementDto>
+  // سجل التدقيق المرئي
+  getAuditView: (
+    filters?: import('@main/modules/system/auditView').AuditViewFilters
+  ) => Promise<import('@main/modules/system/auditView').AuditViewResultDto>
+  exportAuditView: (
+    filters?: import('@main/modules/system/auditView').AuditViewFilters
+  ) => Promise<{ canceled: boolean; filePath?: string; rows?: number }>
+  // ——— الشبكة: إعداد الجهاز وحالة الاتصال (حل 26) ———
+  getNetworkSetupState: () => Promise<import('@main/network/setup').NetworkSetupState>
+  saveNetworkSetup: (
+    input: import('@main/network/setup').NetworkSetupInput
+  ) => Promise<import('@main/network/setup').NetworkSetupResult>
+  testNetworkSetup: (input: {
+    serverUrl: string
+    token: string
+  }) => Promise<{ ok: boolean; version?: string; error?: string }>
+  getNetworkConnectionStatus: () => Promise<import('@main/network/connection').ConnectionStatus | null>
+  retryNetworkConnection: () => Promise<import('@main/network/connection').ConnectionStatus | null>
+  relaunchApp: () => Promise<{ ok: boolean }>
+  /** اشتراك في تغيّر حالة الاتصال بالجهاز الرئيسي (وضع العميل). بيرجع إلغاء الاشتراك. */
+  onNetworkStatus: (
+    listener: (status: import('@main/network/connection').ConnectionStatus | null) => void
+  ) => () => void
 }
 
 export const ORDER_STATUS_LIST = ORDER_STATUSES
@@ -3503,3 +3943,181 @@ export const PriceHistoryFilterSchema = z.object({
 })
 
 export const QuotationIdOnlySchema = z.object({ quotationId: z.number().int().positive() })
+
+// ===== أمر البيع من عرض السعر + جدولة الآلات =====
+
+export const SalesQuoteKindSchema = z.enum(['silk', 'dtf', 'lc'])
+export const SalesOrderStatusSchema = z.enum(['draft', 'confirmed', 'delivered', 'cancelled'])
+
+/** عرض سعر ← أمر بيع بضغطة: نفس السطور والأسعار والخصم. */
+export const CreateSalesOrderFromQuoteSchema = z.object({
+  quoteKind: SalesQuoteKindSchema,
+  quotationId: z.number().int().positive(),
+  deliveryDate: z.string().max(10).optional(),
+  notes: z.string().max(2000).optional(),
+  discountKind: z.enum(['none', 'percent', 'amount']).optional(),
+  discountValueEgp: z.number().min(0).optional()
+})
+
+export const SalesOrderIdSchema = z.object({ salesOrderId: z.number().int().positive() })
+
+export const SetSalesOrderStatusSchema = z.object({
+  salesOrderId: z.number().int().positive(),
+  status: SalesOrderStatusSchema,
+  reason: z.string().max(500).optional()
+})
+
+export const ScheduleQuerySchema = z.object({
+  department: z.string().max(40).optional()
+})
+
+export const SaveSchedulePlanSchema = z.object({
+  entries: z
+    .array(
+      z.object({
+        productionOrderId: z.number().int().positive(),
+        stage: z.string().min(1).max(40),
+        laneKey: z.string().min(1).max(80),
+        seq: z.number().int().min(0).max(10000)
+      })
+    )
+    .min(1)
+    .max(500)
+})
+
+export const SaveScheduleConfigSchema = z.object({
+  workdayStartHour: z.number().min(0).max(23).optional(),
+  workdayMinutes: z.number().min(60).max(1440).optional(),
+  queueAlertMinutes: z.number().min(0).max(10080).optional(),
+  piecesPerHour: z.record(z.number().min(0).max(100000)).optional(),
+  setupMinutes: z.record(z.number().min(0).max(10000)).optional()
+})
+
+export interface IpcApi {
+  listSalesOrders: () => Promise<import('@main/modules/sales/orders').SalesOrderDto[]>
+  getSalesOrder: (salesOrderId: number) => Promise<import('@main/modules/sales/orders').SalesOrderDto>
+  createSalesOrderFromQuote: (
+    input: z.infer<typeof CreateSalesOrderFromQuoteSchema>
+  ) => Promise<import('@main/modules/sales/orders').SalesOrderDto>
+  setSalesOrderStatus: (
+    input: z.infer<typeof SetSalesOrderStatusSchema>
+  ) => Promise<import('@main/modules/sales/orders').SalesOrderDto>
+  getMachineSchedule: (
+    input?: z.infer<typeof ScheduleQuerySchema>
+  ) => Promise<import('@main/modules/scheduling/gantt').MachineScheduleDto>
+  saveSchedulePlan: (
+    input: z.infer<typeof SaveSchedulePlanSchema>
+  ) => Promise<{ saved: number }>
+  saveScheduleConfig: (
+    input: z.infer<typeof SaveScheduleConfigSchema>
+  ) => Promise<import('@shared/machineSchedule').ScheduleConfig>
+}
+
+/* ==========================================================================
+ * النسخ الاحتياطي المجدول والتحديث التلقائي
+ * كل الأنواع والقنوات الجديدة بتتضاف هنا في آخر الملف عشان ما نغيّرش ترتيب الموجود.
+ * ========================================================================== */
+
+/** مكان النسخة الاحتياطية: مجلد على الجهاز، مجلد شبكة، أو مجلد Google Drive مربوط. */
+export const BACKUP_DESTINATION_KINDS = ['local', 'network', 'google_drive'] as const
+export type BackupDestinationKind = (typeof BACKUP_DESTINATION_KINDS)[number]
+
+/** تكرار النسخة التلقائية. */
+export const BACKUP_FREQUENCIES = ['hourly', 'daily', 'weekly'] as const
+export type BackupFrequency = (typeof BACKUP_FREQUENCIES)[number]
+
+export const BackupScheduleInputSchema = z.object({
+  enabled: z.boolean(),
+  frequency: z.enum(BACKUP_FREQUENCIES),
+  /** HH:MM بتوقيت الجهاز — بيستخدم مع daily و weekly. */
+  timeOfDay: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  /** 0 = الأحد … 6 = السبت (مع weekly). */
+  weekday: z.number().int().min(0).max(6),
+  /** عدد النسخ المحفوظة؛ الأقدم بيتحذف تلقائياً. نفس حدود الإعداد في البذرة (5–365). */
+  retentionCount: z.number().int().min(5).max(365),
+  destinationKind: z.enum(BACKUP_DESTINATION_KINDS),
+  destinationFolder: z.string().max(500)
+})
+export type BackupScheduleInput = z.infer<typeof BackupScheduleInputSchema>
+
+export interface BackupScheduleDto {
+  enabled: boolean
+  frequency: BackupFrequency
+  timeOfDay: string
+  weekday: number
+  retentionCount: number
+  destinationKind: BackupDestinationKind
+  destinationFolder: string
+  /** ميعاد النسخة الجاية (ISO) — null لو الجدول مقفول. */
+  nextRunAt: string | null
+  lastBackupAt: string | null
+  backupCount: number
+  /** المجلد موجود والكتابة فيه شغالة دلوقتي. */
+  destinationReady: boolean
+}
+
+export interface BackupDestinationTestDto {
+  ok: boolean
+  folder: string
+  writable: boolean
+  freeBytes: number | null
+  totalBytes: number | null
+  /** رسالة عربية جاهزة للعرض، أو null لو المسار سليم. */
+  error: string | null
+}
+
+export const BackupDestinationPickSchema = z.object({
+  kind: z.enum(BACKUP_DESTINATION_KINDS)
+})
+
+/** حالات التحديث التلقائي كما تظهر في الواجهة. */
+export const UPDATE_STATUSES = [
+  'idle',
+  'checking',
+  'available',
+  'downloading',
+  'downloaded',
+  'up-to-date',
+  'error',
+  'unsupported'
+] as const
+export type UpdateStatus = (typeof UPDATE_STATUSES)[number]
+
+export interface UpdateStateDto {
+  status: UpdateStatus
+  currentVersion: string
+  availableVersion: string | null
+  releaseNotes: string | null
+  progressPct: number | null
+  error: string | null
+  lastCheckedAt: string | null
+  /** الملف المتنزّل اتأكد sha512 بتاعه قبل التركيب. */
+  hashVerified: boolean
+  /** سبب التعطيل لو status = unsupported (نسخة portable أو تشغيل من الكود). */
+  unsupportedReason: string | null
+  autoCheck: boolean
+  skippedVersion: string | null
+}
+
+export const UpdatePrefsSchema = z.object({
+  autoCheck: z.boolean().optional(),
+  skippedVersion: z.string().max(40).nullable().optional()
+})
+export type UpdatePrefsInput = z.infer<typeof UpdatePrefsSchema>
+
+/**
+ * قنوات الواجهة الجديدة (دمج الواجهة مع IpcApi الأصلية).
+ * النسخ الاحتياطي المجدول + التحديث التلقائي.
+ */
+export interface IpcApi {
+  getBackupSchedule: () => Promise<BackupScheduleDto>
+  saveBackupSchedule: (input: BackupScheduleInput) => Promise<BackupScheduleDto>
+  pickBackupDestination: (kind: BackupDestinationKind) => Promise<BackupScheduleDto | null>
+  testBackupDestination: (folder?: string) => Promise<BackupDestinationTestDto>
+  detectGoogleDriveFolders: () => Promise<string[]>
+  getUpdateState: () => Promise<UpdateStateDto>
+  checkForUpdates: () => Promise<UpdateStateDto>
+  downloadUpdate: () => Promise<UpdateStateDto>
+  installUpdate: () => Promise<UpdateStateDto>
+  saveUpdatePrefs: (input: UpdatePrefsInput) => Promise<UpdateStateDto>
+}

@@ -6,7 +6,7 @@
   "main": "./out/main/index.js",
   "scripts": {
     "dev": "electron-vite dev",
-    "build": "electron-vite build",
+    "build": "electron-vite build && node scripts/obfuscate-license.cjs",
     "preview": "electron-vite preview",
     "typecheck": "tsc --noEmit",
     "lint": "eslint src tests scripts",
@@ -16,7 +16,9 @@
     "sign-license": "tsx scripts/sign-license.ts",
     "db:generate": "drizzle-kit generate",
     "rebuild:electron": "electron-rebuild -f -w better-sqlite3",
-    "pack:win": "npm run rebuild:electron && npm run build && electron-builder --win --x64 --config.npmRebuild=false"
+    "pack:win": "npm run rebuild:electron && npm run build && electron-builder --win --x64 --config.npmRebuild=false",
+    "eta:smoke": "tsx scripts/eta-preprod-smoke.ts",
+    "verify:hardening": "node scripts/verify-hardening.cjs"
   },
   "dependencies": {
     "@fontsource/cairo": "^5.1.0",
@@ -34,6 +36,7 @@
     "drizzle-zod": "^0.5.1",
     "echarts": "^5.5.1",
     "electron-log": "^5.2.4",
+    "electron-updater": "^6.8.11",
     "exceljs": "^4.4.0",
     "fuse.js": "^7.5.0",
     "i18next": "^23.16.8",
@@ -46,10 +49,12 @@
     "react-router-dom": "^6.28.0",
     "sharp": "^0.35.6",
     "zod": "^3.23.8",
-    "zustand": "^5.0.1"
+    "zustand": "^5.0.1",
+    "zkteco-js": "^1.7.2"
   },
   "devDependencies": {
     "@electron-toolkit/utils": "^3.0.0",
+    "@electron/fuses": "^1.8.0",
     "@types/better-sqlite3": "^7.6.11",
     "@types/node": "^22.9.0",
     "@types/react": "^18.3.12",
@@ -63,6 +68,7 @@
     "electron-builder": "^25.1.8",
     "electron-vite": "^2.3.0",
     "eslint": "^9.14.0",
+    "javascript-obfuscator": "^4.1.1",
     "postcss": "^8.4.49",
     "prettier": "^3.3.3",
     "tailwindcss": "^3.4.15",

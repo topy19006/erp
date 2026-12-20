@@ -26,6 +26,14 @@ import {
 } from '@shared/money'
 import { writeAuditLog } from '@main/services/audit'
 import { postSystemJournalEntry } from '@main/modules/accounting/service'
+import {
+  addCostLayer,
+  consumeCostLayers,
+  getInventoryCostMethod,
+  getLayerBalancesMap,
+  getLayerUnitCostInt,
+  type InventoryCostMethod
+} from './costLayers'
 
 /**
  * Pure weighted-average unit cost calculation using Decimal (ROUND_HALF_UP).
@@ -58,6 +66,33 @@ export function computeMixedOrderMaterialCostInt(
   return lines
     .filter((l) => l.source === 'own')
     .reduce((sum, l) => sum + l.costInt, 0)
+}
+
+/**
+ * تكلفة الوحدة اللي المرتجع بيتقيّم بيها: نفس تكلفة آخر صرف لنفس أمر التشغيل
+ * لو موجودة (المرتجع بيرجع بالتكلفة اللي خرج بيها)، وإلا تكلفة الطبقات الحالية،
+ * وإلا المتوسط المرجح.
+ */
+function resolveReturnUnitCostInt(
+  sqlite: Database.Database,
+  costMethod: InventoryCostMethod,
+  itemId: number,
+  avgCostInt: number,
+  productionOrderId: number | null
+): number {
+  const lastIssue = productionOrderId
+    ? (sqlite
+        .prepare(
+          `SELECT unit_cost_int AS unitCostInt FROM stock_movements
+           WHERE item_id = ? AND production_order_id = ? AND movement_type = 'issue_to_order'
+             AND unit_cost_int > 0
+           ORDER BY created_at DESC, id DESC LIMIT 1`
+        )
+        .get(itemId, productionOrderId) as { unitCostInt: number } | undefined)
+    : undefined
+  if (lastIssue) return lastIssue.unitCostInt
+  if (costMethod === 'fifo') return getLayerUnitCostInt(sqlite, itemId, avgCostInt)
+  return avgCostInt
 }
 
 function getSetting(sqlite: Database.Database, key: string, fallback: string): string {
@@ -439,10 +474,24 @@ export function listStockBalances(
     qtyInt: number
   }>
 
+  // FIFO: قيمة الرصيد بسعر الطبقات المتبقية (متوسط الطبقات للوحدة)، مش المتوسط المختلط
+  const costMethod = getInventoryCostMethod(sqlite)
+  const layerBalances = costMethod === 'fifo' ? getLayerBalancesMap(sqlite) : null
+  const unitCostFor = (itemId: number, avgCostInt: number): number => {
+    if (!layerBalances) return avgCostInt
+    const bal = layerBalances.get(itemId)
+    if (!bal || bal.qtyInt <= 0) return avgCostInt
+    return new Decimal(bal.valueInt)
+      .div(fromQtyInt(bal.qtyInt))
+      .toDecimalPlaces(0, Decimal.ROUND_HALF_UP)
+      .toNumber()
+  }
+
   return rows
     .filter((r) => !allowedCodes || allowedCodes.includes(r.locationCode))
     .map((r) => {
       const isOwn = r.ownerType === 'own'
+      const unitCostInt = unitCostFor(r.itemId, r.itemAvgCostInt)
       return {
         id: r.id,
         itemId: r.itemId,
@@ -459,8 +508,8 @@ export function listStockBalances(
         ownerCustomerId: r.ownerCustomerId,
         ownerCustomerName: r.ownerCustomerName,
         qtyInt: r.qtyInt,
-        avgCostInt: showCost && isOwn ? r.itemAvgCostInt : null,
-        valueInt: showCost && isOwn ? multiplyQtyByMoney(r.qtyInt, r.itemAvgCostInt) : null,
+        avgCostInt: showCost && isOwn ? unitCostInt : null,
+        valueInt: showCost && isOwn ? multiplyQtyByMoney(r.qtyInt, unitCostInt) : null,
         isLowStock: isOwn && r.itemOwnQtyInt <= r.minQtyInt
       }
     })
@@ -628,11 +677,14 @@ export function executeInventoryOperation(
       `INSERT INTO stock_movements (
         item_id, order_id, production_order_id, location_id, to_location_id,
         owner_type, owner_customer_id, roll_id, movement_type, qty_int,
-        unit_cost_int, delivery_note_no, reason, department, created_by_user_id, created_at
-      ) VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        unit_cost_int, total_cost_int, delivery_note_no, reason, department,
+        created_by_user_id, created_at
+      ) VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
 
+    const costMethod = getInventoryCostMethod(sqlite)
     let movementUnitCostInt = ownerType === 'own' ? item.avgCostInt : 0
+    let movementTotalCostInt = 0
     let activeRollId = input.rollId ?? null
     let toLocationId: number | null = null
     let nextAvgCostInt = item.avgCostInt
@@ -647,6 +699,16 @@ export function executeInventoryOperation(
         unitCostInt
       )
       sqlite.prepare(`UPDATE items SET avg_cost_int = ? WHERE id = ?`).run(nextAvgCostInt, item.id)
+      // FIFO: التوريد بيفتح طبقة بسعره هو، مش بسعر مختلط
+      if (costMethod === 'fifo') {
+        addCostLayer(sqlite, {
+          itemId: item.id,
+          qtyInt,
+          unitCostInt,
+          sourceType: 'purchase_receipt',
+          createdAt: nowIso
+        })
+      }
 
       const curLocQty = getBalanceQtyInt(sqlite, item.id, loc.id, 'own', null)
       upsertBalance(sqlite, {
@@ -681,6 +743,7 @@ export function executeInventoryOperation(
       }
 
       const totalValInt = multiplyQtyByMoney(qtyInt, unitCostInt)
+      movementTotalCostInt = totalValInt
       if (totalValInt > 0) {
         const creditAcc =
           input.paymentMethod === 'cash'
@@ -844,6 +907,7 @@ export function executeInventoryOperation(
           'transfer',
           qtyInt,
           movementUnitCostInt,
+          movementTotalCostInt,
           '',
           'تحويل تلقائي عند الصرف المباشر',
           deptLoc.department,
@@ -876,7 +940,16 @@ export function executeInventoryOperation(
       }
 
       if (ownerType === 'own') {
-        const totalValInt = multiplyQtyByMoney(qtyInt, item.avgCostInt)
+        const consumed =
+          costMethod === 'fifo'
+            ? consumeCostLayers(sqlite, item.id, qtyInt, item.avgCostInt)
+            : {
+                totalCostInt: multiplyQtyByMoney(qtyInt, item.avgCostInt),
+                unitCostInt: item.avgCostInt
+              }
+        movementUnitCostInt = consumed.unitCostInt
+        movementTotalCostInt = consumed.totalCostInt
+        const totalValInt = consumed.totalCostInt
         if (totalValInt > 0) {
           postSystemJournalEntry(sqlite, {
             journalType: 'system',
@@ -914,7 +987,25 @@ export function executeInventoryOperation(
       }
 
       if (ownerType === 'own') {
-        const totalValInt = multiplyQtyByMoney(qtyInt, item.avgCostInt)
+        const returnUnitCostInt = resolveReturnUnitCostInt(
+          sqlite,
+          costMethod,
+          item.id,
+          item.avgCostInt,
+          input.productionOrderId ?? null
+        )
+        movementUnitCostInt = returnUnitCostInt
+        const totalValInt = multiplyQtyByMoney(qtyInt, returnUnitCostInt)
+        movementTotalCostInt = totalValInt
+        if (costMethod === 'fifo') {
+          addCostLayer(sqlite, {
+            itemId: item.id,
+            qtyInt,
+            unitCostInt: returnUnitCostInt,
+            sourceType: 'return_from_order',
+            createdAt: nowIso
+          })
+        }
         if (totalValInt > 0) {
           postSystemJournalEntry(sqlite, {
             journalType: 'system',
@@ -975,7 +1066,16 @@ export function executeInventoryOperation(
       }
 
       if (ownerType === 'own') {
-        const totalValInt = multiplyQtyByMoney(qtyInt, item.avgCostInt)
+        const consumed =
+          costMethod === 'fifo'
+            ? consumeCostLayers(sqlite, item.id, qtyInt, item.avgCostInt)
+            : {
+                totalCostInt: multiplyQtyByMoney(qtyInt, item.avgCostInt),
+                unitCostInt: item.avgCostInt
+              }
+        movementUnitCostInt = consumed.unitCostInt
+        movementTotalCostInt = consumed.totalCostInt
+        const totalValInt = consumed.totalCostInt
         if (totalValInt > 0) {
           postSystemJournalEntry(sqlite, {
             journalType: 'system',
@@ -1005,7 +1105,27 @@ export function executeInventoryOperation(
       })
 
       if (ownerType === 'own' && deltaInt !== 0) {
-        const absValInt = multiplyQtyByMoney(Math.abs(deltaInt), item.avgCostInt)
+        let adjUnitCostInt = item.avgCostInt
+        let absValInt = multiplyQtyByMoney(Math.abs(deltaInt), item.avgCostInt)
+        if (costMethod === 'fifo') {
+          if (deltaInt > 0) {
+            adjUnitCostInt = getLayerUnitCostInt(sqlite, item.id, item.avgCostInt)
+            addCostLayer(sqlite, {
+              itemId: item.id,
+              qtyInt: deltaInt,
+              unitCostInt: adjUnitCostInt,
+              sourceType: 'adjustment',
+              createdAt: nowIso
+            })
+            absValInt = multiplyQtyByMoney(deltaInt, adjUnitCostInt)
+          } else {
+            const consumed = consumeCostLayers(sqlite, item.id, Math.abs(deltaInt), item.avgCostInt)
+            adjUnitCostInt = consumed.unitCostInt
+            absValInt = consumed.totalCostInt
+          }
+        }
+        movementUnitCostInt = adjUnitCostInt
+        movementTotalCostInt = absValInt
         if (absValInt > 0) {
           postSystemJournalEntry(sqlite, {
             journalType: 'system',
@@ -1040,6 +1160,7 @@ export function executeInventoryOperation(
       op,
       qtyInt,
       movementUnitCostInt,
+      movementTotalCostInt,
       input.deliveryNoteNo,
       input.reason,
       loc.department,
@@ -1061,7 +1182,9 @@ export function executeInventoryOperation(
         ownerCustomerId,
         qtyInt,
         nextOwnTotal,
-        nextAvgCostInt
+        nextAvgCostInt,
+        costMethod,
+        movementTotalCostInt
       }
     })
 

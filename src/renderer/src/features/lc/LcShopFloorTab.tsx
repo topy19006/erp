@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { ShiftInput, useEntryDefaults } from '@renderer/components/shared/MachineShiftFields'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { AlertTriangle, Check, Wrench, Sliders } from 'lucide-react'
@@ -22,6 +23,7 @@ export function LcShopFloorTab() {
   const [selectedOrderId, setSelectedOrderId] = useState<number>(0)
   const [sheetId, setSheetId] = useState<number>(0)
   const [operatorName, setOperatorName] = useState('')
+  const [shiftName, setShiftName] = useState('')
   const [actualMinutes, setActualMinutes] = useState('15')
   const [finishingMinutes, setFinishingMinutes] = useState('5')
   const [goodPieces, setGoodPieces] = useState('10')
@@ -37,6 +39,14 @@ export function LcShopFloorTab() {
   const [maintMachineId, setMaintMachineId] = useRememberedId('lc.maint.machineId', machinesQ.data ?? [])
   const [maintType, setMaintType] = useState<'tube_replacement' | 'lens_cleaning' | 'blade_change' | 'general'>('lens_cleaning')
   const [maintCost, setMaintCost] = useState('0')
+
+  // وردية افتراضية من وقت التسجيل.
+  const entryDefaults = useEntryDefaults('lc', undefined)
+  useEffect(() => {
+    const d = entryDefaults.data
+    if (!d) return
+    setShiftName((prev) => prev || d.shiftName)
+  }, [entryDefaults.data])
 
   const [calResult, setCalResult] = useState<{
     calibrationId: number
@@ -71,6 +81,7 @@ export function LcShopFloorTab() {
       window.api.recordLcShopfloor({
         sheetId: sheetId || ((sheetsQ.data ?? [])[0]?.id as number) || 1,
         operatorName: operatorName.trim() || t('lc.defaultOperator'),
+        shiftName: shiftName || undefined,
         actualMinutes: Number(actualMinutes) || 0,
         finishingMinutes: Number(finishingMinutes) || 0,
         goodPieces: Number(goodPieces) || 0,
@@ -148,6 +159,12 @@ export function LcShopFloorTab() {
           <Input label={t('lc.operatorLabel')} value={operatorName} onChange={(e) => setOperatorName(e.target.value)} />
           <Input label={t('lc.machineMinutesLabel')} value={actualMinutes} onChange={(e) => setActualMinutes(e.target.value)} />
           <Input label={t('lc.finishingMinutesLabel')} value={finishingMinutes} onChange={(e) => setFinishingMinutes(e.target.value)} />
+          <ShiftInput
+            department="lc"
+            value={shiftName}
+            onChange={setShiftName}
+            listKey="lc"
+          />
           <Input label={t('lc.goodPiecesLabel')} value={goodPieces} onChange={(e) => setGoodPieces(e.target.value)} />
           <Input label={t('lc.defectPiecesLabel')} value={defectPieces} onChange={(e) => setDefectPieces(e.target.value)} />
           <Input label={t('lc.spoiledPiecesLabel')} value={spoiledPieces} onChange={(e) => setSpoiledPieces(e.target.value)} />

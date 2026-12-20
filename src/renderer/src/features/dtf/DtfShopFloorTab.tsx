@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ShiftInput, useEntryDefaults } from '@renderer/components/shared/MachineShiftFields'
 import { ExportDatasetMenu } from '@renderer/features/_shared/ExportDatasetMenu'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -37,6 +38,7 @@ export function DtfShopFloorTab() {
 
   const [sheetId, setSheetId] = useState<number>(0)
   const [employeeId, setEmployeeId] = useState<number>(1)
+  const [shiftName, setShiftName] = useState('')
   const [metersPrinted, setMetersPrinted] = useState('2.5')
   const [metersSpoiled, setMetersSpoiled] = useState('0.1')
   const [cmykMl, setCmykMl] = useState('15')
@@ -47,6 +49,14 @@ export function DtfShopFloorTab() {
 
   const [maintType, setMaintType] = useState<'head_clean' | 'head_replace' | 'white_ink_maint'>('head_clean')
   const [maintCost, setMaintCost] = useState('150')
+
+  // وردية افتراضية من وقت التسجيل.
+  const entryDefaults = useEntryDefaults('dtf', employeeId)
+  useEffect(() => {
+    const d = entryDefaults.data
+    if (!d) return
+    setShiftName((prev) => prev || d.shiftName)
+  }, [entryDefaults.data])
 
   useEffect(() => {
     if (!sheetId && (sheetsQ.data?.length ?? 0) > 0) setSheetId(sheetsQ.data![0]!.id)
@@ -65,6 +75,7 @@ export function DtfShopFloorTab() {
       await window.api.recordDtfSheetLog({
         sheetId,
         workDate: today,
+        shiftName: shiftName || undefined,
         employeeId,
         startTime: '09:00',
         endTime: '09:30',
@@ -122,6 +133,13 @@ export function DtfShopFloorTab() {
             <Select label={t('sewing.workerLabel')} value={employeeId} onChange={(e) => setEmployeeId(Number(e.target.value))}>
               {(employeesQ.data ?? []).map((emp) => <option key={emp.id} value={emp.id}>{emp.fullName}</option>)}
             </Select>
+            <ShiftInput
+              department="dtf"
+              employeeId={employeeId}
+              value={shiftName}
+              onChange={setShiftName}
+              listKey="dtf"
+            />
             <Input label={t('dtf.metersPrinted')} type="number" step="0.1" value={metersPrinted} onChange={(e) => setMetersPrinted(e.target.value)} />
             <Input label={t('dtf.metersSpoiled')} type="number" step="0.1" value={metersSpoiled} onChange={(e) => setMetersSpoiled(e.target.value)} />
             <Input label={t('dtf.cmykMlShort')} type="number" value={cmykMl} onChange={(e) => setCmykMl(e.target.value)} />

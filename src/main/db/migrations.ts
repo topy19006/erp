@@ -565,29 +565,221 @@ const STARTUP_MIGRATIONS_LIST: StartupMigration[] = [
     // التأمينات وضريبة المرتبات: إعدادات يدخلها المستخدم (مفيش نسب ولا شرائح جاهزة هنا).
     // الأعمدة موجودة في schema الأساسي للقواعد الجديدة، وده بضيفها للقواعد القديمة بس.
     id: '034_hr_statutory_deductions',
+    // الأعمدة دي بتتضاف كمان في bootstrap التثبيت الجديد، فبنضيفها هنا بس لو مش موجودة
+    // عشان التثبيت الجديد مايفشلش بخطأ duplicate column.
     apply: (sqlite) => {
-      const cols = sqlite.prepare(`PRAGMA table_info(payroll_runs)`).all() as Array<{ name: string }>
-      const has = (name: string): boolean => cols.some((c) => c.name === name)
-      for (const [name, ddl] of [
-        ['employee_insurance_int', 'INTEGER NOT NULL DEFAULT 0'],
-        ['employer_insurance_int', 'INTEGER NOT NULL DEFAULT 0'],
-        ['income_tax_int', 'INTEGER NOT NULL DEFAULT 0'],
-        ['insurance_base_int', 'INTEGER NOT NULL DEFAULT 0'],
-        ['taxable_annual_int', 'INTEGER NOT NULL DEFAULT 0']
-      ] as Array<[string, string]>) {
-        if (!has(name)) sqlite.exec(`ALTER TABLE payroll_runs ADD COLUMN ${name} ${ddl}`)
+      const hasColumn = (table: string, col: string): boolean => {
+        const cols = sqlite.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>
+        return cols.some((c) => c.name === col)
       }
-      sqlite
-        .prepare(
-          `INSERT OR IGNORE INTO app_settings (key, value, unit, min, max, is_example) VALUES
-             ('hr_insurance_employee_pct', '', '%', 0, 100, 1),
-             ('hr_insurance_employer_pct', '', '%', 0, 100, 1),
-             ('hr_insurance_wage_min_int', '', 'ج.م', 0, 1000000, 1),
-             ('hr_insurance_wage_max_int', '', 'ج.م', 0, 1000000, 1),
-             ('hr_tax_brackets_json', '', '', NULL, NULL, 1)`
-        )
-        .run()
-    }
+      const addColumn = (col: string): void => {
+        if (!hasColumn('payroll_runs', col)) {
+          sqlite.exec(`ALTER TABLE payroll_runs ADD COLUMN ${col} INTEGER NOT NULL DEFAULT 0`)
+        }
+      }
+      addColumn('employee_insurance_int')
+      addColumn('employer_insurance_int')
+      addColumn('income_tax_int')
+      addColumn('insurance_base_int')
+      addColumn('taxable_annual_int')
+
+      sqlite.exec(`
+        INSERT OR IGNORE INTO app_settings (key, value, unit, min, max, is_example) VALUES
+          ('hr_insurance_employee_pct', '', '%', 0, 100, 1),
+          ('hr_insurance_employer_pct', '', '%', 0, 100, 1),
+          ('hr_insurance_wage_min_int', '', 'ج.م', 0, 1000000, 1),
+          ('hr_insurance_wage_max_int', '', 'ج.م', 0, 1000000, 1),
+          ('hr_tax_brackets_json', '', '', NULL, NULL, 1);
+      `)
+    },
+  },
+  {
+    // نواقص الموارد البشرية: ربط الموظف بالورديات، الانصراف المبكر، معاملات الإضافي
+    // حسب نوع اليوم، دفتر استحقاق الإجازات، مكافأة نهاية الخدمة، بيانات العقد والتجربة.
+    // إضافات بس: مفيش عمود قديم بيتغير، وكل خطوة بتتأكد الأول إنها مش موجودة.
+    id: '035_hr_workforce_gaps',
+    apply: (sqlite) => {
+      const hasColumn = (table: string, col: string): boolean => {
+        const cols = sqlite.prepare(`PRAGMA table_info(${table})`).all() as Array<{ name: string }>
+        return cols.some((c) => c.name === col)
+      }
+      const addColumn = (table: string, col: string, defSql: string): void => {
+        if (!hasColumn(table, col)) sqlite.exec(`ALTER TABLE ${table} ADD COLUMN ${col} ${defSql}`)
+      }
+
+      addColumn('hr_shifts', 'early_leave_deduction_per_min_int', 'INTEGER NOT NULL DEFAULT 0')
+      addColumn('hr_daily_attendance', 'early_leave_minutes', 'INTEGER NOT NULL DEFAULT 0')
+      addColumn('hr_daily_attendance', 'shift_id', 'INTEGER')
+
+      addColumn('employees', 'job_title', `TEXT NOT NULL DEFAULT ''`)
+      addColumn('employees', 'contract_number', `TEXT NOT NULL DEFAULT ''`)
+      addColumn('employees', 'contract_type', `TEXT NOT NULL DEFAULT 'permanent'`)
+      addColumn('employees', 'contract_start', `TEXT NOT NULL DEFAULT ''`)
+      addColumn('employees', 'contract_end', `TEXT NOT NULL DEFAULT ''`)
+      addColumn('employees', 'probation_days', 'INTEGER NOT NULL DEFAULT 0')
+      addColumn('employees', 'residency_expiry', `TEXT NOT NULL DEFAULT ''`)
+      addColumn('employees', 'insurance_expiry', `TEXT NOT NULL DEFAULT ''`)
+      addColumn('employees', 'leave_accrual_start', `TEXT NOT NULL DEFAULT ''`)
+
+      addColumn('payroll_runs', 'early_leave_deduction_int', 'INTEGER NOT NULL DEFAULT 0')
+      addColumn('payroll_runs', 'overtime_hours_x100', 'INTEGER NOT NULL DEFAULT 0')
+
+      sqlite.exec(`
+        CREATE TABLE IF NOT EXISTS hr_employee_shifts (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          employee_id INTEGER NOT NULL REFERENCES employees(id),
+          shift_id INTEGER NOT NULL REFERENCES hr_shifts(id),
+          effective_from TEXT NOT NULL DEFAULT '',
+          effective_to TEXT NOT NULL DEFAULT '',
+          weekdays TEXT NOT NULL DEFAULT '',
+          notes TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_hr_emp_shifts_emp ON hr_employee_shifts(employee_id);
+
+        CREATE TABLE IF NOT EXISTS hr_holidays (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          holiday_date TEXT NOT NULL UNIQUE,
+          name TEXT NOT NULL,
+          created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS hr_leave_ledger (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          employee_id INTEGER NOT NULL REFERENCES employees(id),
+          entry_type TEXT NOT NULL,
+          entry_date TEXT NOT NULL,
+          year INTEGER NOT NULL,
+          month INTEGER NOT NULL,
+          days_x100 INTEGER NOT NULL DEFAULT 0,
+          ref TEXT NOT NULL DEFAULT '',
+          notes TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL
+        );
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_hr_leave_ledger_once
+          ON hr_leave_ledger(employee_id, entry_type, year, month, ref);
+        CREATE INDEX IF NOT EXISTS idx_hr_leave_ledger_emp ON hr_leave_ledger(employee_id);
+
+        CREATE TABLE IF NOT EXISTS hr_end_of_service (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          employee_id INTEGER NOT NULL REFERENCES employees(id),
+          last_work_date TEXT NOT NULL,
+          service_years_x100 INTEGER NOT NULL DEFAULT 0,
+          wage_int INTEGER NOT NULL DEFAULT 0,
+          amount_int INTEGER NOT NULL DEFAULT 0,
+          breakdown_json TEXT NOT NULL DEFAULT '[]',
+          notes TEXT NOT NULL DEFAULT '',
+          created_by INTEGER,
+          created_at TEXT NOT NULL
+        );
+      `)
+
+      sqlite.exec(`
+        INSERT OR IGNORE INTO app_settings (key, value, unit, min, max, is_example) VALUES
+          ('hr_overtime_multiplier_weekday', '', 'معامل', 1, 10, 1),
+          ('hr_overtime_multiplier_weekend', '', 'معامل', 1, 10, 1),
+          ('hr_overtime_multiplier_holiday', '', 'معامل', 1, 10, 1),
+          ('hr_weekend_days', '5', 'يوم', NULL, NULL, 1),
+          ('hr_annual_leave_days', '21', 'يوم', 0, 60, 1),
+          ('hr_leave_carryover_max_days', '', 'يوم', 0, 365, 1),
+          ('hr_gratuity_tiers_json', '', '', NULL, NULL, 1),
+          ('hr_gratuity_wage_basis', 'base', '', NULL, NULL, 1),
+          ('hr_gratuity_month_days', '30', 'يوم', 1, 31, 1),
+          ('hr_probation_days', '', 'يوم', 0, 365, 1),
+          ('hr_probation_alert_days', '14', 'يوم', 0, 365, 1),
+          ('hr_doc_expiry_alert_days', '30', 'يوم', 0, 365, 1),
+          ('hr_absence_alert_days', '3', 'يوم', 0, 31, 1),
+          ('hr_payroll_alert_day', '5', 'يوم', 0, 31, 1);
+      `)
+    },
+  },
+  {
+    // طريقة عرض إجمالي سطر الفاتورة: 'allocated' (افتراضي) = شامل نصيبه من خصم
+    // الفاتورة والإضافات، و'gross' = (كمية × سعر) − خصم السطر بس.
+    id: '038_invoice_line_total_mode',
+    sql: `
+      INSERT OR IGNORE INTO app_settings (key, value, unit, min, max, is_example) VALUES
+        ('invoice_line_total_mode', 'allocated', '', NULL, NULL, 1);
+    `,
+  },
+  {
+    // أجهزة البصمة: أجهزة، مستخدمين على الجهاز، بصمات خام، وسجل مزامنة.
+    // كلها إضافات: مفيش عمود قديم بيتغير.
+    id: '039_hr_attendance_devices',
+    apply: (sqlite) => {
+      const cols = sqlite.prepare(`PRAGMA table_info(hr_daily_attendance)`).all() as Array<{ name: string }>
+      if (!cols.some((c) => c.name === 'applied_from_device')) {
+        sqlite.exec(`ALTER TABLE hr_daily_attendance ADD COLUMN applied_from_device INTEGER NOT NULL DEFAULT 0`)
+      }
+      sqlite.exec(`
+        CREATE TABLE IF NOT EXISTS hr_devices (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          name TEXT NOT NULL,
+          kind TEXT NOT NULL DEFAULT 'lan',
+          ip TEXT NOT NULL DEFAULT '',
+          port INTEGER NOT NULL DEFAULT 4370,
+          comm_password TEXT NOT NULL DEFAULT '',
+          serial_no TEXT NOT NULL DEFAULT '',
+          model TEXT NOT NULL DEFAULT '',
+          is_active INTEGER NOT NULL DEFAULT 1,
+          last_sync_at TEXT,
+          last_sync_status TEXT NOT NULL DEFAULT '',
+          notes TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL
+        );
+
+        CREATE TABLE IF NOT EXISTS hr_device_users (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          device_id INTEGER NOT NULL REFERENCES hr_devices(id),
+          device_user_id TEXT NOT NULL,
+          device_name TEXT NOT NULL DEFAULT '',
+          employee_id INTEGER REFERENCES employees(id),
+          last_seen_at TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL,
+          UNIQUE(device_id, device_user_id)
+        );
+        CREATE INDEX IF NOT EXISTS idx_hr_device_users_emp ON hr_device_users(employee_id);
+
+        CREATE TABLE IF NOT EXISTS hr_punches (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          device_id INTEGER REFERENCES hr_devices(id),
+          device_serial TEXT NOT NULL DEFAULT '',
+          device_user_id TEXT NOT NULL,
+          employee_id INTEGER REFERENCES employees(id),
+          punch_at TEXT NOT NULL,
+          punch_kind TEXT NOT NULL DEFAULT 'unknown',
+          source TEXT NOT NULL DEFAULT 'lan',
+          dedupe_key TEXT NOT NULL UNIQUE,
+          raw TEXT NOT NULL DEFAULT '',
+          applied_attendance_id INTEGER,
+          imported_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_hr_punches_emp_day ON hr_punches(employee_id, punch_at);
+        CREATE INDEX IF NOT EXISTS idx_hr_punches_at ON hr_punches(punch_at);
+
+        CREATE TABLE IF NOT EXISTS hr_device_sync_log (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          device_id INTEGER REFERENCES hr_devices(id),
+          started_at TEXT NOT NULL,
+          finished_at TEXT,
+          status TEXT NOT NULL DEFAULT 'running',
+          users_count INTEGER NOT NULL DEFAULT 0,
+          punches_new INTEGER NOT NULL DEFAULT 0,
+          punches_dup INTEGER NOT NULL DEFAULT 0,
+          message TEXT NOT NULL DEFAULT ''
+        );
+      `)
+
+      sqlite.exec(`
+        INSERT OR IGNORE INTO app_settings (key, value, unit, min, max, is_example) VALUES
+          ('hr_attendance_push_enabled', '0', '', NULL, NULL, 1),
+          ('hr_attendance_push_port', '8081', 'منفذ', 1, 65535, 1),
+          ('hr_attendance_lan_timeout_sec', '10', 'ثانية', 1, 120, 1),
+          ('hr_attendance_auto_apply', '0', '', NULL, NULL, 1),
+          ('hr_attendance_round_minutes', '0', 'دقيقة', 0, 60, 1),
+          ('hr_attendance_day_cutoff', '04:00', '', NULL, NULL, 1);
+      `)
+    },
   },
   {
     // الزمن القياسي والكفاءة (حل 23 من ورقة الحلول) + سجل تغييرات الأسعار
@@ -632,7 +824,195 @@ const STARTUP_MIGRATIONS_LIST: StartupMigration[] = [
         UNIQUE (quotation_id, version_no)
       );
     `
-  }
+  },
+  {
+    // سطور الفواتير: جدول جديد بس، مفيش تغيير على أي جدول قائم.
+    // الفواتير القديمة اللي اتطبع عليها إجمالي واحد بتاخد سطر واحد مرحّل
+    // من بيانات الضريبة بتاعتها، عشان كل فاتورة يبقى ليها سطور قبل أي استخدام.
+    id: '036_invoice_lines',
+    sql: `
+      CREATE TABLE IF NOT EXISTS invoice_lines (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        invoice_id INTEGER NOT NULL REFERENCES invoices(id),
+        line_no INTEGER NOT NULL,
+        item_id INTEGER REFERENCES items(id),
+        description TEXT NOT NULL,
+        item_code TEXT NOT NULL DEFAULT '',
+        unit TEXT NOT NULL DEFAULT '',
+        qty_x1000 INTEGER NOT NULL DEFAULT 0,
+        unit_price_int INTEGER NOT NULL DEFAULT 0,
+        discount_int INTEGER NOT NULL DEFAULT 0,
+        net_int INTEGER NOT NULL DEFAULT 0,
+        vat_rate_pct_int INTEGER NOT NULL DEFAULT 0,
+        vat_int INTEGER NOT NULL DEFAULT 0,
+        total_int INTEGER NOT NULL DEFAULT 0,
+        source TEXT NOT NULL DEFAULT 'manual',
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_invoice_lines_invoice ON invoice_lines(invoice_id);
+
+      INSERT INTO invoice_lines (
+        invoice_id, line_no, item_id, description, item_code, unit,
+        qty_x1000, unit_price_int, discount_int, net_int,
+        vat_rate_pct_int, vat_int, total_int, source, created_at
+      )
+      SELECT
+        inv.id,
+        1,
+        NULL,
+        'إجمالي الفاتورة (مرحّل من نسخة قديمة)',
+        '',
+        '',
+        1000,
+        COALESCE(t.subtotal_amount_int, inv.total_amount_int),
+        0,
+        COALESCE(t.subtotal_amount_int, inv.total_amount_int),
+        COALESCE(t.vat_rate_pct_int, 0),
+        COALESCE(t.vat_amount_int, 0),
+        inv.total_amount_int,
+        'legacy_backfill',
+        inv.issued_at
+      FROM invoices inv
+      LEFT JOIN invoice_tax_details t ON t.invoice_id = inv.id
+      WHERE NOT EXISTS (SELECT 1 FROM invoice_lines il WHERE il.invoice_id = inv.id);
+    `
+  },
+  {
+    // إعدادات ربط منظومة الفاتورة الإلكترونية (ETA).
+    // جدول مستقل عن app_settings عشان السر المشفّر ميظهرش في شاشة الإعدادات العامة.
+    id: '037_eta_config',
+    sql: `
+      CREATE TABLE IF NOT EXISTS eta_config (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+    `
+  },
+  {
+    // أمر بيع من عرض السعر: بيع منتج جاهز أو خدمة بضغطة، من غير أمر تشغيل.
+    id: '091_sales_orders_from_quote',
+    sql: `
+      CREATE TABLE IF NOT EXISTS sales_orders (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        order_number TEXT NOT NULL UNIQUE,
+        customer_id INTEGER NOT NULL REFERENCES customers(id),
+        order_date TEXT NOT NULL,
+        delivery_date TEXT NOT NULL DEFAULT '',
+        status TEXT NOT NULL DEFAULT 'draft',
+        source_type TEXT NOT NULL DEFAULT 'manual',
+        source_quote_kind TEXT NOT NULL DEFAULT '',
+        source_quote_id INTEGER,
+        source_quote_number TEXT NOT NULL DEFAULT '',
+        subtotal_int INTEGER NOT NULL DEFAULT 0,
+        discount_kind TEXT NOT NULL DEFAULT 'none',
+        discount_value_int INTEGER NOT NULL DEFAULT 0,
+        discount_amount_int INTEGER NOT NULL DEFAULT 0,
+        vat_int INTEGER NOT NULL DEFAULT 0,
+        total_int INTEGER NOT NULL DEFAULT 0,
+        notes TEXT NOT NULL DEFAULT '',
+        cancel_reason TEXT NOT NULL DEFAULT '',
+        created_by_user_id INTEGER REFERENCES users(id),
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_sales_orders_customer ON sales_orders(customer_id);
+      CREATE INDEX IF NOT EXISTS idx_sales_orders_status_date ON sales_orders(status, order_date);
+      CREATE UNIQUE INDEX IF NOT EXISTS idx_sales_orders_source_quote
+        ON sales_orders(source_quote_kind, source_quote_id)
+        WHERE source_quote_id IS NOT NULL;
+
+      CREATE TABLE IF NOT EXISTS sales_order_lines (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        sales_order_id INTEGER NOT NULL REFERENCES sales_orders(id),
+        line_no INTEGER NOT NULL,
+        item_id INTEGER REFERENCES items(id),
+        description TEXT NOT NULL,
+        unit TEXT NOT NULL DEFAULT '',
+        qty_x1000 INTEGER NOT NULL DEFAULT 0,
+        unit_price_int INTEGER NOT NULL DEFAULT 0,
+        discount_int INTEGER NOT NULL DEFAULT 0,
+        net_int INTEGER NOT NULL DEFAULT 0,
+        vat_rate_pct_int INTEGER NOT NULL DEFAULT 0,
+        vat_int INTEGER NOT NULL DEFAULT 0,
+        total_int INTEGER NOT NULL DEFAULT 0,
+        note TEXT NOT NULL DEFAULT ''
+      );
+      CREATE INDEX IF NOT EXISTS idx_sales_order_lines_order ON sales_order_lines(sales_order_id);
+    `
+  },
+  {
+    // جدولة الآلات: ترتيب يدوي بيحفظه المستخدم على كل ماكينة (تخطيط بس).
+    id: '092_machine_schedule_entries',
+    sql: `
+      CREATE TABLE IF NOT EXISTS machine_schedule_entries (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+        department TEXT NOT NULL,
+        stage TEXT NOT NULL,
+        lane_key TEXT NOT NULL,
+        seq INTEGER NOT NULL DEFAULT 0,
+        updated_at TEXT NOT NULL,
+        updated_by_user_id INTEGER REFERENCES users(id)
+      );
+      CREATE UNIQUE INDEX IF NOT EXISTS machine_schedule_entries_order_stage_unique
+        ON machine_schedule_entries(production_order_id, stage);
+      CREATE INDEX IF NOT EXISTS idx_machine_schedule_lane ON machine_schedule_entries(lane_key, seq);
+    `
+  },
+  {
+    // FIFO كطريقة تقييم بديلة: جدول طبقات تكلفة + عمود التكلفة الإجمالية للحركة.
+    // الترحيل ده إضافي بالكامل: مفيش قيد ولا حركة قديمة بتتعدل، وطبقة افتتاحية
+    // واحدة لكل صنف بتتحط بقيمته الدفترية الحالية (الكمية × المتوسط المرجح)
+    // عشان التقييم يفضل متسق مع دفتر الأستاذ يوم التحويل.
+    id: '040_inventory_fifo_cost_layers',
+    apply: (sqlite) => {
+      sqlite.exec(`
+        CREATE TABLE IF NOT EXISTS inv_cost_layers (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          item_id INTEGER NOT NULL REFERENCES items(id),
+          source_type TEXT NOT NULL DEFAULT 'purchase_receipt',
+          source_movement_id INTEGER,
+          qty_in_int INTEGER NOT NULL,
+          qty_remaining_int INTEGER NOT NULL,
+          unit_cost_int INTEGER NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_inv_cost_layers_item
+          ON inv_cost_layers(item_id, created_at, id);
+        CREATE INDEX IF NOT EXISTS idx_inv_cost_layers_open
+          ON inv_cost_layers(item_id, qty_remaining_int);
+      `)
+      const cols = sqlite.prepare(`PRAGMA table_info(stock_movements)`).all() as Array<{ name: string }>
+      if (!cols.some((c) => c.name === 'total_cost_int')) {
+        sqlite.exec(`ALTER TABLE stock_movements ADD COLUMN total_cost_int INTEGER NOT NULL DEFAULT 0`)
+      }
+      sqlite
+        .prepare(
+          `INSERT OR IGNORE INTO app_settings (key, value, unit, min, max, is_example)
+           VALUES ('inventory_cost_method', 'weighted_avg', 'weighted_avg | fifo', NULL, NULL, 0)`
+        )
+        .run()
+      sqlite
+        .prepare(
+          `INSERT OR IGNORE INTO app_settings (key, value, unit, min, max, is_example)
+           VALUES ('company_activity', '', '', NULL, NULL, 0)`
+        )
+        .run()
+      const layerCount = (sqlite.prepare(`SELECT COUNT(*) AS c FROM inv_cost_layers`).get() as { c: number }).c
+      if (layerCount === 0) {
+        sqlite.exec(`
+          INSERT INTO inv_cost_layers
+            (item_id, source_type, source_movement_id, qty_in_int, qty_remaining_int, unit_cost_int, created_at)
+          SELECT i.id, 'opening_balance', NULL, sb.qtyInt, sb.qtyInt, i.avg_cost_int, datetime('now')
+          FROM items i
+          JOIN (
+            SELECT item_id, SUM(qty_int) AS qtyInt FROM stock_balances
+            WHERE owner_type = 'own' GROUP BY item_id
+          ) sb ON sb.item_id = i.id
+          WHERE i.deleted_at IS NULL AND sb.qtyInt > 0 AND i.avg_cost_int > 0;
+        `)
+      }
+    }  }
 ]
 
 // الترحيلات بتتنفذ بترتيب رقمها تصاعديًا مهما كان ترتيب الكتابة فوق،

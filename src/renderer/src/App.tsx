@@ -18,6 +18,8 @@ import { SettingsPage } from './features/settings/SettingsPage'
 import { CustomersPage } from './features/customers/CustomersPage'
 import { InventoryPage } from './features/inventory/InventoryPage'
 import { ProductionOrdersPage } from './features/production/ProductionOrdersPage'
+import { SalesOrdersPage } from './features/sales/SalesOrdersPage'
+import { MachineSchedulePage } from './features/scheduling/MachineSchedulePage'
 import { SewingPage } from './features/sewing/SewingPage'
 import { CostingPage } from './features/costing/CostingPage'
 import { WorkCentersPage } from './features/workCenters/WorkCentersPage'
@@ -36,18 +38,42 @@ import { UiGalleryPage } from './features/dev/UiGalleryPage'
 import { MaterialForecastPage } from './features/silkscreen/MaterialForecastPage'
 import { DailyBriefPage } from './features/reports/DailyBriefPage'
 import { NetworkPage } from './features/network/NetworkPage'
+import { AuditLogPage } from './features/audit/AuditLogPage'
+import { FirstRunSetup } from './features/network/FirstRunSetup'
+import { ConnectionBanner } from './components/ConnectionBanner'
 
 export function App() {
+  return (
+    <>
+      <ConnectionBanner />
+      <AppBody />
+    </>
+  )
+}
+
+function AppBody() {
   const { t } = useTranslation()
   const queryClient = useQueryClient()
+
+  // أول تشغيل (حل 26): مفيش network.json — بنسأل الجهاز ده رئيسي ولا عميل
+  // قبل أي حاجة تانية، وقبل ما نلمس قاعدة البيانات أو الترخيص.
+  const setupQuery = useQuery({
+    queryKey: ['network-setup'],
+    queryFn: () => window.api.getNetworkSetupState(),
+    retry: false
+  })
+  const setupRequired = setupQuery.data?.setupRequired === true
+
   const sessionQuery = useQuery({
     queryKey: ['session'],
-    queryFn: () => window.api.getSession()
+    queryFn: () => window.api.getSession(),
+    enabled: !setupRequired
   })
 
   const licenseQuery = useQuery({
     queryKey: ['license'],
-    queryFn: () => window.api.getLicenseStatus()
+    queryFn: () => window.api.getLicenseStatus(),
+    enabled: !setupRequired
   })
 
   // إعدادات البرنامج بتتقرأ بعد الدخول بس (الأمر محمي بالأدوار).
@@ -83,6 +109,20 @@ export function App() {
     // يتبنّوا من جديد من غير ما العميل يعمل reload بعد ما يفعّل.
     queryClient.setQueryData(['license'], status)
     void queryClient.invalidateQueries({ queryKey: ['license'] })
+  }
+
+  if (setupRequired && setupQuery.data) {
+    return (
+      <>
+        <FirstRunSetup
+          state={setupQuery.data}
+          onDone={() => {
+            void window.api.relaunchApp()
+          }}
+        />
+        <ToastContainer />
+      </>
+    )
   }
 
   if (sessionQuery.isLoading || licenseQuery.isLoading || !licenseQuery.data) {
@@ -164,6 +204,8 @@ export function App() {
           <Route path="/" element={<DashboardPage />} />
           <Route path="/customers" element={<CustomersPage />} />
           <Route path="/orders" element={<ProductionOrdersPage />} />
+          <Route path="/sales-orders" element={<SalesOrdersPage />} />
+          <Route path="/machine-schedule" element={<MachineSchedulePage />} />
           <Route path="/silk-screen" element={<SilkScreenPage />} />
           <Route path="/dtf" element={<DtfPage />} />
           <Route path="/lc" element={<LcPage />} />
@@ -188,6 +230,16 @@ export function App() {
           <Route
             path="/users"
             element={session.role === 'admin' ? <UsersPage /> : <Navigate to="/" replace />}
+          />
+          <Route
+            path="/audit-log"
+            element={
+              session.role === 'admin' || session.role === 'manager' ? (
+                <AuditLogPage />
+              ) : (
+                <Navigate to="/" replace />
+              )
+            }
           />
           <Route path="/update" element={<UpdatePage role={session.role} />} />
           <Route

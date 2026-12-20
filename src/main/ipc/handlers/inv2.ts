@@ -1,12 +1,13 @@
 import type { IpcHandlerDef } from '../registry'
 import { command, query } from '../registry'
-import { dialog } from 'electron'
+
 import { z } from 'zod'
 import { approvePurchaseOrder, cancelPurchaseOrder, listPurchaseOrders, updatePurchaseOrder, archiveItem, createAndInspectReceipt, createManualPurchaseOrder, exportReorderSuggestionsToExcel, generateItemVariants, getItemAvailability, getReorderSuggestions, listInvCategories, listItemMaster, postReceipt, saveInvCategory, saveItemMaster } from '@main/modules/inventory/inv2'
 import { approveCountSession, createCountSession, getCountSession, listInvBins, recordCountEntry, resolveScanBarcode, saveInvBin } from '@main/modules/inventory/inv2PartB'
 import { getInv2ReportData, getInvDashboardWidgets, getStockCard } from '@main/modules/inventory/inv2Reports'
 import { exportBarcodeLabelsPdf, exportInv2ReportFile } from '@main/services/inv2PrintExport'
 import { Inv2CreateReceiptInputSchema, Inv2SaveItemInputSchema } from '../schemas/legacy'
+import { saveDialog } from '@main/services/saveFile'
 
 const inv2RepEnum = z.enum([
   'stock_by_location_owner',
@@ -227,7 +228,7 @@ export function inv2Handlers(): IpcHandlerDef[] {
       channel: 'inv2:export-reorder-excel',
       handler: async ({ ctx, session }) => {
         const win = ctx.getMainWindow()
-        const res = await dialog.showSaveDialog(win!, {
+        const res = await saveDialog(ctx, win, {
           title: 'تصدير اقتراحات إعادة الطلب (Excel)',
           defaultPath: 'reorder-suggestions.xlsx',
           filters: [{ name: 'Excel', extensions: ['xlsx'] }]
@@ -322,7 +323,7 @@ export function inv2Handlers(): IpcHandlerDef[] {
       handler: async ({ ctx, session, input }) => {
         const parsed = input
         const win = ctx.getMainWindow()
-        const res = await dialog.showSaveDialog(win!, {
+        const res = await saveDialog(ctx, win, {
           title: 'تصدير تقرير المخزون',
           defaultPath: `inv2-report-${parsed.kind}.${parsed.format === 'word' ? 'docx' : parsed.format}`,
           filters: [
@@ -344,7 +345,7 @@ export function inv2Handlers(): IpcHandlerDef[] {
       handler: async ({ ctx, input }) => {
         const parsed = input
         const win = ctx.getMainWindow()
-        const res = await dialog.showSaveDialog(win!, {
+        const res = await saveDialog(ctx, win, {
           title: 'طباعة ملصقات الباركود (PDF)',
           defaultPath: 'barcode-labels.pdf',
           filters: [{ name: 'PDF', extensions: ['pdf'] }]
