@@ -26,6 +26,18 @@ export function Inv2PartATab() {
   const [minQty, setMinQty] = useState('10')
   const [maxQty, setMaxQty] = useState('100')
   const [reorderQty, setReorderQty] = useState('25')
+  // بيانات الشراء والتخزين: المورد الافتراضي والباركود والرف وسعر الشراء.
+  const [supplierId, setSupplierId] = useState(0)
+  const [barcode, setBarcode] = useState('')
+  const [binId, setBinId] = useState(0)
+  const [purchasePrice, setPurchasePrice] = useState('')
+
+  const suppliersQ = useQuery({ queryKey: ['parties', 'supplier'], queryFn: () => window.api.listParties('supplier') })
+  type BinRow = { id: number; locationName: string; binCode: string }
+  const binsQ = useQuery({
+    queryKey: ['inv2-bins'],
+    queryFn: async () => (await window.api.listInvBins()) as BinRow[]
+  })
 
   const [parentItemId, setParentItemId] = useState(0)
   const [colorsStr, setColorsStr] = useState('')
@@ -49,12 +61,20 @@ export function Inv2PartATab() {
         trackingMode,
         minQty: Number(minQty) || 0,
         maxQty: Number(maxQty) || 0,
-        reorderQty: Number(reorderQty) || 0
+        reorderQty: Number(reorderQty) || 0,
+        defaultSupplierId: supplierId || null,
+        defaultBinId: binId || null,
+        barcode: barcode.trim(),
+        purchasePrice: Number(purchasePrice) || 0
       }),
     onSuccess: () => {
       pushToast('success', t('inventory.itmSaved'))
       setSku('')
       setName('')
+      setBarcode('')
+      setPurchasePrice('')
+      setSupplierId(0)
+      setBinId(0)
       void qc.invalidateQueries({ queryKey: ['inv2-items'] })
       void qc.invalidateQueries({ queryKey: ['inv2-reorder'] })
     },
@@ -130,6 +150,39 @@ export function Inv2PartATab() {
           <Input label={t('inventory.itmMinQty')} value={minQty} onChange={(e) => setMinQty(e.target.value)} />
           <Input label={t('inventory.itmReorderPoint')} value={reorderQty} onChange={(e) => setReorderQty(e.target.value)} />
           <Input label={t('inventory.itmMaxQty')} value={maxQty} onChange={(e) => setMaxQty(e.target.value)} />
+          <Select
+            label={t('inventory.itmDefaultSupplier')}
+            value={supplierId}
+            onChange={(e) => setSupplierId(Number(e.target.value))}
+          >
+            <option value={0}>{t('inventory.itmNoSupplier')}</option>
+            {(suppliersQ.data ?? []).map((p) => (
+              <option key={String(p.id)} value={Number(p.id)}>
+                {String(p.name)}
+              </option>
+            ))}
+          </Select>
+          <Input
+            label={t('inventory.itmBarcode')}
+            value={barcode}
+            placeholder={t('inventory.itmBarcodeHint')}
+            onChange={(e) => setBarcode(e.target.value)}
+          />
+          <Select label={t('inventory.itmBin')} value={binId} onChange={(e) => setBinId(Number(e.target.value))}>
+            <option value={0}>{t('inventory.itmNoBin')}</option>
+            {(binsQ.data ?? []).map((b) => (
+              <option key={String(b.id)} value={Number(b.id)}>
+                {String(b.locationName)} — {String(b.binCode)}
+              </option>
+            ))}
+          </Select>
+          <Input
+            label={t('inventory.itmPurchasePrice')}
+            value={purchasePrice}
+            inputMode="decimal"
+            placeholder={t('inventory.itmPurchasePriceHint')}
+            onChange={(e) => setPurchasePrice(e.target.value)}
+          />
         </div>
         <div className="mt-3">
           <Button onClick={() => saveMut.mutate()} disabled={!sku.trim() || !name.trim()}>
@@ -192,7 +245,7 @@ export function Inv2PartATab() {
           <table className="w-full text-sm text-right border-collapse">
             <thead>
               <tr className="sys-thead">
-                <th className="p-2">{t('inventory.itmSupplier')}</th>
+                <th className="p-2">{t('inventory.itmDefaultSupplier')}</th>
                 <th className="p-2">{t('inventory.itmItem')}</th>
                 <th className="p-2">{t('inventory.itmActual')}</th>
                 <th className="p-2">{t('inventory.itmReserved')}</th>
@@ -244,7 +297,11 @@ export function Inv2PartATab() {
                 <th className="p-2">{t('inventory.itmNameCol')}</th>
                 <th className="p-2">{t('inventory.itmTypeCol')}</th>
                 <th className="p-2">{t('inventory.itmBalanceCol')}</th>
+                <th className="p-2">{t('inventory.itmPurchasePrice')}</th>
                 <th className="p-2">WAC</th>
+                <th className="p-2">{t('inventory.itmDefaultSupplier')}</th>
+                <th className="p-2">{t('inventory.itmBarcode')}</th>
+                <th className="p-2">{t('inventory.itmBin')}</th>
                 <th className="p-2">{t('inventory.itmArchiveCol')}</th>
               </tr>
             </thead>
@@ -257,7 +314,22 @@ export function Inv2PartATab() {
                   <td className="p-2">{String(it.itemType)}</td>
                   <td className="p-2">{fromQtyInt(Number(it.currentQtyInt)).toNumber()} {String(it.unit)}</td>
                   <td className="p-2">
+                    {it.purchasePriceInt === null || Number(it.purchasePriceInt) === 0
+                      ? '—'
+                      : `${fromMoneyInt(Number(it.purchasePriceInt)).toFixed(2)} ${t('common.currencyEgp')}`}
+                  </td>
+                  <td className="p-2">
                     {it.avgCostInt === null ? '—' : `${fromMoneyInt(Number(it.avgCostInt)).toFixed(2)} ${t('common.currencyEgp')}`}
+                  </td>
+                  <td className="p-2">
+                    {(suppliersQ.data ?? []).find((p) => Number(p.id) === Number(it.defaultSupplierId))?.name ?? '—'}
+                  </td>
+                  <td className="p-2 font-mono">{String(it.barcode || '—')}</td>
+                  <td className="p-2">
+                    {(() => {
+                      const bin = (binsQ.data ?? []).find((b) => Number(b.id) === Number(it.defaultBinId))
+                      return bin ? `${String(bin.locationName)} — ${String(bin.binCode)}` : '—'
+                    })()}
                   </td>
                   <td className="p-2">
                     <Button
