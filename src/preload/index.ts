@@ -220,6 +220,12 @@ const api: IpcApi = {
   printSilkPaymentReceiptPdf: (paymentId) =>
     invoke('silkscreen:payment-receipt-pdf', { paymentId }),
   pickSilkDesignImage: () => invoke('silkscreen:pick-design-image'),
+  searchSilkOrdersV2: (filters) => invoke('silkscreen:search-orders', filters ?? {}),
+  duplicateSilkOrder: (input) => invoke('silkscreen:duplicate-order', input),
+  listSilkMaintenance: (filters) => invoke('silkscreen:list-maintenance', filters ?? {}),
+  recordSilkMaintenance: (input) => invoke('silkscreen:record-maintenance', input),
+  buildSilkOrderShareMessage: (orderId) => invoke('silkscreen:share-order-message', { orderId }),
+  shareSilkOrderWhatsApp: (input) => invoke('silkscreen:share-order-whatsapp', input),
   pickSilkDesignFile: () => invoke('silkscreen:pick-design-file'),
   attachSilkDesignCopy: (orderId) => invoke('silkscreen:attach-design-copy', { orderId }),
   verifySilkDesignCopy: (orderId) => invoke('silkscreen:verify-design-copy', { orderId }),

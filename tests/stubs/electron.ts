@@ -11,6 +11,11 @@ export const dialog = {
   showErrorBox: (): void => {}
 }
 
+export const shell = {
+  openExternal: async (): Promise<void> => {},
+  showItemInFolder: (): void => {}
+}
+
 export const app = {
   getPath: (): string => '/tmp',
   getVersion: (): string => '1.0.0',

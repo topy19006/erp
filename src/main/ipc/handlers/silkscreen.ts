@@ -1,10 +1,10 @@
 import type { IpcHandlerDef } from '../registry'
 import { command, query } from '../registry'
-import { dialog } from 'electron'
+import { dialog, shell } from 'electron'
 import { z } from 'zod'
 import { getCompanyBranding } from '@main/modules/system/service'
 import { loadPrintSectionOptions } from '@main/services/printSections'
-import { ApplySilkCalibrationSchema, CloseSilkInkBatchSchema, CreateSilkOrderV2Schema, CreateSilkScreenOrderSchema, IssueSilkMaterialSchema, RecordSilkInkBatchSchema, RecordSilkStageLogSchema, SaveSilkColorRecipeSchema, SaveSilkInkDepositSchema, SaveSilkInkTypeSchema, SaveSilkPressRateSchema, SaveSilkScreenSchema, SilkCalculatorPreviewSchema, SilkScreenCostingInputSchema, TransitionSilkOrderSchema } from '@shared/contracts'
+import { ApplySilkCalibrationSchema, CloseSilkInkBatchSchema, CreateSilkOrderV2Schema, CreateSilkScreenOrderSchema, DuplicateSilkOrderSchema, IssueSilkMaterialSchema, RecordSilkInkBatchSchema, RecordSilkMaintenanceSchema, RecordSilkStageLogSchema, SaveSilkColorRecipeSchema, SaveSilkInkDepositSchema, SaveSilkInkTypeSchema, SaveSilkPressRateSchema, SaveSilkScreenSchema, SearchSilkOrdersSchema, ShareSilkOrderSchema, SilkCalculatorPreviewSchema, SilkMaintenanceFilterSchema, SilkScreenCostingInputSchema, TransitionSilkOrderSchema } from '@shared/contracts'
 import { canViewCostAndProfit } from '@shared/constants'
 import { attachTechPack, listTechPackApprovals, recordTechPackApproval } from '@main/modules/silkscreen/techPack'
 import { redactCostLines } from '@main/modules/production/core'
@@ -12,7 +12,14 @@ import { getSilkOrderSettlementSummary, recordSilkOrderPayment } from '@main/mod
 import { createSilkScreenOrder, SilkScreenCostingStrategy } from '@main/modules/silkscreen/strategy'
 import { buildSilkScreenEngineInputFromDb, SilkScreenEngineStrategy } from '@main/modules/silkscreen/costEngine'
 import { listColorRecipes, listInkDeposits, listInkTypes, listPressRates, listScreens, saveColorRecipe, saveInkDeposit, saveInkType, savePressRate, saveScreen } from '@main/modules/silkscreen/master'
-import { addSilkOrderNote, createSilkOrderV2, deleteSilkOrder, getSilkOrderDetailV2, getSilkOrderVariance, issueSilkMaterial, listSilkOrdersV2, transitionSilkOrderStatus } from '@main/modules/silkscreen/orders'
+import { addSilkOrderNote, createSilkOrderV2, deleteSilkOrder, duplicateSilkOrder, getSilkOrderDetailV2, getSilkOrderVariance, issueSilkMaterial, listSilkOrdersV2, searchSilkOrdersV2, transitionSilkOrderStatus } from '@main/modules/silkscreen/orders'
+import {
+  getSilkMaintenanceCostByMachine,
+  getSilkMaintenanceStatus,
+  listSilkMaintenance,
+  recordSilkMaintenance
+} from '@main/modules/silkscreen/maintenance'
+import { buildSilkOrderShareMessage } from '@main/modules/silkscreen/share'
 import { applyCalibrationSuggestion, closeInkBatch, getSilkCalibrationSuggestions, getSilkShopFloorSnapshot, recordInkBatch, recordSilkStageLog } from '@main/modules/silkscreen/shopfloor'
 import { getSilkDefectBreakdown, listSilkDefectReasons, saveSilkDefectReason } from '@main/modules/silkscreen/defects'
 import { attachDesignCopyToOrder, verifyOrderDesignCopy } from '@main/modules/silkscreen/designCopy'
@@ -215,6 +222,88 @@ export function silkscreenHandlers(): IpcHandlerDef[] {
       channel: 'silkscreen:list-orders-v2',
       handler: ({ ctx, session }) => {
         return listSilkOrdersV2(ctx.sqlite, session.role)
+      }
+    }),
+    command({
+      channel: 'silkscreen:search-orders',
+      input: SearchSilkOrdersSchema,
+      emptyInputIsValid: true,
+      handler: ({ ctx, session, input }) => {
+        return searchSilkOrdersV2(ctx.sqlite, session.role, input)
+      }
+    }),
+    command({
+      channel: 'silkscreen:duplicate-order',
+      input: DuplicateSilkOrderSchema,
+      handler: ({ ctx, session, input }) => {
+        return duplicateSilkOrder(ctx.sqlite, session.userId, session.role, input)
+      }
+    }),
+    command({
+      channel: 'silkscreen:list-maintenance',
+      input: SilkMaintenanceFilterSchema,
+      emptyInputIsValid: true,
+      handler: ({ ctx, input }) => ({
+        rows: listSilkMaintenance(ctx.sqlite, input),
+        status: getSilkMaintenanceStatus(ctx.sqlite),
+        costByMachine: getSilkMaintenanceCostByMachine(ctx.sqlite)
+      })
+    }),
+    command({
+      channel: 'silkscreen:record-maintenance',
+      input: RecordSilkMaintenanceSchema,
+      handler: ({ ctx, session, input }) => {
+        return recordSilkMaintenance(ctx.sqlite, session.userId, input)
+      }
+    }),
+    command({
+      channel: 'silkscreen:share-order-message',
+      input: z.object({ orderId: z.number().int().positive() }),
+      handler: ({ ctx, input }) => buildSilkOrderShareMessage(ctx.sqlite, input.orderId)
+    }),
+    command({
+      channel: 'silkscreen:share-order-whatsapp',
+      input: ShareSilkOrderSchema,
+      handler: async ({ ctx, session, input }) => {
+        const share = buildSilkOrderShareMessage(ctx.sqlite, input.orderId)
+        let filePath: string | undefined
+
+        // الوضع «pdf»: بيصدّر أمر التشغيل الأول ويفتح مجلد الملف، وبعدين يفتح واتساب
+        // عشان المستخدم يرفق الملف في المحادثة (واتساب مش بياخد مرفقات من رابط).
+        if (input.mode === 'pdf') {
+          const win = ctx.getMainWindow()
+          const res = await dialog.showSaveDialog(win!, {
+            title: 'حفظ أمر التشغيل للمشاركة (PDF A4)',
+            defaultPath: `silk-order-${share.orderNumber}.pdf`,
+            filters: [{ name: 'PDF', extensions: ['pdf'] }]
+          })
+          if (res.canceled || !res.filePath) {
+            return { opened: false, canceled: true, phone: share.phone }
+          }
+          await printTechnicianSheetToPdf(
+            ctx.sqlite,
+            session.userId,
+            input.orderId,
+            res.filePath,
+            1,
+            {
+              includeTechnical: true,
+              logoDataUrl: getCompanyBranding(ctx.sqlite).logoDataUrl,
+              sections: loadPrintSectionOptions(ctx.sqlite, 'silk_workshop_card')
+            }
+          )
+          filePath = res.filePath
+          shell.showItemInFolder(res.filePath)
+        }
+
+        // النص المعدّل من المستخدم (لو عدّل الرسالة قبل الإرسال) بيتبني عليه الرابط
+        const text = (input.text ?? '').trim() || share.text
+        const url = share.phone
+          ? `https://wa.me/${share.phone}?text=${encodeURIComponent(text)}`
+          : ''
+        if (!url) return { opened: false, phone: share.phone, filePath }
+        await shell.openExternal(url)
+        return { opened: true, phone: share.phone, filePath }
       }
     }),
     command({

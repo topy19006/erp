@@ -366,7 +366,13 @@ export function AppShell({ session, license, onLogout, children }: AppShellProps
                           ? t('shell.alertOverdueOrder')
                           : alert.type === 'low_stock'
                             ? t('shell.alertLowStock')
-                            : t('shell.alertUnpaidInvoice')
+                            : alert.type === 'cheque_due'
+                              ? t('shell.alertChequeDue')
+                              : alert.type === 'collection_due'
+                                ? t('shell.alertCollectionDue')
+                                : alert.type === 'maintenance_due'
+                                  ? t('shell.alertMaintenanceDue')
+                                  : t('shell.alertUnpaidInvoice')
                       return (
                         <button
                           key={alert.id}
