@@ -65,6 +65,10 @@ export function SilkScreenShopFloorTab() {
   const [defectReason, setDefectReason] = useState('')
   const [pieceRate, setPieceRate] = useState('')
 
+  const selectedEmployee = (employeesQ.data ?? []).find((e) => e.id === employeeId)
+  const isPiecework = selectedEmployee?.payType === 'piecework'
+  const pieceRateMissing = isPiecework && Number(pieceRate || 0) <= 0
+
   useEffect(() => {
     const emps = employeesQ.data ?? []
     if (emps.length > 0) setEmployeeId(emps[0]!.id)
@@ -76,6 +80,10 @@ export function SilkScreenShopFloorTab() {
   const handleRecordStage = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!orderId) return
+    if (pieceRateMissing) {
+      pushToast('warning', t('silkscreen.pieceRateRequired'))
+      return
+    }
     try {
       const res = await window.api.recordSilkStageLog({
         productionOrderId: orderId,
@@ -190,6 +198,8 @@ export function SilkScreenShopFloorTab() {
             step="0.01"
             value={pieceRate}
             onChange={(e) => setPieceRate(e.target.value)}
+            error={pieceRateMissing ? t('silkscreen.pieceRateRequired') : undefined}
+            helperText={isPiecework ? t('silkscreen.pieceRateHelper') : undefined}
           />
           <div className="flex gap-2 items-end">
             <Input label={t('sewing.defectReasonLabel')} value={defectReason} onChange={(e) => setDefectReason(e.target.value)} />

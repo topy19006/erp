@@ -13,6 +13,7 @@ import { KpiCard } from '@renderer/components/ui/Feedback'
 import { Icon } from '@renderer/components/ui/Icon'
 import { Section } from '@renderer/components/ui/Layout'
 import { localIsoDate } from '@renderer/lib/format'
+import { statusLabel } from '@renderer/lib/status'
 
 const DEPT_LABELS: Record<string, string> = {
   silk_screen: 'سلك سكرين',
@@ -389,7 +390,7 @@ export function UnifiedExecutiveTab({ reportActions }: { reportActions?: ExportA
                     <tr key={o.id} className="h-[var(--row-h)] border-b border-border">
                       <td className="px-3 font-mono">{o.orderNumber}</td>
                       <td className="px-3">{o.customerName}</td>
-                      <td className="px-3">{o.status}</td>
+                      <td className="px-3">{statusLabel(t, o.status)}</td>
                       <td className="px-3">{o.qty}</td>
                       <td className="px-3">{o.sellingPriceEgp.toFixed(2)}</td>
                       <td className="px-3 font-bold">{o.profitEgp === null ? '—' : o.profitEgp.toFixed(2)}</td>

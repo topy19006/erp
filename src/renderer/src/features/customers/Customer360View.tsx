@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { statusLabel } from '@renderer/lib/status'
 import { useTranslation } from 'react-i18next'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { ArrowRight, FileDown, Plus } from 'lucide-react'
@@ -166,7 +167,7 @@ export function Customer360View({
                 <tr key={o.id} className="border-b">
                   <td className="p-2 font-mono">{o.orderNumber}</td>
                   <td className="p-2">{o.department}</td>
-                  <td className="p-2">{o.status}</td>
+                  <td className="p-2">{statusLabel(t, o.status)}</td>
                   <td className="p-2">{o.qty}</td>
                   <td className="p-2">{fromMoneyInt(o.sellingPriceInt).toFixed(2)} {t('common.currencyEgp')}</td>
                   <td className="p-2">
