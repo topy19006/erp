@@ -756,6 +756,18 @@ function summarizeFromPayload(
   return parts.length > 0 ? `${actionLabel}: ${parts.join(' — ')}` : actionLabel
 }
 
+/** بيمنع تكرار نفس الجزء في الملخص (زي «حركة مخزن … حركة مخزن #12»). */
+function uniqueParts(parts: string[]): string[] {
+  const out: string[] = []
+  for (const part of parts) {
+    const text = part.trim()
+    if (!text) continue
+    if (out.some((existing) => existing.includes(text))) continue
+    out.push(text)
+  }
+  return out
+}
+
 /** قراءة JSON السجل بأمان — بيرجّع كائن فاضي لو النص مش JSON. */
 function parseJsonObject(raw: string | null): Record<string, unknown> {
   if (!raw) return {}
@@ -950,13 +962,11 @@ export function queryAuditView(
       const summary =
         row.source === 'price'
           ? `تعديل سعر: ${changes[0]?.fieldLabel ?? 'السعر'} من ${changes[0]?.oldValue ?? '—'} إلى ${changes[0]?.newValue ?? '—'}`
-          : [
+          : uniqueParts([
               changes.length > 0 ? actionLabel : summarizeFromPayload(actionLabel, parseJsonObject(row.newJson)),
               entityLabel,
               row.recordId ? `#${row.recordId}` : ''
-            ]
-              .filter(Boolean)
-              .join(' — ') || 'حدث في النظام'
+            ]).join(' — ') || 'حدث في النظام'
       return {
         id: row.id,
         source: row.source,
