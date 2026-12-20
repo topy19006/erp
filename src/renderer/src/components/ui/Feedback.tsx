@@ -144,13 +144,11 @@ export function EmptyState({
   action?: ReactNode
 }) {
   return (
-    <div className="p-space-xl text-center bg-surface rounded-card border border-dashed border-border-strong shadow-sm flex flex-col items-center gap-2">
-      <div className="w-10 h-10 rounded-full bg-surface-subtle text-text-subtle flex items-center justify-center">
-        {icon ?? <Icon icon={Inbox} size={20} />}
-      </div>
-      <div className="text-md font-semibold text-text">{title}</div>
-      {description && <p className="text-xs text-text-subtle max-w-md">{description}</p>}
-      {action && <div className="mt-2">{action}</div>}
+    <div className="sys-state">
+      <div className="sys-state-icon">{icon ?? <Icon icon={Inbox} size={20} />}</div>
+      <div className="sys-state-title">{title}</div>
+      {description && <p className="sys-state-hint">{description}</p>}
+      {action && <div className="mt-1.5">{action}</div>}
     </div>
   )
 }
@@ -172,15 +170,16 @@ export function ErrorState({
   return (
     <div
       role="alert"
-      className="p-space-xl text-center bg-danger-container/60 rounded-2xl border border-danger/30 shadow-sm flex flex-col items-center gap-2"
+      className="sys-state"
+      style={{ borderStyle: 'solid', borderColor: 'color-mix(in srgb, var(--danger) 30%, transparent)' }}
     >
-      <div className="w-10 h-10 rounded-full bg-danger-container text-danger flex items-center justify-center">
+      <div className="sys-state-icon text-danger" style={{ background: 'var(--danger-container)' }}>
         <Icon icon={AlertTriangle} size={20} />
       </div>
-      <div className="text-md font-semibold text-danger">{resolvedTitle}</div>
-      {description && <p className="text-xs text-on-danger-container max-w-md">{description}</p>}
+      <div className="sys-state-title text-danger">{resolvedTitle}</div>
+      {description && <p className="sys-state-hint">{description}</p>}
       {onRetry && (
-        <Button variant="outline" size="sm" type="button" onClick={onRetry} className="mt-2">
+        <Button variant="outline" size="sm" type="button" onClick={onRetry} className="mt-1.5">
           <Icon icon={RefreshCw} size={14} />
           <span>{resolvedRetryLabel}</span>
         </Button>

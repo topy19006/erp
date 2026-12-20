@@ -31,6 +31,16 @@ import { RecycleBinTab } from './RecycleBinTab'
 import { ImportExcelTab } from './ImportExcelTab'
 import { ArchiveTab } from './ArchiveTab'
 import { SettingsCatalogPanel } from './SettingsCatalogPanel'
+import { SETTINGS_OWNED_ELSEWHERE } from './settingsCatalog'
+
+/** أنواع النسخ الاحتياطي في قاعدة البيانات → عربي مفهوم على الشاشة. */
+const BACKUP_TRIGGER_LABELS: Record<string, string> = {
+  manual: 'يدوية',
+  daily: 'يومية',
+  shutdown: 'عند الإغلاق',
+  pre_migration: 'قبل ترقية',
+  pre_restore: 'قبل استعادة'
+}
 
 type SysTab = 'company' | 'settings' | 'backup_health' | 'recycle' | 'import' | 'archive' | 'audit' | 'approvals'
 
@@ -138,12 +148,20 @@ export function SettingsPage() {
           </span>
         )
       },
-      { accessorKey: 'triggerType', header: () => t('settings.trigger') },
+      {
+        accessorKey: 'triggerType',
+        header: () => t('settings.trigger'),
+        cell: (c) => BACKUP_TRIGGER_LABELS[String(c.getValue())] ?? String(c.getValue())
+      },
       {
         accessorKey: 'sizeBytes',
         header: () => t('settings.size'),
         meta: { align: 'numeric' },
-        cell: (c) => `${Math.round((c.getValue() as number) / 1024)} KB`
+        cell: (c) => (
+          <span dir="ltr" className="tabular-nums">
+            {`${Math.round((c.getValue() as number) / 1024).toLocaleString('en-US')} ك.ب`}
+          </span>
+        )
       },
       {
         accessorKey: 'integrityOk',
@@ -178,7 +196,11 @@ export function SettingsPage() {
 
   const [savingCompany, setSavingCompany] = useState(false)
 
-  const exampleCount = (settings.all ?? []).filter((s) => s.isExample).length
+  // العدد اللي على التاب لازم يساوي اللي في لوحة الحالة بالظبط، فبنستثني
+  // المفاتيح اللي بتتظبط من تابات تانية (هوية المنشأة، النسخ، المستندات).
+  const exampleCount = (settings.all ?? []).filter(
+    (s) => s.isExample && !SETTINGS_OWNED_ELSEWHERE.has(s.key)
+  ).length
 
   return (
     <div className="flex flex-col gap-6">

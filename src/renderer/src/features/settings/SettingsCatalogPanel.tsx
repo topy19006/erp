@@ -9,24 +9,12 @@ import { Input, Select, Switch } from '@renderer/components/ui/FormControls'
 import { Section } from '@renderer/components/ui/Layout'
 import { useToastStore } from '@renderer/components/ui/Toast'
 import {
+  SETTINGS_OWNED_ELSEWHERE,
   SETTING_GROUPS,
   settingDef,
   type SettingDef,
   type SettingOption
 } from './settingsCatalog'
-
-/** المفاتيح اللي بتتظبط من تاب «هوية المنشأة» أو «النسخ الاحتياطي» مش من هنا. */
-const OWNED_ELSEWHERE = new Set([
-  'company_name',
-  'company_address',
-  'company_phone',
-  'company_tax_id',
-  'company_commercial_reg',
-  'print_footer_note',
-  'company_logo_data_url',
-  'backup_folder',
-  'document_hidden_sections'
-])
 
 type Drafts = Record<string, string>
 
@@ -78,7 +66,7 @@ export function SettingsCatalogPanel({ settings }: { settings: AppSettingDto[] }
   const [reviewing, setReviewing] = useState(false)
 
   const rows = useMemo(
-    () => settings.filter((s) => !OWNED_ELSEWHERE.has(s.key)),
+    () => settings.filter((s) => !SETTINGS_OWNED_ELSEWHERE.has(s.key)),
     [settings]
   )
 
