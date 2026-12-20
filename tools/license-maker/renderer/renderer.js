@@ -5,7 +5,10 @@ const $ = (id) => document.getElementById(id)
 const PERPETUAL_EXPIRES_AT = '2099-12-31'
 const FINGERPRINT_PATTERN = /^ALLAM-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}-[0-9A-F]{4}$/
 
+const PRESET_DAYS = { 1: 1, 30: 30, 90: 90, 365: 365 }
+
 let mode = 'days'
+let preset = '365'
 let lastFilePath = null
 
 function show(el, visible) {
@@ -98,12 +101,24 @@ function updatePreview() {
     'تاريخ الانتهاء: ' + dateSpan + ' (وبعده ' + (readNumber('grace') || 0) + ' يوم سماح)'
 }
 
-function setMode(next) {
-  mode = next
-  document.querySelectorAll('.seg').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.mode === next)
+function setPreset(next) {
+  preset = next
+  document.querySelectorAll('.preset').forEach((btn) => {
+    btn.classList.toggle('active', btn.dataset.preset === next)
   })
-  show($('daysWrap'), next === 'days')
+
+  if (next === 'perpetual') {
+    mode = 'perpetual'
+    show($('daysWrap'), false)
+  } else if (next === 'custom') {
+    mode = 'days'
+    show($('daysWrap'), true)
+    $('days').focus()
+  } else {
+    mode = 'days'
+    $('days').value = String(PRESET_DAYS[next])
+    show($('daysWrap'), false)
+  }
   updatePreview()
 }
 
@@ -205,8 +220,8 @@ async function pickKey() {
 }
 
 function init() {
-  document.querySelectorAll('.seg').forEach((btn) => {
-    btn.addEventListener('click', () => setMode(btn.dataset.mode))
+  document.querySelectorAll('.preset').forEach((btn) => {
+    btn.addEventListener('click', () => setPreset(btn.dataset.preset))
   })
 
   $('fingerprint').addEventListener('input', (event) => {
