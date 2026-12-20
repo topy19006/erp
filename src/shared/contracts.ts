@@ -3343,7 +3343,7 @@ export const SaveCostRecipeSchema = z.object({
   wastePct: z.number().min(0).max(100),
   overheadPerPieceEgp: z.number().min(0).max(1_000_000),
   overheadPerOrderEgp: z.number().min(0).max(10_000_000),
-  marginPct: z.number().min(0).max(1000),
+  marginPct: z.number().gt(0).lt(100),
   manualSellingPriceEgp: z.number().min(0).max(1_000_000).nullable().default(null),
   isDefault: z.boolean().default(false),
   note: z.string().trim().max(300).default(''),
