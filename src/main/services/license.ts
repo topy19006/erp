@@ -1,7 +1,6 @@
 import { verify } from 'crypto'
 import { existsSync, readFileSync, writeFileSync, mkdirSync } from 'fs'
 import { dirname, join } from 'path'
-import os from 'os'
 import type { LicenseStatus } from '@shared/contracts'
 import { DEFAULT_GRACE_PERIOD_DAYS } from '@shared/constants'
 import { getMachineFingerprint, isSameMachine } from './machineFingerprint'
