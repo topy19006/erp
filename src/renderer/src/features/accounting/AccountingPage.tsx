@@ -40,6 +40,7 @@ import { AccPartATab } from './AccPartATab'
 import { AccCreditNotesTab } from './AccCreditNotesTab'
 import { AccPartBTab } from './AccPartBTab'
 import { AccBankReconTab } from './AccBankReconTab'
+import { AccCashFlowTab } from './AccCashFlowTab'
 import { InvoiceCostCell } from './InvoiceCostCell'
 
 type Tab =
@@ -52,6 +53,7 @@ type Tab =
   | 'treasury_tax'
   | 'closing_statements'
   | 'bank_recon'
+  | 'cash_flow'
 type ManualLine = { accountCode: string; debit: string; credit: string }
 
 function todayIso(): string {
@@ -718,6 +720,7 @@ export function AccountingPage() {
           { value: 'trial', label: t('accounting.trialBalanceTab') },
           { value: 'treasury_tax', label: 'الخزينة والضرائب والأصول والفترات' },
           { value: 'bank_recon', label: t('accounting.bankReconTab') },
+          { value: 'cash_flow', label: t('accounting.cashFlowTab') },
           { value: 'closing_statements', label: 'القوائم المالية والإقفال وفحص السلامة' }
         ]}
       >
@@ -844,6 +847,7 @@ export function AccountingPage() {
         )}
         {tab === 'treasury_tax' && <AccPartATab />}
         {tab === 'bank_recon' && <AccBankReconTab />}
+        {tab === 'cash_flow' && <AccCashFlowTab />}
         {tab === 'closing_statements' && <AccPartBTab />}
       </Tabs>
 
