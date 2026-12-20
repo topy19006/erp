@@ -1,10 +1,9 @@
-import { useCallback, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import type { ColumnDef } from '@tanstack/react-table'
-import { z } from 'zod'
-import { Archive, Building2, CheckCheck, Database, FileText, Settings as SettingsIcon, ShieldAlert, Trash2, Upload, FileCheck2 } from 'lucide-react'
-import type { AppSettingDto, BackupLogDto } from '@shared/contracts'
+import { Archive, Building2, Database, Settings as SettingsIcon, ShieldAlert, Trash2, Upload, FileCheck2 } from 'lucide-react'
+import type { BackupLogDto } from '@shared/contracts'
 import { formatDateTime } from '@renderer/lib/format'
 import { BrandLockup } from '@renderer/components/ui/Brand'
 import { useSettings } from '@renderer/lib/settings'
@@ -18,8 +17,8 @@ import {
 } from '@shared/documentSections'
 import { useErrorText } from '@renderer/lib/errors'
 import { Button } from '@renderer/components/ui/Button'
-import { Input, Select } from '@renderer/components/ui/FormControls'
-import { EmptyState, ErrorState, PageSkeleton, StatusBadge } from '@renderer/components/ui/Feedback'
+import { Input } from '@renderer/components/ui/FormControls'
+import { StatusBadge } from '@renderer/components/ui/Feedback'
 import { ConfirmDialog } from '@renderer/components/ui/Modal'
 import { PageHeader } from '@renderer/components/ui/PageHeader'
 import { Section } from '@renderer/components/ui/Layout'
@@ -31,6 +30,7 @@ import { SystemHealthBackupTab } from './SystemHealthBackupTab'
 import { RecycleBinTab } from './RecycleBinTab'
 import { ImportExcelTab } from './ImportExcelTab'
 import { ArchiveTab } from './ArchiveTab'
+import { SettingsCatalogPanel } from './SettingsCatalogPanel'
 
 type SysTab = 'company' | 'settings' | 'backup_health' | 'recycle' | 'import' | 'archive' | 'audit' | 'approvals'
 
@@ -43,24 +43,12 @@ const COMPANY_KEYS = [
   { key: 'print_footer_note', labelKey: 'settings.footerNote' }
 ] as const
 
-function classifySetting(key: string): string {
-  if (key.startsWith('company_') || key === 'print_footer_note') return 'company'
-  if (key.startsWith('auth_') || key === 'backup_retention_count') return 'security'
-  if (key.includes('vat') || key.includes('wht') || key.includes('tax') || key.includes('acc_')) return 'accounting'
-  if (key.includes('hourly') || key.includes('overtime') || key.includes('hr_')) return 'hr'
-  if (key.includes('exp_')) return 'expenses'
-  return 'production'
-}
-
 export function SettingsPage() {
   const { t } = useTranslation()
   const qc = useQueryClient()
   const pushToast = useToastStore((s) => s.push)
   const [tab, setTab] = useState<SysTab>('company')
-  const [search, setSearch] = useState('')
-  const [catFilter, setCatFilter] = useState('all')
   const [drafts, setDrafts] = useState<Record<string, string>>({})
-  const [draftErrors, setDraftErrors] = useState<Record<string, string>>({})
   const [restoreId, setRestoreId] = useState<number | null>(null)
 
   const settings = useSettings()
@@ -73,43 +61,6 @@ export function SettingsPage() {
 
   const backupFolderSetting =
     settings.all?.find((s) => s.key === 'backup_folder')?.value ?? ''
-
-  const handleSaveSetting = useCallback(
-    async (s: AppSettingDto) => {
-      const rawVal = drafts[s.key] ?? s.value
-      const hasBounds = s.min !== null || s.max !== null
-      if (hasBounds) {
-        let numSchema = z.number()
-        if (s.min !== null) numSchema = numSchema.min(Number(s.min))
-        if (s.max !== null) numSchema = numSchema.max(Number(s.max))
-        const parsed = numSchema.safeParse(Number(rawVal))
-        if (!parsed.success || rawVal.trim() === '') {
-          setDraftErrors((e) => ({
-            ...e,
-            [s.key]: parsed.error?.issues[0]?.message ?? 'Invalid value'
-          }))
-          return
-        }
-      } else if (s.key !== 'backup_folder' && rawVal.trim() === '') {
-        setDraftErrors((e) => ({ ...e, [s.key]: 'Required' }))
-        return
-      }
-      setDraftErrors((e) => {
-        const next = { ...e }
-        delete next[s.key]
-        return next
-      })
-
-      try {
-        await window.api.updateSetting(s.key, rawVal)
-        pushToast('success', t('settings.savedOk'))
-        await qc.invalidateQueries({ queryKey: ['settings'] })
-      } catch (err) {
-        pushToast('error', errorText(err))
-      }
-    },
-    [drafts, errorText, pushToast, qc, t]
-  )
 
   const documentSectionsValue =
     (settings.all ?? []).find((x) => x.key === 'document_hidden_sections')?.value ?? '{}'
@@ -225,30 +176,9 @@ export function SettingsPage() {
     [t]
   )
 
-  const filteredSettings = useMemo(() => {
-    const q = search.trim().toLowerCase()
-    return (settings.all ?? []).filter((s) => {
-      const cat = classifySetting(s.key)
-      if (cat === 'company') return false
-      if (catFilter !== 'all' && cat !== catFilter) return false
-      if (q && !s.key.toLowerCase().includes(q) && !s.value.toLowerCase().includes(q)) return false
-      return true
-    })
-  }, [settings.all, search, catFilter])
-
   const [savingCompany, setSavingCompany] = useState(false)
 
   const exampleCount = (settings.all ?? []).filter((s) => s.isExample).length
-
-  async function handleMarkReviewed() {
-    try {
-      const res = await window.api.markAllSettingsReviewed()
-      pushToast('success', t('settings.reviewedOk', { count: res.updatedCount }))
-      await qc.invalidateQueries({ queryKey: ['settings'] })
-    } catch (err) {
-      pushToast('error', errorText(err))
-    }
-  }
 
   return (
     <div className="flex flex-col gap-6">
@@ -422,128 +352,7 @@ export function SettingsPage() {
         </Section>
       )}
 
-      {tab === 'settings' && (
-        <Section
-          title={t('settings.key')}
-          actions={
-            exampleCount > 0 ? (
-              <Button size="sm" variant="secondary" type="button" onClick={() => void handleMarkReviewed()}>
-                <CheckCheck size={14} />
-                <span>{t('settings.approveExamples', { count: exampleCount })}</span>
-              </Button>
-            ) : undefined
-          }
-        >
-          <div className="flex flex-wrap gap-3 mb-4">
-            <div className="w-64">
-              <Input
-                label={t('settings.searchLabel')}
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                placeholder={t('settings.searchPlaceholder')}
-              />
-            </div>
-            <div className="w-52">
-              <Select label={t('settings.categoryLabel')} value={catFilter} onChange={(e) => setCatFilter(e.target.value)}>
-                <option value="all">{t('settings.catAll')}</option>
-                <option value="security">{t('settings.catSecurity')}</option>
-                <option value="accounting">{t('settings.catAccounting')}</option>
-                <option value="production">{t('settings.catProduction')}</option>
-                <option value="hr">{t('settings.catHr')}</option>
-                <option value="expenses">{t('settings.catExpenses')}</option>
-              </Select>
-            </div>
-          </div>
-          {settings.isLoading ? (
-            <PageSkeleton rows={5} />
-          ) : settings.isError ? (
-            <ErrorState onRetry={() => void settings.refetch()} />
-          ) : filteredSettings.length === 0 ? (
-            <EmptyState title={t('common.noData')} />
-          ) : (
-            <div className="overflow-x-auto rounded-lg border border-border">
-              <table className="w-full text-right border-collapse">
-                <thead>
-                  <tr className="bg-surface-subtle text-text-muted text-xs font-semibold border-b border-border">
-                    <th className="py-[var(--cell-py)] px-[var(--cell-px)]">{t('settings.key')}</th>
-                    <th className="py-[var(--cell-py)] px-[var(--cell-px)]">{t('settings.value')}</th>
-                    <th className="py-[var(--cell-py)] px-[var(--cell-px)]">{t('settings.unit')}</th>
-                    <th className="py-[var(--cell-py)] px-[var(--cell-px)]">{t('settings.range')}</th>
-                    <th className="py-[var(--cell-py)] px-[var(--cell-px)]" />
-                  </tr>
-                </thead>
-                <tbody className="tabular-nums divide-y divide-border">
-                  {filteredSettings.map((s) => {
-                    const err = draftErrors[s.key]
-                    return (
-                      <tr key={s.key} className="hover:bg-primary-fixed/25 transition-colors">
-                        <td className="py-[var(--cell-py)] px-[var(--cell-px)] font-mono text-xs font-semibold text-text">
-                          <div className="flex items-center gap-2">
-                            <FileText size={13} className="text-text-subtle" />
-                            <span>{s.key}</span>
-                            {s.isExample && (
-                              <StatusBadge tone="warning">{t('settings.exampleTag')}</StatusBadge>
-                            )}
-                          </div>
-                        </td>
-                        <td className="py-[var(--cell-py)] px-[var(--cell-px)]">
-                          <div className="flex flex-col gap-1">
-                            {s.key === 'payroll_absence_basis' ? (
-                              <Select
-                                value={drafts[s.key] ?? s.value}
-                                onChange={(e) =>
-                                  setDrafts((d) => ({ ...d, [s.key]: e.target.value }))
-                                }
-                              >
-                                <option value="26">26 {t('settings.basis26')}</option>
-                                <option value="30">30 {t('settings.basis30')}</option>
-                                <option value="month">{t('settings.basisMonth')}</option>
-                                <option value="work">{t('settings.basisWork')}</option>
-                              </Select>
-                            ) : (
-                            <input
-                              type="text"
-                              value={drafts[s.key] ?? s.value}
-                              onChange={(e) =>
-                                setDrafts((d) => ({ ...d, [s.key]: e.target.value }))
-                              }
-                              aria-invalid={err ? true : undefined}
-                              className={`h-[var(--control-h)] w-48 px-3 rounded-lg bg-surface border text-sm text-text outline-none focus:ring-2 ${
-                                err
-                                  ? 'border-danger focus:border-danger focus:ring-danger/20'
-                                  : 'border-border-strong focus:border-primary focus:ring-primary/20'
-                              }`}
-                            />
-                            )}
-                            {err && <span className="text-xs text-danger">{err}</span>}
-                          </div>
-                        </td>
-                        <td className="py-[var(--cell-py)] px-[var(--cell-px)] text-text-muted text-sm">
-                          {s.unit || '—'}
-                        </td>
-                        <td className="py-[var(--cell-py)] px-[var(--cell-px)] text-text-subtle text-sm">
-                          {s.min !== null || s.max !== null
-                            ? `${s.min ?? '—'} .. ${s.max ?? '—'}`
-                            : '—'}
-                        </td>
-                        <td className="py-[var(--cell-py)] px-[var(--cell-px)]">
-                          <Button
-                            size="sm"
-                            type="button"
-                            onClick={() => void handleSaveSetting(s)}
-                          >
-                            {t('common.save')}
-                          </Button>
-                        </td>
-                      </tr>
-                    )
-                  })}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </Section>
-      )}
+      {tab === 'settings' && <SettingsCatalogPanel settings={settings.all ?? []} />}
 
       {tab === 'backup_health' && (
         <SystemHealthBackupTab
