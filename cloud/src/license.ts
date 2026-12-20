@@ -60,9 +60,8 @@ export async function signLicense(
   payload: LicensePayload,
   privateKeyPem: string
 ): Promise<SignedLicenseFile> {
-  const key = await crypto.subtle.importKey('pkcs8', pemToBytes(privateKeyPem), ED25519, false, [
-    'sign'
-  ])
+  const privateKeyDer = pemToBytes(privateKeyPem).buffer as ArrayBuffer
+  const key = await crypto.subtle.importKey('pkcs8', privateKeyDer, ED25519, false, ['sign'])
   const data = new TextEncoder().encode(canonicalLicensePayload(payload))
   const signature = await crypto.subtle.sign(ED25519, key, data)
   return { payload, signatureBase64: bytesToBase64(new Uint8Array(signature)) }
@@ -74,9 +73,8 @@ export async function verifyLicense(
   publicKeyPem: string
 ): Promise<boolean> {
   try {
-    const key = await crypto.subtle.importKey('spki', pemToBytes(publicKeyPem), ED25519, false, [
-      'verify'
-    ])
+    const publicKeyDer = pemToBytes(publicKeyPem).buffer as ArrayBuffer
+    const key = await crypto.subtle.importKey('spki', publicKeyDer, ED25519, false, ['verify'])
     const data = new TextEncoder().encode(canonicalLicensePayload(signed.payload))
     const raw = atob(signed.signatureBase64)
     const bytes = new Uint8Array(raw.length)

@@ -140,7 +140,7 @@ async function createLicense(overrides: Partial<{
     },
     meta()
   )
-  const license = (result.body as { license: { id: string; code: string; expiresAt: string } }).license
+  const license = (result.body as unknown as { license: { id: string; code: string; expiresAt: string } }).license
   return license
 }
 
@@ -206,7 +206,7 @@ describe('التفعيل بكود', () => {
     })
     expect(response.status).toBe(200)
     expect(response.body.ok).toBe(true)
-    const signed = response.body.license as Record<string, unknown>
+    const signed = response.body.license as unknown as Record<string, unknown>
     const status = verifyLicenseContent(JSON.stringify(signed), {
       machineFingerprint: 'ALLAM-AAAA-BBBB-CCCC-DDDD',
       publicKeyPem: harness.publicKey
@@ -321,7 +321,7 @@ describe('النبضة والإيقاف والتمديد', () => {
       licenseId: license.id,
       fingerprint: 'ALLAM-AAAA-BBBB-CCCC-DDDD'
     })
-    const payload = (heartbeat.body.license as { payload: { expiresAt: string } }).payload
+    const payload = (heartbeat.body.license as unknown as { payload: { expiresAt: string } }).payload
     expect(payload.expiresAt).toBe((extended.body as { expiresAt: string }).expiresAt)
   })
 
@@ -563,7 +563,7 @@ describe('البرنامج: التفعيل السحابي والحالة', () =>
       now: new Date(Date.now() + 8 * DAY_MS)
     })
     expect(status?.allowed).toBe(true)
-    expect(status?.expiresAt).toBe((extended.body as { expiresAt: string }).expiresAt)
+    expect(status?.expiresAt).toBe((extended.body as unknown as { expiresAt: string }).expiresAt)
   })
 
   it('من غير ترخيص سحابي بيرجع null عشان البرنامج يروح للنسخة التجريبية', async () => {
