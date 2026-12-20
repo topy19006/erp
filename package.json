@@ -16,7 +16,8 @@
     "sign-license": "tsx scripts/sign-license.ts",
     "db:generate": "drizzle-kit generate",
     "rebuild:electron": "electron-rebuild -f -w better-sqlite3",
-    "pack:win": "npm run rebuild:electron && npm run build && electron-builder --win --x64 --config.npmRebuild=false"
+    "pack:win": "npm run rebuild:electron && npm run build && electron-builder --win --x64 --config.npmRebuild=false",
+    "eta:smoke": "tsx scripts/eta-preprod-smoke.ts"
   },
   "dependencies": {
     "@fontsource/cairo": "^5.1.0",

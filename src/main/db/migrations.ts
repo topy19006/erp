@@ -736,6 +736,70 @@ const STARTUP_MIGRATIONS_LIST: StartupMigration[] = [
         UNIQUE (quotation_id, version_no)
       );
     `
+  },
+  {
+    // سطور الفواتير: جدول جديد بس، مفيش تغيير على أي جدول قائم.
+    // الفواتير القديمة اللي اتطبع عليها إجمالي واحد بتاخد سطر واحد مرحّل
+    // من بيانات الضريبة بتاعتها، عشان كل فاتورة يبقى ليها سطور قبل أي استخدام.
+    id: '034_invoice_lines',
+    sql: `
+      CREATE TABLE IF NOT EXISTS invoice_lines (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        invoice_id INTEGER NOT NULL REFERENCES invoices(id),
+        line_no INTEGER NOT NULL,
+        item_id INTEGER REFERENCES items(id),
+        description TEXT NOT NULL,
+        item_code TEXT NOT NULL DEFAULT '',
+        unit TEXT NOT NULL DEFAULT '',
+        qty_x1000 INTEGER NOT NULL DEFAULT 0,
+        unit_price_int INTEGER NOT NULL DEFAULT 0,
+        discount_int INTEGER NOT NULL DEFAULT 0,
+        net_int INTEGER NOT NULL DEFAULT 0,
+        vat_rate_pct_int INTEGER NOT NULL DEFAULT 0,
+        vat_int INTEGER NOT NULL DEFAULT 0,
+        total_int INTEGER NOT NULL DEFAULT 0,
+        source TEXT NOT NULL DEFAULT 'manual',
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_invoice_lines_invoice ON invoice_lines(invoice_id);
+
+      INSERT INTO invoice_lines (
+        invoice_id, line_no, item_id, description, item_code, unit,
+        qty_x1000, unit_price_int, discount_int, net_int,
+        vat_rate_pct_int, vat_int, total_int, source, created_at
+      )
+      SELECT
+        inv.id,
+        1,
+        NULL,
+        'إجمالي الفاتورة (مرحّل من نسخة قديمة)',
+        '',
+        '',
+        1000,
+        COALESCE(t.subtotal_amount_int, inv.total_amount_int),
+        0,
+        COALESCE(t.subtotal_amount_int, inv.total_amount_int),
+        COALESCE(t.vat_rate_pct_int, 0),
+        COALESCE(t.vat_amount_int, 0),
+        inv.total_amount_int,
+        'legacy_backfill',
+        inv.issued_at
+      FROM invoices inv
+      LEFT JOIN invoice_tax_details t ON t.invoice_id = inv.id
+      WHERE NOT EXISTS (SELECT 1 FROM invoice_lines il WHERE il.invoice_id = inv.id);
+    `
+  },
+  {
+    // إعدادات ربط منظومة الفاتورة الإلكترونية (ETA).
+    // جدول مستقل عن app_settings عشان السر المشفّر ميظهرش في شاشة الإعدادات العامة.
+    id: '035_eta_config',
+    sql: `
+      CREATE TABLE IF NOT EXISTS eta_config (
+        key TEXT PRIMARY KEY,
+        value TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+      );
+    `
   }
 ]
 

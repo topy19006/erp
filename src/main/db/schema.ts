@@ -495,6 +495,47 @@ export const invoiceTaxDetails = sqliteTable('invoice_tax_details', {
   vatRatePctInt: integer('vat_rate_pct_int').notNull().default(0)
 })
 
+/**
+ * سطور الفاتورة: نسخة ثابتة (snapshot) وقت الإصدار، مش مرجع حي للصنف.
+ * السعر أو الوصف أو الكود ممكن يتغيّر بعدين، والفاتورة المطبوعة والمرسلة
+ * للمصلحة لازم تفضل بنفس الأرقام اللي اتصدرت بيها.
+ */
+export const invoiceLines = sqliteTable(
+  'invoice_lines',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    invoiceId: integer('invoice_id')
+      .notNull()
+      .references(() => invoices.id),
+    lineNo: integer('line_no').notNull(),
+    itemId: integer('item_id').references(() => items.id),
+    description: text('description').notNull(),
+    /** كود الصنف وقت الإصدار (EGS/GS1 لاحقًا) — يتطبع ويتحفظ زي ما هو. */
+    itemCode: text('item_code').notNull().default(''),
+    unit: text('unit').notNull().default(''),
+    qtyX1000: integer('qty_x1000').notNull().default(0),
+    unitPriceInt: integer('unit_price_int').notNull().default(0),
+    discountInt: integer('discount_int').notNull().default(0),
+    netInt: integer('net_int').notNull().default(0),
+    vatRatePctInt: integer('vat_rate_pct_int').notNull().default(0),
+    vatInt: integer('vat_int').notNull().default(0),
+    totalInt: integer('total_int').notNull().default(0),
+    /** manual | derived | legacy_backfill | department */
+    source: text('source').notNull().default('manual'),
+    createdAt: text('created_at').notNull()
+  },
+  (table) => ({
+    invoiceIdx: index('idx_invoice_lines_invoice').on(table.invoiceId)
+  })
+)
+
+/** إعدادات ربط منظومة الفاتورة الإلكترونية (ETA) — مفتاح/قيمة، والسر مشفّر. */
+export const etaConfig = sqliteTable('eta_config', {
+  key: text('key').primaryKey(),
+  value: text('value').notNull(),
+  updatedAt: text('updated_at').notNull()
+})
+
 export const expenses = sqliteTable(
   'expenses',
   {
