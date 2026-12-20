@@ -2621,6 +2621,31 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
   addInvCol('addition_amount_int', `INTEGER NOT NULL DEFAULT 0`)
   addInvCol('addition_note', `TEXT NOT NULL DEFAULT ''`)
 
+  // المطابقة البنكية: فترة الكشف ورصيده الافتتاحي واتجاه البنود ونوع المطابقة.
+  const recCols = (
+    sqlite.prepare(`PRAGMA table_info(acc_bank_reconciliations)`).all() as Array<{ name: string }>
+  ).map((c) => c.name)
+  const addRecCol = (col: string, ddl: string) => {
+    if (!recCols.includes(col)) {
+      sqlite.exec(`ALTER TABLE acc_bank_reconciliations ADD COLUMN ${col} ${ddl}`)
+    }
+  }
+  addRecCol('statement_opening_int', `INTEGER NOT NULL DEFAULT 0`)
+  addRecCol('period_from', `TEXT NOT NULL DEFAULT ''`)
+  addRecCol('period_to', `TEXT NOT NULL DEFAULT ''`)
+  addRecCol('import_file_name', `TEXT NOT NULL DEFAULT ''`)
+
+  const bsCols = (
+    sqlite.prepare(`PRAGMA table_info(acc_bank_statement_lines)`).all() as Array<{ name: string }>
+  ).map((c) => c.name)
+  const addBsCol = (col: string, ddl: string) => {
+    if (!bsCols.includes(col)) {
+      sqlite.exec(`ALTER TABLE acc_bank_statement_lines ADD COLUMN ${col} ${ddl}`)
+    }
+  }
+  addBsCol('direction', `TEXT NOT NULL DEFAULT 'debit'`)
+  addBsCol('match_type', `TEXT NOT NULL DEFAULT 'none'`)
+
   sqlite.exec(`
     CREATE TABLE IF NOT EXISTS account_mapping (
       id INTEGER PRIMARY KEY AUTOINCREMENT,

@@ -2067,6 +2067,11 @@ export const accBankReconciliations = sqliteTable('acc_bank_reconciliations', {
   ledgerBalanceInt: integer('ledger_balance_int').notNull().default(0),
   differenceInt: integer('difference_int').notNull().default(0),
   status: text('status').notNull().default('draft'), // draft | locked
+  // فترة الكشف ورصيده الافتتاحي واسم الملف المستورد (المطابقة البنكية الكاملة)
+  statementOpeningInt: integer('statement_opening_int').notNull().default(0),
+  periodFrom: text('period_from').notNull().default(''),
+  periodTo: text('period_to').notNull().default(''),
+  importFileName: text('import_file_name').notNull().default(''),
   createdBy: integer('created_by').references(() => users.id),
   createdAt: text('created_at').notNull()
 })
@@ -2081,7 +2086,10 @@ export const accBankStatementLines = sqliteTable('acc_bank_statement_lines', {
   description: text('description').notNull().default(''),
   amountInt: integer('amount_int').notNull(), // + deposit, - withdrawal
   matchedJournalEntryId: integer('matched_journal_entry_id'),
-  isCleared: integer('is_cleared', { mode: 'boolean' }).notNull().default(false)
+  isCleared: integer('is_cleared', { mode: 'boolean' }).notNull().default(false),
+  // اتجاه البند: debit = إيداع في البنك، credit = سحب، ونوع المطابقة للتدقيق.
+  direction: text('direction').notNull().default('debit'), // debit | credit
+  matchType: text('match_type').notNull().default('none') // none | auto | manual | adjustment
 })
 
 export const accBudgets = sqliteTable('acc_budgets', {
