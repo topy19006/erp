@@ -23,6 +23,15 @@ asarUnpack:
   # حقيقي على القرص، وN-API binaries مش بتشتغل من جوه أرشيف.
   - "node_modules/sharp/**"
   - "node_modules/@img/**"
+# مسار التحديث: GitHub Releases على نفس المستودع (بدون أي سيرفر مدفوع).
+# electron-builder بيولّد latest.yml جوه الـrelease، وelectron-updater بيقراه.
+# لما يتضاف توقيع كود (شهادة)، ضيف win.publisherName هنا — electron-updater
+# بيتحقق من توقيع المثبّت (Authenticode) تلقائياً بمجرد وجوده.
+publish:
+  provider: github
+  owner: topy19006
+  repo: erp
+  releaseType: release
 win:
   target:
     - target: nsis

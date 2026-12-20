@@ -598,6 +598,21 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'network:retry': { kind: 'public' },
   'app:relaunch': { kind: 'public' },
 
+  // النسخ الاحتياطي المجدول والتحديث التلقائي
+  'backup:schedule': { kind: 'roles', roles: ['admin', 'manager'] },
+  'backup:save-schedule': { kind: 'roles', roles: ['admin'] },
+  'backup:pick-destination': { kind: 'roles', roles: ['admin'] },
+  'backup:test-destination': { kind: 'roles', roles: ['admin'] },
+  'backup:detect-drive': { kind: 'roles', roles: ['admin'] },
+  'update:state': {
+    kind: 'roles',
+    roles: ['admin', 'manager', 'accountant', 'storekeeper', 'operator']
+  },
+  'update:check': { kind: 'roles', roles: ['admin'] },
+  'update:download': { kind: 'roles', roles: ['admin'] },
+  'update:install': { kind: 'roles', roles: ['admin'] },
+  'update:save-prefs': { kind: 'roles', roles: ['admin'] },
+
 }
 
 /** يعيد مدخل المصفوفة لأمر معيّن، أو يرفض الأمر إن لم يُعرّف له دور. */

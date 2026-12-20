@@ -21,6 +21,8 @@ import { runIntegrityCheck, shouldRunScheduledIntegrityCheck } from './modules/s
 import { registerClientIpcHandlers, registerIpcHandlers, registerNetworkLocalHandlers } from './ipc/handlers'
 import type { HandlerContext } from './ipc/types'
 import { networkConfigPath, readNetworkConfig, type NetworkConfig } from './network/config'
+import { startBackupScheduler, type BackupSchedulerHandle } from './services/backupSchedule'
+import { initAutoUpdate, disposeAutoUpdate } from './services/autoUpdate'
 import { startNetworkServer, type NetworkServerHandle } from './network/server'
 import { createNetworkConnection, type NetworkConnection } from './network/connection'
 import { materializeRemoteFile, withLocalFilePath } from './network/files'
@@ -46,6 +48,7 @@ let isQuitting = false
 let networkServer: NetworkServerHandle | null = null
 let networkConfig: NetworkConfig | null = null
 let networkConnection: NetworkConnection | null = null
+let backupScheduler: BackupSchedulerHandle | null = null
 
 function createMainWindow(): BrowserWindow {
   const win = new BrowserWindow({
@@ -315,6 +318,25 @@ app.whenReady().then(async () => {
     }
 
     mainWindow = createMainWindow()
+
+    // النسخ الاحتياطي المجدول: فحص أول بعد الإقلاع وبعدها كل دقيقة (الميعاد نفسه من الإعدادات).
+    backupScheduler = startBackupScheduler({
+      sqlite,
+      defaultBackupDir: activeBackupDir,
+      onRun: (entry) => {
+        log.info(`Scheduled backup created: ${entry.filePath} (integrity=${entry.integrityOk})`)
+      },
+      onError: (error) => log.error('Scheduled backup failed:', error)
+    })
+
+    // التحديث التلقائي: فحص أول بعد ٤٥ ثانية وبعدها كل ٦ ساعات (بيتقفل من الإعدادات).
+    initAutoUpdate({
+      getWindow: () => mainWindow,
+      sqlite,
+      currentVersion: APP_VERSION,
+      logger: (message) => log.info(`[updater] ${message}`)
+    })
+
     log.info(`${APP_NAME} v${APP_VERSION} started. DB: ${dbPath}`)
   } catch (err) {
     log.error('Startup failed:', err)
@@ -332,6 +354,9 @@ app.on('before-quit', async (event) => {
   event.preventDefault()
   try {
     networkConnection?.stop()
+    backupScheduler?.stop()
+    backupScheduler = null
+    disposeAutoUpdate()
     if (networkServer) await networkServer.close()
     const dir = getBackupDirectory(activeSqlite, activeBackupDir)
     await createDatabaseBackup(activeSqlite, dir, 'shutdown')

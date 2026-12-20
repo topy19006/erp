@@ -4012,3 +4012,112 @@ export interface IpcApi {
     input: z.infer<typeof SaveScheduleConfigSchema>
   ) => Promise<import('@shared/machineSchedule').ScheduleConfig>
 }
+
+/* ==========================================================================
+ * النسخ الاحتياطي المجدول والتحديث التلقائي
+ * كل الأنواع والقنوات الجديدة بتتضاف هنا في آخر الملف عشان ما نغيّرش ترتيب الموجود.
+ * ========================================================================== */
+
+/** مكان النسخة الاحتياطية: مجلد على الجهاز، مجلد شبكة، أو مجلد Google Drive مربوط. */
+export const BACKUP_DESTINATION_KINDS = ['local', 'network', 'google_drive'] as const
+export type BackupDestinationKind = (typeof BACKUP_DESTINATION_KINDS)[number]
+
+/** تكرار النسخة التلقائية. */
+export const BACKUP_FREQUENCIES = ['hourly', 'daily', 'weekly'] as const
+export type BackupFrequency = (typeof BACKUP_FREQUENCIES)[number]
+
+export const BackupScheduleInputSchema = z.object({
+  enabled: z.boolean(),
+  frequency: z.enum(BACKUP_FREQUENCIES),
+  /** HH:MM بتوقيت الجهاز — بيستخدم مع daily و weekly. */
+  timeOfDay: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+  /** 0 = الأحد … 6 = السبت (مع weekly). */
+  weekday: z.number().int().min(0).max(6),
+  /** عدد النسخ المحفوظة؛ الأقدم بيتحذف تلقائياً. نفس حدود الإعداد في البذرة (5–365). */
+  retentionCount: z.number().int().min(5).max(365),
+  destinationKind: z.enum(BACKUP_DESTINATION_KINDS),
+  destinationFolder: z.string().max(500)
+})
+export type BackupScheduleInput = z.infer<typeof BackupScheduleInputSchema>
+
+export interface BackupScheduleDto {
+  enabled: boolean
+  frequency: BackupFrequency
+  timeOfDay: string
+  weekday: number
+  retentionCount: number
+  destinationKind: BackupDestinationKind
+  destinationFolder: string
+  /** ميعاد النسخة الجاية (ISO) — null لو الجدول مقفول. */
+  nextRunAt: string | null
+  lastBackupAt: string | null
+  backupCount: number
+  /** المجلد موجود والكتابة فيه شغالة دلوقتي. */
+  destinationReady: boolean
+}
+
+export interface BackupDestinationTestDto {
+  ok: boolean
+  folder: string
+  writable: boolean
+  freeBytes: number | null
+  totalBytes: number | null
+  /** رسالة عربية جاهزة للعرض، أو null لو المسار سليم. */
+  error: string | null
+}
+
+export const BackupDestinationPickSchema = z.object({
+  kind: z.enum(BACKUP_DESTINATION_KINDS)
+})
+
+/** حالات التحديث التلقائي كما تظهر في الواجهة. */
+export const UPDATE_STATUSES = [
+  'idle',
+  'checking',
+  'available',
+  'downloading',
+  'downloaded',
+  'up-to-date',
+  'error',
+  'unsupported'
+] as const
+export type UpdateStatus = (typeof UPDATE_STATUSES)[number]
+
+export interface UpdateStateDto {
+  status: UpdateStatus
+  currentVersion: string
+  availableVersion: string | null
+  releaseNotes: string | null
+  progressPct: number | null
+  error: string | null
+  lastCheckedAt: string | null
+  /** الملف المتنزّل اتأكد sha512 بتاعه قبل التركيب. */
+  hashVerified: boolean
+  /** سبب التعطيل لو status = unsupported (نسخة portable أو تشغيل من الكود). */
+  unsupportedReason: string | null
+  autoCheck: boolean
+  skippedVersion: string | null
+}
+
+export const UpdatePrefsSchema = z.object({
+  autoCheck: z.boolean().optional(),
+  skippedVersion: z.string().max(40).nullable().optional()
+})
+export type UpdatePrefsInput = z.infer<typeof UpdatePrefsSchema>
+
+/**
+ * قنوات الواجهة الجديدة (دمج الواجهة مع IpcApi الأصلية).
+ * النسخ الاحتياطي المجدول + التحديث التلقائي.
+ */
+export interface IpcApi {
+  getBackupSchedule: () => Promise<BackupScheduleDto>
+  saveBackupSchedule: (input: BackupScheduleInput) => Promise<BackupScheduleDto>
+  pickBackupDestination: (kind: BackupDestinationKind) => Promise<BackupScheduleDto | null>
+  testBackupDestination: (folder?: string) => Promise<BackupDestinationTestDto>
+  detectGoogleDriveFolders: () => Promise<string[]>
+  getUpdateState: () => Promise<UpdateStateDto>
+  checkForUpdates: () => Promise<UpdateStateDto>
+  downloadUpdate: () => Promise<UpdateStateDto>
+  installUpdate: () => Promise<UpdateStateDto>
+  saveUpdatePrefs: (input: UpdatePrefsInput) => Promise<UpdateStateDto>
+}
