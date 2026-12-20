@@ -71,7 +71,8 @@ import { sha256Hex } from '../cloud/src/auth'
 const SCHEMA = [
   readFileSync(join(__dirname, '..', 'cloud', 'migrations', '0001_init.sql'), 'utf8'),
   readFileSync(join(__dirname, '..', 'cloud', 'migrations', '0002_license_plan_lock_price.sql'), 'utf8'),
-  readFileSync(join(__dirname, '..', 'cloud', 'migrations', '0003_plan_catalog.sql'), 'utf8')
+  readFileSync(join(__dirname, '..', 'cloud', 'migrations', '0003_plan_catalog.sql'), 'utf8'),
+  readFileSync(join(__dirname, '..', 'cloud', 'migrations', '0004_trial_grants.sql'), 'utf8')
 ].join('\n')
 const PANEL = readFileSync(join(__dirname, '..', 'cloud', 'public', 'index.html'), 'utf8')
 const ADMIN_PASSWORD = 'test-owner-password'
@@ -963,5 +964,63 @@ describe('كتالوج الخطط في البرنامج (getLicensePlans)', () =
     })
     expect(result?.stale).toBe(true)
     expect(result?.plans).toHaveLength(4)
+  })
+})
+
+describe('النسخة التجريبية على السيرفر (تجربة واحدة لكل جهاز)', () => {
+  const FP = 'ALLAM-33D4-EE97-DA0B-12BD'
+
+  it('أول طلب بيسجّل تجربة ١٤ يوم ويرجّع ترخيص موقّع', async () => {
+    const response = await call('/v1/trial', { fingerprint: FP, machineName: 'PC-TEST' })
+    expect(response.status).toBe(200)
+    expect(response.body.ok).toBe(true)
+    expect(response.body.trialDays).toBe(14)
+    const signed = response.body.license as unknown as Record<string, unknown>
+    const status = verifyLicenseContent(JSON.stringify(signed), {
+      machineFingerprint: FP,
+      publicKeyPem: harness.publicKey
+    })
+    expect(status.allowed).toBe(true)
+  })
+
+  it('نفس البصمة تاني: مرفوض — مفيش تجربة جديدة', async () => {
+    await call('/v1/trial', { fingerprint: FP })
+    const second = await call('/v1/trial', { fingerprint: FP })
+    expect(second.status).toBe(409)
+    expect(second.body.error).toBe('trial_already_used')
+    expect(typeof second.body.expiresAt).toBe('string')
+  })
+
+  it('جهاز تاني بياخد تجربته الخاصة', async () => {
+    await call('/v1/trial', { fingerprint: FP })
+    const other = await call('/v1/trial', { fingerprint: 'ALLAM-1111-2222-3333-4444' })
+    expect(other.status).toBe(200)
+  })
+
+  it('حالة التجربة بترجّع active وبعدين مفيش تجربة جديدة', async () => {
+    await call('/v1/trial', { fingerprint: FP })
+    const status = await call('/v1/trial-status', { fingerprint: FP })
+    expect(status.status).toBe(200)
+    expect(status.body.known).toBe(true)
+    expect(status.body.status).toBe('active')
+    const unknown = await call('/v1/trial-status', { fingerprint: 'ALLAM-9999-8888-7777-6666' })
+    expect(unknown.body.known).toBe(false)
+  })
+
+  it('تسجيل تلاعب بيظهر في سجل الترخيص بنوعه', async () => {
+    const started = await call('/v1/trial', { fingerprint: FP })
+    const licenseId = started.body.licenseId as string
+    const report = await call('/v1/tamper', { fingerprint: FP, kind: 'clock_rollback' })
+    expect(report.status).toBe(200)
+    const detail = await adminLicenseDetail(harness.env, licenseId)
+    const log = (detail.body as unknown as { log: Array<Record<string, unknown>> }).log
+    expect(log.some((entry) => entry.reason === 'clock_rollback')).toBe(true)
+  })
+
+  it('بعد تسجيل التلاعب، حالة التجربة بتبقى tampered', async () => {
+    await call('/v1/trial', { fingerprint: FP })
+    await call('/v1/tamper', { fingerprint: FP, kind: 'deleted_copy' })
+    const status = await call('/v1/trial-status', { fingerprint: FP })
+    expect(status.body.status).toBe('tampered')
   })
 })

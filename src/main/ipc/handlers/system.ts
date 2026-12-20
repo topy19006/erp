@@ -15,7 +15,8 @@ import { exportAuditLogsExcel, exportBackupToPath, getCompanyBranding, getLoginH
 import { listDeletedRecords, restoreDeletedRecord } from '@main/modules/system/recycleBin'
 import { createDatabaseBackup, getBackupDirectory, getBackupHealth, getBackupKeyFile, listBackups, restoreDatabaseBackup } from '@main/services/backup'
 import { ensureBackupKey } from '@main/services/backupCrypto'
-import { loadLicenseOrStartTrial, saveAndVerifyLicenseFile } from '@main/services/license'
+import { loadLicenseFromFile, loadLicenseOrStartTrial, saveAndVerifyLicenseFile } from '@main/services/license'
+import { defaultTrialStorages, resolveTrialStatus } from '@main/services/trialGuard'
 import {
   activateWithCode,
   detachCloudLicense,
@@ -25,7 +26,7 @@ import {
 import { applyOfflineUpdate, loadUpdatePackageFromFile } from '@main/services/updater'
 import { writeAuditLog } from '@main/services/audit'
 import { dirname, join } from 'path'
-import { readFileSync, writeFileSync } from 'fs'
+import { readFileSync, writeFileSync, existsSync } from 'fs'
 
 /** مخطط تحقق لأمر SystemAuditLogsInput */
 const SystemAuditLogsInput =   z
@@ -89,6 +90,25 @@ function getGraceDaysFromSettings(sqlite: Database.Database): number {
     .get() as { value: string } | undefined
   const parsed = row ? Number(row.value) : 7
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 7
+}
+
+/**
+ * تسجيل محاولة تلاعب في السيرفر (best-effort) عشان تبان في لوحة التراخيص.
+ * مش بيوقف البرنامج لو النت مقطوع.
+ */
+async function reportTrialTamper(kind: string, detail: string): Promise<void> {
+  try {
+    const { LICENSE_API_BASE, LICENSE_CLIENT_KEY } = await import('@shared/licenseConfig')
+    const { getMachineFingerprint } = await import('@main/services/license')
+    await fetch(`${LICENSE_API_BASE}/v1/tamper`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/json', 'x-api-key': LICENSE_CLIENT_KEY },
+      body: JSON.stringify({ fingerprint: getMachineFingerprint(), kind, detail }),
+      signal: AbortSignal.timeout(5000)
+    })
+  } catch {
+    // مفيش نت — المحاولة هتتسجل لما النت يرجع (والسيرفر كمان بيمنع تجربة تانية)
+  }
 }
 
 /** أيام النسخة التجريبية على الجهاز (0 = مفيش تجربة، لازم ملف ترخيص). */
@@ -288,6 +308,25 @@ export function systemHandlers(): IpcHandlerDef[] {
           appVersion: APP_VERSION
         })
         if (cloud) return cloud
+
+        // ملف ترخيص موقّع؟ هو الأولوية.
+        if (existsSync(ctx.licensePath)) {
+          return loadLicenseFromFile(ctx.licensePath, graceDays)
+        }
+
+        // النسخة التجريبية المحصّنة: ١٤ يوم، تجربة واحدة لكل جهاز،
+        // بتقفل لو الساعة رجعت لورا أو بياناتها اتعدلت/اتمسحت.
+        const trial = await resolveTrialStatus({
+          storages: defaultTrialStorages(app.getPath('userData')),
+          trialDays,
+          now: new Date(),
+          allowNetwork: Boolean(app.isPackaged) || process.env.ALLAM_TRIAL_NETWORK === '1',
+          onTamper: (kind, detail) => {
+            void reportTrialTamper(kind, detail)
+          }
+        })
+        if (trial) return trial
+
         return loadLicenseOrStartTrial(
           ctx.licensePath,
           join(dirname(ctx.licensePath), 'trial.json'),

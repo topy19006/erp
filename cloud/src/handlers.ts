@@ -1,11 +1,16 @@
 import type { D1Database } from './db'
 import {
   countActiveDevices,
+  getTrialGrant,
+  insertTrialGrant,
+  markTrialTampered,
+  touchTrialGrant,
   deactivateDeviceByFingerprint,
   findDevice,
   getLicenseByCode,
   getLicenseById,
   insertDevice,
+  insertLicense,
   logRequest,
   touchDevice,
   type LicenseRow
@@ -35,6 +40,9 @@ export interface ApiError {
 export type ApiResult = { ok: true; [key: string]: unknown } | ApiError
 
 const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+
+/** مدة النسخة التجريبية — ١٤ يوم، وتجربة واحدة لكل جهاز. */
+export const TRIAL_DAYS = 14
 
 export function generateActivationCode(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(12))
@@ -376,4 +384,207 @@ export async function deactivate(
     reason: 'deactivated'
   })
   return { status: 200, body: { ok: true, licenseId: license.id, deactivatedAt: nowIso } }
+}
+
+
+/* ==================== النسخة التجريبية ==================== */
+
+function addDaysIso(dateIso: string, days: number): string {
+  const date = new Date(`${dateIso}T00:00:00.000Z`)
+  date.setUTCDate(date.getUTCDate() + days)
+  return date.toISOString().slice(0, 10)
+}
+
+export interface StartTrialInput {
+  fingerprint?: unknown
+  machineName?: unknown
+  appVersion?: unknown
+}
+
+/**
+ * أول تشغيل: بيسجّل تجربة ١٤ يوم مربوطة ببصمة الجهاز ويطلّع ترخيص موقّع.
+ * أي طلب تاني بنفس البصمة بيترفض — تجربة واحدة لكل جهاز، حتى لو مسح بياناته.
+ */
+export async function startTrial(
+  env: Env,
+  input: StartTrialInput,
+  meta: RequestMeta
+): Promise<{ status: number; body: ApiResult }> {
+  const fingerprint =
+    typeof input.fingerprint === 'string' ? normalizeFingerprint(input.fingerprint) : null
+  if (!fingerprint) {
+    return {
+      status: 400,
+      body: { ok: false, error: 'bad_request', message: 'بصمة الجهاز غير صحيحة' }
+    }
+  }
+
+  const today = todayIso(meta.now)
+  const nowIso = meta.now.toISOString()
+  const existing = await getTrialGrant(env.DB, fingerprint)
+
+  if (existing) {
+    const expired = existing.status !== 'active' || existing.expires_at < today
+    await touchTrialGrant(env.DB, fingerprint, nowIso)
+    await logRequest(env.DB, {
+      ts: nowIso,
+      endpoint: 'trial',
+      license_id: existing.license_id,
+      fingerprint,
+      ip: meta.ip,
+      status: 409,
+      reason: expired ? 'trial_expired' : 'trial_already_used'
+    })
+    return {
+      status: 409,
+      body: {
+        ok: false,
+        error: expired ? 'trial_expired' : 'trial_already_used',
+        message: expired
+          ? 'النسخة التجريبية لهذا الجهاز انتهت — محتاج ترخيص'
+          : 'النسخة التجريبية اتعملت على هذا الجهاز قبل كده',
+        expiresAt: existing.expires_at,
+        status: existing.status
+      }
+    }
+  }
+
+  const issuedAt = today
+  const expiresAt = addDaysIso(issuedAt, TRIAL_DAYS)
+  const licenseId = `lic_${crypto.randomUUID()}`
+  const license: LicenseRow = {
+    id: licenseId,
+    code: generateActivationCode(),
+    customer_name: 'نسخة تجريبية',
+    contact: null,
+    note: 'تجربة ١٤ يوم — تجربة واحدة لكل جهاز',
+    edition: 'trial',
+    kind: 'trial',
+    status: 'active',
+    issued_at: issuedAt,
+    expires_at: expiresAt,
+    grace_days: 0,
+    max_devices: 1,
+    expected_fingerprint: fingerprint,
+    created_at: nowIso,
+    updated_at: nowIso
+  }
+  await insertLicense(env.DB, license)
+  await insertDevice(env.DB, {
+    id: crypto.randomUUID(),
+    license_id: licenseId,
+    fingerprint,
+    machine_name: typeof input.machineName === 'string' ? input.machineName.slice(0, 120) : null,
+    app_version: typeof input.appVersion === 'string' ? input.appVersion.slice(0, 40) : null,
+    activated_at: nowIso,
+    last_seen_at: nowIso
+  })
+  await insertTrialGrant(env.DB, {
+    fingerprint,
+    license_id: licenseId,
+    issued_at: issuedAt,
+    expires_at: expiresAt,
+    last_seen_at: nowIso,
+    status: 'active',
+    tamper_kind: null,
+    tamper_at: null
+  })
+
+  const signed = await signedLicenseFor(env, license, fingerprint, meta.now)
+  await logRequest(env.DB, {
+    ts: nowIso,
+    endpoint: 'trial',
+    license_id: licenseId,
+    fingerprint,
+    ip: meta.ip,
+    status: 200,
+    reason: 'trial_started'
+  })
+
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      license: signed,
+      licenseId,
+      expiresAt,
+      trialDays: TRIAL_DAYS,
+      serverTime: nowIso
+    }
+  }
+}
+
+export interface TrialStatusInput {
+  fingerprint?: unknown
+}
+
+/** حالة تجربة الجهاز من غير ما ندي تجربة جديدة — البرنامج بيسأل ده لما النت يبقى موجود. */
+export async function trialStatus(
+  env: Env,
+  input: TrialStatusInput,
+  meta: RequestMeta
+): Promise<{ status: number; body: ApiResult }> {
+  const fingerprint =
+    typeof input.fingerprint === 'string' ? normalizeFingerprint(input.fingerprint) : null
+  if (!fingerprint) {
+    return { status: 400, body: { ok: false, error: 'bad_request', message: 'بصمة غير صحيحة' } }
+  }
+  const grant = await getTrialGrant(env.DB, fingerprint)
+  if (!grant) {
+    return { status: 200, body: { ok: true, known: false, serverTime: meta.now.toISOString() } }
+  }
+  const today = todayIso(meta.now)
+  await touchTrialGrant(env.DB, fingerprint, meta.now.toISOString())
+  const expired = grant.status !== 'active' || grant.expires_at < today
+  return {
+    status: 200,
+    body: {
+      ok: true,
+      known: true,
+      licenseId: grant.license_id,
+      status: expired ? (grant.status === 'tampered' ? 'tampered' : 'expired') : 'active',
+      expiresAt: grant.expires_at,
+      tamperKind: grant.tamper_kind,
+      serverTime: meta.now.toISOString()
+    }
+  }
+}
+
+export interface TamperInput {
+  fingerprint?: unknown
+  licenseId?: unknown
+  kind?: unknown
+  detail?: unknown
+}
+
+/** أي محاولة تلاعب من البرنامج بتتسجل هنا وبتظهر في تفاصيل العميل في اللوحة. */
+export async function reportTamper(
+  env: Env,
+  input: TamperInput,
+  meta: RequestMeta
+): Promise<{ status: number; body: ApiResult }> {
+  const fingerprint =
+    typeof input.fingerprint === 'string' ? normalizeFingerprint(input.fingerprint) : null
+  if (!fingerprint) {
+    return { status: 400, body: { ok: false, error: 'bad_request', message: 'بصمة غير صحيحة' } }
+  }
+  const kind = typeof input.kind === 'string' ? input.kind.slice(0, 60) : 'unknown'
+  const grant = await getTrialGrant(env.DB, fingerprint)
+  const licenseId =
+    grant?.license_id ??
+    (typeof input.licenseId === 'string' ? input.licenseId.slice(0, 80) : null)
+
+  if (grant) {
+    await markTrialTampered(env.DB, fingerprint, kind, meta.now.toISOString())
+  }
+  await logRequest(env.DB, {
+    ts: meta.now.toISOString(),
+    endpoint: 'tamper',
+    license_id: licenseId,
+    fingerprint,
+    ip: meta.ip,
+    status: 200,
+    reason: kind
+  })
+  return { status: 200, body: { ok: true } }
 }

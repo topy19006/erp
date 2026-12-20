@@ -163,7 +163,7 @@ export async function adminCreateLicense(
   const kind = (plan === 'perpetual' ? 'perpetual' : kindInput) as LicenseKind
   const planDays = plan ? PLAN_DAYS[plan] : null
   const days =
-    planDays && planDays > 0 ? planDays : asInt(input.days, kind === 'trial' ? 30 : 365, 1, MAX_DAYS)
+    planDays && planDays > 0 ? planDays : asInt(input.days, kind === 'trial' ? 14 : 365, 1, MAX_DAYS)
   const price = parsePrice(input.priceEgp)
   if (price === 'invalid') {
     return {

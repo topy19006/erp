@@ -1,4 +1,13 @@
-import { activate, deactivate, heartbeat, type Env, type RequestMeta } from './handlers'
+import {
+  activate,
+  deactivate,
+  heartbeat,
+  reportTamper,
+  startTrial,
+  trialStatus,
+  type Env,
+  type RequestMeta
+} from './handlers'
 import {
   adminCreateLicense,
   adminDeactivateDevice,
@@ -34,6 +43,9 @@ interface RateRule {
 
 const RATE_RULES: Record<string, RateRule> = {
   activate: { limit: 20, windowSeconds: 60 },
+  trial: { limit: 10, windowSeconds: 60 },
+  'trial-status': { limit: 60, windowSeconds: 60 },
+  tamper: { limit: 30, windowSeconds: 60 },
   heartbeat: { limit: 60, windowSeconds: 60 },
   deactivate: { limit: 10, windowSeconds: 60 },
   login: { limit: 5, windowSeconds: 60 },
@@ -183,7 +195,7 @@ export function createApp(options: AppOptions): App {
     }
 
     const route = path.replace('/v1/', '')
-    if (!['activate', 'heartbeat', 'deactivate'].includes(route)) {
+    if (!['activate', 'heartbeat', 'deactivate', 'trial', 'trial-status', 'tamper'].includes(route)) {
       return json({ ok: false, error: 'not_found', message: 'المسار غير موجود' }, 404)
     }
 
@@ -205,7 +217,13 @@ export function createApp(options: AppOptions): App {
         ? await activate(env, body, meta)
         : route === 'heartbeat'
           ? await heartbeat(env, body, meta)
-          : await deactivate(env, body, meta)
+          : route === 'trial'
+            ? await startTrial(env, body, meta)
+            : route === 'trial-status'
+              ? await trialStatus(env, body, meta)
+              : route === 'tamper'
+                ? await reportTamper(env, body, meta)
+                : await deactivate(env, body, meta)
 
     return json(result.body, result.status)
   }

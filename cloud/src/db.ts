@@ -385,6 +385,72 @@ export async function listPlans(db: D1Database): Promise<PlanRow[]> {
   return result.results ?? []
 }
 
+export interface TrialGrantRow {
+  fingerprint: string
+  license_id: string
+  issued_at: string
+  expires_at: string
+  last_seen_at: string | null
+  status: 'active' | 'expired' | 'tampered'
+  tamper_kind: string | null
+  tamper_at: string | null
+}
+
+export async function getTrialGrant(
+  db: D1Database,
+  fingerprint: string
+): Promise<TrialGrantRow | null> {
+  return db
+    .prepare('SELECT * FROM trial_grants WHERE fingerprint = ?')
+    .bind(fingerprint)
+    .first<TrialGrantRow>()
+}
+
+export async function insertTrialGrant(db: D1Database, row: TrialGrantRow): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO trial_grants
+        (fingerprint, license_id, issued_at, expires_at, last_seen_at, status, tamper_kind, tamper_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .bind(
+      row.fingerprint,
+      row.license_id,
+      row.issued_at,
+      row.expires_at,
+      row.last_seen_at,
+      row.status,
+      row.tamper_kind,
+      row.tamper_at
+    )
+    .run()
+}
+
+export async function touchTrialGrant(
+  db: D1Database,
+  fingerprint: string,
+  lastSeenAt: string
+): Promise<void> {
+  await db
+    .prepare('UPDATE trial_grants SET last_seen_at = ? WHERE fingerprint = ?')
+    .bind(lastSeenAt, fingerprint)
+    .run()
+}
+
+export async function markTrialTampered(
+  db: D1Database,
+  fingerprint: string,
+  kind: string,
+  at: string
+): Promise<void> {
+  await db
+    .prepare(
+      "UPDATE trial_grants SET status = 'tampered', tamper_kind = ?, tamper_at = ? WHERE fingerprint = ?"
+    )
+    .bind(kind.slice(0, 60), at, fingerprint)
+    .run()
+}
+
 export async function recentLog(db: D1Database, licenseId: string, limit = 20): Promise<LogRow[]> {
   const result = await db
     .prepare('SELECT * FROM api_log WHERE license_id = ? ORDER BY id DESC LIMIT ?')
