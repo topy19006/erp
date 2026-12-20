@@ -1,0 +1,35 @@
+# إعداد بناء أداة توليد التراخيص — exe واحد portable، من غير تثبيت.
+# بيتشغّل من جذر الريبو:  npx electron-builder --config tools/license-maker/electron-builder.yml --win --x64
+appId: com.allam.license.maker
+productName: ALLAM License Maker
+copyright: Copyright © 2026 ALLAM
+electronVersion: 33.2.0
+directories:
+  app: tools/license-maker
+  output: release-license-maker
+  buildResources: tools/license-maker/assets
+files:
+  - main.js
+  - preload.js
+  - core/**/*
+  - renderer/index.html
+  - renderer/renderer.js
+  - renderer/styles.css
+  - assets/**/*
+  - package.json
+  - '!tests/**'
+  - '!renderer/preview.html'
+  - '!electron-builder.yml'
+  - '!README.txt'
+asar: true
+win:
+  target:
+    - target: portable
+      arch:
+        - x64
+  executableName: AllamLicenseMaker
+  icon: icon.ico
+  artifactName: AllamLicenseMaker-${version}-portable.${ext}
+portable:
+  artifactName: AllamLicenseMaker-${version}-portable.exe
+  requestExecutionLevel: user

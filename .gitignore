@@ -30,3 +30,4 @@ screens/
 cloud/.dev.vars
 cloud/node_modules/
 cloud/.wrangler/
+release-license-maker/
