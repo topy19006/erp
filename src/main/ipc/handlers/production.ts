@@ -5,6 +5,7 @@ import { z } from 'zod'
 import { TransitionOrderStatusSchema, UpdateActualCostSchema } from '@shared/contracts'
 import { DEPARTMENTS } from '@shared/constants'
 import { getProductionOrderDetails, listProductionOrders, printProductionJobCardPdf, transitionProductionOrderStatus, updateProductionOrderActualCost } from '@main/modules/production/core'
+import { archiveOldOrders, previewArchivableOrders, unarchiveOrder } from '@main/modules/production/archive'
 import { resolveOrderScan } from '@main/modules/production/orderScan'
 import { ScanOrderCodeSchema } from '@shared/contracts'
 
@@ -16,6 +17,11 @@ const ProductionGetDetailsInput = z.object({ orderId: z.number().int().positive(
 
 /** مخطط تحقق لأمر ProductionPrintJobCardInput */
 const ProductionPrintJobCardInput = z.object({ orderId: z.number().int().positive() })
+
+/** مخطط تحقق لأوامر الأرشفة: الشهور من الشاشة أو الإعداد */
+const ProductionArchiveMonthsInput = z.object({
+  months: z.number().int().min(1).max(120).optional()
+})
 
 /** أوامر production. الصلاحية والتحقق مفروضان مركزياً من السجل. */
 export function productionHandlers(): IpcHandlerDef[] {
@@ -85,5 +91,23 @@ export function productionHandlers(): IpcHandlerDef[] {
         )
       }
     }),
+    command({
+      channel: 'production:archive-preview',
+      input: ProductionArchiveMonthsInput,
+      emptyInputIsValid: true,
+      handler: ({ ctx, input }) => previewArchivableOrders(ctx.sqlite, input.months)
+    }),
+    command({
+      channel: 'production:archive-orders',
+      input: z.object({ months: z.number().int().min(1).max(120) }),
+      handler: ({ ctx, session, input }) =>
+        archiveOldOrders(ctx.sqlite, session.userId, input.months)
+    }),
+    command({
+      channel: 'production:unarchive-order',
+      input: ProductionGetDetailsInput,
+      handler: ({ ctx, session, input }) =>
+        unarchiveOrder(ctx.sqlite, session.userId, input.orderId)
+    })
   ]
 }

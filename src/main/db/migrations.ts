@@ -471,6 +471,61 @@ export const STARTUP_MIGRATIONS: StartupMigration[] = [
       CREATE INDEX IF NOT EXISTS idx_silk_stage_logs_work_date ON silk_stage_logs(work_date);
       CREATE INDEX IF NOT EXISTS idx_silk_screens_status ON silk_screens(status);
     `
+  },
+  {
+    // حماية البيانات: نسخة تانية برّه الجهاز، تشفير النسخ، فحص دوري للسلامة،
+    // وسلة محذوفات + أرشفة الأوامر القديمة. كلها إضافات (أعمدة/جداول/إعدادات)
+    // بقيم افتراضية آمنة، فالتنصيب القديم ياخد التحديث من غير ما يفقد بيانات.
+    id: '031_data_safety',
+    apply: (sqlite) => {
+      const backupCols = sqlite.prepare(`PRAGMA table_info(backup_log)`).all() as Array<{ name: string }>
+      const hasBackupCol = (name: string) => backupCols.some((c) => c.name === name)
+      if (!hasBackupCol('encrypted')) {
+        sqlite.exec(`ALTER TABLE backup_log ADD COLUMN encrypted INTEGER NOT NULL DEFAULT 0`)
+      }
+      if (!hasBackupCol('secondary_path')) {
+        sqlite.exec(`ALTER TABLE backup_log ADD COLUMN secondary_path TEXT`)
+      }
+      if (!hasBackupCol('secondary_ok')) {
+        sqlite.exec(`ALTER TABLE backup_log ADD COLUMN secondary_ok INTEGER`)
+      }
+
+      sqlite.exec(`
+        CREATE TABLE IF NOT EXISTS integrity_checks (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          checked_at TEXT NOT NULL,
+          mode TEXT NOT NULL,
+          ok INTEGER NOT NULL,
+          message TEXT NOT NULL DEFAULT '',
+          source TEXT NOT NULL,
+          duration_ms INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS idx_integrity_checks_checked_at ON integrity_checks(checked_at);
+      `)
+
+      const orderCols = sqlite.prepare(`PRAGMA table_info(production_orders)`).all() as Array<{ name: string }>
+      if (!orderCols.some((c) => c.name === 'archived_at')) {
+        sqlite.exec(`ALTER TABLE production_orders ADD COLUMN archived_at TEXT`)
+        sqlite.exec(
+          `CREATE INDEX IF NOT EXISTS idx_production_orders_archived ON production_orders(archived_at, status)`
+        )
+      }
+
+      const insertSetting = sqlite.prepare(
+        `INSERT OR IGNORE INTO app_settings (key, value, unit, min, max, is_example) VALUES (?, ?, ?, ?, ?, 0)`
+      )
+      const newSettings: Array<[string, string, string, string | null, string | null]> = [
+        ['backup_secondary_folder', '', 'مسار نسخة تانية (فلاشة/هارد خارجي)', null, null],
+        ['backup_encryption_enabled', '0', '1 = تشفير النسخ', null, null],
+        ['backup_alert_days', '3', 'يوم', '1', '90'],
+        ['session_idle_lock_minutes', '15', 'دقيقة (0 = بدون قفل)', '0', '240'],
+        ['archive_after_months', '12', 'شهر', '1', '120'],
+        ['integrity_check_interval_days', '7', 'يوم', '1', '90']
+      ]
+      for (const row of newSettings) {
+        insertSetting.run(...row)
+      }
+    }
   }
 ]
 

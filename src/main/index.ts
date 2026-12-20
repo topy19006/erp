@@ -14,8 +14,10 @@ import { runStartupMigrations } from './db/migrations'
 import {
   createDatabaseBackup,
   getBackupDirectory,
+  getBackupHealth,
   shouldRunDailyBackup
 } from './services/backup'
+import { runIntegrityCheck, shouldRunScheduledIntegrityCheck } from './modules/system/service'
 import { registerIpcHandlers } from './ipc/handlers'
 import { readNetworkConfig, type NetworkConfig } from './network/config'
 import { startNetworkServer, type NetworkServerHandle } from './network/server'
@@ -155,6 +157,21 @@ app.whenReady().then(async () => {
 
     if (shouldRunDailyBackup(sqlite)) {
       await createDatabaseBackup(sqlite, activeBackupDir, 'daily')
+    }
+
+    // فحص دوري لسلامة قاعدة البيانات: لو آخر فحص بقى قديم بيتعمل فحص سريع عند الإقلاع
+    // ونتيجته بتتسجل، والفشل بيتكتب في السجل المحلي.
+    if (shouldRunScheduledIntegrityCheck(sqlite)) {
+      const check = runIntegrityCheck(sqlite, null, 'startup', 'quick')
+      if (!check.ok) {
+        log.error(`DB integrity check failed at startup: ${check.message}`)
+      }
+      const health = getBackupHealth(sqlite, activeBackupDir)
+      for (const problem of health.problems) {
+        if (problem.severity === 'danger') {
+          log.warn(`Backup problem: ${problem.code}`)
+        }
+      }
     }
 
     ipcMain.on('window:minimize', () => mainWindow?.minimize())

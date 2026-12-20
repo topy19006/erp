@@ -6,13 +6,15 @@ import { z } from 'zod'
 import { ActivateLicenseSchema, OfflineUpdateSchema, RestoreBackupSchema } from '@shared/contracts'
 import { APP_VERSION, ROLES } from '@shared/constants'
 import { listRolePermissions, saveRolePermission } from '@main/modules/auth/service'
-import { exportAuditLogsExcel, exportBackupToPath, getCompanyBranding, getLoginHistory, getSystemHealth, queryAuditLogs, runDatabaseMaintenance } from '@main/modules/system/service'
-import { createDatabaseBackup, getBackupDirectory, listBackups, restoreDatabaseBackup } from '@main/services/backup'
+import { exportAuditLogsExcel, exportBackupToPath, getCompanyBranding, getLoginHistory, getSystemHealth, listIntegrityChecks, queryAuditLogs, runDatabaseMaintenance, runIntegrityCheck } from '@main/modules/system/service'
+import { listDeletedRecords, restoreDeletedRecord } from '@main/modules/system/recycleBin'
+import { createDatabaseBackup, getBackupDirectory, getBackupHealth, getBackupKeyFile, listBackups, restoreDatabaseBackup } from '@main/services/backup'
+import { ensureBackupKey } from '@main/services/backupCrypto'
 import { loadLicenseFromFile, saveAndVerifyLicenseFile } from '@main/services/license'
 import { applyOfflineUpdate, loadUpdatePackageFromFile } from '@main/services/updater'
 import { writeAuditLog } from '@main/services/audit'
 import { join } from 'path'
-import { readFileSync } from 'fs'
+import { readFileSync, writeFileSync } from 'fs'
 
 /** مخطط تحقق لأمر SystemAuditLogsInput */
 const SystemAuditLogsInput =   z
@@ -55,6 +57,18 @@ const SystemSaveRolePermissionInput =   z
 
 /** مخطط تحقق لأمر SystemLoginHistoryInput */
 const SystemLoginHistoryInput = z.object({ limit: z.number().int().positive().optional() })
+
+/** مخطط تحقق لأمر SystemRecycleBinInput */
+const SystemRecycleBinInput = z.object({
+  table: z.string().min(1).max(60).optional(),
+  search: z.string().max(120).optional()
+})
+
+/** مخطط تحقق لأمر SystemRestoreRecordInput */
+const SystemRestoreRecordInput = z.object({
+  table: z.string().min(1).max(60),
+  recordId: z.number().int().positive()
+})
 
 
 /** عدد أيام السماح في الترخيص كما هو مضبوط في الإعدادات. */
@@ -133,6 +147,56 @@ export function systemHandlers(): IpcHandlerDef[] {
       handler: ({ ctx }) => {
         return getSystemHealth(ctx.sqlite)
       }
+    }),
+    query({
+      channel: 'backup:health',
+      handler: ({ ctx }) => {
+        return getBackupHealth(ctx.sqlite, ctx.backupDir)
+      }
+    }),
+    query({
+      channel: 'backup:export-key',
+      handler: async ({ ctx, session }) => {
+        const win = ctx.getMainWindow()
+        const keyPath = getBackupKeyFile(ctx.sqlite, ctx.backupDir)
+        const { key } = ensureBackupKey(keyPath)
+        const res = await dialog.showSaveDialog(win!, {
+          title: 'حفظ نسخة من مفتاح تشفير النسخ',
+          defaultPath: `allam-backup-key-${new Date().toISOString().slice(0, 10)}.key`,
+          filters: [{ name: 'Backup Key', extensions: ['key'] }]
+        })
+        if (res.canceled || !res.filePath) return { canceled: true }
+        writeFileSync(res.filePath, key, { mode: 0o600 })
+        writeAuditLog(ctx.sqlite, {
+          userId: session.userId,
+          action: 'EXPORT_BACKUP_KEY',
+          tableName: 'backup_log',
+          recordId: res.filePath
+        })
+        return { canceled: false, filePath: res.filePath }
+      }
+    }),
+    query({
+      channel: 'system:integrity-check',
+      handler: ({ ctx, session }) => {
+        return runIntegrityCheck(ctx.sqlite, session.userId, 'manual', 'quick')
+      }
+    }),
+    query({
+      channel: 'system:integrity-history',
+      handler: ({ ctx }) => listIntegrityChecks(ctx.sqlite, 10)
+    }),
+    command({
+      channel: 'system:recycle-bin',
+      input: SystemRecycleBinInput,
+      emptyInputIsValid: true,
+      handler: ({ ctx, input }) => listDeletedRecords(ctx.sqlite, input)
+    }),
+    command({
+      channel: 'system:restore-record',
+      input: SystemRestoreRecordInput,
+      handler: ({ ctx, session, input }) =>
+        restoreDeletedRecord(ctx.sqlite, session.userId, input.table, input.recordId)
     }),
     query({
       channel: 'system:export-backup-to',

@@ -22,11 +22,17 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   // التطبيق والجلسة
   'app:get-session': { kind: 'public' },
   'app:switch-role': { kind: 'roles', roles: ['admin'] },
+  // شاشة الخطأ: فتح ملف السجل وتسجيل خطأ الواجهة قبل تسجيل الدخول كمان
+  'app:open-log-file': { kind: 'public' },
+  'app:log-renderer-error': { kind: 'public' },
 
   // تسجيل الدخول وكلمة المرور
   'auth:login': { kind: 'public' },
   'auth:logout': { kind: 'public' },
   'auth:change-password': { kind: 'roles', roles: ['admin', 'manager', 'accountant', 'storekeeper', 'operator'] },
+  // قفل الشاشة بعد خمول: متاح لكل مستخدم مسجل
+  'auth:lock': { kind: 'roles', roles: ['admin', 'manager', 'accountant', 'storekeeper', 'operator'] },
+  'auth:unlock': { kind: 'roles', roles: ['admin', 'manager', 'accountant', 'storekeeper', 'operator'] },
 
   // إدارة المستخدمين
   'users:list': { kind: 'roles', roles: ['admin'] },
@@ -67,6 +73,10 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
 
   // التصدير والطباعة
   'export:table-xlsx': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+
+  // الاستيراد من Excel (معاينة + تنفيذ)
+  'import:excel-preview': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'import:excel-commit': { kind: 'roles', roles: ['admin', 'manager'] },
   'export:table-doc': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
   'export:document': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
   'export:document-preview': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
@@ -80,6 +90,7 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'settings:set-logo': { kind: 'roles', roles: ['admin', 'manager'] },
   'settings:mark-reviewed': { kind: 'roles', roles: ['admin'] },
   'settings:pick-backup-folder': { kind: 'roles', roles: ['admin'] },
+  'settings:pick-secondary-backup-folder': { kind: 'roles', roles: ['admin'] },
   // حدود الموافقة على الخصم (حل 30): القراءة للإدارة، والتحديد للمالك بس
   'settings:approval-limits': { kind: 'roles', roles: ['admin', 'manager'] },
   'settings:set-approval-limit': { kind: 'roles', roles: ['admin'] },
@@ -93,6 +104,9 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'backup:list': { kind: 'roles', roles: ['admin'] },
   'backup:create': { kind: 'roles', roles: ['admin'] },
   'backup:restore': { kind: 'roles', roles: ['admin'] },
+  // حالة النسخ والتنبيهات (نسخة قديمة/فاشلة/نسخة تانية) — قراءة للإدارة
+  'backup:health': { kind: 'roles', roles: ['admin', 'manager'] },
+  'backup:export-key': { kind: 'roles', roles: ['admin'] },
 
   // النظام والتدقيق
   'system:audit-logs': { kind: 'roles', roles: ['admin', 'manager'] },
@@ -104,6 +118,11 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'system:db-maintenance': { kind: 'roles', roles: ['admin'] },
   'system:login-history': { kind: 'roles', roles: ['admin', 'manager'] },
   'system:branding': { kind: 'roles', roles: ['admin', 'manager', 'accountant', 'storekeeper', 'operator'] },
+  // فحص سلامة قاعدة البيانات وسلة المحذوفات
+  'system:integrity-check': { kind: 'roles', roles: ['admin'] },
+  'system:integrity-history': { kind: 'roles', roles: ['admin', 'manager'] },
+  'system:recycle-bin': { kind: 'roles', roles: ['admin', 'manager'] },
+  'system:restore-record': { kind: 'roles', roles: ['admin'] },
 
   // الأطراف والشركاء
   'parties:list': { kind: 'permission', module: 'customers', action: 'view' },
@@ -262,6 +281,10 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'production:print-job-card': { kind: 'permission', module: 'production', action: 'export' },
   'production:scan-order': { kind: 'permission', module: 'production', action: 'view' },
   'production:transition-status': { kind: 'roles', roles: ['admin', 'manager', 'operator'] },
+  // أرشفة الأوامر القديمة المُسلَّمة: المعاينة للإدارة، والتنفيذ والترجيع للمالك
+  'production:archive-preview': { kind: 'roles', roles: ['admin', 'manager'] },
+  'production:archive-orders': { kind: 'roles', roles: ['admin'] },
+  'production:unarchive-order': { kind: 'roles', roles: ['admin'] },
 
   // أرض الورشة: لوحة الإنتاج، الحالات، الموافقة، صرف المواد، تذاكر الوقت، الفعلي مقابل المقدّر
   'production-floor:board': { kind: 'permission', module: 'production', action: 'view' },

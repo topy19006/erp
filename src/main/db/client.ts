@@ -62,9 +62,23 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
       trigger_type TEXT NOT NULL,
       integrity_ok INTEGER NOT NULL DEFAULT 1,
       size_bytes INTEGER NOT NULL DEFAULT 0,
-      created_at TEXT NOT NULL
+      created_at TEXT NOT NULL,
+      encrypted INTEGER NOT NULL DEFAULT 0,
+      secondary_path TEXT,
+      secondary_ok INTEGER
     );
     CREATE INDEX IF NOT EXISTS idx_backup_log_created_at ON backup_log(created_at);
+
+    CREATE TABLE IF NOT EXISTS integrity_checks (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      checked_at TEXT NOT NULL,
+      mode TEXT NOT NULL,
+      ok INTEGER NOT NULL,
+      message TEXT NOT NULL DEFAULT '',
+      source TEXT NOT NULL,
+      duration_ms INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS idx_integrity_checks_checked_at ON integrity_checks(checked_at);
 
     CREATE TABLE IF NOT EXISTS customers (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -188,8 +202,10 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
       profit_int INTEGER NOT NULL DEFAULT 0,
       profit_margin_pct_int INTEGER NOT NULL DEFAULT 0,
       deleted_at TEXT,
+      archived_at TEXT,
       created_at TEXT NOT NULL
     );
+    CREATE INDEX IF NOT EXISTS idx_production_orders_archived ON production_orders(archived_at, status);
     CREATE INDEX IF NOT EXISTS idx_prod_orders_customer ON production_orders(customer_id);
     CREATE INDEX IF NOT EXISTS idx_prod_orders_dept_status ON production_orders(department, status);
     CREATE INDEX IF NOT EXISTS idx_prod_orders_created_at ON production_orders(created_at);
