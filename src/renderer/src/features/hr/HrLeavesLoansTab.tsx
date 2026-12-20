@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ExportDatasetMenu } from '@renderer/features/_shared/ExportDatasetMenu'
 import { hrStatusLabel, leaveTypeLabel } from '@renderer/lib/status'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -145,7 +146,36 @@ export function HrLeavesLoansTab({
 
   return (
     <div className="space-y-4">
-      <Section title={t('hr.loansSectionTitle')}>
+      <Section
+        title={t('hr.loansSectionTitle')}
+        actions={
+          <ExportDatasetMenu
+            title={t('hr.loansSectionTitle')}
+            getData={() => {
+              const rows = loansQ.data ?? []
+              if (rows.length === 0) return null
+              return {
+                columns: [
+                  t('hr.employee'),
+                  t('hr.amount'),
+                  t('hr.instalmentsCount'),
+                  t('hr.remaining'),
+                  t('hr.deductionStart'),
+                  t('common.status')
+                ],
+                rows: rows.map((l) => [
+                  l.employeeName,
+                  fromMoneyInt(l.amountInt).toFixed(2),
+                  String(l.installmentCount),
+                  fromMoneyInt(l.remainingInt).toFixed(2),
+                  l.startMonth,
+                  hrStatusLabel(t, l.status)
+                ])
+              }
+            }}
+          />
+        }
+      >
         <div className="grid grid-cols-2 md:grid-cols-5 gap-3 mb-3">
           <Select label={t('hr.employee')} value={loanEmpId || firstEmpId} onChange={(e) => setLoanEmpId(Number(e.target.value))}>
             {employees.map((e) => (
@@ -205,7 +235,10 @@ export function HrLeavesLoansTab({
       </Section>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-        <Section title={t('hr.leavesTitle')}>
+        <Section
+          title={t('hr.leavesTitle')}
+          actions={<ExportDatasetMenu title={t('hr.leavesTitle')} />}
+        >
           <div className="grid grid-cols-2 md:grid-cols-3 gap-2 mb-3">
             <Select label={t('hr.employee')} value={leaveEmpId || firstEmpId} onChange={(e) => setLeaveEmpId(Number(e.target.value))}>
               {employees.map((e) => (

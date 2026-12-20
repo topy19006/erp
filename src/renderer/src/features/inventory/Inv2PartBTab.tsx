@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ExportDatasetMenu } from '@renderer/features/_shared/ExportDatasetMenu'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Barcode, ClipboardCheck, FileDown, FileSpreadsheet, QrCode, Search } from 'lucide-react'
@@ -181,7 +182,10 @@ export function Inv2PartBTab({
           </div>
         </Section>
 
-        <Section title={t('inventory.inv2CountTitle')}>
+        <Section
+          title={t('inventory.inv2CountTitle')}
+          actions={<ExportDatasetMenu title={t('inventory.inv2CountTitle')} />}
+        >
           <div className="flex flex-wrap gap-2 items-end mb-3">
             <Select label={t('inventory.inv2Location')} value={countLoc} onChange={(e) => setCountLoc(e.target.value)}>
               <option value="MAIN">{t('inventory.inv2LocMain')}</option>

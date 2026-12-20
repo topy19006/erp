@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { ExportDatasetMenu } from '@renderer/features/_shared/ExportDatasetMenu'
 import { useRememberedId } from '@renderer/lib/lastUsed'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -156,7 +157,10 @@ export function LcOrdersTab() {
         </div>
       </Section>
 
-      <Section title={t('lc.ordersSectionTitle')}>
+      <Section
+        title={t('lc.ordersSectionTitle')}
+        actions={<ExportDatasetMenu title={t('lc.ordersSectionTitle')} />}
+      >
         <div className="overflow-x-auto">
           <table className="w-full text-sm text-right border-collapse">
             <thead>

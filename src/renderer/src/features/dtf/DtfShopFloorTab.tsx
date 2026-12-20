@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { ExportDatasetMenu } from '@renderer/features/_shared/ExportDatasetMenu'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { fromMoneyInt } from '@shared/money'
@@ -177,7 +178,10 @@ export function DtfCalibrationTab() {
   const q = useQuery({ queryKey: ['dtf-calib'], queryFn: () => window.api.getDtfCalibrationSuggestions() })
 
   return (
-    <Section title={t('dtf.calibrationTitle')}>
+    <Section
+      title={t('dtf.calibrationTitle')}
+      actions={<ExportDatasetMenu title={t('dtf.calibrationTitle')} />}
+    >
       {(q.data ?? []).length === 0 ? (
         <EmptyState title={t('common.noData')} />
       ) : (
