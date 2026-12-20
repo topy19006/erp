@@ -25,16 +25,6 @@ type StatementLine = {
   isCleared: boolean
 }
 
-type BookCandidate = {
-  journalEntryId: number
-  entryNumber: string
-  entryDate: string
-  description: string
-  netInt: number
-  netEgp: string
-  matched: boolean
-}
-
 type ReconRow = Awaited<ReturnType<typeof window.api.listBankReconciliations>>[number]
 
 type ParsedFile = {
@@ -275,7 +265,6 @@ export function AccBankReconTab() {
         }
       }
     ],
-    // eslint-disable-next-line react-hooks/exhaustive-deps
     [t, candidates]
   )
 
