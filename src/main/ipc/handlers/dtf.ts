@@ -37,7 +37,7 @@ const DtfGetReportInput = z.object({ kind: DtfReportKindSchema })
 
 /** مخطط تحقق لأمر DtfExportReportInput */
 const DtfExportReportInput =   z
-  .object({ kind: DtfReportKindSchema, format: z.enum(['excel', 'pdf']) })
+  .object({ kind: DtfReportKindSchema, format: z.enum(['excel', 'pdf', 'word']) })
 
 /** أوامر dtf. الصلاحية والتحقق مفروضان مركزياً من السجل. */
 export function dtfHandlers(): IpcHandlerDef[] {
@@ -328,12 +328,14 @@ export function dtfHandlers(): IpcHandlerDef[] {
       input: DtfExportReportInput,
       handler: async ({ ctx, session, input }) => {
         const parsed = input
-        const ext = parsed.format === 'excel' ? 'xlsx' : 'pdf'
+        const ext = parsed.format === 'excel' ? 'xlsx' : parsed.format === 'word' ? 'docx' : 'pdf'
+        const filterName =
+          parsed.format === 'excel' ? 'Excel' : parsed.format === 'word' ? 'Word' : 'PDF'
         const win = ctx.getMainWindow()
         const res = await dialog.showSaveDialog(win!, {
           title: 'تصدير تقرير DTF',
           defaultPath: `dtf-report-${parsed.kind}.${ext}`,
-          filters: [{ name: parsed.format === 'excel' ? 'Excel' : 'PDF', extensions: [ext] }]
+          filters: [{ name: filterName, extensions: [ext] }]
         })
         if (res.canceled || !res.filePath) return { canceled: true }
         await exportDtfReportToFile(ctx.sqlite, session.role, parsed.kind, parsed.format, res.filePath)

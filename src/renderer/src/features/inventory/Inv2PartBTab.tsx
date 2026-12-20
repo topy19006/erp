@@ -3,11 +3,19 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Barcode, ClipboardCheck, FileDown, FileSpreadsheet, QrCode, Search } from 'lucide-react'
 import { Button } from '@renderer/components/ui/Button'
+import { SectionExportBar } from '@renderer/components/shared/SectionExportBar'
 import { Input, Select } from '@renderer/components/ui/FormControls'
 import { Section } from '@renderer/components/ui/Layout'
 import { useToastStore } from '@renderer/components/ui/Toast'
 
-export function Inv2PartBTab() {
+export function Inv2PartBTab({
+  onExportValuation,
+  onExportStockByLocationPdf
+}: {
+  /** تصدير تقييم المخزون (كان في هيدر صفحة المخزن) — الشريط بقى مكان التصدير الوحيد. */
+  onExportValuation?: () => void
+  onExportStockByLocationPdf?: () => void
+} = {}) {
   const { t } = useTranslation()
   const qc = useQueryClient()
   const pushToast = useToastStore((s) => s.push)
@@ -257,7 +265,53 @@ export function Inv2PartBTab() {
         )}
       </Section>
 
-      <Section title={t('inventory.inv2ReportsTitle')}>
+      <Section
+        title={t('inventory.inv2ReportsTitle')}
+        actions={
+          <SectionExportBar
+            actions={[
+              {
+                key: 'excel',
+                label: t('export.excel'),
+                icon: <FileSpreadsheet className="w-4 h-4 ml-1" />,
+                onClick: () => void window.api.exportInv2Report(repKind, 'xlsx')
+              },
+              {
+                key: 'pdf',
+                label: t('export.pdf'),
+                icon: <FileDown className="w-4 h-4 ml-1" />,
+                onClick: () => void window.api.exportInv2Report(repKind, 'pdf')
+              },
+              {
+                key: 'word',
+                label: t('export.word'),
+                icon: <FileDown className="w-4 h-4 ml-1" />,
+                onClick: () => void window.api.exportInv2Report(repKind, 'word')
+              },
+              ...(onExportValuation
+                ? [
+                    {
+                      key: 'valuation',
+                      label: t('inventory.exportValuation'),
+                      icon: <FileSpreadsheet className="w-4 h-4 ml-1" />,
+                      onClick: onExportValuation
+                    }
+                  ]
+                : []),
+              ...(onExportStockByLocationPdf
+                ? [
+                    {
+                      key: 'stock-by-location',
+                      label: t('inventory.exportStockByLocationPdf'),
+                      icon: <FileDown className="w-4 h-4 ml-1" />,
+                      onClick: onExportStockByLocationPdf
+                    }
+                  ]
+                : [])
+            ]}
+          />
+        }
+      >
         <div className="flex flex-wrap gap-3 items-end mb-3">
           <Select label={t('inventory.inv2ReportKind')} value={repKind} onChange={(e) => setRepKind(e.target.value as typeof repKind)}>
             <option value="valuation_vs_ledger">{t('inventory.inv2RepValuation')}</option>
@@ -268,12 +322,6 @@ export function Inv2PartBTab() {
             <option value="expiring_lots">{t('inventory.inv2RepExpiring')}</option>
             <option value="quarantine_rejected">{t('inventory.inv2RepQuarantine')}</option>
           </Select>
-          <Button variant="secondary" onClick={() => void window.api.exportInv2Report(repKind, 'xlsx')}>
-            <FileSpreadsheet className="w-4 h-4 ml-1" /> Excel
-          </Button>
-          <Button variant="secondary" onClick={() => void window.api.exportInv2Report(repKind, 'pdf')}>
-            <FileDown className="w-4 h-4 ml-1" /> PDF
-          </Button>
         </div>
         {repQ.data && (
           <table className="w-full text-xs text-right border-collapse">

@@ -1,9 +1,11 @@
+import { PRINT_PAGE_CSS } from './printShell'
 import ExcelJS from 'exceljs'
 import type Database from 'better-sqlite3'
 import { writeFile } from 'fs/promises'
 import type { UserRole } from '@shared/constants'
 import { generateCode128Svg } from '@main/modules/silkscreen/printSheet'
 import { getInv2ReportData, getStockCard, type Inv2ReportKind } from '@main/modules/inventory/inv2Reports'
+import { buildReportDocx } from './reportDocx'
 
 function esc(raw: string): string {
   return String(raw)
@@ -70,7 +72,7 @@ export async function exportBarcodeLabelsPdf(
     .join('')
 
   const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8" />
-    <style>
+    <style>${PRINT_PAGE_CSS}
       body{font-family:'Cairo','Segoe UI',sans-serif;margin:8px}
       .grid{display:flex;flex-wrap:wrap;gap:6px}
       .lbl{border:1px solid #cbd5e1;padding:4px;text-align:center;width:${layout === 'thermal' ? `${wMm}mm` : '62mm'};min-height:${layout === 'thermal' ? `${hMm}mm` : '28mm'}}
@@ -132,10 +134,21 @@ export async function exportInv2ReportFile(
   sqlite: Database.Database,
   role: UserRole,
   kind: Inv2ReportKind,
-  format: 'xlsx' | 'pdf',
+  format: 'xlsx' | 'pdf' | 'word',
   filePath: string
 ) {
   const payload = getInv2ReportData(sqlite, role, kind)
+  if (format === 'word') {
+    await writeFile(
+      filePath,
+      buildReportDocx({
+        title: payload.title,
+        columns: payload.columns.map((c) => ({ key: c.key, label: c.label })),
+        rows: payload.rows as Array<Record<string, unknown>>
+      })
+    )
+    return
+  }
   if (format === 'xlsx') {
     const wb = new ExcelJS.Workbook()
     const ws = wb.addWorksheet('تقرير المخزون')

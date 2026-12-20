@@ -28,7 +28,7 @@ const ReportsExportUnifiedInput =   z
   department: z.string().optional(),
   includeElimination: z.boolean().optional()
   }),
-  format: z.enum(['xlsx', 'pdf'])
+  format: z.enum(['xlsx', 'pdf', 'word'])
   })
 
 /** مخطط تحقق لأمر ReportsDepartmentDrilldownInput */
@@ -67,11 +67,13 @@ export function reportsHandlers(): IpcHandlerDef[] {
         const win = ctx.getMainWindow()
         const res = await dialog.showSaveDialog(win!, {
           title: 'تصدير التقرير التنفيذي الموحد',
-          defaultPath: `executive-report-${parsed.input.toDate}.${parsed.format}`,
+          defaultPath: `executive-report-${parsed.input.toDate}.${parsed.format === 'word' ? 'docx' : parsed.format}`,
           filters: [
             parsed.format === 'xlsx'
               ? { name: 'Excel', extensions: ['xlsx'] }
-              : { name: 'PDF', extensions: ['pdf'] }
+              : parsed.format === 'word'
+                ? { name: 'Word', extensions: ['docx'] }
+                : { name: 'PDF', extensions: ['pdf'] }
           ]
         })
         if (res.canceled || !res.filePath) return { canceled: true }

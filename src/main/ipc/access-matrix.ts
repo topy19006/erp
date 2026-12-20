@@ -49,17 +49,41 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'costing:compute': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
   'costing:snapshot': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
   'costing:create-approved-order': { kind: 'roles', roles: ['admin', 'manager'] },
+  'pricing:quotes-followup': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'pricing:reprice-lc-quotation': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'pricing:price-levels': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'pricing:save-price-level': { kind: 'roles', roles: ['admin', 'manager'] },
+  'pricing:delete-price-level': { kind: 'roles', roles: ['admin'] },
+  'pricing:party-levels': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'pricing:assign-party-level': { kind: 'roles', roles: ['admin', 'manager'] },
+  'costing:price-matrix': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'costing:recipe-operations': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'costing:save-recipe-operation': { kind: 'roles', roles: ['admin', 'manager'] },
+  'costing:delete-recipe-operation': { kind: 'roles', roles: ['admin'] },
 
   // التصدير والطباعة
   'export:table-xlsx': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'export:table-doc': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
   'export:document': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
   'export:document-preview': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
 
   // الإعدادات
+  'work-centers:list': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'work-centers:save': { kind: 'roles', roles: ['admin', 'manager'] },
+  'work-centers:rate-history': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
   'settings:list': { kind: 'roles', roles: ['admin', 'manager'] },
   'settings:update': { kind: 'roles', roles: ['admin'] },
+  'settings:set-logo': { kind: 'roles', roles: ['admin', 'manager'] },
   'settings:mark-reviewed': { kind: 'roles', roles: ['admin'] },
   'settings:pick-backup-folder': { kind: 'roles', roles: ['admin'] },
+  // حدود الموافقة على الخصم (حل 30): القراءة للإدارة، والتحديد للمالك بس
+  'settings:approval-limits': { kind: 'roles', roles: ['admin', 'manager'] },
+  'settings:set-approval-limit': { kind: 'roles', roles: ['admin'] },
+  'settings:check-discount': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  // Tech Pack (حل 18): القراءة والرفع لفريق الإنتاج، والموافقة بيفحصها الخدمة بالدور
+  'silkscreen:tech-pack-approvals': { kind: 'roles', roles: ['admin', 'manager', 'accountant', 'operator'] },
+  'silkscreen:attach-tech-pack': { kind: 'roles', roles: ['admin', 'manager', 'operator'] },
+  'silkscreen:approve-tech-pack': { kind: 'roles', roles: ['admin', 'manager', 'operator'] },
 
   // النسخ الاحتياطي
   'backup:list': { kind: 'roles', roles: ['admin'] },
@@ -226,6 +250,25 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'production:update-actual-cost': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
   'production:print-job-card': { kind: 'permission', module: 'production', action: 'export' },
   'production:transition-status': { kind: 'roles', roles: ['admin', 'manager', 'operator'] },
+
+  // أرض الورشة: لوحة الإنتاج، الحالات، الموافقة، صرف المواد، تذاكر الوقت، الفعلي مقابل المقدّر
+  'production-floor:board': { kind: 'permission', module: 'production', action: 'view' },
+  'production-floor:order-detail': { kind: 'permission', module: 'production', action: 'view' },
+  'production-floor:list-issues': { kind: 'permission', module: 'production', action: 'view' },
+  'production-floor:list-tickets': { kind: 'permission', module: 'production', action: 'view' },
+  'production-floor:list-approvals': { kind: 'permission', module: 'production', action: 'view' },
+  'production-floor:variance': { kind: 'permission', module: 'production', action: 'view' },
+  'production-floor:transition': { kind: 'roles', roles: ['admin', 'manager', 'accountant', 'operator'] },
+  'production-floor:record-approval': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'production-floor:revoke-approval': { kind: 'roles', roles: ['admin', 'manager'] },
+  'production-floor:create-issue': { kind: 'roles', roles: ['admin', 'manager', 'storekeeper'] },
+  'production-floor:post-issue': { kind: 'roles', roles: ['admin', 'manager', 'storekeeper'] },
+  'production-floor:cancel-issue': { kind: 'roles', roles: ['admin', 'manager', 'storekeeper'] },
+  'production-floor:create-ticket': { kind: 'roles', roles: ['admin', 'manager', 'operator'] },
+  'production-floor:delete-ticket': { kind: 'roles', roles: ['admin', 'manager'] },
+  'production-floor:close-order': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  'production-floor:print-variance': { kind: 'permission', module: 'production', action: 'export' },
+  'production-floor:export-variance-xlsx': { kind: 'permission', module: 'production', action: 'export' },
 
   // الطباعة الحريرية
   'silkscreen:preview-cost': { kind: 'permission', module: 'production', action: 'view' },

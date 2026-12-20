@@ -1,4 +1,20 @@
 import { z } from 'zod'
+import type {
+  FloorBoardDto,
+  MaterialIssueDto,
+  OrderFloorDetailDto,
+  OrderVarianceDto,
+  ProductionApprovalDto,
+  TimeTicketDto
+} from './productionFloorContracts'
+import {
+  CloseOrderInput,
+  CreateMaterialIssueInput,
+  CreateTimeTicketInput,
+  FloorTransitionInput,
+  RecordOrderApprovalInput,
+  RevokeOrderApprovalInput
+} from './productionFloorContracts'
 import {
   BOM_GROUPS,
   DEPARTMENTS,
@@ -80,6 +96,22 @@ export const UpdateSettingSchema = z.object({
   key: z.string().min(1).max(100),
   value: z.string().max(500)
 })
+
+/**
+ * شعار الشركة: بييجي data URL من ملف على الجهاز، فسقفه أعلى من الإعدادات
+ * العادية (اللي 500 حرف). التحسين بيحصل في العملية الرئيسية قبل التخزين.
+ */
+export const SetCompanyLogoSchema = z.object({
+  dataUrl: z.string().min(1).max(6_000_000)
+})
+
+export interface CompanyLogoResultDto {
+  bytesBefore: number
+  bytesAfter: number
+  width: number
+  height: number
+  changed: boolean
+}
 
 export const RestoreBackupSchema = z.object({
   backupId: z.number().int().positive()
@@ -312,7 +344,7 @@ export const SewingReportExportSchema = z.object({
     'wip_by_stage',
     'customer_reconciliation'
   ]),
-  format: z.enum(['excel', 'pdf'])
+  format: z.enum(['excel', 'pdf', 'word'])
 })
 
 export const SewingCostingInputSchema = z.object({
@@ -2254,6 +2286,46 @@ export interface IpcApi {
   softDeleteUser: (userId: number) => Promise<void>
   listSettings: () => Promise<AppSettingDto[]>
   updateSetting: (key: string, value: string) => Promise<AppSettingDto>
+  setCompanyLogo: (input: z.infer<typeof SetCompanyLogoSchema>) => Promise<CompanyLogoResultDto>
+  listWorkCenters: () => Promise<import('@main/modules/workCenters/service').WorkCenterDto[]>
+  saveWorkCenter: (
+    input: import('@main/modules/workCenters/service').WorkCenterSaveInput
+  ) => Promise<import('@main/modules/workCenters/service').WorkCenterDto>
+  workCenterRateHistory: (input: {
+    workCenterId: number
+  }) => Promise<import('@main/modules/workCenters/service').WorkCenterRateHistoryRow[]>
+  listQuotesForFollowUp: (
+    today?: string
+  ) => Promise<import('@main/modules/costing/quoteValidity').FollowUpQuoteRow[]>
+  repriceLcQuotation: (quotationId: number) => Promise<{
+    quotationId: number
+    oldTotalInt: number
+    newTotalInt: number
+    validUntil: string
+  }>
+  listPriceLevels: () => Promise<import('@main/modules/costing/priceLevels').PriceLevelRow[]>
+  savePriceLevel: (
+    input: import('@main/modules/costing/priceLevels').PriceLevelSaveInput
+  ) => Promise<import('@main/modules/costing/priceLevels').PriceLevelRow>
+  deletePriceLevel: (id: number) => Promise<{ deleted: boolean }>
+  listPartyLevels: () => Promise<
+    Array<{ partyId: number; name: string; code: string; priceLevelId: number | null }>
+  >
+  assignPartyLevel: (input: {
+    partyId: number
+    priceLevelId: number | null
+  }) => Promise<{ partyId: number; priceLevelId: number | null }>
+  priceMatrix: (
+    input: import('@main/modules/costing/priceMatrix').PriceMatrixQueryInput
+  ) => Promise<import('@main/modules/costing/priceMatrix').PriceMatrixViewDto>
+  listRecipeOperations: (
+    recipeId: number,
+    qty?: number
+  ) => Promise<import('@main/modules/costing/recipeOperations').RecipeOperationsViewDto>
+  saveRecipeOperation: (
+    input: import('@main/modules/costing/recipeOperations').RecipeOperationSaveInput
+  ) => Promise<{ id: number }>
+  deleteRecipeOperation: (id: number) => Promise<{ deleted: boolean }>
   pickBackupFolder: () => Promise<string | null>
   listBackups: () => Promise<BackupLogDto[]>
   createBackupNow: () => Promise<BackupLogDto>
@@ -2310,6 +2382,23 @@ export interface IpcApi {
   updateProductionOrderActualCost: (input: z.infer<typeof UpdateActualCostSchema>) => Promise<ProductionOrderDto>
   printProductionJobCard: (orderId: number) => Promise<ExportResult>
   transitionProductionOrderStatus: (orderId: number, nextStatus: ProductionStatus) => Promise<ProductionOrderDto>
+  getFloorBoard: () => Promise<FloorBoardDto>
+  getFloorOrderDetail: (orderId: number) => Promise<OrderFloorDetailDto>
+  transitionFloorStatus: (input: z.infer<typeof FloorTransitionInput>) => Promise<OrderFloorDetailDto>
+  recordFloorApproval: (input: z.infer<typeof RecordOrderApprovalInput>) => Promise<OrderFloorDetailDto>
+  revokeFloorApproval: (input: z.infer<typeof RevokeOrderApprovalInput>) => Promise<{ revoked: boolean }>
+  listFloorIssues: (orderId: number) => Promise<MaterialIssueDto[]>
+  createFloorIssue: (input: z.infer<typeof CreateMaterialIssueInput>) => Promise<MaterialIssueDto>
+  postFloorIssue: (issueId: number) => Promise<MaterialIssueDto>
+  cancelFloorIssue: (issueId: number) => Promise<MaterialIssueDto>
+  listFloorTickets: (orderId: number) => Promise<TimeTicketDto[]>
+  createFloorTicket: (input: z.infer<typeof CreateTimeTicketInput>) => Promise<TimeTicketDto>
+  deleteFloorTicket: (ticketId: number) => Promise<{ deleted: boolean; orderId: number }>
+  getFloorVariance: (orderId: number) => Promise<OrderVarianceDto>
+  closeFloorOrder: (input: z.infer<typeof CloseOrderInput>) => Promise<OrderVarianceDto>
+  printFloorVariance: (orderId: number) => Promise<ExportResult>
+  exportFloorVarianceXlsx: (orderId: number) => Promise<ExportResult>
+  listFloorApprovals: (orderId: number) => Promise<ProductionApprovalDto[]>
   listExpenses: (month?: string) => Promise<ExpenseDto[]>
   createExpense: (input: z.infer<typeof CreateExpenseSchema>) => Promise<ExpenseDto>
   softDeleteExpense: (id: number) => Promise<void>
@@ -2392,7 +2481,7 @@ export interface IpcApi {
   convertDtfQuotation: (quotationId: number) => Promise<ReturnType<typeof import('@main/modules/dtf/orders').getDtfOrderDetailV2>>
   printDtfQuotationPdf: (quotationId: number) => Promise<ExportResult>
   getDtfReportData: (kind: z.infer<typeof DtfReportKindSchema>) => Promise<import('@main/modules/dtf/reports').DtfReportPayload>
-  exportDtfReport: (kind: z.infer<typeof DtfReportKindSchema>, format: 'excel' | 'pdf') => Promise<ExportResult>
+  exportDtfReport: (kind: z.infer<typeof DtfReportKindSchema>, format: 'excel' | 'pdf' | 'word') => Promise<ExportResult>
   listLcMachines: () => Promise<import('@main/modules/lc/master').LcMachineDto[]>
   listLcMaterials: () => Promise<import('@main/modules/lc/master').LcMaterialDto[]>
   listLcCompatibility: () => Promise<import('@main/modules/lc/master').LcCompatibilityDto[]>
@@ -2425,7 +2514,7 @@ export interface IpcApi {
   convertLcQuotationToOrder: (quotationId: number) => Promise<{ orderId: number; orderNumber: string }>
   exportLcQuotationPdf: (quotationId: number) => Promise<{ canceled: boolean; filePath?: string }>
   getLcReport: (kind: z.infer<typeof LcReportKindSchema>) => Promise<import('@main/modules/lc/reports').LcReportPayload>
-  exportLcReport: (kind: z.infer<typeof LcReportKindSchema>, format: 'xlsx' | 'pdf') => Promise<{ canceled: boolean; filePath?: string }>
+  exportLcReport: (kind: z.infer<typeof LcReportKindSchema>, format: 'xlsx' | 'pdf' | 'word') => Promise<{ canceled: boolean; filePath?: string }>
   listAccounts: () => Promise<AccountDto[]>
   listInvoices: () => Promise<InvoiceDto[]>
   createAndIssueInvoice: (input: z.infer<typeof CreateInvoiceSchema>) => Promise<InvoiceDto>
@@ -2486,7 +2575,7 @@ export interface IpcApi {
   getCustomerReminders: () => Promise<ReturnType<typeof import('@main/modules/customers/customer360').getCustomerReminders>>
   getCustomerReport: (kind: import('@main/modules/customers/reports').CustomerReportKind) => Promise<import('@main/modules/customers/reports').CustomerReportPayload>
   exportCustomerReport: (kind: import('@main/modules/customers/reports').CustomerReportKind, format: 'xlsx' | 'pdf') => Promise<{ canceled: boolean; filePath?: string }>
-  exportCustomerStatementPdf: (partyId: number, opts?: { fromDate?: string; toDate?: string }) => Promise<{ canceled: boolean; filePath?: string }>
+  exportCustomerStatementPdf: (partyId: number, opts?: { fromDate?: string; toDate?: string }, format?: 'pdf' | 'word' | 'xlsx') => Promise<{ canceled: boolean; filePath?: string }>
   listInvCategories: () => Promise<ReturnType<typeof import('@main/modules/inventory/inv2').listInvCategories>>
   saveInvCategory: (input: { id?: number; name: string; parentId?: number | null }) => Promise<{ id: number }>
   listItemMaster: () => Promise<ReturnType<typeof import('@main/modules/inventory/inv2').listItemMaster>>
@@ -2508,7 +2597,7 @@ export interface IpcApi {
   resolveScanBarcode: (code: string) => Promise<ReturnType<typeof import('@main/modules/inventory/inv2PartB').resolveScanBarcode>>
   getStockCard: (input: { itemId: number; ownerType?: 'own' | 'customer' | 'all'; fromDate?: string; toDate?: string }) => Promise<ReturnType<typeof import('@main/modules/inventory/inv2Reports').getStockCard>>
   getInv2Report: (kind: import('@main/modules/inventory/inv2Reports').Inv2ReportKind) => Promise<ReturnType<typeof import('@main/modules/inventory/inv2Reports').getInv2ReportData>>
-  exportInv2Report: (kind: import('@main/modules/inventory/inv2Reports').Inv2ReportKind, format: 'xlsx' | 'pdf') => Promise<{ canceled: boolean; filePath?: string }>
+  exportInv2Report: (kind: import('@main/modules/inventory/inv2Reports').Inv2ReportKind, format: 'xlsx' | 'pdf' | 'word') => Promise<{ canceled: boolean; filePath?: string }>
   exportBarcodeLabelsPdf: (labels: Array<{ code: string; title: string; subtitle?: string }>, layout: 'a4_grid' | 'thermal') => Promise<{ canceled: boolean; filePath?: string }>
   getInvDashboardWidgets: () => Promise<ReturnType<typeof import('@main/modules/inventory/inv2Reports').getInvDashboardWidgets>>
   listAccountTree: () => Promise<ReturnType<typeof import('@main/modules/accounting/accCore').listAccountTree>>
@@ -2537,7 +2626,7 @@ export interface IpcApi {
   reverseExpenseV2: (expenseId: number, reason: string) => Promise<void>
   getExpenseAnalytics: (fromDate: string, toDate: string) => Promise<ReturnType<typeof import('@main/modules/expenses/service').getExpenseAnalytics>>
   getUnifiedExecutiveReport: (input: { fromDate: string; toDate: string; department?: string; includeElimination?: boolean }) => Promise<ReturnType<typeof import('@main/modules/reports/unified').getUnifiedExecutiveReport>>
-  exportUnifiedReport: (input: { fromDate: string; toDate: string; department?: string; includeElimination?: boolean }, format: 'xlsx' | 'pdf') => Promise<{ canceled: boolean; filePath?: string }>
+  exportUnifiedReport: (input: { fromDate: string; toDate: string; department?: string; includeElimination?: boolean }, format: 'xlsx' | 'pdf' | 'word') => Promise<{ canceled: boolean; filePath?: string }>
   listRecurringExpenses: () => Promise<ReturnType<typeof import('@main/modules/expenses/advanced').listRecurringExpenses>>
   saveRecurringExpense: (input: Parameters<typeof import('@main/modules/expenses/advanced').saveRecurringExpense>[1]) => Promise<{ id: number }>
   generateMonthlyRecurringExpenses: (month: string) => Promise<ReturnType<typeof import('@main/modules/expenses/advanced').generateMonthlyRecurringExpenses>>
@@ -2608,13 +2697,73 @@ export interface IpcApi {
     kind: 'invoices' | 'production_orders' | 'cost_materials' | 'customers' | 'cost_sheet',
     id?: number
   ) => Promise<{ canceled: boolean; filePath?: string; rows?: number }>
+  listApprovalLimits: () => Promise<
+    Array<{
+      role: string
+      maxDiscountAmountInt: number
+      maxDiscountPctBp: number
+      maxDiscountAmountEgp: number
+      maxDiscountPct: number
+      updatedAt: string
+    }>
+  >
+  setApprovalLimit: (input: {
+    role: string
+    maxDiscountAmountEgp: number
+    maxDiscountPct: number
+  }) => Promise<{ role: string; maxDiscountAmountEgp: number; maxDiscountPct: number }>
+  listTechPackApprovals: (orderId: number) => Promise<
+    Array<{
+      id: number
+      orderId: number
+      kind: 'customer' | 'production'
+      filePath: string
+      fileHash: string
+      approvedByName: string
+      approvedAt: string
+      note: string
+    }>
+  >
+  attachTechPack: (
+    orderId: number
+  ) => Promise<{ canceled: boolean; filePath?: string; hash?: string }>
+  approveTechPack: (
+    orderId: number,
+    kind: 'customer' | 'production',
+    note?: string
+  ) => Promise<{ id: number; kind: string; approvedByName: string; approvedAt: string; fileHash: string }>
+  checkDiscount: (input: {
+    amountInt: number
+    pctBp: number
+  }) => Promise<{ allowed: boolean; reason: string }>
+  exportTableDoc: (
+    kind: 'invoices' | 'production_orders' | 'cost_materials' | 'customers' | 'cost_sheet',
+    id: number | undefined,
+    format: 'pdf' | 'word'
+  ) => Promise<{ canceled: boolean; filePath?: string; rows?: number }>
   exportDocument: (
-    kind: 'production_order' | 'invoice' | 'quotation' | 'credit_note' | 'customer_statement',
+    kind:
+      | 'production_order'
+      | 'invoice'
+      | 'quotation'
+      | 'credit_note'
+      | 'customer_statement'
+      | 'job_card'
+      | 'packing_list'
+      | 'issue_voucher',
     id: number,
-    format: 'docx' | 'pdf'
+    format: 'docx' | 'pdf' | 'xlsx'
   ) => Promise<{ canceled: boolean; filePath?: string }>
   previewDocument: (
-    kind: 'production_order' | 'invoice' | 'quotation' | 'credit_note' | 'customer_statement',
+    kind:
+      | 'production_order'
+      | 'invoice'
+      | 'quotation'
+      | 'credit_note'
+      | 'customer_statement'
+      | 'job_card'
+      | 'packing_list'
+      | 'issue_voucher',
     id: number
   ) => Promise<{ title: string; html: string }>
 }

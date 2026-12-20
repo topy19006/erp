@@ -1,3 +1,4 @@
+import { PRINT_PAGE_CSS } from './printShell'
 import ExcelJS from 'exceljs'
 import type Database from 'better-sqlite3'
 import { writeFile } from 'fs/promises'
@@ -50,7 +51,7 @@ export async function exportFinancialStatementsPdf(
     .join('')
 
   const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8" />
-    <style>body{font-family:'Cairo','Segoe UI',sans-serif;font-size:11px}table{width:100%;border-collapse:collapse;margin-bottom:12px}th,td{border:1px solid #cbd5e1;padding:4px;text-align:right}th{background:#f1f5f9}</style>
+    <style>${PRINT_PAGE_CSS}body{font-family:'Cairo','Segoe UI',sans-serif;font-size:11px}table{width:100%;border-collapse:collapse;margin-bottom:12px}th,td{border:1px solid #cbd5e1;padding:4px;text-align:right}th{background:#f1f5f9}</style>
     </head><body>
     <h2>القوائم المالية (${fromDate} إلى ${toDate})</h2>
     <p>صافي الدخل: <strong>${fromMoneyInt(is.netIncomeInt).toFixed(2)} ج.م</strong> | إجمالي الأصول: <strong>${fromMoneyInt(bs.totalAssetsInt).toFixed(2)} ج.م</strong></p>

@@ -2,6 +2,10 @@ import ExcelJS from 'exceljs'
 import type Database from 'better-sqlite3'
 import { fromMoneyInt } from '@shared/money'
 import { getCostSnapshot } from '@main/modules/costing/service'
+import { writeFile } from 'fs/promises'
+import { buildDocxDocument } from './docxWriter'
+import { printDocumentToPdf } from './documentPdf'
+import type { DocxDocument } from './documentsExport'
 
 export type TableExportKind =
   | 'invoices'
@@ -10,7 +14,7 @@ export type TableExportKind =
   | 'customers'
   | 'cost_sheet'
 
-interface SheetSpec {
+export interface SheetSpec {
   title: string
   columns: Array<{ header: string; key: string; width?: number; money?: boolean }>
   rows: Array<Record<string, string | number | null>>
@@ -355,5 +359,41 @@ export async function exportTableToXlsx(
   sheet.views = [{ rightToLeft: true, state: 'frozen', ySplit: 3 }]
 
   await workbook.xlsx.writeFile(filePath)
+  return { rows: spec.rows.length }
+}
+
+/** ورقة الجدول كبلوكات مستند: عنوان + جدول، بنفس الأعمدة والصفوف. */
+export function tableSheetToDocument(spec: SheetSpec): DocxDocument {
+  const header = spec.columns.map((c) => c.header)
+  const rows = spec.rows.map((row) =>
+    spec.columns.map((col) => {
+      const value = row[col.key]
+      return value === null || value === undefined || value === '' ? '—' : String(value)
+    })
+  )
+  return { title: spec.title, blocks: [{ kind: 'table', rows: [header, ...rows] }] }
+}
+
+/** نفس ورقة الجدول تطلع Word (.docx). */
+export async function exportTableToWord(
+  sqlite: Database.Database,
+  kind: TableExportKind,
+  filePath: string,
+  id?: number
+): Promise<{ rows: number }> {
+  const spec = buildTableSheet(sqlite, kind, id)
+  await writeFile(filePath, buildDocxDocument(tableSheetToDocument(spec)))
+  return { rows: spec.rows.length }
+}
+
+/** نفس ورقة الجدول تطلع PDF A4 — بتمر على ورقة الطباعة الموحّدة. */
+export async function exportTableToPdf(
+  sqlite: Database.Database,
+  kind: TableExportKind,
+  filePath: string,
+  id?: number
+): Promise<{ rows: number }> {
+  const spec = buildTableSheet(sqlite, kind, id)
+  await printDocumentToPdf(sqlite, tableSheetToDocument(spec), filePath)
   return { rows: spec.rows.length }
 }

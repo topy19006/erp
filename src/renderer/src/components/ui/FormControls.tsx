@@ -2,13 +2,14 @@ import {
   forwardRef,
   useEffect,
   useId,
+  useRef,
   useState,
   type InputHTMLAttributes,
   type SelectHTMLAttributes,
   type TextareaHTMLAttributes
 } from 'react'
 import * as RadixSelectPrimitive from '@radix-ui/react-select'
-import { Check, ChevronDown } from 'lucide-react'
+import { Calendar, Check, ChevronDown } from 'lucide-react'
 import { fromMoneyInt, toMoneyInt } from '@shared/money'
 import { formatMoney } from '@renderer/lib/format'
 import { Icon } from './Icon'
@@ -50,8 +51,143 @@ interface InputProps extends InputHTMLAttributes<HTMLInputElement> {
   hint?: string
 }
 
+const FIELD_CLASS =
+  'h-[var(--control-h)] px-space-sm rounded-xl bg-surface border text-sm text-text placeholder:text-text-subtle outline-none transition-all duration-fast focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:opacity-60 disabled:bg-surface-subtle tabular-nums'
+
+function fieldBorder(error?: string): string {
+  return error ? 'border-danger focus:border-danger focus:ring-danger/20' : 'border-border-strong'
+}
+
+interface IsoDateFieldProps {
+  inputId: string
+  value?: string | number | readonly string[]
+  defaultValue?: string | number | readonly string[]
+  onChange?: InputHTMLAttributes<HTMLInputElement>['onChange']
+  onBlur?: InputHTMLAttributes<HTMLInputElement>['onBlur']
+  min?: string | number
+  max?: string | number
+  disabled?: boolean
+  required?: boolean
+  className?: string
+  error?: string
+  name?: string
+}
+
+/**
+ * حقل تاريخ بصيغة ISO واحدة (YYYY-MM-DD) في كل البرنامج — نفس صيغة الجداول
+ * والورق المطبوع. الحقل الأصلي `type="date"` بيرسم التاريخ بحسب لغة النظام
+ * (شهر/يوم/سنة)، وده كان بيخلي الشاشة تعرض تاريخين بشكلين مختلفين.
+ */
+const IsoDateField = forwardRef<HTMLInputElement, IsoDateFieldProps>(function IsoDateField(
+  { inputId, value, defaultValue, onChange, onBlur, min, max, disabled, required, className = '', error, name },
+  ref
+) {
+  const nativeRef = useRef<HTMLInputElement>(null)
+  const current = value ?? defaultValue ?? ''
+  const [text, setText] = useState<string>(String(current))
+
+  useEffect(() => {
+    setText(String(value ?? defaultValue ?? ''))
+  }, [value])
+
+  const emit = (iso: string): void => {
+    onChange?.({
+      target: { value: iso, name: name ?? '' },
+      currentTarget: { value: iso, name: name ?? '' }
+    } as unknown as React.ChangeEvent<HTMLInputElement>)
+  }
+
+  const normalize = (raw: string): string | null => {
+    const trimmed = raw.trim()
+    if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed
+    const digits = trimmed.replace(/[^0-9]/g, '')
+    if (digits.length !== 8) return null
+    const iso = `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6, 8)}`
+    const month = Number(iso.slice(5, 7))
+    const day = Number(iso.slice(8, 10))
+    if (month < 1 || month > 12 || day < 1 || day > 31) return null
+    return iso
+  }
+
+  const commit = (raw: string): void => {
+    if (raw.trim() === '') {
+      setText('')
+      emit('')
+      return
+    }
+    const iso = normalize(raw)
+    if (iso) {
+      setText(iso)
+      emit(iso)
+    } else {
+      setText(String(value ?? defaultValue ?? ''))
+    }
+  }
+
+  const openPicker = (): void => {
+    const el = nativeRef.current
+    if (!el) return
+    const picker = el as HTMLInputElement & { showPicker?: () => void }
+    try {
+      picker.showPicker?.()
+    } catch {
+      el.focus()
+    }
+  }
+
+  return (
+    <div className="relative inline-flex items-center gap-1.5">
+      <input
+        id={inputId}
+        ref={ref}
+        type="text"
+        dir="ltr"
+        inputMode="numeric"
+        autoComplete="off"
+        name={name}
+        required={required}
+        disabled={disabled}
+        value={text}
+        placeholder="YYYY-MM-DD"
+        aria-invalid={error ? true : undefined}
+        onChange={(e) => {
+          const raw = e.target.value.replace(/[^0-9-]/g, '')
+          setText(raw)
+          if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) emit(raw)
+        }}
+        onBlur={(e) => {
+          commit(e.target.value)
+          onBlur?.(e)
+        }}
+        className={`${FIELD_CLASS} ${fieldBorder(error)} text-left w-[9.5rem] ${className}`}
+      />
+      <button
+        type="button"
+        tabIndex={-1}
+        onClick={openPicker}
+        disabled={disabled}
+        aria-label="اختيار تاريخ"
+        className="shrink-0 text-text-muted hover:text-primary disabled:opacity-60"
+      >
+        <Calendar size={14} />
+      </button>
+      <input
+        ref={nativeRef}
+        type="date"
+        tabIndex={-1}
+        aria-hidden="true"
+        value={String(current)}
+        min={min}
+        max={max}
+        onChange={(e) => emit(e.target.value)}
+        className="pointer-events-none absolute inset-0 h-full w-full opacity-0"
+      />
+    </div>
+  )
+})
+
 export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
-  { label, error, helperText, hint, required, id, className = '', ...props },
+  { label, error, helperText, hint, required, id, className = '', type, ...props },
   ref
 ) {
   const autoId = useId()
@@ -65,16 +201,33 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
       error={error}
       helperText={helperText ?? hint}
     >
-      <input
-        id={inputId}
-        ref={ref}
-        required={required}
-        aria-invalid={error ? true : undefined}
-        {...props}
-        className={`h-[var(--control-h)] px-space-sm rounded-xl bg-surface border text-sm text-text placeholder:text-text-subtle outline-none transition-all duration-fast focus:border-primary focus:ring-2 focus:ring-primary/20 disabled:opacity-60 disabled:bg-surface-subtle tabular-nums ${
-          error ? 'border-danger focus:border-danger focus:ring-danger/20' : 'border-border-strong'
-        } ${className}`}
-      />
+      {type === 'date' ? (
+        <IsoDateField
+          ref={ref}
+          inputId={inputId}
+          value={props.value}
+          defaultValue={props.defaultValue}
+          onChange={props.onChange}
+          onBlur={props.onBlur}
+          min={props.min}
+          max={props.max}
+          name={props.name}
+          disabled={props.disabled}
+          required={required}
+          error={error}
+          className={className}
+        />
+      ) : (
+        <input
+          id={inputId}
+          ref={ref}
+          required={required}
+          aria-invalid={error ? true : undefined}
+          {...props}
+          type={type}
+          className={`${FIELD_CLASS} ${fieldBorder(error)} ${className}`}
+        />
+      )}
     </FieldWrapper>
   )
 })

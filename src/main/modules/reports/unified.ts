@@ -1,6 +1,7 @@
 import ExcelJS from 'exceljs'
 import type Database from 'better-sqlite3'
 import { writeFile } from 'fs/promises'
+import { buildReportDocx } from '@main/services/reportDocx'
 import { canViewCostAndProfit, type UserRole } from '@shared/constants'
 import { fromMoneyInt } from '@shared/money'
 import { getBalanceSheet, getIncomeStatement } from '@main/modules/accounting/accStatements'
@@ -239,10 +240,42 @@ export async function exportUnifiedReportFile(
   sqlite: Database.Database,
   role: UserRole,
   input: { fromDate: string; toDate: string; department?: string; includeElimination?: boolean },
-  format: 'xlsx' | 'pdf',
+  format: 'xlsx' | 'pdf' | 'word',
   filePath: string
 ) {
   const rep = getUnifiedExecutiveReport(sqlite, role, input)
+
+  if (format === 'word') {
+    const totals: Array<[string, string]> = [
+      ['إجمالي المصروفات التشغيلية', `${rep.expenses.totalEgp} ج.م`]
+    ]
+    if (rep.incomeStatement) {
+      totals.push(['صافي الدخل من دفتر الأستاذ', `${rep.incomeStatement.netIncomeEgp} ج.م`])
+    }
+    await writeFile(
+      filePath,
+      buildReportDocx({
+        title: 'التقرير التنفيذي الموحد',
+        subtitle: `الفترة: ${input.fromDate} إلى ${input.toDate}`,
+        columns: [
+          { key: 'department', label: 'القسم' },
+          { key: 'orderCount', label: 'عدد الأوامر' },
+          { key: 'revenueEgp', label: 'الإيراد (ج.م)' },
+          { key: 'actCostEgp', label: 'التكلفة الفعلية (ج.م)' },
+          { key: 'profitEgp', label: 'الربح (ج.م)' }
+        ],
+        rows: rep.departments.map((d) => ({
+          department: d.department,
+          orderCount: d.orderCount,
+          revenueEgp: d.revenueEgp,
+          actCostEgp: d.actCostEgp ?? '—',
+          profitEgp: d.profitEgp ?? '—'
+        })),
+        totals
+      })
+    )
+    return
+  }
   if (format === 'xlsx') {
     const wb = new ExcelJS.Workbook()
     const ws = wb.addWorksheet('التقرير التنفيذي الموحد')

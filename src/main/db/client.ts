@@ -624,6 +624,85 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
     );
   `)
 
+  // ===== أرض الورشة (الحلول 19–24): سجل الحالات، الموافقات، صرف المواد، تذاكر الوقت =====
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS production_status_events (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+      from_status TEXT NOT NULL,
+      to_status TEXT NOT NULL,
+      actor_user_id INTEGER REFERENCES users(id),
+      actor_role TEXT NOT NULL DEFAULT '',
+      note TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_prod_status_events_order ON production_status_events(production_order_id);
+
+    CREATE TABLE IF NOT EXISTS production_order_approvals (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+      approval_type TEXT NOT NULL,
+      approver_name TEXT NOT NULL,
+      approver_user_id INTEGER REFERENCES users(id),
+      approved_at TEXT NOT NULL,
+      note TEXT NOT NULL DEFAULT '',
+      revoked_at TEXT,
+      revoked_by_user_id INTEGER REFERENCES users(id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_prod_approvals_order ON production_order_approvals(production_order_id);
+
+    CREATE TABLE IF NOT EXISTS production_material_issues (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+      issue_number TEXT NOT NULL UNIQUE,
+      issue_date TEXT NOT NULL,
+      status TEXT NOT NULL DEFAULT 'draft',
+      notes TEXT NOT NULL DEFAULT '',
+      created_by_user_id INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL,
+      posted_at TEXT
+    );
+    CREATE INDEX IF NOT EXISTS idx_prod_material_issues_order ON production_material_issues(production_order_id);
+
+    CREATE TABLE IF NOT EXISTS production_material_issue_lines (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      issue_id INTEGER NOT NULL REFERENCES production_material_issues(id),
+      item_id INTEGER NOT NULL REFERENCES items(id),
+      qty_int INTEGER NOT NULL,
+      estimated_cost_int INTEGER NOT NULL DEFAULT 0,
+      actual_cost_int INTEGER NOT NULL DEFAULT 0,
+      owner_type TEXT NOT NULL DEFAULT 'own',
+      owner_customer_id INTEGER REFERENCES customers(id),
+      location_code TEXT NOT NULL DEFAULT 'MAIN',
+      note TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS idx_prod_material_issue_lines_issue ON production_material_issue_lines(issue_id);
+
+    CREATE TABLE IF NOT EXISTS production_time_tickets (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+      employee_id INTEGER REFERENCES employees(id),
+      worker_name TEXT NOT NULL,
+      department TEXT NOT NULL,
+      stage TEXT NOT NULL DEFAULT '',
+      work_date TEXT NOT NULL,
+      minutes_int INTEGER NOT NULL DEFAULT 0,
+      qty_int INTEGER NOT NULL DEFAULT 0,
+      hourly_cost_int INTEGER NOT NULL DEFAULT 0,
+      piece_rate_int INTEGER NOT NULL DEFAULT 0,
+      labor_cost_int INTEGER NOT NULL DEFAULT 0,
+      created_by_user_id INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_prod_time_tickets_order ON production_time_tickets(production_order_id);
+    CREATE INDEX IF NOT EXISTS idx_prod_time_tickets_date ON production_time_tickets(work_date);
+  `)
+
+  ensureColumn('production_orders', 'variance_int', `INTEGER NOT NULL DEFAULT 0`)
+  ensureColumn('production_orders', 'variance_pct_int', `INTEGER NOT NULL DEFAULT 0`)
+  ensureColumn('production_orders', 'closed_at', `TEXT`)
+  ensureColumn('production_orders', 'closed_by_user_id', `INTEGER`)
+
   ensureColumn('sewing_order_details', 'style_id', `INTEGER`)
   ensureColumn('sewing_order_details', 'style_version_id', `INTEGER`)
   ensureColumn('sewing_order_details', 'estimated_snapshot_json', `TEXT NOT NULL DEFAULT ''`)
@@ -776,6 +855,34 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
       machine_cost_per_hour_int INTEGER NOT NULL DEFAULT 0,
       crew_size INTEGER NOT NULL DEFAULT 2,
       is_example INTEGER NOT NULL DEFAULT 0
+    );
+
+    CREATE TABLE IF NOT EXISTS work_centers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE,
+      name TEXT NOT NULL,
+      department TEXT NOT NULL,
+      monthly_direct_labor_int INTEGER NOT NULL DEFAULT 0,
+      monthly_depreciation_int INTEGER NOT NULL DEFAULT 0,
+      monthly_maintenance_int INTEGER NOT NULL DEFAULT 0,
+      monthly_consumables_int INTEGER NOT NULL DEFAULT 0,
+      monthly_space_int INTEGER NOT NULL DEFAULT 0,
+      billable_hours_per_month INTEGER NOT NULL DEFAULT 0,
+      cost_period TEXT NOT NULL DEFAULT 'monthly',
+      notes TEXT NOT NULL DEFAULT '',
+      is_active INTEGER NOT NULL DEFAULT 1,
+      created_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS work_center_rates (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      work_center_id INTEGER NOT NULL REFERENCES work_centers(id),
+      hourly_rate_int INTEGER NOT NULL,
+      total_monthly_cost_int INTEGER NOT NULL,
+      billable_hours INTEGER NOT NULL,
+      inputs_json TEXT NOT NULL DEFAULT '{}',
+      computed_at TEXT NOT NULL,
+      computed_by_user_id INTEGER
     );
 
     CREATE TABLE IF NOT EXISTS silk_screens (
@@ -2788,6 +2895,26 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
     );
     CREATE INDEX IF NOT EXISTS idx_cost_materials_dept ON cost_materials(department, is_active);
 
+    CREATE TABLE IF NOT EXISTS approval_limits (
+      role TEXT PRIMARY KEY,
+      max_discount_amount_int INTEGER NOT NULL DEFAULT 0,
+      max_discount_pct_bp INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS tech_pack_approvals (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+      kind TEXT NOT NULL,
+      file_path TEXT NOT NULL DEFAULT '',
+      file_hash TEXT NOT NULL DEFAULT '',
+      approved_by INTEGER REFERENCES users(id),
+      approved_by_name TEXT NOT NULL DEFAULT '',
+      approved_at TEXT NOT NULL,
+      note TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS idx_tech_pack_approvals_order ON tech_pack_approvals(production_order_id);
+
     CREATE TABLE IF NOT EXISTS cost_recipes (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       department TEXT NOT NULL,
@@ -2800,6 +2927,7 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
       overhead_per_order_int INTEGER NOT NULL DEFAULT 0,
       margin_pct_x100 INTEGER NOT NULL DEFAULT 0,
       manual_selling_price_int INTEGER,
+      work_center_id INTEGER REFERENCES work_centers(id),
       is_default INTEGER NOT NULL DEFAULT 0,
       is_active INTEGER NOT NULL DEFAULT 1,
       note TEXT NOT NULL DEFAULT '',
@@ -2819,6 +2947,17 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
       sort_order INTEGER NOT NULL DEFAULT 0
     );
     CREATE INDEX IF NOT EXISTS idx_cost_recipe_lines_recipe ON cost_recipe_lines(recipe_id);
+
+    CREATE TABLE IF NOT EXISTS recipe_operations (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      recipe_id INTEGER NOT NULL REFERENCES cost_recipes(id) ON DELETE CASCADE,
+      seq INTEGER NOT NULL DEFAULT 0,
+      name TEXT NOT NULL,
+      work_center_id INTEGER REFERENCES work_centers(id),
+      minutes_per_piece_x1000 INTEGER NOT NULL DEFAULT 0,
+      minutes_per_order_x1000 INTEGER NOT NULL DEFAULT 0
+    );
+    CREATE INDEX IF NOT EXISTS idx_recipe_operations_recipe ON recipe_operations(recipe_id);
 
     CREATE TABLE IF NOT EXISTS cost_snapshots (
       id INTEGER PRIMARY KEY AUTOINCREMENT,

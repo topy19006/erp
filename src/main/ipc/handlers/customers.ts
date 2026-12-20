@@ -7,8 +7,9 @@ import { listParties, saveParty, softDeleteParty } from '@main/modules/customers
 import { archiveParty, checkPartyCreditLimit, exportPartiesToExcel, findDuplicateParties, listPartyMaster, listPartySpecs, lookupPartyPriceOverride, mergeParties, previewAndImportParties, savePartyMaster, savePartyPriceOverride, savePartySpec } from '@main/modules/customers/master'
 import { addPartyActivityLog, addPartyDocument, getCustomer360, getCustomerReminders, searchCustomerDirectory } from '@main/modules/customers/customer360'
 import { getCustomerReportData } from '@main/modules/customers/reports'
-import { exportCustomerReportToFile, exportCustomerStatementPdf } from '@main/services/cusReportsExport'
-import { CustomersSearchDirectoryInputSchema, PartiesMasterSaveInputSchema } from '../schemas/legacy'
+import { exportCustomerReportToFile, exportCustomerStatementFile } from '@main/services/cusReportsExport'
+import { CustomersSearchDirectoryInputSchema } from '../schemas/legacy'
+import { partiesMasterSaveSchema } from '@main/db/zod'
 
 const cusReportEnum = z.enum([
   'top_customers',
@@ -106,7 +107,8 @@ const PartiesImportInput =   z
 const CustomersGet360Input =   z
   .object({
   partyId: z.number().int().positive(),
-  opts: z.object({ fromDate: z.string().optional(), toDate: z.string().optional() }).optional()
+  opts: z.object({ fromDate: z.string().optional(), toDate: z.string().optional() }).optional(),
+  format: z.enum(['pdf', 'word', 'xlsx']).optional()
   })
 
 /** مخطط تحقق لأمر CustomersAddActivityInput */
@@ -134,11 +136,11 @@ const CustomersGetReportInput = z.object({ kind: cusReportEnum })
 const CustomersExportReportInput = z.object({ kind: cusReportEnum, format: z.enum(['xlsx', 'pdf']) })
 
 /** مخطط تحقق لأمر CustomersExportStatementPdfInput */
-const CustomersExportStatementPdfInput =   z
-  .object({
+const CustomersExportStatementPdfInput = z.object({
   partyId: z.number().int().positive(),
+  format: z.enum(['pdf', 'word', 'xlsx']).optional(),
   opts: z.object({ fromDate: z.string().optional(), toDate: z.string().optional() }).optional()
-  })
+})
 
 /** أوامر customers. الصلاحية والتحقق مفروضان مركزياً من السجل. */
 export function customersHandlers(): IpcHandlerDef[] {
@@ -175,13 +177,9 @@ export function customersHandlers(): IpcHandlerDef[] {
     }),
     command({
       channel: 'parties:master-save',
-      input: PartiesMasterSaveInputSchema,
+      input: partiesMasterSaveSchema,
       handler: ({ ctx, session, input }) => {
-        return savePartyMaster(
-          ctx.sqlite,
-          session.userId,
-          input as unknown as Parameters<typeof savePartyMaster>[2]
-        )
+        return savePartyMaster(ctx.sqlite, session.userId, input)
       }
     }),
     command({
@@ -351,14 +349,17 @@ export function customersHandlers(): IpcHandlerDef[] {
       input: CustomersExportStatementPdfInput,
       handler: async ({ ctx, input }) => {
         const parsed = input
+        const format = parsed.format ?? 'pdf'
+        const ext = format === 'word' ? 'docx' : format
+        const filterName = format === 'word' ? 'Word' : format === 'xlsx' ? 'Excel' : 'PDF'
         const win = ctx.getMainWindow()
         const res = await dialog.showSaveDialog(win!, {
-          title: 'حفظ كشف حساب العميل (PDF A4)',
-          defaultPath: `customer-statement-${parsed.partyId}.pdf`,
-          filters: [{ name: 'PDF', extensions: ['pdf'] }]
+          title: `حفظ كشف حساب العميل (${filterName} A4)`,
+          defaultPath: `customer-statement-${parsed.partyId}.${ext}`,
+          filters: [{ name: filterName, extensions: [ext] }]
         })
         if (res.canceled || !res.filePath) return { canceled: true }
-        await exportCustomerStatementPdf(ctx.sqlite, parsed.partyId, res.filePath, parsed.opts)
+        await exportCustomerStatementFile(ctx.sqlite, parsed.partyId, format, res.filePath, parsed.opts)
         return { canceled: false, filePath: res.filePath }
       }
     }),

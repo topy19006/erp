@@ -537,24 +537,8 @@ export function InventoryPage() {
         subtitle={t('inventory.subtitle')}
         actions={
           <>
-            <Button
-              variant="secondary"
-              size="sm"
-              type="button"
-              onClick={() => void handleExport('valuation', 'excel')}
-            >
-              <Icon icon={FileSpreadsheet} size={14} />
-              <span>{t('inventory.exportValuation')}</span>
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              type="button"
-              onClick={() => void handleExport('stock_by_location', 'pdf')}
-            >
-              <Icon icon={Download} size={14} />
-              <span>PDF</span>
-            </Button>
+            {/* التصدير كله بقى في شريط التصدير الموحّد جوه قسم التقارير — مفيش أزرار تصدير متفرقة هنا */}
+
             <Button
               variant="secondary"
               size="sm"
@@ -754,7 +738,12 @@ export function InventoryPage() {
       )}
 
       {mainTab === 'master' && <Inv2PartATab />}
-      {mainTab === 'counts_reports' && <Inv2PartBTab />}
+      {mainTab === 'counts_reports' && (
+        <Inv2PartBTab
+          onExportValuation={() => void handleExport('valuation', 'excel')}
+          onExportStockByLocationPdf={() => void handleExport('stock_by_location', 'pdf')}
+        />
+      )}
 
       {/* Item Detail Drawer */}
       <Drawer

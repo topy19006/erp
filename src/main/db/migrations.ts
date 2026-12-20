@@ -41,6 +41,276 @@ export const STARTUP_MIGRATIONS: StartupMigration[] = [
         }
       }
     }
+  },
+  {
+    // مراكز العمل: جداول جديدة بس، مفيش أي تعديل على جداول موجودة،
+    // فالبيانات القديمة بتفضل زي ما هي والتنصيب القديم ياخد التحديث بأمان.
+    id: '003_work_centers',
+    sql: `
+      CREATE TABLE IF NOT EXISTS work_centers (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        code TEXT NOT NULL UNIQUE,
+        name TEXT NOT NULL,
+        department TEXT NOT NULL,
+        monthly_direct_labor_int INTEGER NOT NULL DEFAULT 0,
+        monthly_depreciation_int INTEGER NOT NULL DEFAULT 0,
+        monthly_maintenance_int INTEGER NOT NULL DEFAULT 0,
+        monthly_consumables_int INTEGER NOT NULL DEFAULT 0,
+        monthly_space_int INTEGER NOT NULL DEFAULT 0,
+        billable_hours_per_month INTEGER NOT NULL DEFAULT 0,
+        notes TEXT NOT NULL DEFAULT '',
+        is_active INTEGER NOT NULL DEFAULT 1,
+        created_at TEXT NOT NULL
+      );
+
+      CREATE TABLE IF NOT EXISTS work_center_rates (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        work_center_id INTEGER NOT NULL REFERENCES work_centers(id),
+        hourly_rate_int INTEGER NOT NULL,
+        total_monthly_cost_int INTEGER NOT NULL,
+        billable_hours INTEGER NOT NULL,
+        inputs_json TEXT NOT NULL DEFAULT '{}',
+        computed_at TEXT NOT NULL,
+        computed_by_user_id INTEGER
+      );
+    `
+  },
+  {
+    // عمليات الوصفة + ربطها بمركز عمل. الترحيل ده إضافي: عمود جديد nullable
+    // وجدول جديد، فمفيش بيانات قديمة بتتغير ومفيش صف بيتحذف.
+    id: '004_recipe_operations',
+    apply: (sqlite) => {
+      const cols = sqlite.prepare(`PRAGMA table_info(cost_recipes)`).all() as Array<{ name: string }>
+      if (!cols.some((c) => c.name === 'work_center_id')) {
+        sqlite.exec(`ALTER TABLE cost_recipes ADD COLUMN work_center_id INTEGER REFERENCES work_centers(id)`)
+      }
+      sqlite.exec(`
+        CREATE TABLE IF NOT EXISTS recipe_operations (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          recipe_id INTEGER NOT NULL REFERENCES cost_recipes(id) ON DELETE CASCADE,
+          seq INTEGER NOT NULL DEFAULT 0,
+          name TEXT NOT NULL,
+          work_center_id INTEGER REFERENCES work_centers(id),
+          minutes_per_piece_x1000 INTEGER NOT NULL DEFAULT 0,
+          minutes_per_order_x1000 INTEGER NOT NULL DEFAULT 0
+        );
+        CREATE INDEX IF NOT EXISTS idx_recipe_operations_recipe ON recipe_operations(recipe_id);
+      `)
+    }
+  },
+  {
+    // فترة التكاليف على مركز العمل. عمود جديد بقيمة افتراضية 'monthly'،
+    // فكل المراكز الموجودة بتفضل على تفسيرها الشهري القديم بالحرف.
+    id: '005_work_center_cost_period',
+    apply: (sqlite) => {
+      const cols = sqlite.prepare(`PRAGMA table_info(work_centers)`).all() as Array<{ name: string }>
+      if (!cols.some((c) => c.name === 'cost_period')) {
+        sqlite.exec(`ALTER TABLE work_centers ADD COLUMN cost_period TEXT NOT NULL DEFAULT 'monthly'`)
+      }
+    }
+  },
+  {
+    // مستويات التسعير (حل 8): كل مستوى له هامشه، والعميل بيتحط على مستوى.
+    // جدول جديد + عمود جديد على parties بقيمة NULL (يعني «من غير مستوى» لحد
+    // ما المستخدم يحدده) — مفيش صف قديم بيتغير.
+    id: '006_price_levels',
+    apply: (sqlite) => {
+      sqlite.exec(`
+        CREATE TABLE IF NOT EXISTS price_levels (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          code TEXT NOT NULL UNIQUE,
+          name_ar TEXT NOT NULL,
+          margin_pct_x100 INTEGER NOT NULL DEFAULT 0,
+          is_default INTEGER NOT NULL DEFAULT 0,
+          sort_order INTEGER NOT NULL DEFAULT 0
+        );
+      `)
+      const partyCols = sqlite.prepare(`PRAGMA table_info(parties)`).all() as Array<{ name: string }>
+      if (!partyCols.some((c) => c.name === 'price_level_id')) {
+        sqlite.exec(`ALTER TABLE parties ADD COLUMN price_level_id INTEGER REFERENCES price_levels(id)`)
+      }
+      // مستويين بس للبداية زي ما الورقة نصحت (جملة/تجزئة)، والهامش صفر لحد
+      // ما المستخدم يحدده بنفسه — مفيش رقم تسعير مزروع في قاعدة البيانات.
+      sqlite.exec(`
+        INSERT OR IGNORE INTO price_levels (code, name_ar, margin_pct_x100, is_default, sort_order)
+        VALUES ('wholesale', 'جملة', 0, 1, 1), ('retail', 'تجزئة', 0, 0, 2);
+      `)
+    }
+  },
+  {
+    // إعدادات التسعير (حل 9 + 10): معاملات مدة التسليم وصالحية العرض.
+    // كلها صفوف app_settings قابلة للتعديل من شاشة الإعدادات، مش أرقام في الكود.
+    id: '007_pricing_settings',
+    apply: (sqlite) => {
+      const seed = sqlite.prepare(
+        `INSERT OR IGNORE INTO app_settings (key, value, unit, min, max, is_example)
+         VALUES (?, ?, ?, ?, ?, 0)`
+      )
+      seed.run('pricing_urgency_normal_pct', '0', '%', '0', '100')
+      seed.run('pricing_urgency_fast_pct', '15', '%', '0', '100')
+      seed.run('pricing_urgency_urgent_pct', '30', '%', '0', '200')
+      seed.run('pricing_quote_validity_days', '14', 'يوم', '1', '180')
+      seed.run('pricing_quote_followup_days', '3', 'يوم', '1', '60')
+    }
+  },
+  {
+    // Tech Pack (حل 18): سجل موافقات على ملف التصميم — مين وافق وامتى وعلى أي
+    // نسخة (بصمة الملف). موافقة العميل وموافقة الإنتاج منفصلتين.
+    id: '011_tech_pack_approvals',
+    apply: (sqlite) => {
+      sqlite.exec(`
+        CREATE TABLE IF NOT EXISTS tech_pack_approvals (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+          kind TEXT NOT NULL,
+          file_path TEXT NOT NULL,
+          file_hash TEXT NOT NULL,
+          approved_by INTEGER REFERENCES users(id),
+          approved_by_name TEXT NOT NULL DEFAULT '',
+          approved_at TEXT NOT NULL,
+          note TEXT NOT NULL DEFAULT ''
+        );
+        CREATE INDEX IF NOT EXISTS idx_tech_pack_order ON tech_pack_approvals(production_order_id, kind);
+      `)
+    }
+  },
+  {
+    // حدود الموافقة (حل 30): لكل دور حد أقصى للخصم بالمبلغ وبالنسبة.
+    // القيم الافتراضية صفر = مفيش حد متاح، لحد ما المالك يحددها من الشاشة.
+    id: '010_approval_limits',
+    apply: (sqlite) => {
+      sqlite.exec(`
+        CREATE TABLE IF NOT EXISTS approval_limits (
+          role TEXT PRIMARY KEY,
+          max_discount_amount_int INTEGER NOT NULL DEFAULT 0,
+          max_discount_pct_bp INTEGER NOT NULL DEFAULT 0,
+          updated_at TEXT NOT NULL
+        )
+      `)
+    }
+  },
+  {
+    // أرض الورشة (حل 19): سجل انتقالات حالة أمر التشغيل — مين حرّك الأمر وامتى وليه.
+    // جدول جديد بس، مفيش أي تغيير على بيانات موجودة.
+    id: '020_production_status_events',
+    sql: `
+      CREATE TABLE IF NOT EXISTS production_status_events (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+        from_status TEXT NOT NULL,
+        to_status TEXT NOT NULL,
+        actor_user_id INTEGER REFERENCES users(id),
+        actor_role TEXT NOT NULL DEFAULT '',
+        note TEXT NOT NULL DEFAULT '',
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_prod_status_events_order ON production_status_events(production_order_id);
+    `
+  },
+  {
+    // بوابة الموافقة (حل 21): موافقة مسجّلة (عميل/مدير) بتاريخ ومن اعتمدها.
+    id: '021_production_order_approvals',
+    sql: `
+      CREATE TABLE IF NOT EXISTS production_order_approvals (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+        approval_type TEXT NOT NULL,
+        approver_name TEXT NOT NULL,
+        approver_user_id INTEGER REFERENCES users(id),
+        approved_at TEXT NOT NULL,
+        note TEXT NOT NULL DEFAULT '',
+        revoked_at TEXT,
+        revoked_by_user_id INTEGER REFERENCES users(id)
+      );
+      CREATE INDEX IF NOT EXISTS idx_prod_approvals_order ON production_order_approvals(production_order_id);
+    `
+  },
+  {
+    // صرف المواد للأمر (حل 22): إذن صرف ببنود، بيترحّل على المخزون ويثبت التكلفة الفعلية.
+    id: '022_production_material_issues',
+    sql: `
+      CREATE TABLE IF NOT EXISTS production_material_issues (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+        issue_number TEXT NOT NULL UNIQUE,
+        issue_date TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'draft',
+        notes TEXT NOT NULL DEFAULT '',
+        created_by_user_id INTEGER REFERENCES users(id),
+        created_at TEXT NOT NULL,
+        posted_at TEXT
+      );
+      CREATE INDEX IF NOT EXISTS idx_prod_material_issues_order ON production_material_issues(production_order_id);
+
+      CREATE TABLE IF NOT EXISTS production_material_issue_lines (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        issue_id INTEGER NOT NULL REFERENCES production_material_issues(id),
+        item_id INTEGER NOT NULL REFERENCES items(id),
+        qty_int INTEGER NOT NULL,
+        estimated_cost_int INTEGER NOT NULL DEFAULT 0,
+        actual_cost_int INTEGER NOT NULL DEFAULT 0,
+        owner_type TEXT NOT NULL DEFAULT 'own',
+        owner_customer_id INTEGER REFERENCES customers(id),
+        location_code TEXT NOT NULL DEFAULT 'MAIN',
+        note TEXT NOT NULL DEFAULT ''
+      );
+      CREATE INDEX IF NOT EXISTS idx_prod_material_issue_lines_issue ON production_material_issue_lines(issue_id);
+
+      INSERT OR IGNORE INTO app_settings (key, value, unit, min, max, is_example)
+      VALUES ('floor_material_ready_pct', '90', '%', '1', '100', 1);
+    `
+  },
+  {
+    // تذاكر وقت العمالة (حل 23).
+    id: '023_production_time_tickets',
+    sql: `
+      CREATE TABLE IF NOT EXISTS production_time_tickets (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+        employee_id INTEGER REFERENCES employees(id),
+        worker_name TEXT NOT NULL,
+        department TEXT NOT NULL,
+        stage TEXT NOT NULL DEFAULT '',
+        work_date TEXT NOT NULL,
+        minutes_int INTEGER NOT NULL DEFAULT 0,
+        qty_int INTEGER NOT NULL DEFAULT 0,
+        hourly_cost_int INTEGER NOT NULL DEFAULT 0,
+        piece_rate_int INTEGER NOT NULL DEFAULT 0,
+        labor_cost_int INTEGER NOT NULL DEFAULT 0,
+        created_by_user_id INTEGER REFERENCES users(id),
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_prod_time_tickets_order ON production_time_tickets(production_order_id);
+      CREATE INDEX IF NOT EXISTS idx_prod_time_tickets_date ON production_time_tickets(work_date);
+    `
+  },
+  {
+    // حد التأخير اللي بعده بيطلع تنبيه تصاعدي في الجرس — من الإدخال مش من الكود.
+    id: '025_overdue_critical_days_setting',
+    sql: `
+      INSERT OR IGNORE INTO app_settings (key, value, unit, min, max, is_example)
+      VALUES ('overdue_critical_days', '7', 'يوم', '1', '365', 1);
+    `
+  },
+  {
+    // إغلاق الأمر بالفعلي مقابل المقدّر (حل 24): أعمدة جديدة بقيم افتراضية آمنة.
+    id: '024_production_order_close',
+    apply: (sqlite) => {
+      const cols = sqlite.prepare(`PRAGMA table_info(production_orders)`).all() as Array<{ name: string }>
+      const has = (name: string) => cols.some((c) => c.name === name)
+      if (!has('variance_int')) {
+        sqlite.exec(`ALTER TABLE production_orders ADD COLUMN variance_int INTEGER NOT NULL DEFAULT 0`)
+      }
+      if (!has('variance_pct_int')) {
+        sqlite.exec(`ALTER TABLE production_orders ADD COLUMN variance_pct_int INTEGER NOT NULL DEFAULT 0`)
+      }
+      if (!has('closed_at')) {
+        sqlite.exec(`ALTER TABLE production_orders ADD COLUMN closed_at TEXT`)
+      }
+      if (!has('closed_by_user_id')) {
+        sqlite.exec(`ALTER TABLE production_orders ADD COLUMN closed_by_user_id INTEGER`)
+      }
+    }
   }
 ]
 

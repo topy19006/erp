@@ -300,6 +300,10 @@ export const productionOrders = sqliteTable(
     profitInt: integer('profit_int').notNull().default(0),
     profitMarginPctInt: integer('profit_margin_pct_int').notNull().default(0), // x10000
     deletedAt: text('deleted_at'),
+    varianceInt: integer('variance_int').notNull().default(0),
+    variancePctInt: integer('variance_pct_int').notNull().default(0),
+    closedAt: text('closed_at'),
+    closedByUserId: integer('closed_by_user_id').references(() => users.id),
     createdAt: text('created_at').notNull()
   },
   (table) => ({
@@ -2265,6 +2269,8 @@ export const costRecipes = sqliteTable(
     overheadPerOrderInt: integer('overhead_per_order_int').notNull().default(0),
     marginPctX100: integer('margin_pct_x100').notNull().default(0),
     manualSellingPriceInt: integer('manual_selling_price_int'),
+    /** مركز العمل الافتراضي للوصفة (اختياري): العمليات بتورّثه لو مش محدّد لها مركز. */
+    workCenterId: integer('work_center_id').references(() => workCenters.id),
     isDefault: integer('is_default').notNull().default(0),
     isActive: integer('is_active').notNull().default(1),
     note: text('note').notNull().default(''),
@@ -2341,3 +2347,193 @@ export const costMaterialLinks = sqliteTable(
     createdAt: text('created_at').notNull()
   }
 )
+
+
+/**
+ * مراكز العمل: كل قسم (سلك سكرين، DTF، ليزر، خياطة، تطريز، تشطيب) مركز له
+ * تكاليفه الشهرية وساعاته القابلة للبيع، ومنهم بيتحسب سعر الساعة.
+ * مفيش سعر ساعة مكتوب في الكود ولا في الإعدادات: السعر دايماً ناتج قسمة.
+ */
+export const workCenters = sqliteTable('work_centers', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  code: text('code').notNull().unique(),
+  name: text('name').notNull(),
+  department: text('department').notNull(),
+  monthlyDirectLaborInt: integer('monthly_direct_labor_int').notNull().default(0),
+  monthlyDepreciationInt: integer('monthly_depreciation_int').notNull().default(0),
+  monthlyMaintenanceInt: integer('monthly_maintenance_int').notNull().default(0),
+  monthlyConsumablesInt: integer('monthly_consumables_int').notNull().default(0),
+  monthlySpaceInt: integer('monthly_space_int').notNull().default(0),
+  billableHoursPerMonth: integer('billable_hours_per_month').notNull().default(0),
+  /** فترة التكاليف: monthly أو annual — لازم تتوحد مع فترة الساعات. */
+  costPeriod: text('cost_period').notNull().default('monthly'),
+  notes: text('notes').notNull().default(''),
+  isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+  createdAt: text('created_at').notNull()
+})
+
+/** سجل معدلات المركز: بيتكتب مرة عند كل تغيير في السعر، ومحدش بيعدّله. */
+export const workCenterRates = sqliteTable('work_center_rates', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  workCenterId: integer('work_center_id')
+    .notNull()
+    .references(() => workCenters.id),
+  hourlyRateInt: integer('hourly_rate_int').notNull(),
+  totalMonthlyCostInt: integer('total_monthly_cost_int').notNull(),
+  billableHours: integer('billable_hours').notNull(),
+  inputsJson: text('inputs_json').notNull().default('{}'),
+  computedAt: text('computed_at').notNull(),
+  computedByUserId: integer('computed_by_user_id')
+})
+
+
+/**
+ * عمليات الوصفة: مسار التشغيل من التصميم للتغليف. كل عملية ليها مركز عمل
+ * وزمن لكل قطعة أو لكل أمر، والتكلفة بتتحسب من سعر ساعة المركز.
+ */
+export const recipeOperations = sqliteTable('recipe_operations', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  recipeId: integer('recipe_id')
+    .notNull()
+    .references(() => costRecipes.id),
+  seq: integer('seq').notNull().default(0),
+  name: text('name').notNull(),
+  workCenterId: integer('work_center_id').references(() => workCenters.id),
+  minutesPerPieceX1000: integer('minutes_per_piece_x1000').notNull().default(0),
+  minutesPerOrderX1000: integer('minutes_per_order_x1000').notNull().default(0)
+})
+
+// ===== أرض الورشة: حالات الأمر، الموافقات، صرف المواد، تذاكر الوقت (الحلول 19–24) =====
+
+export const productionStatusEvents = sqliteTable(
+  'production_status_events',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    productionOrderId: integer('production_order_id')
+      .notNull()
+      .references(() => productionOrders.id),
+    fromStatus: text('from_status').notNull(),
+    toStatus: text('to_status').notNull(),
+    actorUserId: integer('actor_user_id').references(() => users.id),
+    actorRole: text('actor_role').notNull().default(''),
+    note: text('note').notNull().default(''),
+    createdAt: text('created_at').notNull()
+  },
+  (table) => ({
+    orderIdx: index('idx_prod_status_events_order').on(table.productionOrderId)
+  })
+)
+
+export const productionOrderApprovals = sqliteTable(
+  'production_order_approvals',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    productionOrderId: integer('production_order_id')
+      .notNull()
+      .references(() => productionOrders.id),
+    approvalType: text('approval_type').notNull(), // customer | manager
+    approverName: text('approver_name').notNull(),
+    approverUserId: integer('approver_user_id').references(() => users.id),
+    approvedAt: text('approved_at').notNull(),
+    note: text('note').notNull().default(''),
+    revokedAt: text('revoked_at'),
+    revokedByUserId: integer('revoked_by_user_id').references(() => users.id)
+  },
+  (table) => ({
+    orderIdx: index('idx_prod_approvals_order').on(table.productionOrderId)
+  })
+)
+
+export const productionMaterialIssues = sqliteTable(
+  'production_material_issues',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    productionOrderId: integer('production_order_id')
+      .notNull()
+      .references(() => productionOrders.id),
+    issueNumber: text('issue_number').notNull().unique(),
+    issueDate: text('issue_date').notNull(),
+    status: text('status').notNull().default('draft'), // draft | posted | cancelled
+    notes: text('notes').notNull().default(''),
+    createdByUserId: integer('created_by_user_id').references(() => users.id),
+    createdAt: text('created_at').notNull(),
+    postedAt: text('posted_at')
+  },
+  (table) => ({
+    orderIdx: index('idx_prod_material_issues_order').on(table.productionOrderId)
+  })
+)
+
+export const productionMaterialIssueLines = sqliteTable(
+  'production_material_issue_lines',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    issueId: integer('issue_id')
+      .notNull()
+      .references(() => productionMaterialIssues.id),
+    itemId: integer('item_id')
+      .notNull()
+      .references(() => items.id),
+    qtyInt: integer('qty_int').notNull(),
+    estimatedCostInt: integer('estimated_cost_int').notNull().default(0),
+    actualCostInt: integer('actual_cost_int').notNull().default(0),
+    ownerType: text('owner_type').notNull().default('own'),
+    ownerCustomerId: integer('owner_customer_id').references(() => customers.id),
+    locationCode: text('location_code').notNull().default('MAIN'),
+    note: text('note').notNull().default('')
+  },
+  (table) => ({
+    issueIdx: index('idx_prod_material_issue_lines_issue').on(table.issueId)
+  })
+)
+
+export const productionTimeTickets = sqliteTable(
+  'production_time_tickets',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    productionOrderId: integer('production_order_id')
+      .notNull()
+      .references(() => productionOrders.id),
+    employeeId: integer('employee_id').references(() => employees.id),
+    workerName: text('worker_name').notNull(),
+    department: text('department').notNull(),
+    stage: text('stage').notNull().default(''),
+    workDate: text('work_date').notNull(),
+    minutesInt: integer('minutes_int').notNull().default(0),
+    qtyInt: integer('qty_int').notNull().default(0),
+    hourlyCostInt: integer('hourly_cost_int').notNull().default(0),
+    pieceRateInt: integer('piece_rate_int').notNull().default(0),
+    laborCostInt: integer('labor_cost_int').notNull().default(0),
+    createdByUserId: integer('created_by_user_id').references(() => users.id),
+    createdAt: text('created_at').notNull()
+  },
+  (table) => ({
+    orderIdx: index('idx_prod_time_tickets_order').on(table.productionOrderId),
+    dateIdx: index('idx_prod_time_tickets_date').on(table.workDate)
+  })
+)
+
+// ===== حدود الموافقة و Tech Pack (حلول 30 و18) =====
+
+/** حدود الموافقة لكل دور: أقصى خصم مبلغًا ونسبةً. */
+export const approvalLimits = sqliteTable('approval_limits', {
+  role: text('role').primaryKey(),
+  maxDiscountAmountInt: integer('max_discount_amount_int').notNull().default(0),
+  maxDiscountPctBp: integer('max_discount_pct_bp').notNull().default(0),
+  updatedAt: text('updated_at').notNull()
+})
+
+/** موافقة مسجّلة على نسخة Tech Pack: النوع، البصمة، مين وامتى. */
+export const techPackApprovals = sqliteTable('tech_pack_approvals', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  productionOrderId: integer('production_order_id')
+    .notNull()
+    .references(() => productionOrders.id),
+  kind: text('kind').notNull(),
+  filePath: text('file_path').notNull().default(''),
+  fileHash: text('file_hash').notNull().default(''),
+  approvedBy: integer('approved_by').references(() => users.id),
+  approvedByName: text('approved_by_name').notNull().default(''),
+  approvedAt: text('approved_at').notNull(),
+  note: text('note').notNull().default('')
+})

@@ -1,3 +1,4 @@
+import { PRINT_PAGE_CSS } from './printShell'
 import ExcelJS from 'exceljs'
 import { writeFile } from 'fs/promises'
 import type { ReportColumn, ReportResult } from '@shared/contracts'
@@ -150,7 +151,7 @@ export function buildReportPdfHtml(report: ReportResult, title: string, dateRang
 <html lang="ar" dir="rtl">
 <head>
   <meta charset="utf-8" />
-  <style>
+  <style>${PRINT_PAGE_CSS}
     @page { size: A4; margin: 14mm; }
     body {
       font-family: 'Cairo', 'Tahoma', 'Arial', sans-serif;

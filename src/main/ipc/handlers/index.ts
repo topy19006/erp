@@ -12,11 +12,13 @@ import { reportsHandlers } from './reports'
 import { inventoryHandlers } from './inventory'
 import { sewingHandlers } from './sewing'
 import { productionHandlers } from './production'
+import { productionFloorHandlers } from './productionFloor'
 import { silkscreenHandlers } from './silkscreen'
 import { dtfHandlers } from './dtf'
 import { lcHandlers } from './lc'
 import { hrHandlers } from './hr'
 import { costingHandlers } from './costing'
+import { workCenterHandlers } from './workCenters'
 import { exportHandlers } from './export'
 
 /** كل أوامر IPC في النظام، مجمّعة من ملفات النطاقات. */
@@ -35,11 +37,13 @@ export function allIpcHandlers(): IpcHandlerDef[] {
     ...inventoryHandlers(),
     ...sewingHandlers(),
     ...productionHandlers(),
+    ...productionFloorHandlers(),
     ...silkscreenHandlers(),
     ...dtfHandlers(),
     ...lcHandlers(),
     ...hrHandlers(),
     ...costingHandlers(),
+    ...workCenterHandlers(),
     ...exportHandlers(),
   ]
 }

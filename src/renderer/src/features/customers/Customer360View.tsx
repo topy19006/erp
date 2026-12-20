@@ -77,17 +77,30 @@ export function Customer360View({
             {d.party.name} <span className="font-mono text-sm text-text-muted">({d.party.code})</span>
           </h2>
         </div>
-        <Button
-          variant="secondary"
-          onClick={() =>
-            void window.api.exportCustomerStatementPdf(partyId, {
-              fromDate: fromDate || undefined,
-              toDate: toDate || undefined
-            })
-          }
-        >
-          <FileDown className="w-4 h-4 ml-1" />{t('c360.printStatement')}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          {(
+            [
+              ['pdf', t('c360.printStatement')],
+              ['word', t('c360.statementWord')],
+              ['xlsx', t('c360.statementExcel')]
+            ] as const
+          ).map(([format, label]) => (
+            <Button
+              key={format}
+              variant="secondary"
+              onClick={() =>
+                void window.api.exportCustomerStatementPdf(
+                  partyId,
+                  { fromDate: fromDate || undefined, toDate: toDate || undefined },
+                  format
+                )
+              }
+            >
+              <FileDown className="w-4 h-4 ml-1" />
+              {label}
+            </Button>
+          ))}
+        </div>
       </div>
 
       <Tabs

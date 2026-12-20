@@ -103,7 +103,8 @@ export function HeroCard({
         <div className="flex items-center gap-2 text-[11.5px]">
           {delta && (
             <span className="inline-flex items-center gap-1 px-2 h-[22px] rounded-full bg-white/14 font-semibold">
-              {delta}
+              {/* dir=ltr عشان +47% ما تطلعش 47%+ بسبب اتجاه الصفحة */}
+              <span dir="ltr">{delta}</span>
             </span>
           )}
           {deltaLabel && <span className="sys-hero-label">{deltaLabel}</span>}

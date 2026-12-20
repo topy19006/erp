@@ -4,7 +4,7 @@ import { join } from 'path'
 import { tmpdir } from 'os'
 import { openDatabase, ensureSchemaAndIndexes } from '@main/db/client'
 import { seedDatabaseIfEmpty } from '@main/db/seed'
-import { runStartupMigrations } from '@main/db/migrations'
+import { runStartupMigrations, STARTUP_MIGRATIONS } from '@main/db/migrations'
 import {
   authenticateUser,
   changeUserPassword,
@@ -95,7 +95,7 @@ describe('Phase 1 Foundation: Auth, Settings, Migrations, Backup & Restore', () 
   it('runs startup migrations after taking pre_migration backup and restores verified backups', async () => {
     const { sqlite } = openDatabase(dbPath)
     const applied = await runStartupMigrations(sqlite, backupDir)
-    expect(applied).toBe(2)
+    expect(applied).toBe(STARTUP_MIGRATIONS.length)
 
     const b1 = await createDatabaseBackup(sqlite, backupDir, 'manual')
     expect(b1.integrityOk).toBe(true)

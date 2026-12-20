@@ -12,6 +12,9 @@ export type DocumentKind =
   | 'quotation'
   | 'credit_note'
   | 'customer_statement'
+  | 'job_card'
+  | 'packing_list'
+  | 'issue_voucher'
 
 export interface DocxDocument {
   title: string
@@ -430,6 +433,250 @@ export function buildCustomerStatementDocument(
   }
 }
 
+
+/** بيانات أساسية لأمر إنتاج + العميل، بترجع undefined لو الأمر مش موجود. */
+function loadOrderHeader(sqlite: Database.Database, orderId: number) {
+  return sqlite
+    .prepare(
+      `SELECT po.order_number AS orderNumber, po.department, po.status, po.qty,
+              po.start_date AS startDate, po.due_date AS dueDate,
+              c.name AS customerName, c.phone AS customerPhone
+       FROM production_orders po
+       LEFT JOIN customers c ON c.id = po.customer_id
+       WHERE po.id = ?`
+    )
+    .get(orderId) as
+    | {
+        orderNumber: string
+        department: string
+        status: string
+        qty: number
+        startDate: string
+        dueDate: string
+        customerName: string | null
+        customerPhone: string | null
+      }
+    | undefined
+}
+
+function loadMatrixRows(sqlite: Database.Database, orderId: number) {
+  return sqlite
+    .prepare(
+      `SELECT size, garment_color AS garmentColor, qty,
+              blanks_source AS blanksSource, issued_qty AS issuedQty
+       FROM silk_order_matrix WHERE production_order_id = ?
+       ORDER BY id`
+    )
+    .all(orderId) as Array<{
+    size: string
+    garmentColor: string
+    qty: number
+    blanksSource: string
+    issuedQty: number
+  }>
+}
+
+const BLANKS_SOURCE_LABELS: Record<string, string> = {
+  customer: 'خامة العميل',
+  own: 'خامة المصنع'
+}
+
+/**
+ * أمر تشغيل (حل 25): الورقة اللي بتمشي للورشة — العميل، المواعيد، المقاسات
+ * والألوان، وألوان الطباعة وشبكاتها، ومكان التوقيع.
+ */
+export function buildJobCardDocument(sqlite: Database.Database, orderId: number): DocxDocument {
+  const order = loadOrderHeader(sqlite, orderId)
+  if (!order) throw new Error('أمر الإنتاج غير موجود')
+
+  const matrix = loadMatrixRows(sqlite, orderId)
+  const colors = sqlite
+    .prepare(
+      `SELECT color_name AS colorName, pantone_code AS pantoneCode, mesh_count AS meshCount,
+              is_underbase AS isUnderbase, garment_color AS garmentColor
+       FROM silk_order_colors WHERE production_order_id = ? ORDER BY sort_order, id`
+    )
+    .all(orderId) as Array<{
+    colorName: string
+    pantoneCode: string
+    meshCount: number
+    isUnderbase: number
+    garmentColor: string
+  }>
+
+  const blocks: DocxBlock[] = [
+    {
+      kind: 'table',
+      rows: [
+        ['البيان', 'التفاصيل'],
+        ['أمر التشغيل', order.orderNumber],
+        ['العميل', order.customerName ?? '—'],
+        ['هاتف العميل', order.customerPhone ?? '—'],
+        ['القسم', DEPARTMENT_LABELS[order.department] ?? order.department],
+        ['الحالة', STATUS_LABELS[order.status] ?? order.status],
+        ['الكمية المطلوبة', `${order.qty} قطعة`],
+        ['بداية التشغيل', order.startDate],
+        ['التسليم', order.dueDate]
+      ]
+    }
+  ]
+
+  if (matrix.length > 0) {
+    blocks.push({ kind: 'heading', text: 'المقاسات وخامة القطعة' })
+    const total = matrix.reduce((sum, row) => sum + row.qty, 0)
+    blocks.push({
+      kind: 'table',
+      rows: [
+        ['المقاس', 'لون القطعة', 'الكمية', 'مصدر الخامة'],
+        ...matrix.map((row) => [
+          row.size,
+          row.garmentColor,
+          String(row.qty),
+          BLANKS_SOURCE_LABELS[row.blanksSource] ?? row.blanksSource
+        ]),
+        ['الإجمالي', '', String(total), '']
+      ]
+    })
+  }
+
+  if (colors.length > 0) {
+    blocks.push({ kind: 'heading', text: 'ألوان الطباعة والشبلونات' })
+    blocks.push({
+      kind: 'table',
+      rows: [
+        ['اللون', 'بانتون', 'عدد الشبكة', 'تحتية؟', 'لون القطعة'],
+        ...colors.map((color) => [
+          color.colorName,
+          color.pantoneCode || '—',
+          String(color.meshCount),
+          color.isUnderbase ? 'نعم' : 'لا',
+          color.garmentColor || 'كل الألوان'
+        ])
+      ]
+    })
+  }
+
+  blocks.push({
+    kind: 'note',
+    text: 'الورقة دي بتتطبع من البرنامج من بيانات الأمر نفسها. أي تعديل على المقاسات أو الألوان لازم يتعمل على الأمر ويُطبع تاني.'
+  })
+
+  return { title: `أمر تشغيل ${order.orderNumber}`, blocks }
+}
+
+/**
+ * بوليصة تسليم/تجهيز (حل 25): المقاسات والألوان والكميات، والمصروف من الخامة
+ * مقابل المطلوب، عشان الورشة تعرف تناقش العميل بالورقة.
+ */
+export function buildPackingListDocument(sqlite: Database.Database, orderId: number): DocxDocument {
+  const order = loadOrderHeader(sqlite, orderId)
+  if (!order) throw new Error('أمر الإنتاج غير موجود')
+  const matrix = loadMatrixRows(sqlite, orderId)
+
+  const totalQty = matrix.reduce((sum, row) => sum + row.qty, 0)
+  const totalIssued = matrix.reduce((sum, row) => sum + row.issuedQty, 0)
+
+  return {
+    title: `بوليصة تجهيز ${order.orderNumber}`,
+    blocks: [
+      {
+        kind: 'table',
+        rows: [
+          ['البيان', 'التفاصيل'],
+          ['العميل', order.customerName ?? '—'],
+          ['أمر التشغيل', order.orderNumber],
+          ['تاريخ التسليم', order.dueDate],
+          ['عدد الأصناف', String(matrix.length)]
+        ]
+      },
+      { kind: 'heading', text: 'الأصناف' },
+      {
+        kind: 'table',
+        rows: [
+          ['المقاس', 'لون القطعة', 'المطلوب', 'المصروف', 'الباقي'],
+          ...matrix.map((row) => [
+            row.size,
+            row.garmentColor,
+            String(row.qty),
+            String(row.issuedQty),
+            String(row.qty - row.issuedQty)
+          ]),
+          ['الإجمالي', '', String(totalQty), String(totalIssued), String(totalQty - totalIssued)]
+        ]
+      },
+      { kind: 'note', text: 'البوليصة بتتطبع من مصفوفة الأمر مباشرة، فالأرقام هي نفس أرقام التشغيل.' }
+    ]
+  }
+}
+
+/**
+ * إذن صرف خامات (حل 25): حركات الصرف المسجلة على الأمر من المخزن،
+ * بالكمية وسعر الوحدة والقيمة — ورقة توقيع أمين المخزن والمستلم.
+ */
+export function buildIssueVoucherDocument(sqlite: Database.Database, orderId: number): DocxDocument {
+  const order = loadOrderHeader(sqlite, orderId)
+  if (!order) throw new Error('أمر الإنتاج غير موجود')
+
+  const moves = sqlite
+    .prepare(
+      `SELECT i.sku, i.name, i.unit, m.qty_int AS qtyInt, m.unit_cost_int AS unitCostInt,
+              m.created_at AS createdAt
+       FROM stock_movements m
+       INNER JOIN items i ON i.id = m.item_id
+       WHERE COALESCE(m.production_order_id, m.order_id) = ?
+         AND m.movement_type IN ('issue_to_order', 'out', 'transfer_out')
+       ORDER BY m.id`
+    )
+    .all(orderId) as Array<{
+    sku: string
+    name: string
+    unit: string
+    qtyInt: number
+    unitCostInt: number
+    createdAt: string
+  }>
+
+  const totalInt = moves.reduce((sum, row) => sum + row.qtyInt * row.unitCostInt, 0)
+
+  return {
+    title: `إذن صرف ${order.orderNumber}`,
+    blocks: [
+      {
+        kind: 'table',
+        rows: [
+          ['البيان', 'التفاصيل'],
+          ['أمر التشغيل', order.orderNumber],
+          ['العميل', order.customerName ?? '—'],
+          ['القسم', DEPARTMENT_LABELS[order.department] ?? order.department],
+          ['عدد البنود', String(moves.length)]
+        ]
+      },
+      {
+        kind: 'table',
+        rows: [
+          ['الكود', 'الصنف', 'الوحدة', 'الكمية', 'سعر الوحدة', 'القيمة'],
+          ...moves.map((row) => [
+            row.sku,
+            row.name,
+            row.unit,
+            String(row.qtyInt),
+            money(row.unitCostInt),
+            money(row.qtyInt * row.unitCostInt)
+          ]),
+          ['الإجمالي', '', '', '', '', money(totalInt)]
+        ]
+      },
+      {
+        kind: 'note',
+        text:
+          moves.length === 0
+            ? 'مفيش صرف مسجل على الأمر ده لحد الآن — الإذن بيطلع فاضي لحد ما يتسجل صرف من المخزن.'
+            : 'الكميات دي مسجلة في المخزن على الأمر، ومطابقة لرصيد الصرف.'
+      }
+    ]
+  }
+}
+
 export function buildDocument(
   sqlite: Database.Database,
   kind: DocumentKind,
@@ -446,6 +693,12 @@ export function buildDocument(
       return buildCreditNoteDocument(sqlite, id)
     case 'customer_statement':
       return buildCustomerStatementDocument(sqlite, id)
+    case 'job_card':
+      return buildJobCardDocument(sqlite, id)
+    case 'packing_list':
+      return buildPackingListDocument(sqlite, id)
+    case 'issue_voucher':
+      return buildIssueVoucherDocument(sqlite, id)
     default:
       throw new Error('نوع المستند غير معروف')
   }
