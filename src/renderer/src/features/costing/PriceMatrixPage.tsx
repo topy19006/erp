@@ -6,6 +6,7 @@ import { Section } from '@renderer/components/ui/Layout'
 import { PageHeader } from '@renderer/components/ui/PageHeader'
 import { Button } from '@renderer/components/ui/Button'
 import { useToastStore } from '@renderer/components/ui/Toast'
+import { ExportDatasetMenu } from '@renderer/features/_shared/ExportDatasetMenu'
 
 /**
  * مصفوفة السعر (حل 5) + حارس الهامش (7) + نسخ الكمية (6) + المستويات (8) + مدة التسليم (9).
@@ -326,6 +327,9 @@ export function PriceMatrixPage(): JSX.Element {
           </label>
         }
       />
+      <div className="flex justify-end px-1 pt-2">
+        <ExportDatasetMenu title={t('priceMatrix.title')} />
+      </div>
 
       <Section title={t('priceMatrix.inputs')}>
         <div className="grid grid-cols-2 gap-2 md:grid-cols-4 xl:grid-cols-7">

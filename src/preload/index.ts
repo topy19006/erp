@@ -109,6 +109,13 @@ const api: IpcApi = {
   attachTechPack: (orderId) => invoke('silkscreen:attach-tech-pack', { orderId }),
   approveTechPack: (orderId, kind, note) =>
     invoke('silkscreen:approve-tech-pack', { orderId, kind, note }),
+  exportDataset: (input: {
+    title: string
+    subtitle?: string
+    columns: string[]
+    rows: Array<Array<string | number>>
+    format: 'pdf' | 'xlsx' | 'docx'
+  }) => invoke('export:dataset', input),
   exportDocument: (kind, id, format) => invoke('export:document', { kind, id, format }),
   previewDocument: (kind, id) => invoke('export:document-preview', { kind, id }),
   getSilkOrderSettlementSummary: (productionOrderId) =>

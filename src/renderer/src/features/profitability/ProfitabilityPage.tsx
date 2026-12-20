@@ -13,6 +13,7 @@ import { Icon } from '@renderer/components/ui/Icon'
 import { Section } from '@renderer/components/ui/Layout'
 import { DataTable } from '@renderer/components/ui/DataTable'
 import { PageHeader } from '@renderer/components/ui/PageHeader'
+import { ExportDatasetMenu } from '@renderer/features/_shared/ExportDatasetMenu'
 
 function monthStartIso(today: string): string {
   return `${today.slice(0, 4)}-${today.slice(5, 7)}-01`
@@ -168,6 +169,9 @@ export function ProfitabilityPage() {
   return (
     <div className="flex flex-col gap-6">
       <PageHeader title={t('profitability.title')} subtitle={t('profitability.subtitle')} />
+      <div className="flex justify-end px-1 pt-2">
+        <ExportDatasetMenu title={t('profitability.title')} />
+      </div>
 
       <div className="sys-card p-4 flex flex-wrap items-end gap-4">
         <Input

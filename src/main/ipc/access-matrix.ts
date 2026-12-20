@@ -294,6 +294,8 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'production-floor:board': { kind: 'permission', module: 'production', action: 'view' },
   // الربحية والتكاليف ممنوعة على مشرف التشغيل وأمين المخزن.
   'profitability:report': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  // تصدير جدول من أي شاشة إلى PDF/Excel/Word
+  'export:dataset': { kind: 'permission', module: 'reports', action: 'export' },
   // 15 + 26: تسليم السلك سكرين (جزئي) وتوقف الماكينة
   'silkscreen:delivery-summary': { kind: 'permission', module: 'production', action: 'view' },
   'silkscreen:create-delivery': { kind: 'roles', roles: ['admin', 'manager', 'storekeeper'] },

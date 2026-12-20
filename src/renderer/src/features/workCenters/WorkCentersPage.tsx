@@ -10,6 +10,7 @@ import { PageHeader } from '@renderer/components/ui/PageHeader'
 import { useToastStore } from '@renderer/components/ui/Toast'
 import { formatMoney } from '@renderer/lib/format'
 import type { WorkCenterDto } from '@main/modules/workCenters/service'
+import { ExportDatasetMenu } from '@renderer/features/_shared/ExportDatasetMenu'
 
 /**
  * شاشة مراكز العمل (الحل 1): بطاقة لكل مركز فيها تكاليفه الشهرية وساعاته
@@ -229,7 +230,10 @@ export function WorkCentersPage(): JSX.Element {
         subtitle={t('workCenters.subtitle')}
         actions={
           <Button onClick={() => setShowNew((v) => !v)}>
-            <Plus size={14} /> {t('workCenters.addCenter')}
+            <Plus size={14} />
+      <div className="flex justify-end px-1 pt-2">
+        <ExportDatasetMenu title={t('workCenters.title')} />
+      </div> {t('workCenters.addCenter')}
           </Button>
         }
       />

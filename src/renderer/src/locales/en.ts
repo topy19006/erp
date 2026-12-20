@@ -8,6 +8,11 @@
  */
 export const en = {
   common: {
+    exportPdf: 'Export PDF',
+    exportExcel: 'Export Excel',
+    exportWord: 'Export Word',
+    noDataToExport: 'No data to export right now',
+    exportedTo: 'File saved to',
     loading: 'Loading...',
     resultGuideTitle: 'The summary appears here',
     resultGuideHint: 'Fill in the fields on the other side and cost, profit and break-even show up here as you type.',

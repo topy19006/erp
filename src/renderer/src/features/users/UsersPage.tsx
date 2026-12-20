@@ -34,6 +34,7 @@ import { ConfirmDialog, Modal } from '@renderer/components/ui/Modal'
 import { StatusBadge } from '@renderer/components/ui/Feedback'
 import { PageHeader } from '@renderer/components/ui/PageHeader'
 import { useToastStore } from '@renderer/components/ui/Toast'
+import { ExportDatasetMenu } from '@renderer/features/_shared/ExportDatasetMenu'
 
 export function UsersPage() {
   const { t } = useTranslation()
@@ -228,6 +229,9 @@ export function UsersPage() {
         actions={
           <Button size="sm" type="button" onClick={() => setCreateOpen(true)}>
             <UserPlus size={14} />
+      <div className="flex justify-end px-1 pt-2">
+        <ExportDatasetMenu title={t('users.title')} />
+      </div>
             <span>{t('users.addUser')}</span>
           </Button>
         }

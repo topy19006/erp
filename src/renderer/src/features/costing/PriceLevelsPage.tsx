@@ -8,6 +8,7 @@ import { Section } from '@renderer/components/ui/Layout'
 import { PageHeader } from '@renderer/components/ui/PageHeader'
 import { useToastStore } from '@renderer/components/ui/Toast'
 import { arabicCount } from '@renderer/lib/plural'
+import { ExportDatasetMenu } from '@renderer/features/_shared/ExportDatasetMenu'
 
 /**
  * مستويات التسعير (حل 8): جملة / تجزئة / مصنع / براند.
@@ -76,6 +77,9 @@ export function PriceLevelsPage(): JSX.Element {
   return (
     <div className="space-y-4">
       <PageHeader title={t('priceLevels.title')} subtitle={t('priceLevels.subtitle')} />
+      <div className="flex justify-end px-1 pt-2">
+        <ExportDatasetMenu title={t('priceLevels.title')} />
+      </div>
 
       <Section title={t('priceLevels.levels')}>
         <div className="space-y-2">
