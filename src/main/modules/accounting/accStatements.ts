@@ -109,7 +109,32 @@ export function getIncomeStatement(
   const totalExpenseInt = expenses.reduce((s, e) => s + e.amountInt, 0)
   const netIncomeInt = totalRevenueInt - totalExpenseInt
 
-  return { revenues, expenses, totalRevenueInt, totalExpenseInt, netIncomeInt }
+  // فواتير صادرة في الفترة من غير قيد محاسبي مرحّل: الفرق بين دفاتر الأستاذ
+  // والفواتير لازم يبقى ظاهر للمستخدم بدل ما يبقى رقم غامض.
+  const unposted = sqlite
+    .prepare(
+      `SELECT COUNT(*) AS n, COALESCE(SUM(i.total_amount_int), 0) AS totalInt
+       FROM invoices i
+       WHERE i.status != 'cancelled'
+         AND substr(i.issued_at, 1, 10) BETWEEN ? AND ?
+         AND NOT EXISTS (
+           SELECT 1 FROM journal_entries je
+           WHERE je.reference_type = 'invoice'
+             AND je.reference_id = CAST(i.id AS TEXT)
+             AND je.is_posted = 1
+         )`
+    )
+    .get(fromDate, toDate) as { n: number; totalInt: number }
+
+  return {
+    revenues,
+    expenses,
+    totalRevenueInt,
+    totalExpenseInt,
+    netIncomeInt,
+    unpostedInvoicesCount: unposted.n,
+    unpostedInvoicesTotalInt: unposted.totalInt
+  }
 }
 
 export function getBalanceSheet(sqlite: Database.Database, asOfDate: string) {
