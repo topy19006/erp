@@ -67,8 +67,8 @@ describe('دفتر الأستاذ الكامل', () => {
     expect(formatMoney(bank.periodCreditInt)).toBe('500.00')
     expect(formatMoney(bank.closingBalanceInt)).toBe('500.00')
     expect(bank.movements).toHaveLength(2)
-    expect(formatMoney(bank.movements[0].balanceAfterInt)).toBe('700.00')
-    expect(formatMoney(bank.movements[1].balanceAfterInt)).toBe('500.00')
+    expect(formatMoney(bank.movements[0]?.balanceAfterInt ?? 0)).toBe('700.00')
+    expect(formatMoney(bank.movements[1]?.balanceAfterInt ?? 0)).toBe('500.00')
   })
 
   it('الرصيد الختامي يطابق ميزان المراجعة لنفس الحساب', () => {
