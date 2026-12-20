@@ -1167,7 +1167,7 @@ export function getReorderSuggestions(sqlite: Database.Database, role: UserRole)
     const poRow = sqlite
       .prepare(
         `SELECT COALESCE(SUM(ordered_qty_base_int - received_qty_base_int), 0) AS openInt
-         FROM inv_purchase_orders WHERE item_id = ? AND status = 'open'`
+         FROM inv_purchase_orders WHERE item_id = ? AND status IN ('draft', 'approved', 'partially_received')`
       )
       .get(it.id) as { openInt: number }
     const openPoQty = Math.max(0, fromQtyInt(poRow.openInt).toNumber())
