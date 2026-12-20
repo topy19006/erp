@@ -40,6 +40,7 @@ import { SilkMaintenanceTab } from './SilkMaintenanceTab'
 import { SilkScreenCalibrationTab, SilkScreenShopFloorTab } from './SilkScreenShopFloorTab'
 import { SilkDailyPlanTab } from './SilkDailyPlanTab'
 import { SilkQualityTab } from './SilkQualityTab'
+import { ExportDatasetMenu } from '@renderer/features/_shared/ExportDatasetMenu'
 
 type SilkTab =
   | 'calculator'
@@ -340,6 +341,9 @@ export function SilkScreenPage() {
   return (
     <div className="space-y-4">
       <PageHeader title={t('silkscreen.title')} subtitle={t('silkscreen.subtitle')} />
+      <div className="flex justify-end px-1 pt-2">
+        <ExportDatasetMenu title={t('silkscreen.title')} />
+      </div>
 
       <Tabs
         value={tab}

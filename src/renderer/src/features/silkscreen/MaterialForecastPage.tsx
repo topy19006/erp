@@ -7,6 +7,7 @@ import { Input, Select } from '@renderer/components/ui/FormControls'
 import { Card, Section } from '@renderer/components/ui/Layout'
 import { PageHeader } from '@renderer/components/ui/PageHeader'
 import { localIsoDate } from '@renderer/lib/format'
+import { ExportDatasetMenu } from '@renderer/features/_shared/ExportDatasetMenu'
 
 /**
  * شاشة توقع احتياج السلك سكرين (حل 24).
@@ -61,6 +62,9 @@ export function MaterialForecastPage() {
               onChange={(e) => setFromDate(e.target.value)}
               aria-label={t('forecast.fromDate')}
             />
+      <div className="flex justify-end px-1 pt-2">
+        <ExportDatasetMenu title={t('forecast.title')} />
+      </div>
           </div>
         }
       />

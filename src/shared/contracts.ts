@@ -3185,6 +3185,13 @@ export interface IpcApi {
     id: number | undefined,
     format: 'pdf' | 'word'
   ) => Promise<{ canceled: boolean; filePath?: string; rows?: number }>
+  exportDataset: (input: {
+    title: string
+    subtitle?: string
+    columns: string[]
+    rows: Array<Array<string | number>>
+    format: 'pdf' | 'xlsx' | 'docx'
+  }) => Promise<{ canceled: boolean; filePath?: string; rows?: number }>,
   exportDocument: (
     kind:
       | 'production_order'

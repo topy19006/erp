@@ -10,6 +10,7 @@ import { useToastStore } from '@renderer/components/ui/Toast'
 import { formatMoney } from '@renderer/lib/format'
 import type { RecipeOperationDto } from '@main/modules/costing/recipeOperations'
 import type { WorkCenterDto } from '@main/modules/workCenters/service'
+import { ExportDatasetMenu } from '@renderer/features/_shared/ExportDatasetMenu'
 
 /**
  * شاشة عمليات الوصفة (الحل 2): مسار التشغيل من التصميم للتغليف.
@@ -213,6 +214,9 @@ export function RecipeOperationsPage(): JSX.Element {
             <label className="space-y-1">
               <span className="text-[11px] text-text-muted">{t('recipeOps.qty')}</span>
               <Input value={qty} onChange={(e) => setQty(e.target.value)} inputMode="numeric" className="w-24" />
+      <div className="flex justify-end px-1 pt-2">
+        <ExportDatasetMenu title={t('recipeOps.title')} />
+      </div>
             </label>
           </div>
         }

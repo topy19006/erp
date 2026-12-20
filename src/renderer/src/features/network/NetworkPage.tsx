@@ -8,6 +8,7 @@ import { Input, Select } from '@renderer/components/ui/FormControls'
 import { Card, Section } from '@renderer/components/ui/Layout'
 import { PageHeader } from '@renderer/components/ui/PageHeader'
 import { useToastStore } from '@renderer/components/ui/Toast'
+import { ExportDatasetMenu } from '@renderer/features/_shared/ExportDatasetMenu'
 
 /**
  * شاشة الشبكة (حل 29): محطة تانية على نفس قاعدة البيانات.
@@ -89,6 +90,9 @@ export function NetworkPage() {
           </Badge>
         }
       />
+      <div className="flex justify-end px-1 pt-2">
+        <ExportDatasetMenu title={t('network.title')} />
+      </div>
 
       {statusQuery.isLoading ? <Card>{t('app.loading')}</Card> : null}
 

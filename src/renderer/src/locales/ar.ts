@@ -10,6 +10,11 @@ export const ar = {
     unexpected: 'حدث خطأ غير متوقع. أعد المحاولة، وإذا تكرر الخطأ تواصل مع الدعم الفني.'
   },
   common: {
+    exportPdf: 'تصدير PDF',
+    exportExcel: 'تصدير Excel',
+    exportWord: 'تصدير Word',
+    noDataToExport: 'لا توجد بيانات لتصديرها في الوقت الحالي',
+    exportedTo: 'تم حفظ الملف في',
     loading: 'جاري التحميل...',
     resultGuideTitle: 'سيظهر الملخص هنا',
     resultGuideHint: 'املأ البيانات في العمود الثاني، وستظهر التكلفة والربح ونقطة التعادل هنا لحظة بلحظة.',
