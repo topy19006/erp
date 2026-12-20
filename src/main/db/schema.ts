@@ -148,6 +148,13 @@ export const invoices = sqliteTable(
     status: text('status').notNull(),
     totalAmountInt: integer('total_amount_int').notNull().default(0),
     paidAmountInt: integer('paid_amount_int').notNull().default(0),
+    // خصم/إضافة على مستوى الفاتورة فوق خصم السطور: الخصم يوزّع نسبياً على البنود،
+    // والإضافة (شحن/خدمات) تدخل الوعاء الضريبي وتتحسب إيراداً مستقلاً.
+    discountKind: text('discount_kind').notNull().default('none'), // none | percent | amount
+    discountValueInt: integer('discount_value_int').notNull().default(0),
+    discountAmountInt: integer('discount_amount_int').notNull().default(0),
+    additionAmountInt: integer('addition_amount_int').notNull().default(0),
+    additionNote: text('addition_note').notNull().default(''),
     issuedAt: text('issued_at').notNull(),
     dueDate: text('due_date').notNull()
   },
@@ -2116,6 +2123,16 @@ export const accBankStatementLines = sqliteTable('acc_bank_statement_lines', {
   amountInt: integer('amount_int').notNull(), // + deposit, - withdrawal
   matchedJournalEntryId: integer('matched_journal_entry_id'),
   isCleared: integer('is_cleared', { mode: 'boolean' }).notNull().default(false)
+})
+
+// مراكز التكلفة: التعريف هنا، والربط ببنود القيود عبر journal_lines.department
+export const accCostCenters = sqliteTable('acc_cost_centers', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  code: text('code').notNull().unique(),
+  nameAr: text('name_ar').notNull(),
+  isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+  notes: text('notes').notNull().default(''),
+  createdAt: text('created_at').notNull()
 })
 
 export const accBudgets = sqliteTable('acc_budgets', {

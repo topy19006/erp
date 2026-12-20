@@ -31,6 +31,8 @@ export interface ProfitabilityRowDto {
   wipValueInt: number
   overdueCount: number
   overdueValueInt: number
+  /** عدد الأوامر اللي مالهاش أي تكلفة مسجلة (لا فعلية ولا تقديرية) */
+  missingCostCount: number
   lowMargin: boolean
 }
 
@@ -45,6 +47,8 @@ export interface ProfitabilityKpiDto {
   wipValueInt: number
   overdueCount: number
   overdueValueInt: number
+  /** أوامر بإيراد من غير أي تكلفة مسجلة — لازم تظهر كتحذير مش كصفر حقيقي */
+  missingCostCount: number
   lowMarginCustomers: number
 }
 
