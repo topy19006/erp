@@ -55,6 +55,8 @@ function readInt(sqlite: Database.Database, key: string): number | null {
 }
 
 export function loadStatutorySettings(sqlite: Database.Database): StatutorySettings {
+  const wageMinEgp = readInt(sqlite, 'hr_insurance_wage_min_int')
+  const wageMaxEgp = readInt(sqlite, 'hr_insurance_wage_max_int')
   const rawBrackets = readSetting(sqlite, 'hr_tax_brackets_json')
   let brackets: TaxBracketInput[] = []
   if (rawBrackets) {
@@ -68,9 +70,11 @@ export function loadStatutorySettings(sqlite: Database.Database): StatutorySetti
             const pct = Number(o.pct)
             const toRaw = o.toInt === null || o.toInt === undefined ? null : Number(o.toInt)
             if (!Number.isFinite(fromInt) || !Number.isFinite(pct)) return null
+            // الشرائح بتتخزن بالجنيه في السنة، وبتتحول للمقياس الداخلي (×100) هنا
             return {
-              fromInt: Math.max(0, Math.round(fromInt)),
-              toInt: toRaw === null || !Number.isFinite(toRaw) ? null : Math.round(toRaw),
+              fromInt: Math.max(0, Math.round(fromInt)) * MONEY_SCALE,
+              toInt:
+                toRaw === null || !Number.isFinite(toRaw) ? null : Math.round(toRaw) * MONEY_SCALE,
               pct
             }
           })
@@ -85,8 +89,9 @@ export function loadStatutorySettings(sqlite: Database.Database): StatutorySetti
   return {
     employeePct: readNum(sqlite, 'hr_insurance_employee_pct'),
     employerPct: readNum(sqlite, 'hr_insurance_employer_pct'),
-    wageMinInt: readInt(sqlite, 'hr_insurance_wage_min_int'),
-    wageMaxInt: readInt(sqlite, 'hr_insurance_wage_max_int'),
+    // الحدين بالجنيه في الإعدادات، وبيتحولوا للمقياس الداخلي هنا
+    wageMinInt: wageMinEgp === null ? null : wageMinEgp * MONEY_SCALE,
+    wageMaxInt: wageMaxEgp === null ? null : wageMaxEgp * MONEY_SCALE,
     brackets
   }
 }

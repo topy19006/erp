@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { computeStatutory, progressiveTaxInt, type StatutorySettings } from '@main/modules/hr/statutory'
+import {
+  computeStatutory,
+  loadStatutorySettings,
+  progressiveTaxInt,
+  type StatutorySettings
+} from '@main/modules/hr/statutory'
+import { ensureSchemaAndIndexes, openDatabase } from '@main/db/client'
+import { MONEY_SCALE } from '@shared/money'
 
 const empty: StatutorySettings = {
   employeePct: null,
@@ -9,7 +16,7 @@ const empty: StatutorySettings = {
   brackets: []
 }
 
-const egp = (v: number) => Math.round(v * 100)
+const egp = (v: number) => Math.round(v * MONEY_SCALE)
 
 describe('التأمينات وضريبة المرتبات — إعدادات المستخدم', () => {
   it('من غير إعدادات: مفيش أي خصم والصافي زي ما هو', () => {
@@ -71,5 +78,58 @@ describe('التأمينات وضريبة المرتبات — إعدادات ا
     const r = computeStatutory(egp(5000), { ...empty, employeePct: 11 })
     expect(r.incomeTaxInt).toBe(0)
     expect(r.employeeInsuranceInt).toBe(egp(550))
+  })
+})
+
+describe('قراءة الإعدادات من قاعدة البيانات', () => {
+  function setup(values: Record<string, string>) {
+    const ctx = openDatabase(':memory:')
+    ensureSchemaAndIndexes(ctx.sqlite)
+    const ins = ctx.sqlite.prepare(
+      `INSERT OR REPLACE INTO app_settings (key, value, unit, min, max, is_example) VALUES (?, ?, '', NULL, NULL, 1)`
+    )
+    for (const [k, v] of Object.entries(values)) ins.run(k, v)
+    return ctx
+  }
+
+  it('الحد الأدنى والأقصى بالجنيه بيتحولوا للمقياس الداخلي', () => {
+    const ctx = setup({
+      hr_insurance_employee_pct: '11',
+      hr_insurance_wage_min_int: '2700',
+      hr_insurance_wage_max_int: '16700'
+    })
+    const s = loadStatutorySettings(ctx.sqlite)
+    expect(s.wageMinInt).toBe(egp(2700))
+    expect(s.wageMaxInt).toBe(egp(16700))
+    expect(s.employeePct).toBe(11)
+    const r = computeStatutory(egp(30000), s)
+    expect(r.insuranceBaseInt).toBe(egp(16700))
+    expect(r.employeeInsuranceInt).toBe(egp(1837))
+  })
+
+  it('الشرائح بالجنيه في السنة بتتحول للمقياس الداخلي', () => {
+    const ctx = setup({
+      hr_tax_brackets_json: JSON.stringify([
+        { fromInt: 0, toInt: 60000, pct: 0 },
+        { fromInt: 60000, toInt: null, pct: 10 }
+      ])
+    })
+    const s = loadStatutorySettings(ctx.sqlite)
+    expect(s.brackets[0].toInt).toBe(egp(60000))
+    expect(s.brackets[1].toInt).toBeNull()
+    expect(progressiveTaxInt(egp(80000), s.brackets)).toBe(egp(2000))
+  })
+
+  it('قيم فاضية = إعداد غير مكتمل ومفيش خصم', () => {
+    const ctx = setup({
+      hr_insurance_employee_pct: '',
+      hr_insurance_wage_min_int: '',
+      hr_tax_brackets_json: ''
+    })
+    const s = loadStatutorySettings(ctx.sqlite)
+    expect(s.employeePct).toBeNull()
+    expect(s.wageMinInt).toBeNull()
+    expect(s.brackets).toEqual([])
+    expect(computeStatutory(egp(10000), s).employeeInsuranceInt).toBe(0)
   })
 })

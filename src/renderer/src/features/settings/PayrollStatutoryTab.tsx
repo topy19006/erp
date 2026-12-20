@@ -6,6 +6,7 @@ import { Input } from '@renderer/components/ui/FormControls'
 import { Section } from '@renderer/components/ui/Layout'
 import { useToastStore } from '@renderer/components/ui/Toast'
 import { formatMoney } from '@renderer/lib/format'
+import { MONEY_SCALE } from '@shared/money'
 
 interface BracketRow {
   from: string
@@ -35,31 +36,42 @@ export function PayrollStatutoryTab() {
   const [wageMin, setWageMin] = useState('')
   const [wageMax, setWageMax] = useState('')
   const [brackets, setBrackets] = useState<BracketRow[]>([])
-  const [loaded, setLoaded] = useState(false)
+  const [dirty, setDirty] = useState(false)
 
+  const savedEmployeePct = valueOf('hr_insurance_employee_pct')
+  const savedEmployerPct = valueOf('hr_insurance_employer_pct')
+  const savedWageMin = valueOf('hr_insurance_wage_min_int')
+  const savedWageMax = valueOf('hr_insurance_wage_max_int')
+  const savedBrackets = valueOf('hr_tax_brackets_json')
+
+  // القيم بتتزامن مع المحفوظ لحد ما المستخدم يبدأ يعدّل، وبعد الحفظ بترجع تتزامن.
   useEffect(() => {
-    if (!settingsQ.data || loaded) return
-    setEmployeePct(valueOf('hr_insurance_employee_pct'))
-    setEmployerPct(valueOf('hr_insurance_employer_pct'))
-    setWageMin(valueOf('hr_insurance_wage_min_int'))
-    setWageMax(valueOf('hr_insurance_wage_max_int'))
-    const raw = valueOf('hr_tax_brackets_json')
-    if (raw) {
-      try {
-        const parsed = JSON.parse(raw) as Array<{ fromInt?: number; toInt?: number | null; pct?: number }>
-        setBrackets(
-          parsed.map((b) => ({
-            from: b.fromInt === undefined ? '' : String(b.fromInt),
-            to: b.toInt === null || b.toInt === undefined ? '' : String(b.toInt),
-            pct: b.pct === undefined ? '' : String(b.pct)
-          }))
-        )
-      } catch {
-        setBrackets([])
-      }
+    if (!settingsQ.data || dirty) return
+    setEmployeePct(savedEmployeePct)
+    setEmployerPct(savedEmployerPct)
+    setWageMin(savedWageMin)
+    setWageMax(savedWageMax)
+    if (!savedBrackets) {
+      setBrackets([])
+      return
     }
-    setLoaded(true)
-  }, [settingsQ.data, loaded])
+    try {
+      const parsed = JSON.parse(savedBrackets) as Array<{
+        fromInt?: number
+        toInt?: number | null
+        pct?: number
+      }>
+      setBrackets(
+        parsed.map((b) => ({
+          from: b.fromInt === undefined ? '' : String(b.fromInt),
+          to: b.toInt === null || b.toInt === undefined ? '' : String(b.toInt),
+          pct: b.pct === undefined ? '' : String(b.pct)
+        }))
+      )
+    } catch {
+      setBrackets([])
+    }
+  }, [settingsQ.data, dirty, savedEmployeePct, savedEmployerPct, savedWageMin, savedWageMax, savedBrackets])
 
   const configured = useMemo(
     () => employeePct.trim() !== '' || employerPct.trim() !== '' || brackets.length > 0,
@@ -80,8 +92,8 @@ export function PayrollStatutoryTab() {
                 brackets
                   .filter((b) => b.from.trim() !== '' && b.pct.trim() !== '')
                   .map((b) => ({
-                    fromInt: Math.round(Number(b.from) * 100),
-                    toInt: b.to.trim() === '' ? null : Math.round(Number(b.to) * 100),
+                    fromInt: Math.round(Number(b.from)),
+                    toInt: b.to.trim() === '' ? null : Math.round(Number(b.to)),
                     pct: Number(b.pct)
                   }))
               )
@@ -95,11 +107,12 @@ export function PayrollStatutoryTab() {
     onSuccess: async () => {
       pushToast('success', t('common.saved'))
       await qc.invalidateQueries({ queryKey: ['settings'] })
+      setDirty(false)
     },
     onError: (err) => pushToast('error', err instanceof Error ? err.message : t('common.error'))
   })
 
-  const money = (v: string) => (v.trim() === '' ? '—' : formatMoney(Number(v) * 100))
+  const money = (v: string) => (v.trim() === '' ? '—' : formatMoney(Math.round(Number(v) * MONEY_SCALE)))
 
   return (
     <Section title={t('statutory.title')} description={t('statutory.subtitle')}>
@@ -110,22 +123,22 @@ export function PayrollStatutoryTab() {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-4 mb-6">
         <label className="flex flex-col gap-1 text-xs">
           <span className="font-semibold">{t('statutory.employeePct')}</span>
-          <Input value={employeePct} onChange={(e) => setEmployeePct(e.target.value)} dir="ltr" placeholder="%" />
+          <Input value={employeePct} onChange={(e) => { setDirty(true); setEmployeePct(e.target.value) }} dir="ltr" placeholder="%" />
           <span className="text-text-muted">{t('statutory.employeePctRef')}</span>
         </label>
         <label className="flex flex-col gap-1 text-xs">
           <span className="font-semibold">{t('statutory.employerPct')}</span>
-          <Input value={employerPct} onChange={(e) => setEmployerPct(e.target.value)} dir="ltr" placeholder="%" />
+          <Input value={employerPct} onChange={(e) => { setDirty(true); setEmployerPct(e.target.value) }} dir="ltr" placeholder="%" />
           <span className="text-text-muted">{t('statutory.employerPctRef')}</span>
         </label>
         <label className="flex flex-col gap-1 text-xs">
           <span className="font-semibold">{t('statutory.wageMin')}</span>
-          <Input value={wageMin} onChange={(e) => setWageMin(e.target.value)} dir="ltr" placeholder="0" />
+          <Input value={wageMin} onChange={(e) => { setDirty(true); setWageMin(e.target.value) }} dir="ltr" placeholder="0" />
           <span className="text-text-muted">{t('statutory.wageMinRef')}</span>
         </label>
         <label className="flex flex-col gap-1 text-xs">
           <span className="font-semibold">{t('statutory.wageMax')}</span>
-          <Input value={wageMax} onChange={(e) => setWageMax(e.target.value)} dir="ltr" placeholder="0" />
+          <Input value={wageMax} onChange={(e) => { setDirty(true); setWageMax(e.target.value) }} dir="ltr" placeholder="0" />
           <span className="text-text-muted">{t('statutory.wageMaxRef')}</span>
         </label>
       </div>
@@ -135,7 +148,7 @@ export function PayrollStatutoryTab() {
           <h3 className="text-sm font-bold">{t('statutory.bracketsTitle')}</h3>
           <p className="text-xs text-text-muted mt-1">{t('statutory.bracketsHint')}</p>
         </div>
-        <Button type="button" variant="secondary" size="sm" onClick={() => setBrackets((b) => [...b, { ...EMPTY }])}>
+        <Button type="button" variant="secondary" size="sm" onClick={() => { setDirty(true); setBrackets((b) => [...b, { ...EMPTY }]) }}>
           {t('statutory.addBracket')}
         </Button>
       </div>
@@ -161,7 +174,7 @@ export function PayrollStatutoryTab() {
                       dir="ltr"
                       value={row.from}
                       onChange={(e) =>
-                        setBrackets((b) => b.map((r, j) => (j === i ? { ...r, from: e.target.value } : r)))
+                        (() => { setDirty(true); return setBrackets((b) => b.map((r, j) => (j === i ? { ...r, from: e.target.value } : r))) })()
                       }
                     />
                   </td>
@@ -170,7 +183,7 @@ export function PayrollStatutoryTab() {
                       dir="ltr"
                       value={row.to}
                       onChange={(e) =>
-                        setBrackets((b) => b.map((r, j) => (j === i ? { ...r, to: e.target.value } : r)))
+                        (() => { setDirty(true); return setBrackets((b) => b.map((r, j) => (j === i ? { ...r, to: e.target.value } : r))) })()
                       }
                     />
                   </td>
@@ -179,7 +192,7 @@ export function PayrollStatutoryTab() {
                       dir="ltr"
                       value={row.pct}
                       onChange={(e) =>
-                        setBrackets((b) => b.map((r, j) => (j === i ? { ...r, pct: e.target.value } : r)))
+                        (() => { setDirty(true); return setBrackets((b) => b.map((r, j) => (j === i ? { ...r, pct: e.target.value } : r))) })()
                       }
                     />
                   </td>
@@ -188,7 +201,7 @@ export function PayrollStatutoryTab() {
                       type="button"
                       variant="ghost"
                       size="sm"
-                      onClick={() => setBrackets((b) => b.filter((_, j) => j !== i))}
+                      onClick={() => { setDirty(true); setBrackets((b) => b.filter((_, j) => j !== i)) }}
                     >
                       {t('common.delete')}
                     </Button>
