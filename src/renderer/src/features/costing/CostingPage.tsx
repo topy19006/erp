@@ -366,30 +366,88 @@ function RecipesTab({ department }: { department: CostDepartmentKey }) {
   const selected = recipes.find((r) => r.id === selectedId) ?? recipes[0] ?? null
   const materials = (materialsQ.data ?? []).filter((m) => m.department === department)
 
+  async function addRecipe() {
+    try {
+      const created = await window.api.saveCostRecipe({
+        department,
+        nameAr: t('costing.newRecipe'),
+        nameEn: '',
+        laborMinutesPerPiece: 0,
+        laborRatePerHourEgp: 0,
+        wastePct: 0,
+        overheadPerPieceEgp: 0,
+        overheadPerOrderEgp: 0,
+        marginPct: 0,
+        manualSellingPriceEgp: null,
+        isDefault: recipes.length === 0,
+        note: '',
+        lines: []
+      })
+      setSelectedId(created?.id ?? null)
+      await qc.invalidateQueries({ queryKey: ['cost-recipes'] })
+      pushToast('success', t('common.saved'))
+    } catch (error) {
+      pushToast('error', error instanceof Error ? error.message : String(error))
+    }
+  }
+
+  async function removeRecipe(recipe: CostRecipeDto) {
+    if (!window.confirm(t('costing.deleteRecipeConfirm'))) return
+    try {
+      await window.api.deleteCostRecipe(recipe.id)
+      setSelectedId(null)
+      await qc.invalidateQueries({ queryKey: ['cost-recipes'] })
+      pushToast('success', t('common.saved'))
+    } catch (error) {
+      pushToast('error', error instanceof Error ? error.message : String(error))
+    }
+  }
+
+  const newRecipeButton = (
+    <Button type="button" variant="secondary" onClick={addRecipe} className="h-[34px]">
+      <Icon icon={Plus} size={15} />
+      {t('costing.newRecipe')}
+    </Button>
+  )
+
   if (!selected) {
-    return <Section title={t('costing.recipesTitle')}>{t('costing.emptyRecipes')}</Section>
+    return (
+      <Section title={t('costing.recipesTitle')} actions={newRecipeButton}>
+        <p className="text-[13px] text-text-subtle">{t('costing.emptyRecipes')}</p>
+      </Section>
+    )
   }
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-[260px_1fr] gap-[var(--space-md)]">
-      <Section title={t('costing.recipesTitle')} className="self-start">
+      <Section title={t('costing.recipesTitle')} className="self-start" actions={newRecipeButton}>
         <div className="flex flex-col gap-1">
           {recipes.map((recipe) => (
-            <button
-              key={recipe.id}
-              type="button"
-              onClick={() => setSelectedId(recipe.id)}
-              className={`text-start px-3 h-[34px] rounded-md text-[13px] ${
-                selected.id === recipe.id
-                  ? 'bg-primary-container text-on-primary-container font-semibold'
-                  : 'text-text-muted hover:bg-surface-subtle'
-              }`}
-            >
-              {recipe.nameAr}
-              {recipe.isDefault && (
-                <span className="ms-2 text-[11px] text-text-subtle">{t('costing.defaultBadge')}</span>
-              )}
-            </button>
+            <div key={recipe.id} className="flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => setSelectedId(recipe.id)}
+                className={`flex-1 text-start px-3 h-[34px] rounded-md text-[13px] ${
+                  selected.id === recipe.id
+                    ? 'bg-primary-container text-on-primary-container font-semibold'
+                    : 'text-text-muted hover:bg-surface-subtle'
+                }`}
+              >
+                {recipe.nameAr}
+                {recipe.isDefault && (
+                  <span className="ms-2 text-[11px] text-text-subtle">{t('costing.defaultBadge')}</span>
+                )}
+              </button>
+              <button
+                type="button"
+                title={t('costing.deleteRecipe')}
+                aria-label={t('costing.deleteRecipe')}
+                onClick={() => removeRecipe(recipe)}
+                className="h-[34px] w-[30px] inline-flex items-center justify-center rounded-md text-text-subtle hover:text-danger hover:bg-danger-container"
+              >
+                <Icon icon={Trash2} size={15} />
+              </button>
+            </div>
           ))}
         </div>
       </Section>
@@ -562,7 +620,7 @@ function RecipeEditor({
             onChange={(e) => setForm({ ...form, overheadPerOrder: e.target.value })}
           />
         </Field>
-        <Field label={t('costing.marginPct')}>
+        <Field label={t('costing.marginPctInput')}>
           <Input
             type="number"
             step="1"
@@ -571,6 +629,7 @@ function RecipeEditor({
             value={form.marginPct}
             onChange={(e) => setForm({ ...form, marginPct: e.target.value })}
           />
+          <span className="text-[11px] text-text-subtle leading-snug">{t('costing.marginPctHint')}</span>
         </Field>
         <Field label={t('costing.manualPrice')}>
           <Input
