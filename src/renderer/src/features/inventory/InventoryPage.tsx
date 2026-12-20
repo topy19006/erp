@@ -343,7 +343,7 @@ export function InventoryPage() {
         meta: { align: 'numeric' },
         cell: ({ row }) => (
           <strong className="tabular-nums">
-            {formatQty(row.original.qtyInt)} {row.original.unit}
+            {formatQty(row.original.qtyInt)} {row.original.unit || '—'}
           </strong>
         )
       },
@@ -477,7 +477,7 @@ export function InventoryPage() {
         accessorKey: 'qtyInt',
         header: () => t('inventory.currentQty'),
         meta: { align: 'numeric' },
-        cell: ({ row }) => `${formatQty(row.original.qtyInt)} ${row.original.unit}`
+        cell: ({ row }) => `${formatQty(row.original.qtyInt)} ${row.original.unit || '—'}`
       },
       {
         accessorKey: 'daysHeld',
@@ -682,6 +682,7 @@ export function InventoryPage() {
 
           <DataTable
             data={filteredBalances}
+            emptyDescription={t('common.noResultsHint')}
             columns={balanceColumns}
             loading={balancesQuery.isLoading}
             error={balancesQuery.isError ? t('common.loadError') : null}
@@ -710,6 +711,7 @@ export function InventoryPage() {
       {mainTab === 'movements' && (
         <DataTable
           data={movesQuery.data ?? []}
+          emptyDescription={t('common.noDataHint')}
           columns={moveColumns}
           loading={movesQuery.isLoading}
           error={movesQuery.isError ? t('common.loadError') : null}
@@ -721,6 +723,7 @@ export function InventoryPage() {
         <div className="flex flex-col gap-6">
           <DataTable
             data={custodyQuery.data ?? []}
+            emptyDescription={t('common.noDataHint')}
             columns={custodyColumns}
             loading={custodyQuery.isLoading}
           />
@@ -751,6 +754,7 @@ export function InventoryPage() {
             </div>
             <DataTable
               data={reconQuery.data ?? []}
+              emptyDescription={t('common.noDataHint')}
               columns={reconColumns}
               loading={reconQuery.isLoading}
             />

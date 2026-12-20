@@ -362,7 +362,7 @@ export function CustomersPage() {
               {t('parties.mergeConfirmCheckbox')}
             </label>
           </div>
-          <Button onClick={() => mergeMut.mutate()} disabled={!mergeSrc || !mergeTgt}>
+          <Button onClick={() => mergeMut.mutate()} disabled={!mergeSrc || !mergeTgt || !mergeConfirm}>
             <GitMerge className="w-4 h-4 ml-1" />{t('parties.executeMerge')}
           </Button>
         </Section>

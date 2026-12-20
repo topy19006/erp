@@ -87,7 +87,8 @@ export function DataTable<T>({
   onRowSelectionChange,
   footerTotals,
   virtualThreshold = VIRTUALIZATION_THRESHOLD,
-  estimateRowSize = 40
+  estimateRowSize = 40,
+  emptyDescription
 }: {
   data: T[]
   columns: ColumnDef<T, unknown>[]
@@ -104,6 +105,7 @@ export function DataTable<T>({
   footerTotals?: Record<string, ReactNode>
   virtualThreshold?: number
   estimateRowSize?: number
+  emptyDescription?: string
 }) {
   const { t } = useTranslation()
   const [globalFilter, setGlobalFilter] = useState('')
@@ -282,7 +284,7 @@ export function DataTable<T>({
         </div>
       ) : allSortedRows.length === 0 ? (
         <div className="p-space-lg">
-          <EmptyState title={t('common.noData')} />
+          <EmptyState title={t('common.noData')} description={emptyDescription} />
         </div>
       ) : (
         <div ref={scrollContainerRef} className="overflow-auto max-h-[540px] w-full">
@@ -401,7 +403,7 @@ export function DataTable<T>({
         </div>
       )}
 
-      {isVirtualized ? (
+      {allSortedRows.length === 0 ? null : isVirtualized ? (
         <div className="no-print px-space-md py-space-sm bg-surface-subtle/60 flex items-center justify-between border-t border-border text-xs text-text-muted tabular-nums">
           <span>{t('common.virtualizedCount', { count: allSortedRows.length })}</span>
         </div>
