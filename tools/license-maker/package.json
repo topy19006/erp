@@ -1,0 +1,9 @@
+{
+  "name": "allam-license-maker",
+  "version": "1.0.0",
+  "description": "ALLAM ERP — مولّد تراخيص ويندوز (أداة داخلية للمطوّر)",
+  "main": "main.js",
+  "author": "ALLAM",
+  "license": "UNLICENSED",
+  "private": true
+}

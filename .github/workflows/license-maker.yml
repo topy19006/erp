@@ -1,0 +1,189 @@
+name: License Maker
+
+# بناء أداة توليد التراخيص (tools/license-maker) + اختبارها على ويندوز فعليًا.
+on:
+  push:
+    branches:
+      - 'feat/license-maker'
+    paths:
+      - 'tools/license-maker/**'
+      - '.github/workflows/license-maker.yml'
+  workflow_dispatch:
+
+concurrency:
+  group: license-maker-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: windows build + end-to-end + screenshot
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: فحص ذاتي — الأداة ضد كود البرنامج
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $keys = Join-Path $env:RUNNER_TEMP 'licmaker-keys'
+          npx tsx tools/license-maker/tests/make-test-key.ts $keys
+          if ($LASTEXITCODE -ne 0) { throw 'key generation failed' }
+          npx tsx tools/license-maker/tests/self-check.ts $keys
+          if ($LASTEXITCODE -ne 0) { throw 'self-check failed' }
+
+      - name: Build portable exe
+        run: npx electron-builder --config tools/license-maker/electron-builder.yml --win --x64 --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: List build output
+        shell: pwsh
+        run: Get-ChildItem release-license-maker | Format-Table Name,Length
+
+      - name: End-to-end — الأداة تولّد ترخيص والبرنامج يقبله
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $exe = (Get-ChildItem release-license-maker/*-portable.exe | Select-Object -First 1).FullName
+          Write-Host "exe: $exe"
+          $keys = Join-Path $env:RUNNER_TEMP 'licmaker-keys'
+          $out = Join-Path $env:GITHUB_WORKSPACE 'licmaker-out'
+          New-Item -ItemType Directory -Force -Path $out | Out-Null
+
+          npx tsx scripts/get-fingerprint.ts | Out-Null
+          $fp = (Get-Content scripts/fingerprint.txt -Raw).Trim()
+          Write-Host "runner fingerprint: $fp"
+
+          # ١) ترخيص لجهاز الرَنَّر — لازم يطلع valid/allowed
+          & $exe --cli --key "$keys\test-private.pem" --customer "مصنع تجريبي" --fp $fp --days 365 --grace 7 --out "$out\tool.lic" --result-json "$out\tool.json"
+          if ($LASTEXITCODE -ne 0) { throw 'exe --cli failed' }
+          Get-Content "$out\tool.json" | Write-Host
+
+          # ٢) نفس المدخلات بكود البرنامج (scripts/sign-license.ts) — لازم يطلع نفس الملف بالحرف
+          npx tsx scripts/sign-license.ts --private-key "$keys\test-private.pem" --customer "مصنع تجريبي" --fp $fp --days 365 --grace 7 --out "$out\script.lic" | Out-Null
+          $hashTool = (Get-FileHash "$out\tool.lic" -Algorithm SHA256).Hash
+          $hashScript = (Get-FileHash "$out\script.lic" -Algorithm SHA256).Hash
+          Write-Host "tool   = $hashTool"
+          Write-Host "script = $hashScript"
+          if ($hashTool -ne $hashScript) { throw 'ناتج الأداة مش مطابق لناتج scripts/sign-license.ts' }
+
+          # ٣) التحقق بكود البرنامج نفسه
+          $env:VERIFY_PUB = "$keys\test-public.pem"
+          $status = (npx tsx tools/license-maker/tests/verify-license.ts "$out\tool.lic" | Out-String)
+          Write-Host $status
+          $s = $status | ConvertFrom-Json
+          if ($s.status -ne 'valid' -or $s.allowed -ne $true) { throw "متوقع valid/allowed — طلع $($s.status)" }
+
+          # ٤) نفس الملف على بصمة جهاز تانية — لازم يطلع hardware_mismatch
+          & $exe --cli --key "$keys\test-private.pem" --customer "مصنع تجريبي" --fp "ALLAM-1111-2222-3333-4444" --days 365 --grace 7 --out "$out\other.lic" --result-json "$out\other.json"
+          $env:VERIFY_FP = 'ALLAM-1111-2222-3333-4444'
+          $status2 = (npx tsx tools/license-maker/tests/verify-license.ts "$out\other.lic" | Out-String)
+          Write-Host $status2
+          $s2 = $status2 | ConvertFrom-Json
+          if ($s2.status -ne 'hardware_mismatch') { throw "متوقع hardware_mismatch — طلع $($s2.status)" }
+          Remove-Item Env:VERIFY_FP
+          Remove-Item Env:VERIFY_PUB
+
+          # ٥) رفض المدخلات الغلط
+          & $exe --cli --key "$keys\test-private.pem" --customer "س" --fp "ALLAM-123" --days 30 --out "$out\bad.lic" --result-json "$out\bad.json"
+          if ($LASTEXITCODE -eq 0) { throw 'بصمة غلط اتقبلت!' }
+          Get-Content "$out\bad.json" | Write-Host
+
+      - name: Screenshot — أول تشغيل (مفيش مفتاح)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Add-Type @'
+          using System;
+          using System.Runtime.InteropServices;
+          public class Win32Shot {
+            [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int X, int Y, int cx, int cy, uint flags);
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+          }
+          '@
+          function Save-Shot([string]$path, [int]$w, [int]$h) {
+            $bmp = New-Object System.Drawing.Bitmap $w, $h
+            $gfx = [System.Drawing.Graphics]::FromImage($bmp)
+            $gfx.CopyFromScreen(0, 0, 0, 0, (New-Object System.Drawing.Size $w, $h))
+            $bmp.Save($path, [System.Drawing.Imaging.ImageFormat]::Png)
+            $gfx.Dispose(); $bmp.Dispose()
+          }
+
+          $appData = Join-Path $env:APPDATA 'allam-license-maker'
+          if (Test-Path $appData) { Remove-Item $appData -Recurse -Force }
+
+          $exe = (Get-ChildItem release-license-maker/*-portable.exe | Select-Object -First 1).FullName
+          $proc = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 20
+          $app = Get-Process -Name AllamLicenseMaker -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle } | Select-Object -First 1
+          if (-not $app) { throw 'الأداة مفتحتش نافذة' }
+          [Win32Shot]::SetWindowPos($app.MainWindowHandle, [IntPtr]::Zero, 0, 0, 990, 730, 0x0040) | Out-Null
+          [Win32Shot]::SetForegroundWindow($app.MainWindowHandle) | Out-Null
+          Start-Sleep -Seconds 2
+          Save-Shot (Join-Path $env:GITHUB_WORKSPACE 'licmaker-01-setup.png') 990 730
+          Write-Host "window title: $($app.MainWindowTitle)"
+          Get-Process -Name AllamLicenseMaker -ErrorAction SilentlyContinue | Stop-Process -Force
+          Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+
+      - name: Screenshot — الشاشة الرئيسية بمفتاح محمّل
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
+          Add-Type @'
+          using System;
+          using System.Runtime.InteropServices;
+          public class Win32Shot2 {
+            [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int X, int Y, int cx, int cy, uint flags);
+            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
+          }
+          '@
+          $keys = Join-Path $env:RUNNER_TEMP 'licmaker-keys'
+          $appData = Join-Path $env:APPDATA 'allam-license-maker'
+          New-Item -ItemType Directory -Force -Path $appData | Out-Null
+          Copy-Item "$keys\test-private.pem" (Join-Path $appData 'private.pem') -Force
+
+          $exe = (Get-ChildItem release-license-maker/*-portable.exe | Select-Object -First 1).FullName
+          $proc = Start-Process -FilePath $exe -PassThru
+          Start-Sleep -Seconds 20
+          $app = Get-Process -Name AllamLicenseMaker -ErrorAction SilentlyContinue | Where-Object { $_.MainWindowTitle } | Select-Object -First 1
+          if (-not $app) { throw 'الأداة مفتحتش نافذة' }
+          [Win32Shot2]::SetWindowPos($app.MainWindowHandle, [IntPtr]::Zero, 0, 0, 990, 730, 0x0040) | Out-Null
+          [Win32Shot2]::SetForegroundWindow($app.MainWindowHandle) | Out-Null
+          Start-Sleep -Seconds 2
+
+          $bmp = New-Object System.Drawing.Bitmap 990, 730
+          $gfx = [System.Drawing.Graphics]::FromImage($bmp)
+          $gfx.CopyFromScreen(0, 0, 0, 0, (New-Object System.Drawing.Size 990, 730))
+          $bmp.Save((Join-Path $env:GITHUB_WORKSPACE 'licmaker-02-main.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+          $gfx.Dispose(); $bmp.Dispose()
+
+          Write-Host "window title: $($app.MainWindowTitle)"
+          Get-Process -Name AllamLicenseMaker -ErrorAction SilentlyContinue | Stop-Process -Force
+          Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: allam-license-maker-${{ github.sha }}
+          path: |
+            release-license-maker/*-portable.exe
+            licmaker-*.png
+            licmaker-out/*.lic
+            licmaker-out/*.json
+          retention-days: 14

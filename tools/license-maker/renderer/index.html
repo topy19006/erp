@@ -1,0 +1,118 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+  <head>
+    <meta charset="UTF-8" />
+    <meta
+      http-equiv="Content-Security-Policy"
+      content="default-src 'none'; style-src 'self'; script-src 'self'; font-src 'self'; img-src 'self' data:;"
+    />
+    <title>ALLAM ERP — مولّد التراخيص</title>
+    <link rel="stylesheet" href="styles.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <div class="brand">
+          <div class="logo">ALLAM</div>
+          <div class="brand-text">
+            <h1>مولّد تراخيص ALLAM ERP</h1>
+            <p class="sub">توليد ملف ترخيص لأي شركة — من غير إنترنت</p>
+          </div>
+        </div>
+        <div id="keyChip" class="chip chip-muted">جارٍ التحقق من المفتاح…</div>
+      </header>
+
+      <section id="setupView" class="card hidden">
+        <div class="card-title"><span class="step">١</span> اختار ملف المفتاح الخاص</div>
+        <p class="note">
+          أول مرة بس: اختار ملف <span class="mono-inline">private.pem</span> بتاع الترخيص. الملف بيتحفظ على
+          الجهاز ده بس، ومش بيتضمن جوه البرنامج — فمفيش حد يقدر يولّد تراخيص من غير الملف.
+        </p>
+        <div class="btn-row">
+          <button id="pickKeyBtn" class="btn btn-primary btn-lg">اختيار ملف private.pem</button>
+        </div>
+        <div id="setupError" class="alert alert-error hidden"></div>
+        <p class="hint">
+          يتحفظ في:
+          <span class="mono-inline" dir="ltr">%APPDATA%\allam-license-maker\private.pem</span>
+        </p>
+      </section>
+
+      <section id="formView" class="hidden">
+        <div id="keyWarn" class="alert alert-warn hidden"></div>
+
+        <div id="formCard" class="card">
+          <div class="card-title">بيانات الترخيص</div>
+
+          <div class="field">
+            <label for="customer">اسم الشركة</label>
+            <input id="customer" type="text" autocomplete="off" placeholder="مثال: مصنع النور للنسيج" />
+          </div>
+
+          <div class="field">
+            <label for="fingerprint">بصمة جهاز الشركة</label>
+            <input
+              id="fingerprint"
+              class="mono"
+              dir="ltr"
+              type="text"
+              autocomplete="off"
+              spellcheck="false"
+              placeholder="ALLAM-XXXX-XXXX-XXXX-XXXX"
+            />
+            <span id="fpHint" class="hint">الشركة بتلاقيها في شاشة «الترخيص» جوه البرنامج.</span>
+          </div>
+
+          <div class="grid2">
+            <div class="field">
+              <label>المدة</label>
+              <div class="segmented" role="group">
+                <button type="button" class="seg active" data-mode="days">عدد أيام</button>
+                <button type="button" class="seg" data-mode="perpetual">دائم</button>
+              </div>
+              <div id="daysWrap" class="inline-input">
+                <input id="days" type="number" min="1" max="36500" step="1" value="365" />
+                <span>يوم</span>
+              </div>
+            </div>
+
+            <div class="field">
+              <label for="grace">أيام السماح</label>
+              <input id="grace" type="number" min="0" max="365" step="1" value="7" />
+              <span class="hint">البرنامج بيفضل شغال بعد تاريخ الانتهاء بالمدة دي.</span>
+            </div>
+          </div>
+
+          <div id="expiryPreview" class="preview">تاريخ الانتهاء: —</div>
+
+          <button id="generateBtn" class="btn btn-primary btn-lg btn-block">توليد الترخيص</button>
+          <div id="formError" class="alert alert-error hidden"></div>
+        </div>
+
+        <div id="resultCard" class="card card-success hidden">
+          <div class="card-title">✓ الترخيص جاهز</div>
+          <dl class="result-grid">
+            <div><dt>الملف</dt><dd id="resultFile" class="mono-dir">—</dd></div>
+            <div><dt>الشركة</dt><dd id="resultCustomer">—</dd></div>
+            <div><dt>بصمة الجهاز</dt><dd id="resultFp" class="mono-dir">—</dd></div>
+            <div><dt>تاريخ الانتهاء</dt><dd id="resultExpiry" class="mono-dir">—</dd></div>
+          </dl>
+          <p class="hint">ابعت الملف ده للشركة، وهي بتحمّله من شاشة «الترخيص» → «استيراد ملف الترخيص».</p>
+          <div class="btn-row">
+            <button id="revealBtn" class="btn btn-secondary">فتح مجلد الملف</button>
+            <button id="againBtn" class="btn btn-ghost">ترخيص تاني</button>
+          </div>
+        </div>
+      </section>
+
+      <footer class="footer">
+        <button id="changeKeyBtn" class="btn btn-ghost">تغيير المفتاح</button>
+        <span class="spacer"></span>
+        <span id="version" class="version">v1.0.0</span>
+        <button id="closeBtn" class="btn btn-ghost">إغلاق</button>
+      </footer>
+    </div>
+
+    <script src="renderer.js"></script>
+  </body>
+</html>
