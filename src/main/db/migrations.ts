@@ -473,40 +473,6 @@ export const STARTUP_MIGRATIONS: StartupMigration[] = [
     `
   },
   {
-<<<<<<< HEAD
-    // عروض أسعار السلك سكرين (حل 12) وربط أمر السلك بالفاتورة المحاسبية (حل 11).
-    // جداول إضافية بس: مفيش عمود قديم بيتغيّر، والفاتورة بتستخدم invoices.production_order_id
-    // اللي موجود بالفعل من ensureSchemaAndIndexes.
-    id: '031_silk_quotes_and_invoicing',
-    sql: `
-      CREATE TABLE IF NOT EXISTS silk_quotations (
-        id INTEGER PRIMARY KEY AUTOINCREMENT,
-        quote_number TEXT NOT NULL UNIQUE,
-        customer_id INTEGER NOT NULL REFERENCES customers(id),
-        quote_date TEXT NOT NULL,
-        valid_until TEXT NOT NULL,
-        status TEXT NOT NULL DEFAULT 'draft',
-        design_name TEXT NOT NULL DEFAULT '',
-        product_name TEXT NOT NULL DEFAULT '',
-        color_count INTEGER NOT NULL DEFAULT 0,
-        qty INTEGER NOT NULL DEFAULT 0,
-        unit_price_int INTEGER NOT NULL DEFAULT 0,
-        subtotal_int INTEGER NOT NULL DEFAULT 0,
-        vat_int INTEGER NOT NULL DEFAULT 0,
-        total_int INTEGER NOT NULL DEFAULT 0,
-        order_payload_json TEXT NOT NULL DEFAULT '{}',
-        converted_order_id INTEGER,
-        converted_at TEXT,
-        rejected_reason TEXT NOT NULL DEFAULT '',
-        last_follow_up_at TEXT,
-        notes TEXT NOT NULL DEFAULT '',
-        created_by INTEGER REFERENCES users(id),
-        created_at TEXT NOT NULL
-      );
-      CREATE INDEX IF NOT EXISTS idx_silk_quotes_status ON silk_quotations(status, quote_date);
-      CREATE INDEX IF NOT EXISTS idx_silk_quotes_customer ON silk_quotations(customer_id);
-    `
-=======
     // حماية البيانات: نسخة تانية برّه الجهاز، تشفير النسخ، فحص دوري للسلامة،
     // وسلة محذوفات + أرشفة الأوامر القديمة. كلها إضافات (أعمدة/جداول/إعدادات)
     // بقيم افتراضية آمنة، فالتنصيب القديم ياخد التحديث من غير ما يفقد بيانات.
@@ -560,7 +526,40 @@ export const STARTUP_MIGRATIONS: StartupMigration[] = [
         insertSetting.run(...row)
       }
     }
->>>>>>> origin/main
+  },
+  {
+    // عروض أسعار السلك سكرين (حل 12) وربط أمر السلك بالفاتورة المحاسبية (حل 11).
+    // جداول إضافية بس: مفيش عمود قديم بيتغيّر، والفاتورة بتستخدم invoices.production_order_id
+    // اللي موجود بالفعل من ensureSchemaAndIndexes.
+    id: '032_silk_quotes_and_invoicing',
+    sql: `
+      CREATE TABLE IF NOT EXISTS silk_quotations (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        quote_number TEXT NOT NULL UNIQUE,
+        customer_id INTEGER NOT NULL REFERENCES customers(id),
+        quote_date TEXT NOT NULL,
+        valid_until TEXT NOT NULL,
+        status TEXT NOT NULL DEFAULT 'draft',
+        design_name TEXT NOT NULL DEFAULT '',
+        product_name TEXT NOT NULL DEFAULT '',
+        color_count INTEGER NOT NULL DEFAULT 0,
+        qty INTEGER NOT NULL DEFAULT 0,
+        unit_price_int INTEGER NOT NULL DEFAULT 0,
+        subtotal_int INTEGER NOT NULL DEFAULT 0,
+        vat_int INTEGER NOT NULL DEFAULT 0,
+        total_int INTEGER NOT NULL DEFAULT 0,
+        order_payload_json TEXT NOT NULL DEFAULT '{}',
+        converted_order_id INTEGER,
+        converted_at TEXT,
+        rejected_reason TEXT NOT NULL DEFAULT '',
+        last_follow_up_at TEXT,
+        notes TEXT NOT NULL DEFAULT '',
+        created_by INTEGER REFERENCES users(id),
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_silk_quotes_status ON silk_quotations(status, quote_date);
+      CREATE INDEX IF NOT EXISTS idx_silk_quotes_customer ON silk_quotations(customer_id);
+    `
   }
 ]
 
