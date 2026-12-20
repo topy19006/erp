@@ -146,6 +146,12 @@ const api: IpcApi = {
   transitionProductionOrderStatus: (orderId, nextStatus) =>
     invoke('production:transition-status', { orderId, nextStatus }),
   getProfitabilityReport: (input) => invoke('profitability:report', input),
+  getSilkDeliverySummary: (orderId) => invoke('silkscreen:delivery-summary', { orderId }),
+  createSilkDelivery: (input) => invoke('silkscreen:create-delivery', input),
+  listSilkMachineStops: (input) => invoke('silkscreen:list-stops', input),
+  getSilkDowntimeSummary: (input) => invoke('silkscreen:downtime-summary', input),
+  startSilkMachineStop: (input) => invoke('silkscreen:start-stop', input),
+  endSilkMachineStop: (input) => invoke('silkscreen:end-stop', input),
   getFloorBoard: () => invoke('production-floor:board'),
   getFloorOrderDetail: (orderId) => invoke('production-floor:order-detail', { orderId }),
   transitionFloorStatus: (input) => invoke('production-floor:transition', input),

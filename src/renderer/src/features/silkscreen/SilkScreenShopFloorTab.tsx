@@ -7,6 +7,9 @@ import { Badge, EmptyState } from '@renderer/components/ui/Feedback'
 import { Section } from '@renderer/components/ui/Layout'
 import { useToastStore } from '@renderer/components/ui/Toast'
 import { localIsoDate } from '@renderer/lib/format'
+import { toMoneyInt } from '@shared/money'
+
+import { SilkDowntimePanel } from './SilkDowntimePanel'
 
 export function SilkScreenShopFloorTab() {
   const { t } = useTranslation()
@@ -60,6 +63,11 @@ export function SilkScreenShopFloorTab() {
   const [spoiledOwn, setSpoiledOwn] = useState('0')
   const [spoiledCust, setSpoiledCust] = useState('2')
   const [defectReason, setDefectReason] = useState('')
+  const [pieceRate, setPieceRate] = useState('')
+
+  const selectedEmployee = (employeesQ.data ?? []).find((e) => e.id === employeeId)
+  const isPiecework = selectedEmployee?.payType === 'piecework'
+  const pieceRateMissing = isPiecework && Number(pieceRate || 0) <= 0
 
   useEffect(() => {
     const emps = employeesQ.data ?? []
@@ -72,6 +80,10 @@ export function SilkScreenShopFloorTab() {
   const handleRecordStage = async (e: React.FormEvent) => {
     e.preventDefault()
     if (!orderId) return
+    if (pieceRateMissing) {
+      pushToast('warning', t('silkscreen.pieceRateRequired'))
+      return
+    }
     try {
       const res = await window.api.recordSilkStageLog({
         productionOrderId: orderId,
@@ -89,7 +101,8 @@ export function SilkScreenShopFloorTab() {
         inkReturnedG: Number(inkRetG),
         spoiledOwnQty: Number(spoiledOwn),
         spoiledCustomerQty: Number(spoiledCust),
-        defectReason
+        defectReason,
+        pieceRateInt: pieceRate.trim() === '' ? 0 : toMoneyInt(Number(pieceRate))
       })
       pushToast('success', t('common.saved'))
       if (res.shiftWarning) pushToast('warning', res.shiftWarning)
@@ -179,12 +192,23 @@ export function SilkScreenShopFloorTab() {
           <Input label={t('silkscreen.inkReturnedLabel')} type="number" value={inkRetG} onChange={(e) => setInkRetG(e.target.value)} />
           <Input label={t('silkscreen.spoiledOwnLabel')} type="number" value={spoiledOwn} onChange={(e) => setSpoiledOwn(e.target.value)} />
           <Input label={t('silkscreen.spoiledCustLabel')} type="number" value={spoiledCust} onChange={(e) => setSpoiledCust(e.target.value)} />
+          <Input
+            label={t('silkscreen.pieceRateLabel')}
+            type="number"
+            step="0.01"
+            value={pieceRate}
+            onChange={(e) => setPieceRate(e.target.value)}
+            error={pieceRateMissing ? t('silkscreen.pieceRateRequired') : undefined}
+            helperText={isPiecework ? t('silkscreen.pieceRateHelper') : undefined}
+          />
           <div className="flex gap-2 items-end">
             <Input label={t('sewing.defectReasonLabel')} value={defectReason} onChange={(e) => setDefectReason(e.target.value)} />
             <Button type="submit" size="sm">{t('common.save')}</Button>
           </div>
         </form>
       </Section>
+
+      <SilkDowntimePanel />
 
       <Section title={t('silkscreen.inkBatchesTitle')}>
         <form onSubmit={handleRecordBatch} className="grid grid-cols-3 gap-3 items-end mb-4">

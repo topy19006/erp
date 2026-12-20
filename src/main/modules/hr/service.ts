@@ -478,10 +478,24 @@ export function generatePayrollRun(
         sewMinutes: number
       }
 
+      // حل 17: أجر القطعة بيتجمع من إنتاج الخياطة + سجلات مراحل السلك سكرين.
+      const silkProd = sqlite
+        .prepare(
+          `SELECT COALESCE(SUM(good_qty * piece_rate_int), 0) AS silkWageInt,
+                  COALESCE(SUM(setup_minutes + print_minutes + cure_minutes + finishing_minutes), 0) AS silkMinutes
+           FROM silk_stage_logs
+           WHERE employee_id = ? AND substr(work_date, 1, 7) = ?`
+        )
+        .get(emp.id, input.month) as {
+        silkWageInt: number
+        silkMinutes: number
+      }
+
       const combinedPieceworkEarnedInt =
-        prod.pieceworkEarnedInt + (emp.payType === 'piecework' ? sewProd.sewWageInt : 0)
+        prod.pieceworkEarnedInt +
+        (emp.payType === 'piecework' ? sewProd.sewWageInt + silkProd.silkWageInt : 0)
       const combinedHoursWorkedInt =
-        prod.hoursWorkedInt + Math.round((sewProd.sewMinutes * 1000) / 60)
+        prod.hoursWorkedInt + Math.round(((sewProd.sewMinutes + silkProd.silkMinutes) * 1000) / 60)
 
       const adj = sqlite
         .prepare(

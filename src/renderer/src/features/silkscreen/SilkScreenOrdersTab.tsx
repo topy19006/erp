@@ -2,6 +2,8 @@ import { useCallback, useState } from 'react'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { fromMoneyInt } from '@shared/money'
+import { formatMoney } from '@renderer/lib/format'
+import { statusLabel } from '@renderer/lib/status'
 import { Button } from '@renderer/components/ui/Button'
 import { Input, Select } from '@renderer/components/ui/FormControls'
 import { Badge } from '@renderer/components/ui/Feedback'
@@ -14,6 +16,8 @@ import { SizeMatrixGrid } from '@renderer/components/shared/SizeMatrixGrid'
 import { DEFAULT_SIZES, gridToMatrix, matrixTotals, normalizeQty } from '@shared/sizeMatrix'
 import { ProfitBreakEvenCard } from '@renderer/components/shared/ProfitBreakEvenCard'
 import { localIsoDate } from '@renderer/lib/format'
+
+import { SilkDeliveryPanel } from './SilkDeliveryPanel'
 
 export function SilkScreenOrdersTab() {
   const { t } = useTranslation()
@@ -293,13 +297,13 @@ export function SilkScreenOrdersTab() {
                       </Badge>
                       {(o.remainingInt ?? 0) > 0 && (
                         <span className="text-[10.5px] text-text-muted tabular-nums">
-                          {t('silkscreen.remainingLabel')} {fromMoneyInt(o.remainingInt ?? 0).toFixed(2)} ج
+                          {`${t('silkscreen.remainingLabel')}: ${formatMoney(o.remainingInt ?? 0)} ${t('app.currency')}`}
                         </span>
                       )}
                     </div>
                   </td>
                   <td className="py-2 px-3">
-                    <Badge tone="info">{o.status}</Badge>
+                    <Badge tone="info">{statusLabel(t, o.status)}</Badge>
                   </td>
                 </tr>
               ))}
@@ -369,6 +373,8 @@ export function SilkScreenOrdersTab() {
           )}
         </Section>
       )}
+
+      {detail && <SilkDeliveryPanel orderId={detail.id} />}
 
       {detail && <TechPackPanel orderId={detail.id} />}
 

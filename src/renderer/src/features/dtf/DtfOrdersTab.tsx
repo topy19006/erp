@@ -1,4 +1,5 @@
 import { useCallback, useState } from 'react'
+import { statusLabel } from '@renderer/lib/status'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { FileDown, Printer } from 'lucide-react'
@@ -195,7 +196,7 @@ export function DtfOrdersTab() {
                   <td className="py-2 px-3 tabular-nums">
                     {o.actualCostInt !== null ? fromMoneyInt(o.actualCostInt).toFixed(2) : '—'}
                   </td>
-                  <td className="py-2 px-3"><Badge tone="info">{o.status}</Badge></td>
+                  <td className="py-2 px-3"><Badge tone="info">{statusLabel(t, o.status)}</Badge></td>
                   <td className="py-2 px-3">
                     <Button size="sm" variant="ghost" onClick={() => void openPreview(o.id)}>
                       <Printer className="w-3.5 h-3.5 ml-1" />

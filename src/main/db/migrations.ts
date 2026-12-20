@@ -339,6 +339,45 @@ export const STARTUP_MIGRATIONS: StartupMigration[] = [
     `
   },
   {
+    // 15 + 17 + 26: إذن تسليم السلك سكرين (تسليم جزئي)، أجر القطعة على سطر المرحلة، وسجل توقف الماكينة.
+    id: '027_silk_delivery_piece_rate_and_downtime',
+    apply: (sqlite) => {
+      const cols = sqlite.prepare(`PRAGMA table_info(silk_stage_logs)`).all() as Array<{ name: string }>
+      if (!cols.some((c) => c.name === 'piece_rate_int')) {
+        sqlite.exec(
+          `ALTER TABLE silk_stage_logs ADD COLUMN piece_rate_int INTEGER NOT NULL DEFAULT 0`
+        )
+      }
+      sqlite.exec(`
+        CREATE TABLE IF NOT EXISTS silk_delivery_notes (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          delivery_number TEXT NOT NULL UNIQUE,
+          production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+          delivered_date TEXT NOT NULL,
+          delivered_qty INTEGER NOT NULL DEFAULT 0,
+          receiver_name TEXT NOT NULL DEFAULT '',
+          notes TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_silk_delivery_order ON silk_delivery_notes(production_order_id);
+
+        CREATE TABLE IF NOT EXISTS silk_machine_stops (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          production_order_id INTEGER REFERENCES production_orders(id),
+          machine_name TEXT NOT NULL DEFAULT '',
+          reason TEXT NOT NULL DEFAULT 'other',
+          started_at TEXT NOT NULL,
+          ended_at TEXT,
+          minutes INTEGER NOT NULL DEFAULT 0,
+          note TEXT NOT NULL DEFAULT '',
+          created_by_user_id INTEGER REFERENCES users(id),
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_silk_stops_started ON silk_machine_stops(started_at);
+      `)
+    }
+  },
+  {
     // حل 28: حد الهامش المنخفض اللي الشاشة بتلوّن عنده العميل/المنتج — من الإدخال مش من الكود.
     id: '026_profitability_low_margin_setting',
     sql: `

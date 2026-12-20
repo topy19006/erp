@@ -30,6 +30,8 @@ export interface RecordSilkStageLogInput {
   spoiledOwnQty: number
   spoiledCustomerQty: number
   defectReason: string
+  /** أجر القطعة على السطر ده (حل 17) — صفر يعني مش محسوب. */
+  pieceRateInt?: number
 }
 
 export function recordSilkStageLog(
@@ -85,12 +87,10 @@ export function recordSilkStageLog(
     const now = new Date().toISOString()
     const info = sqlite
       .prepare(
-        `INSERT INTO silk_stage_logs
-         (production_order_id, work_date, shift_name, employee_id, good_qty, defect_qty,
+        `INSERT INTO silk_stage_logs (production_order_id, work_date, shift_name, employee_id, good_qty, defect_qty,
           setup_minutes, print_minutes, cure_minutes, finishing_minutes,
           order_color_id, ink_out_g, ink_returned_g, spoiled_own_qty, spoiled_customer_qty,
-          defect_reason, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          defect_reason, piece_rate_int, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         order.id,
@@ -109,6 +109,7 @@ export function recordSilkStageLog(
         input.spoiledOwnQty,
         input.spoiledCustomerQty,
         input.defectReason ?? '',
+        Math.max(0, Math.round(input.pieceRateInt ?? 0)),
         now
       )
     const id = Number(info.lastInsertRowid)
