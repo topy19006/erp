@@ -1413,6 +1413,20 @@ export type LicenseStatusCode =
   /** خلصت مهلة الأوفلاين — البرنامج شغال قراءة فقط لحد ما يتأكد من السيرفر. */
   | 'offline_limited'
 
+/** تشخيص قراءة الترخيص المدموج — بيتعرض في شاشة التفعيل عند أي فشل. */
+export interface LicenseDiagnostics {
+  licensePath: string
+  alreadyInstalled: boolean
+  attempts: Array<{ dir: string; file: string; found: boolean; outcome: string; status?: string }>
+  searchDirs: string[]
+  resourcesPath: string | null
+  execPath: string
+  portableDir: string | null
+  isPackaged: boolean
+  platform: string
+  checkedAt: string
+}
+
 export interface LicenseStatus {
   status: LicenseStatusCode
   allowed: boolean
@@ -3359,6 +3373,7 @@ export interface IpcApi {
     format: 'excel' | 'pdf'
   ) => Promise<ExportResult>
   getLicenseStatus: () => Promise<LicenseStatus>
+  getLicenseDiagnostics: () => Promise<LicenseDiagnostics | null>
   activateLicense: (licenseJson: string) => Promise<LicenseStatus>
   activateLicenseCode: (code: string) => Promise<LicenseActivationResult>
   /** أسعار الخطط من السيرفر — null يعني استخدم الأرقام المحفوظة في الواجهة. */

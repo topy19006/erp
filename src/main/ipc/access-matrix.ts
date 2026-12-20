@@ -568,6 +568,7 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'license:activate': { kind: 'public' },
   'license:activate-code': { kind: 'public' },
   'license:get-plans': { kind: 'public' },
+  'license:diagnostics': { kind: 'public' },
   'license:select-file': { kind: 'public' },
 
   // التحديثات

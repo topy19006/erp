@@ -41,12 +41,17 @@ import { NetworkPage } from './features/network/NetworkPage'
 import { AuditLogPage } from './features/audit/AuditLogPage'
 import { FirstRunSetup } from './features/network/FirstRunSetup'
 import { ConnectionBanner } from './components/ConnectionBanner'
+import { ErrorBoundary } from './components/ErrorBoundary'
 
 export function App() {
   return (
     <>
       <ConnectionBanner />
-      <AppBody />
+      {/* الراوتر بره كل الفروع: شاشة التفعيل والدخول والقفل كلهم جوه الراوتر،
+          عشان أي `<Link>` فيهم ما يقعش (كان بيقع على شاشة التفعيل بالظبط). */}
+      <HashRouter>
+        <AppBody />
+      </HashRouter>
     </>
   )
 }
@@ -137,7 +142,9 @@ function AppBody() {
   if (!license.allowed) {
     return (
       <div className="min-h-screen bg-surface p-space-xl" dir="rtl">
-        <LicenseActivationPage license={license} onActivated={handleActivated} />
+        <ErrorBoundary>
+          <LicenseActivationPage license={license} onActivated={handleActivated} />
+        </ErrorBoundary>
         <ToastContainer />
       </div>
     )
@@ -178,7 +185,7 @@ function AppBody() {
   }
 
   return (
-    <HashRouter>
+    <>
       {license.readOnly && (
         <div
           dir="rtl"
@@ -252,6 +259,6 @@ function AppBody() {
         </Routes>
       </AppShell>
       <ToastContainer />
-    </HashRouter>
+    </>
   )
 }

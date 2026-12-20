@@ -1,0 +1,131 @@
+name: Windows activation smoke
+
+# اختبار شاشة التفعيل على ويندوز حقيقي، عن طريق CDP:
+#   1. النسخة العادية (من غير أي license.lic) لازم تفتح على شاشة التفعيل — مش
+#      شاشة بيضا ومش ErrorBoundary. (ده العطل اللي محمد شافه.)
+#   2. نلصق ترخيص موقّع ونضغط «تفعيل الترخيص» → لازم يوصل لشاشة الدخول.
+#
+# ليه مفتاح اختبار؟ الترخيص الحقيقي للعميل مربوط ببصمة جهاز، والترخيص بتاع
+# المالك بيشتغل على أي جهاز ومينفعش يتحط في مستودع/artifact عام. فالبناء هنا
+# بيتعمل بمفتاح اختبار (بيتحقن وقت الترجمة) وبنوقّع ترخيص تجريبي بنفس الشكل —
+# نفس الكود ونفس المسار بالظبط، الفرق في المفتاح بس.
+on:
+  workflow_dispatch:
+  push:
+    tags:
+      - 'activation-smoke-*'
+
+concurrency:
+  group: activation-smoke-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: activation screen + license activation on Windows
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: توليد مفتاح اختبار + ترخيص تجريبي
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $keys = Join-Path $env:RUNNER_TEMP 'smoke-keys'
+          npx tsx tools/license-maker/tests/make-test-key.ts $keys
+          if ($LASTEXITCODE -ne 0) { throw 'key generation failed' }
+          $lic = Join-Path $env:RUNNER_TEMP 'test-license.lic'
+          node scripts/make-test-license.mjs (Join-Path $keys 'test-private.pem') $lic
+          if ($LASTEXITCODE -ne 0) { throw 'license signing failed' }
+          Write-Host "test license: $((Get-Item $lic).Length) bytes"
+          $pub = Get-Content (Join-Path $keys 'test-public.pem') -Raw
+          Add-Content -Path $env:GITHUB_ENV -Value 'ALLAM_LICENSE_PUBLIC_KEY<<__PUB_EOF__'
+          Add-Content -Path $env:GITHUB_ENV -Value $pub
+          Add-Content -Path $env:GITHUB_ENV -Value '__PUB_EOF__'
+
+      - name: Build (electron-vite) — بمفتاح الاختبار
+        run: npm run build
+
+      - name: Package (win unpacked, من غير أي license.lic)
+        run: npx electron-builder --win --x64 --dir --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      - name: تأكد إن النسخة مفيهاش ترخيص مدموج
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $found = Get-ChildItem release/win-unpacked -Recurse -Filter 'license.lic' -ErrorAction SilentlyContinue
+          if ($found) { $found | ForEach-Object { Write-Host $_.FullName }; throw 'النسخة فيها license.lic — المفروض تتبعت من غيره' }
+          Write-Host 'OK: مفيش license.lic في النسخة'
+
+      - name: شغّل النسخة مرة عشان قاعدة البيانات تتولد
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ud = Join-Path $env:RUNNER_TEMP 'smoke-ud'
+          $exe = Join-Path (Get-Location) 'release/win-unpacked/AllamTextileERP.exe'
+          $p = Start-Process -FilePath $exe -ArgumentList "--user-data-dir=$ud" -PassThru
+          Start-Sleep -Seconds 35
+          Get-Process -Name AllamTextileERP -ErrorAction SilentlyContinue | Stop-Process -Force
+          Start-Sleep -Seconds 3
+          if (-not (Test-Path (Join-Path $ud 'data/allam.db'))) {
+            Get-ChildItem $ud -Recurse | Select-Object FullName | Format-Table -AutoSize
+            throw 'قاعدة البيانات ما اتولدتش في أول تشغيل'
+          }
+
+      - name: أوقف التجربة عشان شاشة التفعيل تظهر زي نسخة تجارية
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ud = Join-Path $env:RUNNER_TEMP 'smoke-ud'
+          node scripts/windows-smoke-prep.mjs $ud
+          if ($LASTEXITCODE -ne 0) { throw 'prep failed' }
+
+      - name: اختبار الواجهة — شاشة التفعيل ثم التفعيل ثم شاشة الدخول
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ud = Join-Path $env:RUNNER_TEMP 'smoke-ud'
+          $exe = Join-Path (Get-Location) 'release/win-unpacked/AllamTextileERP.exe'
+          $p = Start-Process -FilePath $exe -ArgumentList "--user-data-dir=$ud", "--remote-debugging-port=9222" -PassThru
+          $env:SMOKE_CDP_PORT = '9222'
+          $env:SMOKE_LICENSE_FILE = Join-Path $env:RUNNER_TEMP 'test-license.lic'
+          $env:SMOKE_OUT_DIR = $env:GITHUB_WORKSPACE
+          $failed = $false
+          try {
+            node scripts/windows-ui-smoke.mjs
+            if ($LASTEXITCODE -ne 0) { $failed = $true }
+          } catch {
+            $failed = $true
+            Write-Host $_
+          }
+          Get-Process -Name AllamTextileERP -ErrorAction SilentlyContinue | Stop-Process -Force
+          if ($failed) { throw 'اختبار الواجهة على ويندوز فشل' }
+
+      - name: ارفع صور الشاشة
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: windows-activation-smoke-${{ github.sha }}
+          path: |
+            windows-activation.png
+            windows-login.png
+            windows-error.png
+            windows-after-activation.png
+            windows-unknown.png
+          if-no-files-found: warn
+          retention-days: 7

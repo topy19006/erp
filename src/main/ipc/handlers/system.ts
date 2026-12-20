@@ -16,7 +16,7 @@ import { listDeletedRecords, restoreDeletedRecord } from '@main/modules/system/r
 import { createDatabaseBackup, getBackupDirectory, getBackupHealth, getBackupKeyFile, listBackups, restoreDatabaseBackup } from '@main/services/backup'
 import { ensureBackupKey } from '@main/services/backupCrypto'
 import {
-  importBundledLicense,
+  importBundledLicenseWithDiagnostics,
   loadLicenseFromFile,
   loadLicenseOrStartTrial,
   saveAndVerifyLicenseFile
@@ -30,6 +30,7 @@ import {
 } from '@main/services/cloudLicense'
 import { applyOfflineUpdate, loadUpdatePackageFromFile } from '@main/services/updater'
 import { writeAuditLog } from '@main/services/audit'
+import { bundledLicenseDirs } from '@main/services/licenseDirs'
 import { dirname, join } from 'path'
 import { readFileSync, writeFileSync, existsSync } from 'fs'
 import { saveDialog } from '@main/services/saveFile'
@@ -121,20 +122,66 @@ async function reportTrialTamper(kind: string, detail: string): Promise<void> {
  * أماكن تدوير ترخيص التثبيت: ملف `license.lic` جوه مجلد البرنامج أو جوار الـexe.
  * ده بيخلّي النسخة اللي جاية من المورد تتفعّل من غير أي خطوة يدوية.
  */
-function bundledLicenseDirs(): string[] {
-  const dirs: string[] = []
-  try {
-    if (process.resourcesPath) dirs.push(process.resourcesPath)
-  } catch {
-    // مش متاح في بعض البيئات
+/** آخر نتيجة تشخيص لقراءة الترخيص المدموج — بتتعرض في شاشة التفعيل. */
+interface BundledLicenseDiagnostics {
+  licensePath: string
+  alreadyInstalled: boolean
+  attempts: Array<{ dir: string; file: string; found: boolean; outcome: string; status?: string }>
+  searchDirs: string[]
+  resourcesPath: string | null
+  execPath: string
+  portableDir: string | null
+  isPackaged: boolean
+  platform: string
+  checkedAt: string
+}
+
+let lastBundledDiagnostics: BundledLicenseDiagnostics | null = null
+
+function recordBundledDiagnostics(
+  result: import('@main/services/license').BundledLicenseResult,
+  licensePath: string,
+  searchDirs: string[]
+): void {
+  const diagnostics: BundledLicenseDiagnostics = {
+    licensePath,
+    alreadyInstalled: result.alreadyInstalled,
+    attempts: result.attempts.map((a) => ({
+      dir: a.dir,
+      file: a.file,
+      found: a.found,
+      outcome: a.outcome,
+      status: a.status
+    })),
+    searchDirs,
+    resourcesPath: (() => {
+      try {
+        return process.resourcesPath ?? null
+      } catch {
+        return null
+      }
+    })(),
+    execPath: process.execPath,
+    portableDir: process.env.PORTABLE_EXECUTABLE_DIR ?? null,
+    isPackaged: (() => {
+      try {
+        return app.isPackaged
+      } catch {
+        return false
+      }
+    })(),
+    platform: process.platform,
+    checkedAt: new Date().toISOString()
   }
+  lastBundledDiagnostics = diagnostics
+  // ملف تشخيص جنب بيانات البرنامج: لو العميل قال «الترخيص مش بيتقرأ» نطلب
+  // الملف ده ونعرف بالظبط جرّبنا إيه. فشل الكتابة مش مشكلة.
   try {
-    dirs.push(dirname(app.getPath('exe')))
+    const file = join(app.getPath('userData'), 'license-diag.json')
+    writeFileSync(file, JSON.stringify(diagnostics, null, 2), 'utf8')
   } catch {
-    // في الاختبارات مفيش electron
+    // مش مشكلة
   }
-  dirs.push(process.cwd())
-  return dirs
 }
 
 /** أيام النسخة التجريبية على الجهاز (0 = مفيش تجربة، لازم ملف ترخيص). */
@@ -323,14 +370,26 @@ export function systemHandlers(): IpcHandlerDef[] {
       handler: () => getLicensePlans()
     }),
     publicQuery({
+      // تشخيص قراءة الترخيص المدموج: المسارات اللي جرّبناها ونتيجة كل واحد.
+      // بيظهر في شاشة التفعيل عشان أي فشل يبقى مفهوم بدل شاشة تفعيل صامتة.
+      channel: 'license:diagnostics',
+      handler: () => lastBundledDiagnostics
+    }),
+    publicQuery({
       channel: 'license:status',
       handler: async ({ ctx }) => {
         const graceDays = getGraceDaysFromSettings(ctx.sqlite)
         const trialDays = getTrialDaysFromSettings(ctx.sqlite)
 
         // ترخيص جاي مع التثبيت؟ بيتنسخ لمكانه الدائم ويتفعّل من غير أي سؤال.
-        const bundled = importBundledLicense(ctx.licensePath, bundledLicenseDirs(), graceDays)
-        if (bundled) return bundled
+        const searchDirs = bundledLicenseDirs()
+        const bundledResult = importBundledLicenseWithDiagnostics(
+          ctx.licensePath,
+          searchDirs,
+          graceDays
+        )
+        recordBundledDiagnostics(bundledResult, ctx.licensePath, searchDirs)
+        if (bundledResult.status) return bundledResult.status
 
         // ترخيص سحابي متفعّل؟ القرار بيتاخد من السيرفر (نبضة كل ٧ أيام) + الملف الموقّع محليًا.
         const cloud = await resolveCloudLicenseStatus({

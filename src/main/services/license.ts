@@ -13,12 +13,32 @@ import { getMachineFingerprint, isSameMachine } from './machineFingerprint'
 export { getMachineFingerprint } from './machineFingerprint'
 
 /**
+ * مفتاح عام بيتحدد وقت البناء (electron-vite `define`). فاضي في البناء العادي،
+ * وبيتحدد في بناء الاختبار الآلي بس عشان اختبار ويندوز يشغّل نسخة بمفتاح اختبار
+ * من غير ما نلمس المفتاح الحقيقي. القيمة بتتحقن وقت الترجمة، مش متغير بيئة
+ * وقت التشغيل — يعني مستخدم البرنامج ما يقدرش يستبدل المفتاح.
+ */
+declare const __ALLAM_LICENSE_PUBLIC_KEY__: string | undefined
+
+function buildPublicKeyOverride(): string {
+  try {
+    return typeof __ALLAM_LICENSE_PUBLIC_KEY__ === 'string'
+      ? __ALLAM_LICENSE_PUBLIC_KEY__.trim()
+      : ''
+  } catch {
+    return ''
+  }
+}
+
+/**
  * Embedded Ed25519 public key (SPKI PEM).
  * Corresponding private key is NEVER shipped in the application.
  */
-export const EMBEDDED_PUBLIC_KEY_PEM = `-----BEGIN PUBLIC KEY-----
+const REAL_PUBLIC_KEY_PEM = `-----BEGIN PUBLIC KEY-----
 MCowBQYDK2VwAyEAZ/5nt/Phf9e2hZ2CEQu6GqhyBWg5+AlraFY0a05wJyU=
 -----END PUBLIC KEY-----`
+
+export const EMBEDDED_PUBLIC_KEY_PEM = buildPublicKeyOverride() || REAL_PUBLIC_KEY_PEM
 
 /** بصمة خاصة معناها «أي جهاز» — بتستخدم لترخيص المالك بس. */
 export const ANY_MACHINE_FINGERPRINT = '*'
@@ -257,31 +277,91 @@ export function loadLicenseOrStartTrial(
  * فمفيش حد يقدر يزوّر ترخيص. الاستيراد بيحصل مرة واحدة بس ومش بيمسح ولا
  * بيعدّل أي حاجة لو الملف غلط.
  */
+/** محاولة واحدة من محاولات قراءة الترخيص المدموج — بتتسجل عشان التشخيص. */
+export interface BundledLicenseAttempt {
+  dir: string
+  file: string
+  found: boolean
+  outcome: 'imported' | 'missing' | 'unreadable' | 'rejected'
+  /** سبب الرفض لما الملف موجود (invalid_signature / hardware_mismatch / expired ...). */
+  status?: string
+}
+
+export interface BundledLicenseResult {
+  status: LicenseStatus | null
+  attempts: BundledLicenseAttempt[]
+  /** ترخيص دائم متثبت أصلاً في مكانه — مش محتاجين استيراد. */
+  alreadyInstalled: boolean
+}
+
+/**
+ * نفس فكرة `importBundledLicense` بس بترجّع كمان كل المسارات اللي جرّبتها وليه
+ * كل واحد فشل. الفشل الصامت هنا كان بيخلي البرنامج يفتح على شاشة تفعيل عند
+ * العميل من غير أي تفسير.
+ */
+export function importBundledLicenseWithDiagnostics(
+  licensePath: string,
+  searchDirs: string[],
+  defaultGraceDays = DEFAULT_GRACE_PERIOD_DAYS,
+  publicKeyPem?: string
+): BundledLicenseResult {
+  const attempts: BundledLicenseAttempt[] = []
+  if (existsSync(licensePath)) {
+    return { status: null, attempts, alreadyInstalled: true }
+  }
+  const machineFingerprint = getMachineFingerprint()
+  const seen = new Set<string>()
+  for (const dir of searchDirs) {
+    if (!dir) continue
+    const candidate = join(dir, 'license.lic')
+    // ويندوز مش بيفرّق بين حروف كبيرة وصغيرة، وممكن نفس المجلد يتكرر بأشكال
+    // مختلفة (resourcesPath و resources جوه مجلد البرنامج مثلاً).
+    const dedupeKey = process.platform === 'win32' ? candidate.toLowerCase() : candidate
+    if (seen.has(dedupeKey)) continue
+    seen.add(dedupeKey)
+    if (!existsSync(candidate)) {
+      attempts.push({ dir, file: candidate, found: false, outcome: 'missing' })
+      continue
+    }
+    let content: string
+    try {
+      content = readFileSync(candidate, 'utf8')
+    } catch {
+      attempts.push({ dir, file: candidate, found: true, outcome: 'unreadable' })
+      continue
+    }
+    const status = verifyLicenseContent(content, { machineFingerprint, defaultGraceDays, publicKeyPem })
+    if (!status.allowed) {
+      attempts.push({
+        dir,
+        file: candidate,
+        found: true,
+        outcome: 'rejected',
+        status: status.status
+      })
+      continue
+    }
+    try {
+      mkdirSync(dirname(licensePath), { recursive: true })
+      writeFileSync(licensePath, content, 'utf8')
+    } catch {
+      // اتعذر نسخ الملف لمكانه الدائم (صلاحيات) — بنستخدم الترخيص زي ما هو
+      // من مكانه المدموج بدل ما نرفضه.
+    }
+    attempts.push({ dir, file: candidate, found: true, outcome: 'imported' })
+    return { status, attempts, alreadyInstalled: false }
+  }
+  return { status: null, attempts, alreadyInstalled: false }
+}
+
 export function importBundledLicense(
   licensePath: string,
   searchDirs: string[],
   defaultGraceDays = DEFAULT_GRACE_PERIOD_DAYS,
   publicKeyPem?: string
 ): LicenseStatus | null {
-  if (existsSync(licensePath)) return null
-  const machineFingerprint = getMachineFingerprint()
-  for (const dir of searchDirs) {
-    if (!dir) continue
-    const candidate = join(dir, 'license.lic')
-    if (!existsSync(candidate)) continue
-    let content: string
-    try {
-      content = readFileSync(candidate, 'utf8')
-    } catch {
-      continue
-    }
-    const status = verifyLicenseContent(content, { machineFingerprint, defaultGraceDays, publicKeyPem })
-    if (!status.allowed) continue
-    mkdirSync(dirname(licensePath), { recursive: true })
-    writeFileSync(licensePath, content, 'utf8')
-    return status
-  }
-  return null
+  return importBundledLicenseWithDiagnostics(licensePath, searchDirs, defaultGraceDays, publicKeyPem)
+    .status
 }
 
 export function loadLicenseFromFile(
