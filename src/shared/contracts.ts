@@ -727,6 +727,8 @@ export interface ProductionOrderDto {
   sellingPriceInt: number
   profitInt: number | null
   profitMarginPctInt: number | null
+  /** false = التكلفة الفعلية لسه ما اتحملتش على الأمر، فالربح مش معروف (يتعرض «—»). */
+  profitKnown?: boolean
   garmentModel?: string
   sewingMode?: SewingMode
   costLines?: CostLineDto[]
