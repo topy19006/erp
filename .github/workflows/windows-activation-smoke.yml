@@ -72,6 +72,14 @@ jobs:
           if ($found) { $found | ForEach-Object { Write-Host $_.FullName }; throw 'النسخة فيها license.lic — المفروض تتبعت من غيره' }
           Write-Host 'OK: مفيش license.lic في النسخة'
 
+      - name: إعداد الجهاز (وضع جهاز واحد) قبل أول تشغيل
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $ud = Join-Path $env:RUNNER_TEMP 'smoke-ud'
+          node scripts/windows-smoke-prep.mjs $ud --network-only
+          if ($LASTEXITCODE -ne 0) { throw 'network prep failed' }
+
       - name: شغّل النسخة مرة عشان قاعدة البيانات تتولد
         shell: pwsh
         run: |
@@ -79,11 +87,15 @@ jobs:
           $ud = Join-Path $env:RUNNER_TEMP 'smoke-ud'
           $exe = Join-Path (Get-Location) 'release/win-unpacked/AllamTextileERP.exe'
           $p = Start-Process -FilePath $exe -ArgumentList "--user-data-dir=$ud" -PassThru
-          Start-Sleep -Seconds 35
+          Start-Sleep -Seconds 40
           Get-Process -Name AllamTextileERP -ErrorAction SilentlyContinue | Stop-Process -Force
           Start-Sleep -Seconds 3
           if (-not (Test-Path (Join-Path $ud 'data/allam.db'))) {
             Get-ChildItem $ud -Recurse | Select-Object FullName | Format-Table -AutoSize
+            if (Test-Path (Join-Path $ud 'logs/main.log')) {
+              Write-Host '--- main.log ---'
+              Get-Content (Join-Path $ud 'logs/main.log') -Tail 120 | Write-Host
+            }
             throw 'قاعدة البيانات ما اتولدتش في أول تشغيل'
           }
 
@@ -122,6 +134,7 @@ jobs:
         with:
           name: windows-activation-smoke-${{ github.sha }}
           path: |
+            logs/main.log
             windows-activation.png
             windows-login.png
             windows-error.png

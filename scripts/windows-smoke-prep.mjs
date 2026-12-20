@@ -1,18 +1,45 @@
 /**
- * تجهيز ملف بيانات البرنامج لاختبار شاشة التفعيل على ويندوز:
- * بيوقف النسخة التجريبية (license_trial_days = 0) عشان البرنامج يفتح على
- * شاشة التفعيل زي نسخة تجاريه منتهية التجربة — من غير أي ترخيص مدموج.
+ * تجهيز ملف بيانات البرنامج لاختبار شاشة التفعيل على ويندوز.
  *
- *   node scripts/windows-smoke-prep.mjs <user-data-dir>
+ * المرحلتين:
+ *   --network-only : يكتب network.json (وضع «جهاز واحد») — لازم قبل أول تشغيل،
+ *                    وإلا البرنامج بيعرض شاشة «أول تشغيل» وما بيسألش عن الترخيص.
+ *   بدون فلاج      : يوقف النسخة التجريبية (license_trial_days = 0) ويشيل آثار
+ *                    التجربة، فالبرنامج يفتح على شاشة التفعيل زي نسخة تجارية
+ *                    منتهية التجربة — من غير أي ترخيص مدموج.
+ *
+ *   node scripts/windows-smoke-prep.mjs <user-data-dir> [--network-only]
  */
-import { existsSync, readdirSync, rmSync, writeFileSync } from 'fs'
+import { existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'fs'
 import { join } from 'path'
 import Database from 'better-sqlite3'
 
 const userDataDir = process.argv[2]
+const networkOnly = process.argv.includes('--network-only')
 if (!userDataDir) {
-  console.error('usage: node scripts/windows-smoke-prep.mjs <user-data-dir>')
+  console.error('usage: node scripts/windows-smoke-prep.mjs <user-data-dir> [--network-only]')
   process.exit(2)
+}
+
+mkdirSync(userDataDir, { recursive: true })
+
+const networkPath = join(userDataDir, 'network.json')
+if (!existsSync(networkPath)) {
+  writeFileSync(
+    networkPath,
+    JSON.stringify(
+      { mode: 'local', serverUrl: '', port: 47825, host: '0.0.0.0', token: '', deviceName: '' },
+      null,
+      2
+    ),
+    'utf8'
+  )
+  console.log(`wrote ${networkPath} (mode=local)`)
+}
+
+if (networkOnly) {
+  console.log(JSON.stringify({ ok: true, networkOnly: true }))
+  process.exit(0)
 }
 
 const dbPath = join(userDataDir, 'data', 'allam.db')
@@ -31,23 +58,6 @@ try {
   console.log(JSON.stringify({ ok: true, dbPath, license_trial_days: row?.value ?? null }))
 } finally {
   db.close()
-}
-
-// إعداد الشبكة: البرنامج بيعرض شاشة «أول تشغيل» طول ما network.json مش موجود،
-// وبعدها ما بيسألش عن الترخيص أصلاً. بنكتبه على وضع «جهاز واحد» عشان نوصل
-// لشاشة الترخيص على طول.
-const networkPath = join(userDataDir, 'network.json')
-if (!existsSync(networkPath)) {
-  writeFileSync(
-    networkPath,
-    JSON.stringify(
-      { mode: 'local', serverUrl: '', port: 47825, host: '0.0.0.0', token: '', deviceName: '' },
-      null,
-      2
-    ),
-    'utf8'
-  )
-  console.log(`wrote ${networkPath} (mode=local)`)
 }
 
 // آثار التجربة بتتشال عشان مايبقاش فيه مسار تاني يفتح البرنامج.
