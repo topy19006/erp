@@ -211,9 +211,13 @@ export function ProductionOrdersPage() {
         header: () => t('production.profit'),
         meta: { align: 'numeric' },
         cell: (ctx) => {
+          const row = ctx.row.original as { profitInt: number | null; profitKnown?: boolean }
           const val = ctx.getValue() as number | null
-          if (val === null)
-            return <span className="text-text-subtle text-xs">{t('dashboard.hiddenByRole')}</span>
+          // «—» مش «0.00»: الربح مش معروف لو التكلفة الفعلية لسه مش محمّلة،
+          // أو لو المستخدم مش من حقه يشوف التكلفة. الصفر معناه ربح صفر فعلاً.
+          if (val === null || row.profitKnown === false) {
+            return <span className="text-text-subtle tabular-nums">—</span>
+          }
           return (
             <span
               className={`tabular-nums font-bold ${val < 0 ? 'text-danger' : 'text-primary'}`}
