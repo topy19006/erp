@@ -19,6 +19,7 @@ import { useUiPrefsStore } from '@renderer/stores/uiPrefsStore'
 import { UnifiedExecutiveTab } from './UnifiedExecutiveTab'
 import { ReportsCenterTab } from './ReportsCenterTab'
 import { VatReturnTab } from './VatReturnTab'
+import { WasteReportTab } from './WasteReportTab'
 import type { ExportAction } from '@renderer/components/shared/SectionExportBar'
 
 function todayIso(): string {
@@ -40,17 +41,20 @@ export function ReportsPage() {
   const { t } = useTranslation()
   const resolvedTheme = useUiPrefsStore((s) => s.resolvedTheme)
   // 'center' = مركز التقارير، وأي نوع تاني = تقرير تفصيلي
-  const [reportType, setReportType] = useState<ReportType | 'center' | 'vat_return'>('center')
+  const [reportType, setReportType] = useState<ReportType | 'center' | 'waste' | 'vat_return'>(
+    'center'
+  )
   const [from, setFrom] = useState<string>(daysAgoIso(90))
   const [to, setTo] = useState<string>(todayIso())
   const [department, setDepartment] = useState<Department | ''>('')
   const [exportMsg, setExportMsg] = useState<string>('')
 
   const isCenter = reportType === 'center'
+  const isWaste = reportType === 'waste'
   const isVatReturn = reportType === 'vat_return'
   const { data, isLoading, isError, error, refetch } = useQuery({
     queryKey: ['report', reportType, from, to, department],
-    enabled: !isCenter && !isVatReturn,
+    enabled: !isCenter && !isWaste && !isVatReturn,
     queryFn: () =>
       window.api.getReport({
         reportType: reportType as ReportType,
@@ -237,6 +241,14 @@ export function ReportsPage() {
 
   async function handleExport(format: 'excel' | 'pdf') {
     setExportMsg('')
+    if (isWaste) {
+      const wasteRes = await window.api.exportWasteReport(
+        { from, to, department: department || undefined },
+        format
+      )
+      if (!wasteRes.canceled && wasteRes.filePath) setExportMsg(wasteRes.filePath)
+      return
+    }
     if (isVatReturn) return
     const res = await window.api.exportReport({
       reportType: (isCenter ? 'financial_summary' : reportType) as ReportType,
@@ -274,7 +286,7 @@ export function ReportsPage() {
 
       <TabGroups
         value={reportType}
-        onValueChange={(v) => setReportType(v as ReportType | 'center' | 'vat_return')}
+        onValueChange={(v) => setReportType(v as ReportType | 'center' | 'waste' | 'vat_return')}
         groups={[
           {
             value: 'group_center',
@@ -322,9 +334,12 @@ export function ReportsPage() {
           {
             value: 'group_production',
             label: t('reportsCenter.groups.production'),
-            items: REPORT_TYPES.filter((rt) => ['productivity', 'piecework'].includes(rt)).map(
-              (rt) => ({ value: rt, label: t(`reports.types.${rt}`) })
-            )
+            items: [
+              ...REPORT_TYPES.filter((rt) => ['productivity', 'piecework'].includes(rt)).map(
+                (rt) => ({ value: rt as string, label: t(`reports.types.${rt}`) })
+              ),
+              { value: 'waste', label: t('wasteReport.title') }
+            ]
           }
         ]}
       />
@@ -361,7 +376,9 @@ export function ReportsPage() {
         )}
       </div>
 
-      {isCenter ? (
+      {isWaste ? (
+        <WasteReportTab from={from} to={to} department={department} />
+      ) : isCenter ? (
         <ReportsCenterTab from={from} to={to} onOpenDetail={(type) => setReportType(type)} />
       ) : isVatReturn ? (
         <VatReturnTab from={from} to={to} />

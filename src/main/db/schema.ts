@@ -726,6 +726,9 @@ export const sewingCuttingLogs = sqliteTable('sewing_cutting_logs', {
     .notNull()
     .references(() => productionOrders.id),
   cutDate: text('cut_date').notNull(),
+  /** الوردية والماكينة على سطر القص. فاضية = غير مسجل. */
+  shiftName: text('shift_name').notNull().default(''),
+  machineName: text('machine_name').notNull().default(''),
   itemId: integer('item_id')
     .notNull()
     .references(() => items.id),
@@ -781,6 +784,9 @@ export const sewingOperationLogs = sqliteTable(
       .references(() => productionOrders.id),
     workDate: text('work_date').notNull(),
     stage: text('stage').notNull(), // cutting | sewing | finishing | ironing | packing
+    /** الوردية والماكينة على سطر الإنتاج. فاضية = غير مسجل. */
+    shiftName: text('shift_name').notNull().default(''),
+    machineName: text('machine_name').notNull().default(''),
     employeeId: integer('employee_id')
       .notNull()
       .references(() => employees.id),
@@ -994,6 +1000,8 @@ export const silkStageLogs = sqliteTable('silk_stage_logs', {
     .references(() => productionOrders.id),
   workDate: text('work_date').notNull(),
   shiftName: text('shift_name').notNull().default('صباحي'),
+  /** الماكينة اللي اشتغل عليها السطر (ساقية/مكبس). فاضية = غير مسجل. */
+  machineName: text('machine_name').notNull().default(''),
   employeeId: integer('employee_id')
     .notNull()
     .references(() => employees.id),
@@ -1231,6 +1239,8 @@ export const dtfSheetLogs = sqliteTable('dtf_sheet_logs', {
     .notNull()
     .references(() => dtfSheets.id),
   workDate: text('work_date').notNull(),
+  /** الوردية على سطر التشغيل (الماكينة = طابعة الورقة). */
+  shiftName: text('shift_name').notNull().default(''),
   employeeId: integer('employee_id')
     .notNull()
     .references(() => employees.id),
@@ -1529,6 +1539,8 @@ export const lcShopfloorLogs = sqliteTable('lc_shopfloor_logs', {
   machineId: integer('machine_id')
     .notNull()
     .references(() => lcMachines.id),
+  /** الوردية على سطر التشغيل (الماكينة متسجّلة أصلاً بـ machine_id). */
+  shiftName: text('shift_name').notNull().default(''),
   operatorName: text('operator_name').notNull().default(''),
   startedAt: text('started_at').notNull().default(''),
   endedAt: text('ended_at').notNull().default(''),

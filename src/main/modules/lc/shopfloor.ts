@@ -5,6 +5,7 @@ import { toMoneyInt } from '@shared/money'
 import { mm2ToCm2, perHourToPerMinute } from '@shared/units'
 import { writeAuditLog } from '@main/services/audit'
 import { listLcMachines, listLcMaterials } from './master'
+import { resolveEntryShift } from '@main/modules/production/shiftDefaults'
 import { packLcMaterial } from './nesting'
 import {
   postLcLaborAndOverheadToWip,
@@ -246,6 +247,8 @@ export function getLcSheetMaterialBalance(sqlite: Database.Database, sheetId: nu
 
 export interface RecordLcShopfloorInput {
   sheetId: number
+  /** وردية سطر التشغيل. فاضية = بتتحسب من وقت التسجيل. */
+  shiftName?: string
   productionOrderId?: number | null
   operatorName: string
   startedAt?: string
@@ -376,8 +379,8 @@ export function recordLcShopfloorLog(
             actual_minutes_x100, finishing_minutes_x100, good_pieces, defect_pieces, spoiled_pieces,
             spoil_reason, used_qty_x100, spoiled_qty_x100, remnant_returned_area_cm2_x100,
             remnant_width_mm, remnant_length_mm, actual_speed_mm_s, actual_power_pct,
-            actual_cut_meters_x100, actual_cost_int, created_by, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+            actual_cut_meters_x100, actual_cost_int, created_by, shift_name, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         input.sheetId,
@@ -402,6 +405,7 @@ export function recordLcShopfloorLog(
         Math.round((input.actualCutMeters ?? 0) * 100),
         actualCostInt,
         actorUserId,
+        resolveEntryShift(sqlite, input.shiftName),
         now
       )
     const logId = Number(logRes.lastInsertRowid)

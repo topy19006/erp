@@ -10,6 +10,8 @@ import { archiveOldOrders, previewArchivableOrders, unarchiveOrder } from '@main
 import { getLaborEfficiencyReport, listLaborStandards, saveLaborStandard } from '@main/modules/production/efficiency'
 import { resolveOrderScan } from '@main/modules/production/orderScan'
 import { ScanOrderCodeSchema } from '@shared/contracts'
+import { ProductionEntryDefaultsSchema } from '@shared/contracts'
+import { getEntryDefaults } from '@main/modules/production/shiftDefaults'
 
 /** مخطط تحقق لأمر ProductionListOrdersInput */
 const ProductionListOrdersInput = z.enum(DEPARTMENTS).optional()
@@ -136,6 +138,13 @@ export function productionHandlers(): IpcHandlerDef[] {
       channel: 'production:labor-efficiency',
       input: LaborEfficiencyRangeSchema,
       handler: ({ ctx, session, input }) => getLaborEfficiencyReport(ctx.sqlite, session.role, input)
+    }),
+    // الماكينة والوردية المقترحين لشاشة تسجيل الإنتاج (آخر ماكينة للعامل +
+    // وردية الوقت الحالي) — الافتراضي بيوفر إدخال، ومش إجباري على العامل.
+    command({
+      channel: 'production:entry-defaults',
+      input: ProductionEntryDefaultsSchema,
+      handler: ({ ctx, input }) => getEntryDefaults(ctx.sqlite, input)
     })
   ]
 }

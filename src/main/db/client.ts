@@ -3630,6 +3630,16 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
     }
   }
 
+  // الماكينة والوردية على تسجيل الإنتاج: عشان تقرير الهالك يتقسم على ماكينة
+  // ووردية من حركة مسجّلة، مش «غير مسجل». فاضية = غير مسجل (مش إجباري على العامل).
+  // لازم تكون بعد إنشاء كل الجداول فوق، عشان ensureColumn بيعمل PRAGMA على جدول موجود.
+  ensureColumn('silk_stage_logs', 'machine_name', `TEXT NOT NULL DEFAULT ''`)
+  ensureColumn('sewing_operation_logs', 'machine_name', `TEXT NOT NULL DEFAULT ''`)
+  ensureColumn('sewing_operation_logs', 'shift_name', `TEXT NOT NULL DEFAULT ''`)
+  ensureColumn('sewing_cutting_logs', 'machine_name', `TEXT NOT NULL DEFAULT ''`)
+  ensureColumn('sewing_cutting_logs', 'shift_name', `TEXT NOT NULL DEFAULT ''`)
+  ensureColumn('dtf_sheet_logs', 'shift_name', `TEXT NOT NULL DEFAULT ''`)
+  ensureColumn('lc_shopfloor_logs', 'shift_name', `TEXT NOT NULL DEFAULT ''`)
   // أمر البيع (بيع مباشر) وجدولة الآلات: جداول مستقلة تمامًا عن أوامر التشغيل.
   sqlite.exec(`
     CREATE TABLE IF NOT EXISTS sales_orders (

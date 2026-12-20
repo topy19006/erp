@@ -9,6 +9,10 @@ import { useToastStore } from '@renderer/components/ui/Toast'
 import { localIsoDate } from '@renderer/lib/format'
 import { toMoneyInt } from '@shared/money'
 
+import {
+  MachineInput,
+  useEntryDefaults
+} from '@renderer/components/shared/MachineShiftFields'
 import { SilkDowntimePanel } from './SilkDowntimePanel'
 
 export function SilkScreenShopFloorTab() {
@@ -28,6 +32,7 @@ export function SilkScreenShopFloorTab() {
     queryKey: ['silk-recipes'],
     queryFn: () => window.api.listSilkColorRecipes()
   })
+
 
   const orders = ordersQ.data ?? []
   const [orderId, setOrderId] = useState<number>(0)
@@ -49,8 +54,18 @@ export function SilkScreenShopFloorTab() {
 
   const today = localIsoDate()
   const [workDate, setWorkDate] = useState(today)
-  const [shiftName, setShiftName] = useState('صباحي')
+  const [shiftName, setShiftName] = useState('')
+  const [machineName, setMachineName] = useState('')
   const [employeeId, setEmployeeId] = useState<number>(1)
+
+  // ماكينة ووردية افتراضية: آخر ماكينة للعامل + وردية الوقت الحالي.
+  const entryDefaults = useEntryDefaults('silk_screen', employeeId)
+  useEffect(() => {
+    const d = entryDefaults.data
+    if (!d) return
+    setMachineName((prev) => prev || d.machineName)
+    setShiftName((prev) => prev || d.shiftName)
+  }, [entryDefaults.data])
   const [goodQty, setGoodQty] = useState('50')
   const [defectQty, setDefectQty] = useState('2')
   const [setupMin, setSetupMin] = useState('15')
@@ -99,6 +114,7 @@ export function SilkScreenShopFloorTab() {
         productionOrderId: orderId,
         workDate,
         shiftName,
+        machineName,
         employeeId,
         goodQty: Number(goodQty),
         defectQty: Number(defectQty),
@@ -214,6 +230,13 @@ export function SilkScreenShopFloorTab() {
         <form onSubmit={handleRecordStage} className="grid grid-cols-2 md:grid-cols-5 gap-3 items-end">
           <Input label={t('common.date')} type="date" value={workDate} onChange={(e) => setWorkDate(e.target.value)} required />
           <Input label={t('silkscreen.shiftLabel')} value={shiftName} onChange={(e) => setShiftName(e.target.value)} />
+          <MachineInput
+            department="silk_screen"
+            employeeId={employeeId}
+            value={machineName}
+            onChange={setMachineName}
+            listKey="silk"
+          />
           <Select label={t('sewing.workerLabel')} value={employeeId} onChange={(e) => setEmployeeId(Number(e.target.value))}>
             {(employeesQ.data ?? []).map((emp) => (
               <option key={emp.id} value={emp.id}>{emp.fullName}</option>
