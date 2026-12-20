@@ -148,6 +148,13 @@ export const invoices = sqliteTable(
     status: text('status').notNull(),
     totalAmountInt: integer('total_amount_int').notNull().default(0),
     paidAmountInt: integer('paid_amount_int').notNull().default(0),
+    // الخصم والإضافة على الفاتورة: الخصم يقلّل الإيراد والإضافة (شحن/خدمات) تزيده،
+    // والضريبة تُحسب على الصافي بعد الخصم وقبل الإضافة زي الممارسة المصرية.
+    discountKind: text('discount_kind').notNull().default('none'), // none | percent | amount
+    discountValueInt: integer('discount_value_int').notNull().default(0),
+    discountAmountInt: integer('discount_amount_int').notNull().default(0),
+    additionAmountInt: integer('addition_amount_int').notNull().default(0),
+    additionNote: text('addition_note').notNull().default(''),
     issuedAt: text('issued_at').notNull(),
     dueDate: text('due_date').notNull()
   },

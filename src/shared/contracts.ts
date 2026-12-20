@@ -494,6 +494,12 @@ export const CreateInvoiceSchema = z.object({
   /** قيمة البيع قبل ضريبة القيمة المضافة. */
   totalAmount: z.number().positive(),
   vatRate: z.number().min(0).max(100).default(0),
+  /** خصم الفاتورة: نسبة أو مبلغ، يُخصم قبل حساب الضريبة. */
+  discountKind: z.enum(['none', 'percent', 'amount']).optional(),
+  discountValue: z.number().min(0).max(1_000_000_000).optional(),
+  /** إضافة على الفاتورة (شحن/خدمات) تُضاف للوعاء الضريبي. */
+  additionAmount: z.number().min(0).max(1_000_000_000).optional(),
+  additionNote: z.string().trim().max(200).optional(),
   dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
 })
 
@@ -646,6 +652,11 @@ export interface InvoiceDto {
   subtotalAmountInt: number
   vatAmountInt: number
   vatRatePctInt: number
+  discountKind: 'none' | 'percent' | 'amount'
+  discountValueInt: number
+  discountAmountInt: number
+  additionAmountInt: number
+  additionNote: string
   totalAmountInt: number
   paidAmountInt: number
   remainingInt: number
