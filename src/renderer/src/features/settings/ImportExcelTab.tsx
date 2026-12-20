@@ -8,6 +8,7 @@ import { Select } from '@renderer/components/ui/FormControls'
 import { StatusBadge } from '@renderer/components/ui/Feedback'
 import { Section } from '@renderer/components/ui/Layout'
 import { useToastStore } from '@renderer/components/ui/Toast'
+import { arabicCount } from '@renderer/lib/plural'
 
 const KINDS: ExcelImportKind[] = ['parties', 'items', 'opening_balances']
 
@@ -102,12 +103,32 @@ export function ImportExcelTab() {
         <div className="space-y-3">
           <div className="flex flex-wrap items-center gap-2 text-xs">
             <StatusBadge tone="neutral">{preview.fileName}</StatusBadge>
-            <StatusBadge tone="neutral">{t('ops.rowsTotal', { count: preview.totalRows })}</StatusBadge>
+            <StatusBadge tone="neutral">
+              {preview.totalRows}{' '}
+              {arabicCount(preview.totalRows, {
+                one: 'صف في الملف',
+                two: 'صفان في الملف',
+                few: 'صفوف في الملف',
+                many: 'صفًا في الملف'
+              })}
+            </StatusBadge>
             <StatusBadge tone={preview.validCount > 0 ? 'success' : 'danger'}>
-              {t('ops.rowsValid', { count: preview.validCount })}
+              {preview.validCount}{' '}
+              {arabicCount(preview.validCount, {
+                one: 'صف سليم',
+                two: 'صفان سليمان',
+                few: 'صفوف سليمة',
+                many: 'صفًا سليمًا'
+              })}
             </StatusBadge>
             <StatusBadge tone={preview.errors.length > 0 ? 'warning' : 'neutral'}>
-              {t('ops.rowsErrors', { count: preview.errors.length })}
+              {preview.errors.length}{' '}
+              {arabicCount(preview.errors.length, {
+                one: 'صف فيه خطأ',
+                two: 'صفان فيهما خطأ',
+                few: 'صفوف فيها أخطاء',
+                many: 'صفًا فيه خطأ'
+              })}
             </StatusBadge>
           </div>
 
