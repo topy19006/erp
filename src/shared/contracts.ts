@@ -286,9 +286,19 @@ export const TransitionSewingOrderSchema = z.object({
   reason: z.string().max(300).default('')
 })
 
+/** افتراضات تسجيل الإنتاج: آخر ماكينة للعامل في نفس القسم + وردية الوقت الحالي. */
+export const ProductionEntryDefaultsSchema = z.object({
+  department: z.enum(DEPARTMENTS),
+  employeeId: z.number().int().positive().nullable().optional(),
+  at: z.string().max(40).optional()
+})
+
 export const RecordCuttingLogSchema = z.object({
   productionOrderId: z.number().int().positive(),
   cutDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  /** الوردية والماكينة على سطر القص — فاضية = غير مسجل (الوردية بتتحسب من الوقت). */
+  shiftName: z.string().max(30).optional(),
+  machineName: z.string().max(60).optional(),
   itemId: z.number().int().positive(),
   rollId: z.number().int().positive().nullable().optional(),
   ownerType: z.enum(OWNER_TYPES),
@@ -303,6 +313,9 @@ export const RecordStageEntrySchema = z.object({
   productionOrderId: z.number().int().positive(),
   workDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   stage: z.enum(SEWING_STAGES),
+  /** الوردية والماكينة على سطر الإنتاج — فاضية = غير مسجل (الوردية بتتحسب من الوقت). */
+  shiftName: z.string().max(30).optional(),
+  machineName: z.string().max(60).optional(),
   employeeId: z.number().int().positive(),
   operationId: z.number().int().positive().nullable().optional(),
   bundleCode: z.string().max(60).default(''),
@@ -2070,6 +2083,8 @@ export const RecordSilkStageLogSchema = z.object({
   productionOrderId: z.number().int().positive(),
   workDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   shiftName: z.string().max(30).default('صباحي'),
+  /** الماكينة (ساقية/مكبس) — فاضية = غير مسجل. */
+  machineName: z.string().max(60).optional(),
   employeeId: z.number().int().positive(),
   goodQty: z.number().int().min(0),
   defectQty: z.number().int().min(0).default(0),
@@ -2484,6 +2499,8 @@ export const CreateDtfSheetSchema = z.object({
 export const RecordDtfSheetLogSchema = z.object({
   sheetId: z.number().int().positive(),
   workDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  /** وردية سطر التشغيل — فاضية = بتتحسب من وقت التسجيل. */
+  shiftName: z.string().max(30).optional(),
   employeeId: z.number().int().positive(),
   startTime: z.string().max(10).default(''),
   endTime: z.string().max(10).default(''),
@@ -2788,6 +2805,8 @@ export const CreateLcSheetSchema = z.object({
 
 export const RecordLcShopfloorSchema = z.object({
   sheetId: z.number().int().positive(),
+  /** وردية سطر التشغيل — فاضية = بتتحسب من وقت التسجيل. */
+  shiftName: z.string().max(30).optional(),
   productionOrderId: z.number().int().positive().nullable().optional(),
   operatorName: z.string().min(1).max(120),
   startedAt: z.string().optional(),
@@ -3331,6 +3350,10 @@ export interface IpcApi {
   getWasteReport: (
     input: import('@shared/wasteReport').WasteReportInput
   ) => Promise<import('@shared/wasteReport').WasteReportResult>
+  /** الماكينة والوردية المقترحين لشاشة تسجيل الإنتاج. */
+  getProductionEntryDefaults: (
+    input: z.infer<typeof ProductionEntryDefaultsSchema>
+  ) => Promise<import('@main/modules/production/shiftDefaults').EntryDefaults>
   exportWasteReport: (
     input: import('@shared/wasteReport').WasteReportInput,
     format: 'excel' | 'pdf'

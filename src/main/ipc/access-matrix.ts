@@ -258,6 +258,7 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'network:save-config': { kind: 'roles', roles: ['admin'] },
   'network:test': { kind: 'roles', roles: ['admin'] },
   'reports:export': { kind: 'permission', module: 'reports', action: 'export' },
+  'production:entry-defaults': { kind: 'permission', module: 'production', action: 'view' },
 
   // المخزون
   'inventory:list-items': { kind: 'permission', module: 'inventory', action: 'view' },

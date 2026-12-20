@@ -1150,6 +1150,11 @@ export const en = {
     catExpenses: 'Expenses',
   },
   production: {
+    machineLabel: 'Machine',
+    machinePlaceholder: 'Machine name (carousel / press / cutter)',
+    machineHint: 'Suggested from the last machine you recorded in this department — leave it empty if unsure, it is saved as not recorded',
+    shiftLabel: 'Shift',
+    shiftHint: 'Derived from the entry time when left empty',
     newOrder: 'New production order',
     newOrderHint: 'Pick the department the order belongs to. Each department has its own screen and a create action in its orders tab.',
     openDepartment: 'Open'

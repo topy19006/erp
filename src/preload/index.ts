@@ -560,6 +560,7 @@ const api: IpcApi = {
   getReport: (req: ReportRequest) => invoke('reports:get', req),
   exportReport: (req: ExportReportRequest) => invoke('reports:export', req),
   getWasteReport: (input: WasteReportInput) => invoke('reports:waste', input),
+  getProductionEntryDefaults: (input) => invoke('production:entry-defaults', input),
   exportWasteReport: (input: WasteReportInput, format: 'excel' | 'pdf') =>
     invoke('reports:export-waste', { ...input, format }),
   getLicenseStatus: () => invoke('license:status'),

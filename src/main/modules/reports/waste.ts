@@ -100,7 +100,8 @@ function silkRows(
 ): WasteSourceRow[] {
   const rows = sqlite
     .prepare(
-      `SELECT l.work_date AS workDate, l.shift_name AS shiftName, e.full_name AS worker,
+      `SELECT l.work_date AS workDate, l.shift_name AS shiftName, l.machine_name AS machineName,
+              e.full_name AS worker,
               l.good_qty AS goodQty, l.defect_qty AS defectQty,
               l.spoiled_own_qty AS spoiledOwnQty, l.spoiled_customer_qty AS spoiledCustomerQty,
               l.defect_reason AS defectReason, po.order_number AS orderNumber,
@@ -115,6 +116,7 @@ function silkRows(
     .all(from, to) as Array<{
     workDate: string
     shiftName: string | null
+    machineName: string | null
     worker: string | null
     goodQty: number
     defectQty: number
@@ -132,7 +134,7 @@ function silkRows(
     .map((r) => ({
       source: 'silk_screen' as const,
       workDate: r.workDate,
-      machine: null,
+      machine: text(r.machineName),
       shift: text(r.shiftName),
       worker: text(r.worker),
       item: text(r.productName) ?? text(r.designName) ?? text(r.orderNumber),
@@ -206,6 +208,7 @@ function dtfRows(
   const rows = sqlite
     .prepare(
       `SELECT l.work_date AS workDate, e.full_name AS worker, p.name AS machineName,
+              l.shift_name AS shiftName,
               l.meters_printed_int AS metersPrintedInt, l.meters_spoiled_int AS metersSpoiledInt,
               l.pressed_good_qty AS pressedGoodQty, l.pressed_defect_qty AS pressedDefectQty,
               l.spoiled_own_garments AS spoiledOwn, l.spoiled_cust_garments AS spoiledCust,
@@ -228,6 +231,7 @@ function dtfRows(
     workDate: string
     worker: string | null
     machineName: string | null
+    shiftName: string | null
     metersPrintedInt: number
     metersSpoiledInt: number
     pressedGoodQty: number
@@ -247,7 +251,7 @@ function dtfRows(
       source: 'dtf' as const,
       workDate: r.workDate,
       machine: text(r.machineName),
-      shift: null,
+      shift: text(r.shiftName),
       worker: text(r.worker),
       item: text(r.orderNumbers) ?? text(r.sheetNumber),
       reason: text(r.spoilReason),
@@ -291,7 +295,8 @@ function cuttingRows(
 ): WasteSourceRow[] {
   const rows = sqlite
     .prepare(
-      `SELECT cl.cut_date AS cutDate, i.name AS itemName, i.unit AS itemUnit,
+      `SELECT cl.cut_date AS cutDate, cl.machine_name AS machineName, cl.shift_name AS shiftName,
+              i.name AS itemName, i.unit AS itemUnit,
               i.avg_cost_int AS avgCostInt, cl.meters_consumed_int AS metersConsumedInt,
               cl.end_bits_waste_int AS endBitsInt, po.order_number AS orderNumber,
               po.department AS department
@@ -302,6 +307,8 @@ function cuttingRows(
     )
     .all(from, to) as Array<{
     cutDate: string
+    machineName: string | null
+    shiftName: string | null
     itemName: string | null
     itemUnit: string | null
     avgCostInt: number | null
@@ -319,8 +326,8 @@ function cuttingRows(
       return {
         source: 'cutting' as const,
         workDate: r.cutDate,
-        machine: null,
-        shift: null,
+        machine: text(r.machineName),
+        shift: text(r.shiftName),
         worker: null,
         item: text(r.itemName) ?? text(r.orderNumber),
         reason: null,
@@ -344,7 +351,8 @@ function sewingRows(
 ): WasteSourceRow[] {
   const rows = sqlite
     .prepare(
-      `SELECT l.work_date AS workDate, l.stage AS stage, e.full_name AS worker,
+      `SELECT l.work_date AS workDate, l.stage AS stage, l.machine_name AS machineName,
+              l.shift_name AS shiftName, e.full_name AS worker,
               l.qty_good AS goodQty, l.qty_defect AS defectQty, l.qty_rework AS reworkQty,
               dr.name_ar AS reasonName, po.order_number AS orderNumber,
               po.department AS department
@@ -357,6 +365,8 @@ function sewingRows(
     .all(from, to) as Array<{
     workDate: string
     stage: string
+    machineName: string | null
+    shiftName: string | null
     worker: string | null
     goodQty: number
     defectQty: number
@@ -371,8 +381,8 @@ function sewingRows(
     .map((r) => ({
       source: 'sewing' as const,
       workDate: r.workDate,
-      machine: null,
-      shift: null,
+      machine: text(r.machineName),
+      shift: text(r.shiftName),
       worker: text(r.worker),
       item: text(r.orderNumber),
       reason: text(r.reasonName),
@@ -396,7 +406,7 @@ function lcRows(
   const rows = sqlite
     .prepare(
       `SELECT substr(COALESCE(NULLIF(l.started_at, ''), l.created_at), 1, 10) AS workDate,
-              l.operator_name AS operatorName, m.name AS machineName,
+              l.operator_name AS operatorName, m.name AS machineName, l.shift_name AS shiftName,
               l.good_pieces AS goodPieces, l.defect_pieces AS defectPieces,
               l.spoiled_pieces AS spoiledPieces, l.spoil_reason AS spoilReason,
               po.order_number AS orderNumber, po.department AS department
@@ -409,6 +419,7 @@ function lcRows(
     workDate: string
     operatorName: string | null
     machineName: string | null
+    shiftName: string | null
     goodPieces: number
     defectPieces: number
     spoiledPieces: number
@@ -423,7 +434,7 @@ function lcRows(
       source: 'lc' as const,
       workDate: r.workDate,
       machine: text(r.machineName),
-      shift: null,
+      shift: text(r.shiftName),
       // اسم المشغّل مسجّل كنص حر على الحركة (مش موظف في ملف الموارد البشرية).
       worker: text(r.operatorName),
       item: text(r.orderNumber),
