@@ -48,7 +48,10 @@ function setup() {
     .run(customerId, toMoneyInt(500), nowIso)
 
   const cash = ctx.sqlite
-    .prepare(`INSERT INTO acc_cash_boxes (name, account_code, balance_int, is_active) VALUES ('خزينة', '1100', 0, 1)`)
+    .prepare(
+      `INSERT INTO acc_cash_boxes (code, name, account_code, balance_int, is_active)
+       VALUES ('CASH-SQ', 'خزينة العروض', '1100', 0, 1)`
+    )
     .run()
   const cashBoxId = Number(cash.lastInsertRowid)
 
