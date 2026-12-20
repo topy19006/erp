@@ -215,6 +215,19 @@ const api: IpcApi = {
   printSilkPaymentReceiptPdf: (paymentId) =>
     invoke('silkscreen:payment-receipt-pdf', { paymentId }),
   pickSilkDesignImage: () => invoke('silkscreen:pick-design-image'),
+  pickSilkDesignFile: () => invoke('silkscreen:pick-design-file'),
+  attachSilkDesignCopy: (orderId) => invoke('silkscreen:attach-design-copy', { orderId }),
+  verifySilkDesignCopy: (orderId) => invoke('silkscreen:verify-design-copy', { orderId }),
+  listSilkDefectReasons: (activeOnly) =>
+    invoke('silkscreen:list-defect-reasons', activeOnly === true ? { activeOnly: true } : {}),
+  saveSilkDefectReason: (input) => invoke('silkscreen:save-defect-reason', input),
+  getSilkDefectBreakdown: (orderId) =>
+    invoke('silkscreen:defect-breakdown', orderId ? { orderId } : {}),
+  saveFormDraft: (input) => invoke('drafts:save', input),
+  getFormDraft: (scope) => invoke('drafts:get', { scope }),
+  listFormDrafts: () => invoke('drafts:list'),
+  deleteFormDraft: (scope) => invoke('drafts:delete', { scope }),
+  scanProductionOrder: (code) => invoke('production:scan-order', { code }),
   previewDtfCost: (input) => invoke('dtf:preview-cost', input),
   createDtfOrder: (input) => invoke('dtf:create-order', input),
   listDtfPrinters: () => invoke('dtf:list-printers'),

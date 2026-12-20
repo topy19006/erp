@@ -253,6 +253,7 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'production:get-details': { kind: 'permission', module: 'production', action: 'view' },
   'production:update-actual-cost': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
   'production:print-job-card': { kind: 'permission', module: 'production', action: 'export' },
+  'production:scan-order': { kind: 'permission', module: 'production', action: 'view' },
   'production:transition-status': { kind: 'roles', roles: ['admin', 'manager', 'operator'] },
 
   // أرض الورشة: لوحة الإنتاج، الحالات، الموافقة، صرف المواد، تذاكر الوقت، الفعلي مقابل المقدّر
@@ -315,6 +316,16 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'silkscreen:payment-receipt': { kind: 'permission', module: 'production', action: 'view' },
   'silkscreen:payment-receipt-pdf': { kind: 'permission', module: 'production', action: 'export' },
   'silkscreen:pick-design-image': { kind: 'permission', module: 'production', action: 'view' },
+  'silkscreen:pick-design-file': { kind: 'permission', module: 'production', action: 'view' },
+  'silkscreen:attach-design-copy': { kind: 'roles', roles: ['admin', 'manager', 'accountant', 'operator'] },
+  'silkscreen:verify-design-copy': { kind: 'permission', module: 'production', action: 'view' },
+  'silkscreen:list-defect-reasons': { kind: 'permission', module: 'production', action: 'view' },
+  'silkscreen:save-defect-reason': { kind: 'roles', roles: ['admin', 'manager'] },
+  'silkscreen:defect-breakdown': { kind: 'permission', module: 'production', action: 'view' },
+  'drafts:save': { kind: 'roles', roles: ['admin', 'manager', 'accountant', 'storekeeper', 'operator'] },
+  'drafts:get': { kind: 'roles', roles: ['admin', 'manager', 'accountant', 'storekeeper', 'operator'] },
+  'drafts:list': { kind: 'roles', roles: ['admin', 'manager', 'accountant', 'storekeeper', 'operator'] },
+  'drafts:delete': { kind: 'roles', roles: ['admin', 'manager', 'accountant', 'storekeeper', 'operator'] },
 
   // DTF
   'dtf:preview-cost': { kind: 'permission', module: 'production', action: 'view' },

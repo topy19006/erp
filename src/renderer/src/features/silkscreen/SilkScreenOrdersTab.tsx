@@ -16,6 +16,8 @@ import { SizeMatrixGrid } from '@renderer/components/shared/SizeMatrixGrid'
 import { DEFAULT_SIZES, gridToMatrix, matrixTotals, normalizeQty } from '@shared/sizeMatrix'
 import { ProfitBreakEvenCard } from '@renderer/components/shared/ProfitBreakEvenCard'
 import { localIsoDate } from '@renderer/lib/format'
+import { useFormDraft } from '@renderer/lib/formDraft'
+import { DraftStatus } from '@renderer/components/shared/DraftStatus'
 
 import { SilkDeliveryPanel } from './SilkDeliveryPanel'
 
@@ -71,9 +73,53 @@ export function SilkScreenOrdersTab() {
     []
   )
   const [designImagePath, setDesignImagePath] = useState('')
+  // بصمة نسخة التصميم اللي جوّه البرنامج (حل 5)
+  const [designImageHash, setDesignImageHash] = useState('')
+  const [designImageBytes, setDesignImageBytes] = useState(0)
   const [noteText, setNoteText] = useState('')
   const [previewOpen, setPreviewOpen] = useState(false)
   const [settleOrderId, setSettleOrderId] = useState<number | null>(null)
+
+  // حل 2: مسودة الفورم بتتحفظ في القاعدة بعد ما الكتابة تهدى لحظة، وبترجع لو
+  // الجهاز اتقفل أو الكهربا قطعت قبل ما الأمر يتعمل.
+  const draft = useFormDraft({
+    scope: 'silk.order-create',
+    values: {
+      sourceType,
+      customerId,
+      productName,
+      designName,
+      priority,
+      matrixValues,
+      blanksSource,
+      sellingPrice,
+      designImagePath,
+      designImageHash
+    },
+    onRestore: (payload) => {
+      setSourceType(payload.sourceType === 'internal_sewing' ? 'internal_sewing' : 'external')
+      if (payload.customerId) setCustomerId(payload.customerId)
+      setProductName(payload.productName ?? '')
+      setDesignName(payload.designName ?? '')
+      setPriority(payload.priority ?? 'normal')
+      setMatrixValues(payload.matrixValues ?? {})
+      setBlanksSource(payload.blanksSource === 'own' ? 'own' : 'customer')
+      setSellingPrice(payload.sellingPrice ?? '')
+      setDesignImagePath(payload.designImagePath ?? '')
+      setDesignImageHash(payload.designImageHash ?? '')
+    },
+    onReset: () => {
+      setProductName('')
+      setDesignName('')
+      setPriority('normal')
+      setMatrixValues({})
+      setBlanksSource('customer')
+      setSellingPrice('')
+      setDesignImagePath('')
+      setDesignImageHash('')
+      setDesignImageBytes(0)
+    }
+  })
 
   const handleCreate = async (e: React.FormEvent) => {
     e.preventDefault()
@@ -94,6 +140,8 @@ export function SilkScreenOrdersTab() {
         startDate: today,
         dueDate: today,
         designImagePath,
+        designImageHash,
+        designImageBytes,
         designVersion: 'v1',
         customerApproved: true,
         isRush: priority !== 'normal',
@@ -129,6 +177,7 @@ export function SilkScreenOrdersTab() {
       })
       pushToast('success', `${t('silkscreen.createdOk')}: ${created.orderNumber}`)
       setSelectedId(created.id)
+      draft.clearDraft()
       await qc.invalidateQueries({ queryKey: ['silk-orders-v2'] })
     } catch (err) {
       pushToast('error', err instanceof Error ? err.message : t('common.error'))
@@ -166,6 +215,27 @@ export function SilkScreenOrdersTab() {
   }
 
   const detail = detailQ.data
+
+  const designCopyQ = useQuery({
+    queryKey: ['silk-design-copy', selectedId],
+    queryFn: () => window.api.verifySilkDesignCopy(selectedId),
+    enabled: selectedId > 0
+  })
+
+  const handleAttachDesignCopy = async () => {
+    if (!selectedId) return
+    try {
+      const res = await window.api.attachSilkDesignCopy(selectedId)
+      if (res.canceled || !res.copy) return
+      pushToast('success', `اتنسخت نسخة التصميم جوّه البرنامج — بصمة ${res.copy.hash.slice(0, 8)}`)
+      await qc.invalidateQueries({ queryKey: ['silk-design-copy', selectedId] })
+      await qc.invalidateQueries({ queryKey: ['silk-order-detail', selectedId] })
+    } catch (err) {
+      pushToast('error', err instanceof Error ? err.message : t('common.error'))
+    }
+  }
+
+  const designCopyStatus = designCopyQ.data?.status ?? null
 
   return (
     <div className="space-y-4">
@@ -222,14 +292,41 @@ export function SilkScreenOrdersTab() {
               variant="secondary"
               size="sm"
               onClick={async () => {
-                const picked = await window.api.pickSilkDesignImage()
-                if (picked) setDesignImagePath(picked)
+                try {
+                  // حل 5: الملف بيتنسخ جوّه البرنامج فورًا مع بصمته، فالأمر
+                  // مايفضلش بلا تصميم لو الفلاشة اتشالت أو الملف اتحرك.
+                  const picked = await window.api.pickSilkDesignFile()
+                  if (picked) {
+                    setDesignImagePath(picked.storedPath)
+                    setDesignImageHash(picked.hash)
+                    setDesignImageBytes(picked.bytes)
+                    pushToast(
+                      'success',
+                      `التصميم اتنسخ جوّه البرنامج — ${picked.fileName} (بصمة ${picked.hash.slice(0, 8)})`
+                    )
+                  }
+                } catch (err) {
+                  pushToast('error', err instanceof Error ? err.message : t('common.error'))
+                }
               }}
             >
               {t('silkscreen.pickDesignImageBtn')}
             </Button>
             <Button type="submit" size="sm">{t('silkscreen.createBtn')}</Button>
           </div>
+          {designImageHash && (
+            <p className="col-span-full text-[11px] text-emerald-700">
+              نسخة التصميم محفوظة جوّه البرنامج — بصمة <span className="font-mono">{designImageHash.slice(0, 12)}</span>
+              {designImageBytes > 0 && ` — ${(designImageBytes / 1024).toFixed(0)} كيلوبايت`}
+            </p>
+          )}
+          <DraftStatus
+            restoredAt={draft.restoredAt}
+            savedAt={draft.savedAt}
+            state={draft.state}
+            onClear={draft.clearDraft}
+            onDismissRestored={draft.dismissRestoredNotice}
+          />
           <div className="col-span-full mt-2">
             <ProfitBreakEvenCard
               qty={Math.max(1, Number(qty) || 1)}
@@ -362,6 +459,22 @@ export function SilkScreenOrdersTab() {
             />
             <Button size="sm" variant="secondary" type="button" onClick={handleAddNote}>
               {t('common.save')}
+            </Button>
+          </div>
+          <div className="mb-3 flex flex-wrap items-center gap-2 text-[11.5px]">
+            {designCopyStatus === 'ok' && (
+              <Badge tone="success">
+                نسخة التصميم جوّه البرنامج سليمة (بصمة {(designCopyQ.data?.expectedHash ?? '').slice(0, 8)})
+              </Badge>
+            )}
+            {designCopyStatus === 'missing' && (
+              <Badge tone="danger">ملف التصميم مش موجود — النسخة الأصلية اتحركت أو اتشالت</Badge>
+            )}
+            {designCopyStatus === 'changed' && (
+              <Badge tone="warning">ملف التصميم اتغيّر بعد ما اتسجل — راجع إن ده نفس التصميم المعتمد</Badge>
+            )}
+            <Button size="sm" variant="outline" type="button" onClick={handleAttachDesignCopy}>
+              اربط / حدّث نسخة التصميم
             </Button>
           </div>
           {detail.notes.length > 0 && (

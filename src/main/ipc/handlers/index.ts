@@ -22,6 +22,7 @@ import { workCenterHandlers } from './workCenters'
 import { exportHandlers } from './export'
 import { profitabilityHandlers } from './profitability'
 import { silkOpsHandlers } from './silkOps'
+import { draftsHandlers } from './drafts'
 
 /** كل أوامر IPC في النظام، مجمّعة من ملفات النطاقات. */
 export function allIpcHandlers(): IpcHandlerDef[] {
@@ -49,5 +50,6 @@ export function allIpcHandlers(): IpcHandlerDef[] {
     ...exportHandlers(),
     ...profitabilityHandlers(),
     ...silkOpsHandlers(),
+    ...draftsHandlers(),
   ]
 }

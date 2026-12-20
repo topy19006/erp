@@ -5,6 +5,8 @@ import { z } from 'zod'
 import { TransitionOrderStatusSchema, UpdateActualCostSchema } from '@shared/contracts'
 import { DEPARTMENTS } from '@shared/constants'
 import { getProductionOrderDetails, listProductionOrders, printProductionJobCardPdf, transitionProductionOrderStatus, updateProductionOrderActualCost } from '@main/modules/production/core'
+import { resolveOrderScan } from '@main/modules/production/orderScan'
+import { ScanOrderCodeSchema } from '@shared/contracts'
 
 /** مخطط تحقق لأمر ProductionListOrdersInput */
 const ProductionListOrdersInput = z.enum(DEPARTMENTS).optional()
@@ -63,6 +65,11 @@ export function productionHandlers(): IpcHandlerDef[] {
         await printProductionJobCardPdf(ctx.sqlite, parsed.orderId, saveRes.filePath)
         return { canceled: false, filePath: saveRes.filePath }
       }
+    }),
+    command({
+      channel: 'production:scan-order',
+      input: ScanOrderCodeSchema,
+      handler: ({ ctx, input }) => resolveOrderScan(ctx.sqlite, input.code)
     }),
     command({
       channel: 'production:transition-status',

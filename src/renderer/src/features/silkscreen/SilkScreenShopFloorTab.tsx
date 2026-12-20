@@ -64,6 +64,17 @@ export function SilkScreenShopFloorTab() {
   const [spoiledCust, setSpoiledCust] = useState('2')
   const [defectReason, setDefectReason] = useState('')
   const [pieceRate, setPieceRate] = useState('')
+  // حل 16: سبب العيب من قائمة ثابتة بدل نص حر
+  const [defectReasonId, setDefectReasonId] = useState<number>(0)
+  const [scanCode, setScanCode] = useState('')
+  const [newReasonCode, setNewReasonCode] = useState('')
+  const [newReasonName, setNewReasonName] = useState('')
+
+  const defectReasonsQ = useQuery({
+    queryKey: ['silk-defect-reasons'],
+    queryFn: () => window.api.listSilkDefectReasons(false)
+  })
+  const activeReasons = (defectReasonsQ.data ?? []).filter((r) => r.isActive)
 
   const selectedEmployee = (employeesQ.data ?? []).find((e) => e.id === employeeId)
   const isPiecework = selectedEmployee?.payType === 'piecework'
@@ -102,6 +113,7 @@ export function SilkScreenShopFloorTab() {
         spoiledOwnQty: Number(spoiledOwn),
         spoiledCustomerQty: Number(spoiledCust),
         defectReason,
+        defectReasonId: defectReasonId > 0 ? defectReasonId : null,
         pieceRateInt: pieceRate.trim() === '' ? 0 : toMoneyInt(Number(pieceRate))
       })
       pushToast('success', t('common.saved'))
@@ -138,6 +150,38 @@ export function SilkScreenShopFloorTab() {
   return (
     <div className="space-y-4">
       <Section title={t('silkscreen.tabShopFloor')}>
+        <div className="mb-3 max-w-sm">
+          <Input
+            label="امسح كارت الأمر (باركود) عشان تختار الأمر وتسجّل عليه"
+            value={scanCode}
+            onChange={(e) => setScanCode(e.target.value)}
+            onKeyDown={async (e) => {
+              if (e.key !== 'Enter') return
+              e.preventDefault()
+              const code = scanCode.trim()
+              if (!code) return
+              try {
+                const found = await window.api.scanProductionOrder(code)
+                if (!found) {
+                  pushToast('error', 'الكود ده مش بتاع أمر إنتاج')
+                  return
+                }
+                if (found.department !== 'silk_screen') {
+                  pushToast('warning', `${found.orderNumber} مش أمر سلك سكرين (${found.department})`)
+                  return
+                }
+                setOrderId(found.orderId)
+                setGoodQty(String(found.progress.remainingQty))
+                setDefectQty('0')
+                setDefectReasonId(0)
+                setScanCode('')
+                pushToast('success', `${found.orderNumber} — باقي ${found.progress.remainingQty} قطعة`)
+              } catch (err) {
+                pushToast('error', err instanceof Error ? err.message : t('common.error'))
+              }
+            }}
+          />
+        </div>
         <div className="grid grid-cols-1 md:grid-cols-5 gap-3 items-end">
           <Select label={t('sewing.orderNumber')} value={orderId} onChange={(e) => setOrderId(Number(e.target.value))}>
             {orders.map((o) => (
@@ -202,7 +246,16 @@ export function SilkScreenShopFloorTab() {
             helperText={isPiecework ? t('silkscreen.pieceRateHelper') : undefined}
           />
           <div className="flex gap-2 items-end">
-            <Input label={t('sewing.defectReasonLabel')} value={defectReason} onChange={(e) => setDefectReason(e.target.value)} />
+            <Select
+              label={t('sewing.defectReasonLabel')}
+              value={defectReasonId}
+              onChange={(e) => setDefectReasonId(Number(e.target.value))}
+            >
+              <option value={0}>— بدون سبب (لو مفيش عيوب)</option>
+              {activeReasons.map((r) => (
+                <option key={r.id} value={r.id}>{r.code} — {r.nameAr}</option>
+              ))}
+            </Select>
             <Button type="submit" size="sm">{t('common.save')}</Button>
           </div>
         </form>
@@ -230,6 +283,52 @@ export function SilkScreenShopFloorTab() {
             ))}
           </div>
         )}
+      </Section>
+
+      <Section title="أسباب العيوب (قائمة ثابتة)">
+        <div className="mb-3 flex flex-wrap gap-2 text-xs">
+          {(snap?.defectsByReason ?? []).length === 0 && (
+            <span className="text-text-muted">مفيش عيوب مسجلة على الأمر ده.</span>
+          )}
+          {(snap?.defectsByReason ?? []).map((row) => (
+            <Badge key={`${row.reasonId ?? 'none'}-${row.code}`} tone="warning">
+              {row.code || '—'} {row.nameAr}: {row.defectQty} قطعة ({(row.sharePctInt / 100).toFixed(1)}%)
+            </Badge>
+          ))}
+        </div>
+        <div className="mb-3 flex flex-wrap gap-2 text-[11.5px] text-text-muted">
+          {(defectReasonsQ.data ?? []).map((r) => (
+            <span
+              key={r.id}
+              className={`rounded border border-border px-2 py-0.5 ${r.isActive ? '' : 'line-through opacity-60'}`}
+            >
+              {r.code} — {r.nameAr}
+            </span>
+          ))}
+        </div>
+        <form
+          className="flex flex-wrap gap-2 items-end"
+          onSubmit={async (e) => {
+            e.preventDefault()
+            try {
+              await window.api.saveSilkDefectReason({
+                code: newReasonCode,
+                nameAr: newReasonName,
+                isActive: true
+              })
+              setNewReasonCode('')
+              setNewReasonName('')
+              pushToast('success', t('common.saved'))
+              await qc.invalidateQueries({ queryKey: ['silk-defect-reasons'] })
+            } catch (err) {
+              pushToast('error', err instanceof Error ? err.message : t('common.error'))
+            }
+          }}
+        >
+          <Input label="كود السبب" value={newReasonCode} onChange={(e) => setNewReasonCode(e.target.value)} />
+          <Input label="اسم السبب" value={newReasonName} onChange={(e) => setNewReasonName(e.target.value)} />
+          <Button type="submit" size="sm" variant="secondary">إضافة سبب</Button>
+        </form>
       </Section>
     </div>
   )
