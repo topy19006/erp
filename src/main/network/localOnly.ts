@@ -1,55 +1,32 @@
 /**
- * أوامر مسموحة على الجهاز الرئيسي بس (حل 29).
+ * أوامر مسموحة على الجهاز الرئيسي بس (حل 26).
  *
- * الأوامر دي بتفتح مربع حفظ/فتح ملف على جهاز المستخدم أو بتكتب ملف PDF محلي.
- * لو اتصلت من جهاز تاني، الملف هيتكتب على الجهاز الرئيسي مش عند اللي طلبه —
- * وده مربك وخطأ في العنوان. عشان كده السيرفر بيرفضها صريح.
+ * الأوامر دي بتفتح ملف أو مجلد على جهاز السيرفر نفسه (مربع اختيار ملف، مجلد النسخ
+ * الاحتياطي، ملف الترخيص، تحديث البرنامج). لو اتنفذت من جهاز تاني، الملف اللي
+ * المستخدم قصده على جهازه هو اللي هيتفتح على السيرفر — وده خطأ في العنوان.
+ * عشان كده السيرفر بيرفضها صريح.
  *
- * القايمة دي بتتزامن مع الكود: أي أمر جديد بيفتح مربع ملفات أو بيكتب ملف
- * لازم يتضاف هنا، والاختبار tests/network-rpc.test.ts بيتأكد إن كل أمر من
- * النوع ده موجود في القايمة.
+ * أما التصدير والطباعة (PDF/Excel/كروت التشغيل والتقارير) فمسموحة من أي جهاز:
+ * الأمر بيتنفذ على السيرفر بنفس القاعدة، والملف بيترجع للجهاز اللي طلبه عشان
+ * يحفظه أو يطبعه على طابعته هو (شوف src/main/ipc/delivery.ts).
+ *
+ * القايمة دي بتتزامن مع الكود: أي أمر جديد بيفتح مربع ملفات أو بيكتب ملف على
+ * جهاز السيرفر لازم يتضاف هنا، والاختبار tests/network-multi-user.test.ts بيتأكد
+ * إن كل أمر من النوع ده موجود في القايمة.
  */
 export const LOCAL_ONLY_CHANNELS: ReadonlySet<string> = new Set([
-  'acc:export-statements-pdf',
-  'accounting:print-credit-note',
-  'accounting:print-invoice',
-  'customers:export-report',
-  'customers:export-statement-pdf',
-  'dtf:export-report',
-  'dtf:print-quotation-pdf',
-  'dtf:print-tech-sheet',
-  'expenses:export-file',
-  'export:document',
-  'export:table-doc',
-  'export:table-xlsx',
-  'hr:export-attendance',
-  'hr:export-payroll',
-  'hr:print-payslip',
-  'inv2:export-labels-pdf',
-  'inv2:export-reorder-excel',
-  'inv2:export-report',
-  'inventory:export-report',
-  'lc:export-quotation-pdf',
-  'lc:export-report',
-  'lc:print-tech-sheet',
+  'acc:bank-pick-statement',
+  'app:open-log-file',
+  'import:excel-preview',
   'license:select-file',
-  'parties:export-excel',
-  'production-floor:export-variance-xlsx',
-  'production-floor:print-variance',
-  'production:print-job-card',
-  'reports:daily-brief-export',
-  'reports:export',
-  'reports:export-executive-pack',
-  'reports:export-unified',
-  'sewing:export-report',
-  'sewing:pick-attachments',
-  'sewing:print-pdf',
+  'network:save-config',
   'settings:pick-backup-folder',
+  'settings:pick-secondary-backup-folder',
+  'sewing:pick-attachments',
+  'silkscreen:attach-design-copy',
   'silkscreen:attach-tech-pack',
-  'silkscreen:payment-receipt-pdf',
+  'silkscreen:pick-design-file',
   'silkscreen:pick-design-image',
-  'silkscreen:print-tech-sheet',
-  'system:export-audit',
   'system:export-backup-to',
   'updater:run'
 ])

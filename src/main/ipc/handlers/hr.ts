@@ -1,6 +1,7 @@
+import { dialog } from 'electron'
 import type { IpcHandlerDef } from '../registry'
 import { command, query } from '../registry'
-import { dialog } from 'electron'
+
 import { z } from 'zod'
 import {
   BatchSaveDailyAttendanceSchema,
@@ -67,6 +68,7 @@ import {
 import { ZkLanAdapter } from '@main/modules/hr/devices/zkAdapter'
 import { canViewCostAndProfit } from '@shared/constants'
 import { fromMoneyInt } from '@shared/money'
+import { saveDialog } from '@main/services/saveFile'
 
 /** مخطط تحقق لأمر HrDeleteEmployeeInput */
 const HrDeleteEmployeeInput = z.object({ id: z.number().int().positive() })
@@ -261,7 +263,7 @@ export function hrHandlers(): IpcHandlerDef[] {
         const parsed = input
         const win = ctx.getMainWindow()
         const ext = parsed.format === 'excel' ? 'xlsx' : 'pdf'
-        const res = await dialog.showSaveDialog(win!, {
+        const res = await saveDialog(ctx, win, {
           defaultPath: `attendance-${parsed.month}.${ext}`,
           filters: [{ name: ext.toUpperCase(), extensions: [ext] }]
         })
@@ -284,7 +286,7 @@ export function hrHandlers(): IpcHandlerDef[] {
         const rows = listPayrollRuns(ctx.sqlite, session.role, parsed.month)
         const win = ctx.getMainWindow()
         const ext = parsed.format === 'excel' ? 'xlsx' : 'pdf'
-        const res = await dialog.showSaveDialog(win!, {
+        const res = await saveDialog(ctx, win, {
           defaultPath: `payroll-${parsed.month}.${ext}`,
           filters: [{ name: ext.toUpperCase(), extensions: [ext] }]
         })
@@ -304,7 +306,7 @@ export function hrHandlers(): IpcHandlerDef[] {
         const parsed = input
         const slip = getPaySlipData(ctx.sqlite, session.role, parsed.month, parsed.employeeId)
         const win = ctx.getMainWindow()
-        const res = await dialog.showSaveDialog(win!, {
+        const res = await saveDialog(ctx, win, {
           defaultPath: `payslip-${slip.employeeCode}-${parsed.month}.pdf`,
           filters: [{ name: 'PDF', extensions: ['pdf'] }]
         })
@@ -557,7 +559,7 @@ export function hrHandlers(): IpcHandlerDef[] {
         const showSalary = canViewCostAndProfit(session.role)
 
         const win = ctx.getMainWindow()
-        const res = await dialog.showSaveDialog(win!, {
+        const res = await saveDialog(ctx, win, {
           defaultPath: `contract-${row.code}.pdf`,
           filters: [{ name: 'PDF', extensions: ['pdf'] }]
         })

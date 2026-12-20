@@ -33,6 +33,7 @@ import { createCreditNote, listCreditNotes, printCreditNoteToPdf } from '@main/m
 import { getCompanyBranding } from '@main/modules/system/service'
 import { createAndIssueInvoice, createManualJournal, getAccountLedger, getAccountingSummary, getTrialBalance, listAccounts, listInvoices, listJournalEntryLines, listJournalEntries, printInvoiceToPdf, recordInvoicePayment, reverseInvoice } from '@main/modules/accounting/service'
 import { AccCreateChequeInputSchema, AccCreateVoucherInputSchema, AccRegisterAssetInputSchema, AccTransitionChequeInputSchema } from '../schemas/legacy'
+import { saveDialog } from '@main/services/saveFile'
 
 /** مخطط تحقق لأمر AccSetPeriodStatusInput */
 const AccSetPeriodStatusInput =   z
@@ -348,7 +349,7 @@ export function accountingHandlers(): IpcHandlerDef[] {
       handler: async ({ ctx, input }) => {
         const parsed = input
         const win = ctx.getMainWindow()
-        const res = await dialog.showSaveDialog(win!, {
+        const res = await saveDialog(ctx, win, {
           title: 'حفظ القوائم المالية (PDF)',
           defaultPath: `financial-statements-${parsed.toDate}.pdf`,
           filters: [{ name: 'PDF', extensions: ['pdf'] }]
@@ -402,7 +403,7 @@ export function accountingHandlers(): IpcHandlerDef[] {
         const inv = listInvoices(ctx.sqlite).find((i) => i.id === parsed.invoiceId)
         if (!inv) throw new Error('الفاتورة غير موجودة')
         const win = ctx.getMainWindow()
-        const saveRes = await dialog.showSaveDialog(win ?? undefined!, {
+        const saveRes = await saveDialog(ctx, win, {
           title: 'حفظ الفاتورة PDF',
           defaultPath: `${inv.invoiceNumber}.pdf`,
           filters: [{ name: 'PDF Document', extensions: ['pdf'] }]
@@ -440,7 +441,7 @@ export function accountingHandlers(): IpcHandlerDef[] {
         const note = listCreditNotes(ctx.sqlite).find((row) => row.id === parsed.creditNoteId)
         if (!note) throw new Error('إشعار الدائن غير موجود')
         const win = ctx.getMainWindow()
-        const saveRes = await dialog.showSaveDialog(win ?? undefined!, {
+        const saveRes = await saveDialog(ctx, win, {
           title: 'حفظ إشعار الدائن PDF',
           defaultPath: `${note.noteNumber}.pdf`,
           filters: [{ name: 'PDF Document', extensions: ['pdf'] }]

@@ -3,6 +3,7 @@ import { timingSafeEqual } from 'crypto'
 import type Database from 'better-sqlite3'
 import type { AppSessionInfo } from '@shared/contracts'
 import { runHandlerDef, type HandlerContext, type IpcHandlerDef } from '@main/ipc/registry'
+import { createDeliveryCollector, type DeliveryCollector } from '@main/ipc/delivery'
 import { LOCAL_ONLY_CHANNELS } from './localOnly'
 
 /**
@@ -134,9 +135,11 @@ export function startNetworkServer(options: NetworkServerOptions): Promise<Netwo
     record.count += 1
   }
 
-  function contextFor(sessionToken: string | null): HandlerContext {
+  function contextFor(sessionToken: string | null, delivery: DeliveryCollector): HandlerContext {
     return {
       sqlite: options.sqlite,
+      remote: true,
+      delivery,
       dbPath: options.dbPath,
       backupDir: options.backupDir,
       licensePath: options.licensePath,
@@ -193,7 +196,20 @@ export function startNetworkServer(options: NetworkServerOptions): Promise<Netwo
 
     const sessionToken =
       typeof body.sessionToken === 'string' && body.sessionToken ? body.sessionToken : null
-    const ctx = contextFor(sessionToken)
+    const delivery = createDeliveryCollector()
+    const ctx = contextFor(sessionToken, delivery)
+
+    // أمر محمي وجلسة الجهاز دي مش موجودة (السيرفر اتقفل وفتح مثلاً): رسالة صريحة
+    // عشان العميل يعرف إنه لازم يسجّل دخول تاني بدل ما يشوف خطأ صلاحية غامض.
+    if (def.access.kind !== 'public' && !ctx.getSession()) {
+      delivery.dispose()
+      sendJson(res, 200, {
+        ok: false,
+        code: 'session-required',
+        error: 'الجلسة انتهت، سجّل دخول تاني'
+      })
+      return
+    }
 
     try {
       const result = await runHandlerDef(def, ctx, body.input)
@@ -207,12 +223,16 @@ export function startNetworkServer(options: NetworkServerOptions): Promise<Netwo
         }
       }
       if (channel === 'auth:logout' && sessionToken) sessions.delete(sessionToken)
-      sendJson(res, 200, { ok: true, result, sessionToken: issuedSession })
+      // الملف اللي الأمر ده كتبه (تصدير/طباعة) بيتحوّل للعميل عشان يحفظه على جهازه.
+      const file = delivery.finish()
+      sendJson(res, 200, { ok: true, result, sessionToken: issuedSession, file: file ?? undefined })
     } catch (err) {
       const message = err instanceof Error ? err.message : 'خطأ غير متوقع'
       lastError = message
       if (channel === 'auth:login') noteLoginFailure(key)
       sendJson(res, 200, { ok: false, error: message })
+    } finally {
+      delivery.dispose()
     }
   }
 

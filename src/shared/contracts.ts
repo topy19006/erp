@@ -3764,6 +3764,22 @@ export interface IpcApi {
   exportAuditView: (
     filters?: import('@main/modules/system/auditView').AuditViewFilters
   ) => Promise<{ canceled: boolean; filePath?: string; rows?: number }>
+  // ——— الشبكة: إعداد الجهاز وحالة الاتصال (حل 26) ———
+  getNetworkSetupState: () => Promise<import('@main/network/setup').NetworkSetupState>
+  saveNetworkSetup: (
+    input: import('@main/network/setup').NetworkSetupInput
+  ) => Promise<import('@main/network/setup').NetworkSetupResult>
+  testNetworkSetup: (input: {
+    serverUrl: string
+    token: string
+  }) => Promise<{ ok: boolean; version?: string; error?: string }>
+  getNetworkConnectionStatus: () => Promise<import('@main/network/connection').ConnectionStatus | null>
+  retryNetworkConnection: () => Promise<import('@main/network/connection').ConnectionStatus | null>
+  relaunchApp: () => Promise<{ ok: boolean }>
+  /** اشتراك في تغيّر حالة الاتصال بالجهاز الرئيسي (وضع العميل). بيرجع إلغاء الاشتراك. */
+  onNetworkStatus: (
+    listener: (status: import('@main/network/connection').ConnectionStatus | null) => void
+  ) => () => void
 }
 
 export const ORDER_STATUS_LIST = ORDER_STATUSES

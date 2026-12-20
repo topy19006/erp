@@ -1,6 +1,6 @@
 import type { IpcHandlerDef } from '../registry'
 import { command, query } from '../registry'
-import { dialog } from 'electron'
+
 import { z } from 'zod'
 import { LaborEfficiencyRangeSchema, ProductionLogInputSchema, SaveLaborStandardSchema, TransitionOrderStatusSchema, UpdateActualCostSchema } from '@shared/contracts'
 import { addProductionLog, listProductionLogs } from '@main/modules/production/logs'
@@ -12,6 +12,7 @@ import { resolveOrderScan } from '@main/modules/production/orderScan'
 import { ScanOrderCodeSchema } from '@shared/contracts'
 import { ProductionEntryDefaultsSchema } from '@shared/contracts'
 import { getEntryDefaults } from '@main/modules/production/shiftDefaults'
+import { saveDialog } from '@main/services/saveFile'
 
 /** مخطط تحقق لأمر ProductionListOrdersInput */
 const ProductionListOrdersInput = z.enum(DEPARTMENTS).optional()
@@ -66,7 +67,7 @@ export function productionHandlers(): IpcHandlerDef[] {
       handler: async ({ ctx, input }) => {
         const parsed = input
         const win = ctx.getMainWindow()
-        const saveRes = await dialog.showSaveDialog(win ?? undefined!, {
+        const saveRes = await saveDialog(ctx, win, {
           title: 'حفظ بطاقة التشغيل PDF',
           defaultPath: `job-card-${parsed.orderId}.pdf`,
           filters: [{ name: 'PDF Document', extensions: ['pdf'] }]

@@ -587,7 +587,22 @@ const api: IpcApi = {
   setSalesOrderStatus: (input) => invoke('sales:set-status', input),
   getMachineSchedule: (input) => invoke('schedule:get', input ?? {}),
   saveSchedulePlan: (input) => invoke('schedule:save-plan', input),
-  saveScheduleConfig: (input) => invoke('schedule:save-config', input)
+  saveScheduleConfig: (input) => invoke('schedule:save-config', input),
+  // ——— الشبكة: إعداد الجهاز وحالة الاتصال (حل 26) ———
+  getNetworkSetupState: () => invoke('network:setup-state'),
+  saveNetworkSetup: (input) => invoke('network:setup-save', input),
+  testNetworkSetup: (input) => invoke('network:setup-test', input),
+  getNetworkConnectionStatus: () => invoke('network:connection-status'),
+  retryNetworkConnection: () => invoke('network:retry'),
+  relaunchApp: () => invoke('app:relaunch'),
+  onNetworkStatus: (listener) => {
+    const handler = (_event: unknown, status: unknown): void =>
+      listener(status as Parameters<typeof listener>[0])
+    ipcRenderer.on('network:connection-status', handler)
+    return () => {
+      ipcRenderer.removeListener('network:connection-status', handler)
+    }
+  }
 }
 
 const windowControls = {
