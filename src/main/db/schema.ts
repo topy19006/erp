@@ -222,6 +222,27 @@ export const fabricRolls = sqliteTable(
   })
 )
 
+/** طبقات تكلفة FIFO: كل استلام بيفضل له صف بالكمية المتبقية وسعر وحدته. */
+export const invCostLayers = sqliteTable(
+  'inv_cost_layers',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    itemId: integer('item_id')
+      .notNull()
+      .references(() => items.id),
+    sourceType: text('source_type').notNull().default('purchase_receipt'),
+    sourceMovementId: integer('source_movement_id'),
+    qtyInInt: integer('qty_in_int').notNull(),
+    qtyRemainingInt: integer('qty_remaining_int').notNull(),
+    unitCostInt: integer('unit_cost_int').notNull(),
+    createdAt: text('created_at').notNull()
+  },
+  (table) => ({
+    itemIdx: index('idx_inv_cost_layers_item').on(table.itemId, table.createdAt, table.id),
+    openIdx: index('idx_inv_cost_layers_open').on(table.itemId, table.qtyRemainingInt)
+  })
+)
+
 export const stockMovements = sqliteTable(
   'stock_movements',
   {
