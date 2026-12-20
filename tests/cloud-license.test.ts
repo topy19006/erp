@@ -322,7 +322,7 @@ describe('النبضة والإيقاف والتمديد', () => {
       fingerprint: 'ALLAM-AAAA-BBBB-CCCC-DDDD'
     })
     const payload = (heartbeat.body.license as unknown as { payload: { expiresAt: string } }).payload
-    expect(payload.expiresAt).toBe((extended.body as { expiresAt: string }).expiresAt)
+    expect(payload.expiresAt).toBe((extended.body as unknown as { expiresAt: string }).expiresAt)
   })
 
   it('جهاز مفكوك الربط بيترفض في النبضة', async () => {

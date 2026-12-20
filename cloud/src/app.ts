@@ -1,11 +1,4 @@
-import {
-  activate,
-  deactivate,
-  heartbeat,
-  type ApiResult,
-  type Env,
-  type RequestMeta
-} from './handlers'
+import { activate, deactivate, heartbeat, type Env, type RequestMeta } from './handlers'
 import {
   adminCreateLicense,
   adminDeactivateDevice,
