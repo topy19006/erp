@@ -18,6 +18,7 @@ const { existsSync, readdirSync, readFileSync, statSync } = require('fs')
 const path = require('path')
 const { getCurrentFuseWire } = require('@electron/fuses')
 const { REQUIRED_FUSES, FUSE_LABELS } = require('./fuse-config.cjs')
+const { fuseOn } = require('./fuse-state.cjs')
 
 const projectRoot = path.join(__dirname, '..')
 const LICENSE_CHUNK = '/out/main/chunks/license-core.js'
@@ -96,7 +97,7 @@ async function checkFuses(executable) {
   }
   const wire = await getCurrentFuseWire(executable)
   for (const [option, expected] of Object.entries(REQUIRED_FUSES)) {
-    const actual = wire[Number(option)]
+    const actual = fuseOn(wire[Number(option)])
     const label = FUSE_LABELS[Number(option)] || `fuse#${option}`
     if (actual !== expected) {
       fail(`قفل ${label}: متوقع ${expected} وطلع ${String(actual)}`)

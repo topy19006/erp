@@ -11,6 +11,7 @@
 const path = require('path')
 const { flipFuses, FuseVersion, getCurrentFuseWire } = require('@electron/fuses')
 const { REQUIRED_FUSES, FUSE_LABELS } = require('./fuse-config.cjs')
+const { fuseOn } = require('./fuse-state.cjs')
 
 function platformName(packager) {
   const platform = packager.platform
@@ -52,7 +53,7 @@ module.exports = async function afterPack(context) {
   const wire = await getCurrentFuseWire(target)
   const wrong = []
   for (const [option, expected] of Object.entries(fuses)) {
-    const actual = wire[Number(option)]
+    const actual = fuseOn(wire[Number(option)])
     const label = FUSE_LABELS[Number(option)] || `fuse#${option}`
     if (actual !== expected) wrong.push(`${label}: متوقع ${expected} وطلع ${String(actual)}`)
     else console.log(`[fuses] ${label} = ${String(actual)} ✔`)
