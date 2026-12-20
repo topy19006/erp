@@ -91,7 +91,7 @@ export function isMaterialReady(issuedValueInt: number, requiredValueInt: number
   return issuedValueInt * 100 >= requiredValueInt * readyPct
 }
 
-export type VarianceCategory = 'materials' | 'labor' | 'other'
+export type VarianceCategory = 'materials' | 'labor' | 'quality' | 'other'
 
 export interface VarianceLineInput {
   category: VarianceCategory

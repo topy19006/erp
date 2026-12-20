@@ -1083,6 +1083,23 @@ export const en = {
     newOrderHint: 'Pick the department the order belongs to. Each department has its own screen and a create action in its orders tab.',
     openDepartment: 'Open'
   },
+  units: {
+    title: 'Units and conversions',
+    subtitle: 'You buy in one unit and consume in another — the factor lives here, not in code',
+    groupTitle: 'Purchase unit: {{unit}}',
+    toUnit: 'Consumption in: {{unit}}',
+    factor: 'Factor (purchase units per consumption unit)',
+    save: 'Save',
+    add: 'Add conversion',
+    addTitle: 'Add a conversion',
+    materialUnit: 'Purchase unit',
+    recipeUnit: 'Consumption unit',
+    saved: 'Conversion saved',
+    deleted: 'Conversion deleted',
+    usedByLines: 'used in {{count}} recipe lines',
+    missingWarning: 'Conversions used by recipes but not defined — those lines are silently skipped:',
+    note: 'Factor = purchase units per one consumption unit. Example: kg to g = 0.001.'
+  },
   priceLevels: {
     title: 'Price levels',
     subtitle: 'A margin per level, each customer assigned to one',
@@ -1390,6 +1407,7 @@ export const en = {
       total: 'Total',
       materials: 'Materials',
       labor: 'Labour',
+      quality: 'Quality / rework cost',
       other: 'Other',
       issuesCount: 'Issue notes: {{count}}',
       ticketsCount: 'Time tickets: {{count}}',

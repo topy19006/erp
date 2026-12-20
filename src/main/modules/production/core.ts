@@ -17,6 +17,8 @@ import type {
   SewingMode
 } from '@shared/contracts'
 import { MONEY_SCALE, fromMoneyInt, toMoneyInt } from '@shared/money'
+import { code128Svg } from '@shared/code128'
+import { orderCardCode } from '@shared/orderBarcode'
 import { writeAuditLog } from '@main/services/audit'
 
 export interface CostingResult {
@@ -496,6 +498,20 @@ export async function printProductionJobCardPdf(
     <tr><td colspan="4"><strong>شرط فحص الجودة:</strong> ${terms.qualityClause}</td></tr>
   </table>`
 
+  // باركود كارت الأمر (حل 20): المشرف بيمسح الكارت على شاشة أرض الورشة
+  // بدل ما يدور على الأمر في القائمة ويكتب الكميات من الأول.
+  let barcodeBlock = ''
+  try {
+    const svg = code128Svg(orderCardCode(row.orderNumber), {
+      height: 52,
+      moduleWidth: 2,
+      caption: row.orderNumber
+    })
+    barcodeBlock = `<div class="barcode-box">${svg}<div class="barcode-hint">امسح الكود ده من شاشة أرض الورشة لتسجيل الإنتاج والمراحل</div></div>`
+  } catch {
+    barcodeBlock = `<div class="barcode-box"><div class="barcode-hint">رقم الأمر مش قابل للطباعة كباركود — سجّل الإنتاج باختيار الأمر من القائمة</div></div>`
+  }
+
   const html = `<!DOCTYPE html>
 <html lang="ar" dir="rtl">
 <head>
@@ -511,6 +527,8 @@ export async function printProductionJobCardPdf(
     th { background: #f1f5f9; width: 22%; }
     .sign-box { margin-top: 28px; display: grid; grid-template-columns: 1fr 1fr 1fr; gap: 16px; }
     .sign { border: 1px dashed #94a3b8; padding: 16px; height: 70px; border-radius: 6px; font-weight: 700; color: #475569; }
+    .barcode-box { border: 1px solid #cbd5e1; border-radius: 6px; padding: 10px; margin-top: 12px; text-align: center; }
+    .barcode-hint { font-size: 11px; color: #565e74; margin-top: 4px; }
   </style>
 </head>
 <body>
@@ -530,6 +548,7 @@ export async function printProductionJobCardPdf(
     <tr><th>تاريخ البدء</th><td>${row.startDate}</td><th>الحالة</th><td>${row.status}</td></tr>
     ${specRows}
   </table>
+  ${barcodeBlock}
   ${termsBlock}
   <div class="sign-box">
     <div class="sign">مسؤول القص / التجهيز</div>

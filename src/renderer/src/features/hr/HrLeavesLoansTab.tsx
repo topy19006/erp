@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { hrStatusLabel, leaveTypeLabel } from '@renderer/lib/status'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { Ban, Check, Plus, Trash2, X } from 'lucide-react'
@@ -189,7 +190,7 @@ export function HrLeavesLoansTab({
                 <td className="p-2">{l.installmentCount}</td>
                 <td className="p-2 font-bold">{fromMoneyInt(l.remainingInt).toFixed(2)} {t('common.currencyEgp')}</td>
                 <td className="p-2">{l.startMonth}</td>
-                <td className="p-2">{l.status}</td>
+                <td className="p-2">{hrStatusLabel(t, l.status)}</td>
                 <td className="p-2">
                   {l.status === 'active' && (
                     <Button size="sm" variant="ghost" onClick={() => cancelLoanMut.mutate(l.id)}>
@@ -243,9 +244,9 @@ export function HrLeavesLoansTab({
               {(leavesQ.data ?? []).map((r) => (
                 <tr key={r.id} className="border-b">
                   <td className="p-2">{r.employeeName}</td>
-                  <td className="p-2">{r.leaveType}</td>
+                  <td className="p-2">{leaveTypeLabel(t, r.leaveType)}</td>
                   <td className="p-2">{r.daysCount}</td>
-                  <td className="p-2">{r.status}</td>
+                  <td className="p-2">{hrStatusLabel(t, r.status)}</td>
                   <td className="p-2 flex gap-1">
                     {r.status === 'pending' && (
                       <>

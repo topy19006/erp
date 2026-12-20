@@ -941,6 +941,54 @@ export const silkStageLogs = sqliteTable('silk_stage_logs', {
   spoiledOwnQty: integer('spoiled_own_qty').notNull().default(0),
   spoiledCustomerQty: integer('spoiled_customer_qty').notNull().default(0),
   defectReason: text('defect_reason').notNull().default(''),
+  /** أجر القطعة المسجّل على السطر ده (حل 17) — من الإدخال، ومش بيتحسب لو صفر. */
+  pieceRateInt: integer('piece_rate_int').notNull().default(0),
+  createdAt: text('created_at').notNull()
+})
+
+export const silkDeliveryNotes = sqliteTable('silk_delivery_notes', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  deliveryNumber: text('delivery_number').notNull().unique(),
+  productionOrderId: integer('production_order_id')
+    .notNull()
+    .references(() => productionOrders.id),
+  deliveredDate: text('delivered_date').notNull(),
+  deliveredQty: integer('delivered_qty').notNull().default(0),
+  receiverName: text('receiver_name').notNull().default(''),
+  notes: text('notes').notNull().default(''),
+  createdAt: text('created_at').notNull()
+})
+
+export const silkMachineStops = sqliteTable('silk_machine_stops', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  productionOrderId: integer('production_order_id').references(() => productionOrders.id),
+  machineName: text('machine_name').notNull().default(''),
+  reason: text('reason').notNull().default('other'),
+  startedAt: text('started_at').notNull(),
+  endedAt: text('ended_at'),
+  minutes: integer('minutes').notNull().default(0),
+  note: text('note').notNull().default(''),
+  createdByUserId: integer('created_by_user_id').references(() => users.id),
+  createdAt: text('created_at').notNull()
+})
+
+/**
+ * شكاوى وإعادة تشغيل السلك سكرين (حل 27). كل صف تكلفة حقيقية على أمر:
+ * إما الورشة بتحملها (بتتضاف على التكلفة الفعلية) أو العميل (بتتحصّل معاه).
+ */
+export const silkQualityIssues = sqliteTable('silk_quality_issues', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  productionOrderId: integer('production_order_id')
+    .notNull()
+    .references(() => productionOrders.id),
+  kind: text('kind').notNull().default('rework'), // rework | complaint
+  issueDate: text('issue_date').notNull(),
+  reason: text('reason').notNull().default(''),
+  qty: integer('qty').notNull().default(0),
+  costInt: integer('cost_int').notNull().default(0),
+  chargedTo: text('charged_to').notNull().default('shop'), // shop | customer
+  note: text('note').notNull().default(''),
+  createdByUserId: integer('created_by_user_id').references(() => users.id),
   createdAt: text('created_at').notNull()
 })
 
@@ -2536,4 +2584,33 @@ export const techPackApprovals = sqliteTable('tech_pack_approvals', {
   approvedByName: text('approved_by_name').notNull().default(''),
   approvedAt: text('approved_at').notNull(),
   note: text('note').notNull().default('')
+})
+
+/** معاملات الوحدات (حل 17): كام وحدة شراء في وحدة استهلاك واحدة. */
+export const unitConversions = sqliteTable('unit_conversions', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  materialUnit: text('material_unit').notNull(),
+  recipeUnit: text('recipe_unit').notNull(),
+  factorX1000000: integer('factor_x1000000').notNull(),
+  note: text('note').notNull().default(''),
+  updatedAt: text('updated_at').notNull()
+})
+
+/** مسودات الفورمات (حل 2): كل مستخدم له مسودة لكل نموذج على نفس الجهاز. */
+export const formDrafts = sqliteTable('form_drafts', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  userId: integer('user_id')
+    .notNull()
+    .references(() => users.id),
+  scope: text('scope').notNull(),
+  payloadJson: text('payload_json').notNull(),
+  updatedAt: text('updated_at').notNull()
+})
+
+/** أسباب عيوب السلك سكرين (حل 16): قائمة بكود واسم بدل نص حر. */
+export const silkDefectReasons = sqliteTable('silk_defect_reasons', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  code: text('code').notNull().unique(),
+  nameAr: text('name_ar').notNull(),
+  isActive: integer('is_active').notNull().default(1)
 })

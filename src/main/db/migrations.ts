@@ -110,6 +110,52 @@ export const STARTUP_MIGRATIONS: StartupMigration[] = [
     }
   },
   {
+    // وحدات القياس والتحويل (حل 17): معامل التحويل من وحدة الوصفة لوحدة شراء
+    // الخامة بقى في قاعدة البيانات بدل ما يكون جدول ثابت في الكود.
+    // الميجريشن بيزرع نفس المعاملات اللي كانت في الكود بالحرف، فمفيش أي رقم
+    // تكلفة بيتغير عند الترقية — بس بقى قابل للتعديل والمراجعة.
+    id: '008_unit_conversions',
+    apply: (sqlite) => {
+      sqlite.exec(`
+        CREATE TABLE IF NOT EXISTS unit_conversions (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          material_unit TEXT NOT NULL,
+          recipe_unit TEXT NOT NULL,
+          factor_x1000000 INTEGER NOT NULL,
+          note TEXT NOT NULL DEFAULT '',
+          updated_at TEXT NOT NULL,
+          UNIQUE (material_unit, recipe_unit)
+        );
+      `)
+      const seed = sqlite.prepare(
+        `INSERT OR IGNORE INTO unit_conversions (material_unit, recipe_unit, factor_x1000000, note, updated_at)
+         VALUES (?, ?, ?, '', ?)`
+      )
+      const now = new Date().toISOString()
+      const rows: Array<[string, string, number]> = [
+        ['kg', 'g', 1000],
+        ['kg', 'kg', 1000000],
+        ['g', 'g', 1000000],
+        ['g', 'kg', 1000000000],
+        ['l', 'ml', 1000],
+        ['l', 'l', 1000000],
+        ['ml', 'ml', 1000000],
+        ['ml', 'l', 1000000000],
+        ['m', 'cm', 10000],
+        ['m', 'm', 1000000],
+        ['m2', 'cm2', 100],
+        ['m2', 'm2', 1000000],
+        ['piece', 'piece', 1000000],
+        ['sheet', 'sheet', 1000000],
+        ['sheet', 'piece', 1000000],
+        ['hour', 'hour', 1000000]
+      ]
+      for (const [materialUnit, recipeUnit, factor] of rows) {
+        seed.run(materialUnit, recipeUnit, factor, now)
+      }
+    }
+  },
+  {
     // مستويات التسعير (حل 8): كل مستوى له هامشه، والعميل بيتحط على مستوى.
     // جدول جديد + عمود جديد على parties بقيمة NULL (يعني «من غير مستوى» لحد
     // ما المستخدم يحدده) — مفيش صف قديم بيتغير.
@@ -293,6 +339,53 @@ export const STARTUP_MIGRATIONS: StartupMigration[] = [
     `
   },
   {
+    // 15 + 17 + 26: إذن تسليم السلك سكرين (تسليم جزئي)، أجر القطعة على سطر المرحلة، وسجل توقف الماكينة.
+    id: '027_silk_delivery_piece_rate_and_downtime',
+    apply: (sqlite) => {
+      const cols = sqlite.prepare(`PRAGMA table_info(silk_stage_logs)`).all() as Array<{ name: string }>
+      if (!cols.some((c) => c.name === 'piece_rate_int')) {
+        sqlite.exec(
+          `ALTER TABLE silk_stage_logs ADD COLUMN piece_rate_int INTEGER NOT NULL DEFAULT 0`
+        )
+      }
+      sqlite.exec(`
+        CREATE TABLE IF NOT EXISTS silk_delivery_notes (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          delivery_number TEXT NOT NULL UNIQUE,
+          production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+          delivered_date TEXT NOT NULL,
+          delivered_qty INTEGER NOT NULL DEFAULT 0,
+          receiver_name TEXT NOT NULL DEFAULT '',
+          notes TEXT NOT NULL DEFAULT '',
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_silk_delivery_order ON silk_delivery_notes(production_order_id);
+
+        CREATE TABLE IF NOT EXISTS silk_machine_stops (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          production_order_id INTEGER REFERENCES production_orders(id),
+          machine_name TEXT NOT NULL DEFAULT '',
+          reason TEXT NOT NULL DEFAULT 'other',
+          started_at TEXT NOT NULL,
+          ended_at TEXT,
+          minutes INTEGER NOT NULL DEFAULT 0,
+          note TEXT NOT NULL DEFAULT '',
+          created_by_user_id INTEGER REFERENCES users(id),
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_silk_stops_started ON silk_machine_stops(started_at);
+      `)
+    }
+  },
+  {
+    // حل 28: حد الهامش المنخفض اللي الشاشة بتلوّن عنده العميل/المنتج — من الإدخال مش من الكود.
+    id: '026_profitability_low_margin_setting',
+    sql: `
+      INSERT OR IGNORE INTO app_settings (key, value, unit, min, max, is_example)
+      VALUES ('profitability_low_margin_pct', '15', '%', '1', '100', 1);
+    `
+  },
+  {
     // إغلاق الأمر بالفعلي مقابل المقدّر (حل 24): أعمدة جديدة بقيم افتراضية آمنة.
     id: '024_production_order_close',
     apply: (sqlite) => {
@@ -313,10 +406,35 @@ export const STARTUP_MIGRATIONS: StartupMigration[] = [
     }
   },
   {
+    // شكاوى وإعادة تشغيل السلك سكرين (حل 27): جدول جديد بس، مفيش أي تعديل على
+    // بيانات موجودة. التكلفة بتتسجل من الشاشة وبتتضاف على التكلفة الفعلية للأمر.
+    id: '028_silk_quality_issues',
+    sql: `
+      CREATE TABLE IF NOT EXISTS silk_quality_issues (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+        kind TEXT NOT NULL DEFAULT 'rework',
+        issue_date TEXT NOT NULL,
+        reason TEXT NOT NULL DEFAULT '',
+        qty INTEGER NOT NULL DEFAULT 0,
+        cost_int INTEGER NOT NULL DEFAULT 0,
+        charged_to TEXT NOT NULL DEFAULT 'shop',
+        note TEXT NOT NULL DEFAULT '',
+        created_by_user_id INTEGER REFERENCES users(id),
+        created_at TEXT NOT NULL
+      );
+      CREATE INDEX IF NOT EXISTS idx_silk_quality_order ON silk_quality_issues(production_order_id);
+      CREATE INDEX IF NOT EXISTS idx_silk_quality_date ON silk_quality_issues(issue_date);
+
+      INSERT OR IGNORE INTO app_settings (key, value, unit, min, max, is_example)
+      VALUES ('silk_repeat_complaint_threshold', '2', 'شكوى', '1', '20', 1);
+    `
+  },
+  {
     // عروض أسعار السلك سكرين (حل 12) وربط أمر السلك بالفاتورة المحاسبية (حل 11).
     // جداول إضافية بس: مفيش عمود قديم بيتغيّر، والفاتورة بتستخدم invoices.production_order_id
     // اللي موجود بالفعل من ensureSchemaAndIndexes.
-    id: '026_silk_quotes_and_invoicing',
+    id: '029_silk_quotes_and_invoicing',
     sql: `
       CREATE TABLE IF NOT EXISTS silk_quotations (
         id INTEGER PRIMARY KEY AUTOINCREMENT,

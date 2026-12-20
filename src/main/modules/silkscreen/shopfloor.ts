@@ -5,6 +5,7 @@ import { MONEY_SCALE, toMoneyInt } from '@shared/money'
 import { gramsToKg, perHourToPerMinute } from '@shared/units'
 import { writeAuditLog } from '@main/services/audit'
 import { postSilkLaborAndOverheadToWip, postSilkWasteFromWip } from './postings'
+import { getSilkDefectBreakdown, resolveSilkDefectReason } from './defects'
 
 function getSettingNum(sqlite: Database.Database, key: string, fallback: number): number {
   const row = sqlite.prepare(`SELECT value FROM app_settings WHERE key = ?`).get(key) as
@@ -29,7 +30,12 @@ export interface RecordSilkStageLogInput {
   inkReturnedG: number
   spoiledOwnQty: number
   spoiledCustomerQty: number
+  /** سبب العيب من القائمة الثابتة (حل 16) — إلزامي لو فيه عيوب. */
+  defectReasonId?: number | null
+  /** نص حر قديم — بيتحول لاسم السبب من القائمة لو فيه سبب مختار. */
   defectReason: string
+  /** أجر القطعة على السطر ده (حل 17) — صفر يعني مش محسوب. */
+  pieceRateInt?: number
 }
 
 export function recordSilkStageLog(
@@ -62,6 +68,19 @@ export function recordSilkStageLog(
     throw new Error('وزن الحبر المرتجع لا يمكن أن يتجاوز الحبر المصروف')
   }
 
+  // العيب لازم يكون على سبب من القائمة الثابتة (حل 16): بيمنع تكرار النص الحر
+  // اللي مابيتجمعش في تقرير، وبيمنع تسجيل عيب على سبب موقوف.
+  let defectReasonId: number | null = null
+  let defectReasonName = ''
+  if (input.defectQty > 0) {
+    if (!input.defectReasonId) {
+      throw new Error('اختار سبب العيب من القائمة قبل تسجيل الكمية التالفة')
+    }
+    const reason = resolveSilkDefectReason(sqlite, input.defectReasonId)
+    defectReasonId = reason.id
+    defectReasonName = reason.nameAr
+  }
+
   const totalDayMinsBefore = (
     sqlite
       .prepare(
@@ -85,12 +104,11 @@ export function recordSilkStageLog(
     const now = new Date().toISOString()
     const info = sqlite
       .prepare(
-        `INSERT INTO silk_stage_logs
-         (production_order_id, work_date, shift_name, employee_id, good_qty, defect_qty,
+        `INSERT INTO silk_stage_logs (production_order_id, work_date, shift_name, employee_id, good_qty, defect_qty,
           setup_minutes, print_minutes, cure_minutes, finishing_minutes,
           order_color_id, ink_out_g, ink_returned_g, spoiled_own_qty, spoiled_customer_qty,
-          defect_reason, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+          defect_reason, defect_reason_id, piece_rate_int, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         order.id,
@@ -108,7 +126,9 @@ export function recordSilkStageLog(
         input.inkReturnedG,
         input.spoiledOwnQty,
         input.spoiledCustomerQty,
-        input.defectReason ?? '',
+        defectReasonName,
+        defectReasonId,
+        Math.max(0, Math.round(input.pieceRateInt ?? 0)),
         now
       )
     const id = Number(info.lastInsertRowid)
@@ -331,7 +351,9 @@ export function getSilkShopFloorSnapshot(sqlite: Database.Database, orderId: num
     totalMinutes: logAgg.totalMinutes,
     netInkG: logAgg.netInkG,
     colorConsumption,
-    batches
+    batches,
+    /** توزيع العيوب على الأسباب — عشان يعرف العيب اللي بيتكرر سببه إيه. */
+    defectsByReason: getSilkDefectBreakdown(sqlite, orderId)
   }
 }
 

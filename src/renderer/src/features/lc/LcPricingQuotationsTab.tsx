@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { quotationStatusLabel } from '@renderer/lib/status'
 import { useRememberedId } from '@renderer/lib/lastUsed'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
@@ -212,7 +213,7 @@ export function LcPricingQuotationsTab() {
                   <td className="p-2">{fromMoneyInt(q.totalInt).toFixed(2)} {t('common.currencyEgp')}</td>
                   <td className="p-2">{q.frozenCostInt === null ? '—' : `${fromMoneyInt(q.frozenCostInt)} ${t('common.currencyEgp')}`}</td>
                   <td className="p-2">
-                    <Badge tone={q.status === 'converted' ? 'success' : 'info'}>{q.status}</Badge>
+                    <Badge tone={q.status === 'converted' ? 'success' : 'info'}>{quotationStatusLabel(t, q.status)}</Badge>
                   </td>
                   <td className="p-2 flex gap-2">
                     <Button size="sm" variant="ghost" onClick={() => void window.api.exportLcQuotationPdf(q.id)}>

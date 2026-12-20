@@ -544,6 +544,44 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
   seedSetting.run('custody_reconciliation_tolerance_pct', '2', '%', '0', '20')
   seedSetting.run('operator_department', 'sewing', '', null, null)
 
+  // معاملات الوحدات (حل 17): نفس القيم اللي كانت في الكود، قابلة للتعديل من الشاشة.
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS unit_conversions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      material_unit TEXT NOT NULL,
+      recipe_unit TEXT NOT NULL,
+      factor_x1000000 INTEGER NOT NULL,
+      note TEXT NOT NULL DEFAULT '',
+      updated_at TEXT NOT NULL,
+      UNIQUE (material_unit, recipe_unit)
+    );
+  `)
+  const seedUnit = sqlite.prepare(
+    `INSERT OR IGNORE INTO unit_conversions (material_unit, recipe_unit, factor_x1000000, note, updated_at)
+     VALUES (?, ?, ?, '', ?)`
+  )
+  const unitNow = new Date().toISOString()
+  for (const [materialUnit, recipeUnit, factor] of [
+    ['kg', 'g', 1000],
+    ['kg', 'kg', 1000000],
+    ['g', 'g', 1000000],
+    ['g', 'kg', 1000000000],
+    ['l', 'ml', 1000],
+    ['l', 'l', 1000000],
+    ['ml', 'ml', 1000000],
+    ['ml', 'l', 1000000000],
+    ['m', 'cm', 10000],
+    ['m', 'm', 1000000],
+    ['m2', 'cm2', 100],
+    ['m2', 'm2', 1000000],
+    ['piece', 'piece', 1000000],
+    ['sheet', 'sheet', 1000000],
+    ['sheet', 'piece', 1000000],
+    ['hour', 'hour', 1000000]
+  ] as Array<[string, string, number]>) {
+    seedUnit.run(materialUnit, recipeUnit, factor, unitNow)
+  }
+
   // SEW-1 tables & settings
   sqlite.exec(`
     CREATE TABLE IF NOT EXISTS styles (
@@ -650,6 +688,22 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
       revoked_by_user_id INTEGER REFERENCES users(id)
     );
     CREATE INDEX IF NOT EXISTS idx_prod_approvals_order ON production_order_approvals(production_order_id);
+
+    CREATE TABLE IF NOT EXISTS silk_quality_issues (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+      kind TEXT NOT NULL DEFAULT 'rework',
+      issue_date TEXT NOT NULL,
+      reason TEXT NOT NULL DEFAULT '',
+      qty INTEGER NOT NULL DEFAULT 0,
+      cost_int INTEGER NOT NULL DEFAULT 0,
+      charged_to TEXT NOT NULL DEFAULT 'shop',
+      note TEXT NOT NULL DEFAULT '',
+      created_by_user_id INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_silk_quality_order ON silk_quality_issues(production_order_id);
+    CREATE INDEX IF NOT EXISTS idx_silk_quality_date ON silk_quality_issues(issue_date);
 
     CREATE TABLE IF NOT EXISTS production_material_issues (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1067,8 +1121,35 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
       spoiled_own_qty INTEGER NOT NULL DEFAULT 0,
       spoiled_customer_qty INTEGER NOT NULL DEFAULT 0,
       defect_reason TEXT NOT NULL DEFAULT '',
+      piece_rate_int INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
     );
+
+    CREATE TABLE IF NOT EXISTS silk_delivery_notes (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      delivery_number TEXT NOT NULL UNIQUE,
+      production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+      delivered_date TEXT NOT NULL,
+      delivered_qty INTEGER NOT NULL DEFAULT 0,
+      receiver_name TEXT NOT NULL DEFAULT '',
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_silk_delivery_order ON silk_delivery_notes(production_order_id);
+
+    CREATE TABLE IF NOT EXISTS silk_machine_stops (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      production_order_id INTEGER REFERENCES production_orders(id),
+      machine_name TEXT NOT NULL DEFAULT '',
+      reason TEXT NOT NULL DEFAULT 'other',
+      started_at TEXT NOT NULL,
+      ended_at TEXT,
+      minutes INTEGER NOT NULL DEFAULT 0,
+      note TEXT NOT NULL DEFAULT '',
+      created_by_user_id INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_silk_stops_started ON silk_machine_stops(started_at);
 
     CREATE TABLE IF NOT EXISTS silk_ink_batches (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -1172,6 +1253,64 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
   seedSetting.run('silk_default_curing_temp_c', '160', 'م°', '80', '250')
   seedSetting.run('silk_default_curing_time_sec', '90', 'ثانية', '10', '600')
   seedSetting.run('silk_default_squeegee_notes', 'ضغط متوسط - زاوية 75 درجة', 'نص', '0', '0')
+
+  // مسودات الفورم (حل 2): المسودة بتعيش بعد قفل الشاشة أو انقطاع الكهربا،
+  // وكل مستخدم عنده مسوداته لوحده على نفس الجهاز.
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS form_drafts (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id),
+      scope TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      updated_at TEXT NOT NULL,
+      UNIQUE(user_id, scope)
+    );
+    CREATE INDEX IF NOT EXISTS idx_form_drafts_updated_at ON form_drafts(updated_at);
+  `)
+  seedSetting.run('draft_retention_days', '14', 'يوم', '1', '365')
+
+  // أسباب عيوب السلك سكرين (حل 16): قائمة ثابتة بكود واسم زي جدول الخياطة،
+  // بدل نص حر كل عامل بيكتبه بطريقته.
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS silk_defect_reasons (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE,
+      name_ar TEXT NOT NULL,
+      is_active INTEGER NOT NULL DEFAULT 1
+    );
+  `)
+  const seedSilkDefect = sqlite.prepare(
+    `INSERT OR IGNORE INTO silk_defect_reasons (code, name_ar, is_active) VALUES (?, ?, 1)`
+  )
+  seedSilkDefect.run('SDF-01', 'ترحيل الحبر بين الألوان')
+  seedSilkDefect.run('SDF-02', 'انسداد في الشاشة / شبكة مسدودة')
+  seedSilkDefect.run('SDF-03', 'اختلاف درجة اللون عن المعتمد')
+  seedSilkDefect.run('SDF-04', 'عدم تطابق الطبقات (ريجستريشن)')
+  seedSilkDefect.run('SDF-05', 'طبعة ناقصة / حبر قليل')
+  seedSilkDefect.run('SDF-06', 'حبر زايد / تلطيخ')
+  seedSilkDefect.run('SDF-07', 'تصلب ناقص أو زيادة حرارة (كيورنج)')
+  seedSilkDefect.run('SDF-08', 'الحبر بيطلع في الغسيل / ثبات ضعيف')
+  seedSilkDefect.run('SDF-09', 'خدش أو ثقب في الشبلونة أثر على الطبعة')
+  seedSilkDefect.run('SDF-10', 'اتساخ القطعة (حبر أو زيت)')
+  seedSilkDefect.run('SDF-11', 'تمدّد أو انكماش القماش أثر على المقاس')
+  seedSilkDefect.run('SDF-12', 'عيب في القطعة نفسها (خامة)')
+
+  const stageCols = new Set(
+    (sqlite.prepare(`PRAGMA table_info(silk_stage_logs)`).all() as Array<{ name: string }>).map(
+      (c) => c.name
+    )
+  )
+  if (!stageCols.has('defect_reason_id')) {
+    sqlite.exec(
+      `ALTER TABLE silk_stage_logs ADD COLUMN defect_reason_id INTEGER REFERENCES silk_defect_reasons(id)`
+    )
+  }
+
+  // نسخة التصميم جوه مجلد البرنامج وبصمتها (حل 5): الأمر ما يفضلش بلا تصميم
+  // لو الفلاشة اتشالت أو الملف الأصلي اتحرك.
+  addSsCol('design_image_hash', `TEXT NOT NULL DEFAULT ''`)
+  addSsCol('design_image_bytes', `INTEGER NOT NULL DEFAULT 0`)
+  addSsCol('design_image_stored_at', `TEXT NOT NULL DEFAULT ''`)
 
   // DTF Part A tables & seeds
   sqlite.exec(`

@@ -285,6 +285,10 @@ describe('Silk Screen Part B — Orders, State Machine, Shop Floor, Custody, Cal
 
     // Stage log: 96 good, 4 defect, 500 minutes (> 480 shift -> warning), 200g net ink
     // Actual deposit = 200 / (100 * 400 * 0.50) = 200 / 20000 = 0.0100 g/cm2
+    // حل 16: تسجيل أي عيوب بقى بيلزم سبب من القائمة
+    const defectReason = ctx.sqlite
+      .prepare(`SELECT id FROM silk_defect_reasons ORDER BY id LIMIT 1`)
+      .get() as { id: number }
     const stageRes = recordSilkStageLog(ctx.sqlite, userId, {
       productionOrderId: order.id,
       workDate: '2026-12-02',
@@ -292,6 +296,7 @@ describe('Silk Screen Part B — Orders, State Machine, Shop Floor, Custody, Cal
       employeeId: 1,
       goodQty: 96,
       defectQty: 4,
+      defectReasonId: defectReason.id,
       setupMinutes: 20,
       printMinutes: 400,
       cureMinutes: 40,

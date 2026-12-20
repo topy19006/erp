@@ -59,6 +59,8 @@ function fieldBorder(error?: string): string {
 }
 
 interface IsoDateFieldProps {
+  /** date = YYYY-MM-DD، datetime = YYYY-MM-DD HH:mm */
+  mode?: 'date' | 'datetime'
   inputId: string
   value?: string | number | readonly string[]
   defaultValue?: string | number | readonly string[]
@@ -79,15 +81,17 @@ interface IsoDateFieldProps {
  * (شهر/يوم/سنة)، وده كان بيخلي الشاشة تعرض تاريخين بشكلين مختلفين.
  */
 const IsoDateField = forwardRef<HTMLInputElement, IsoDateFieldProps>(function IsoDateField(
-  { inputId, value, defaultValue, onChange, onBlur, min, max, disabled, required, className = '', error, name },
+  { mode = 'date', inputId, value, defaultValue, onChange, onBlur, min, max, disabled, required, className = '', error, name },
   ref
 ) {
   const nativeRef = useRef<HTMLInputElement>(null)
   const current = value ?? defaultValue ?? ''
-  const [text, setText] = useState<string>(String(current))
+  const [text, setText] = useState<string>(
+    mode === 'datetime' ? String(current).replace('T', ' ') : String(current)
+  )
 
   useEffect(() => {
-    setText(String(value ?? defaultValue ?? ''))
+    setText(display(String(value ?? defaultValue ?? '')))
   }, [value])
 
   const emit = (iso: string): void => {
@@ -99,6 +103,16 @@ const IsoDateField = forwardRef<HTMLInputElement, IsoDateFieldProps>(function Is
 
   const normalize = (raw: string): string | null => {
     const trimmed = raw.trim()
+    if (mode === 'datetime') {
+      const m = /^(\d{4}-\d{2}-\d{2})[T ](\d{2}):(\d{2})$/.exec(trimmed)
+      if (m) return `${m[1]}T${m[2]}:${m[3]}`
+      const digits = trimmed.replace(/[^0-9]/g, '')
+      if (digits.length !== 12) return null
+      const iso = `${digits.slice(0, 4)}-${digits.slice(4, 6)}-${digits.slice(6, 8)}T${digits.slice(8, 10)}:${digits.slice(10, 12)}`
+      if (Number(iso.slice(5, 7)) > 12 || Number(iso.slice(8, 10)) > 31) return null
+      if (Number(iso.slice(11, 13)) > 23 || Number(iso.slice(14, 16)) > 59) return null
+      return iso
+    }
     if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed
     const digits = trimmed.replace(/[^0-9]/g, '')
     if (digits.length !== 8) return null
@@ -109,6 +123,9 @@ const IsoDateField = forwardRef<HTMLInputElement, IsoDateFieldProps>(function Is
     return iso
   }
 
+  /** اللي بيتعرض في الحقل: للتاريخ والوقت بنحوّل T لمسافة. */
+  const display = (iso: string): string => (mode === 'datetime' ? iso.replace('T', ' ') : iso)
+
   const commit = (raw: string): void => {
     if (raw.trim() === '') {
       setText('')
@@ -117,10 +134,10 @@ const IsoDateField = forwardRef<HTMLInputElement, IsoDateFieldProps>(function Is
     }
     const iso = normalize(raw)
     if (iso) {
-      setText(iso)
+      setText(display(iso))
       emit(iso)
     } else {
-      setText(String(value ?? defaultValue ?? ''))
+      setText(display(String(value ?? defaultValue ?? '')))
     }
   }
 
@@ -148,12 +165,15 @@ const IsoDateField = forwardRef<HTMLInputElement, IsoDateFieldProps>(function Is
         required={required}
         disabled={disabled}
         value={text}
-        placeholder="YYYY-MM-DD"
+        placeholder={mode === 'datetime' ? 'YYYY-MM-DD HH:mm' : 'YYYY-MM-DD'}
         aria-invalid={error ? true : undefined}
         onChange={(e) => {
-          const raw = e.target.value.replace(/[^0-9-]/g, '')
+          const raw = e.target.value.replace(/[^0-9-:T ]/g, '')
           setText(raw)
-          if (/^\d{4}-\d{2}-\d{2}$/.test(raw)) emit(raw)
+          const normalized = normalize(raw)
+          if (normalized && raw.replace(/[^0-9]/g, '').length === (mode === 'datetime' ? 12 : 8)) {
+            emit(normalized)
+          }
         }}
         onBlur={(e) => {
           commit(e.target.value)
@@ -173,7 +193,7 @@ const IsoDateField = forwardRef<HTMLInputElement, IsoDateFieldProps>(function Is
       </button>
       <input
         ref={nativeRef}
-        type="date"
+        type={mode === 'datetime' ? 'datetime-local' : 'date'}
         tabIndex={-1}
         aria-hidden="true"
         value={String(current)}
@@ -201,9 +221,10 @@ export const Input = forwardRef<HTMLInputElement, InputProps>(function Input(
       error={error}
       helperText={helperText ?? hint}
     >
-      {type === 'date' ? (
+      {type === 'date' || type === 'datetime-local' ? (
         <IsoDateField
           ref={ref}
+          mode={type === 'datetime-local' ? 'datetime' : 'date'}
           inputId={inputId}
           value={props.value}
           defaultValue={props.defaultValue}

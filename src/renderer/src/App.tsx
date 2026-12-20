@@ -6,6 +6,7 @@ import { AppShell } from './components/AppShell'
 import { ToastContainer } from './components/ui/Toast'
 import { DashboardPage } from './features/dashboard/DashboardPage'
 import { ReportsPage } from './features/reports/ReportsPage'
+import { ProfitabilityPage } from './features/profitability/ProfitabilityPage'
 import { LicenseActivationPage } from './features/license/LicenseActivationPage'
 import { UpdatePage } from './features/updater/UpdatePage'
 import { LoginPage, ForceChangePasswordPage } from './features/auth/LoginPage'
@@ -20,6 +21,7 @@ import { WorkCentersPage } from './features/workCenters/WorkCentersPage'
 import { RecipeOperationsPage } from './features/costing/RecipeOperationsPage'
 import { PriceMatrixPage } from './features/costing/PriceMatrixPage'
 import { PriceLevelsPage } from './features/costing/PriceLevelsPage'
+import { UnitsPage } from './features/costing/UnitsPage'
 import { ProductionFloorPage } from './features/productionFloor/ProductionFloorPage'
 import { SilkScreenPage } from './features/silkscreen/SilkScreenPage'
 import { DtfPage } from './features/dtf/DtfPage'
@@ -109,12 +111,14 @@ export function App() {
           <Route path="/recipe-operations" element={<RecipeOperationsPage />} />
           <Route path="/price-matrix" element={<PriceMatrixPage />} />
           <Route path="/price-levels" element={<PriceLevelsPage />} />
+          <Route path="/units" element={<UnitsPage />} />
           <Route path="/workshop-floor" element={<ProductionFloorPage />} />
           <Route path="/inventory" element={<InventoryPage />} />
           <Route path="/accounting" element={<AccountingPage />} />
           <Route path="/expenses" element={<ExpensesPage />} />
           <Route path="/hr" element={<HrPage />} />
           <Route path="/reports" element={<ReportsPage />} />
+          <Route path="/profitability" element={<ProfitabilityPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route
             path="/users"

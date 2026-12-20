@@ -113,6 +113,9 @@ export interface CreateSilkOrderV2Input {
   startDate: string
   dueDate: string
   designImagePath: string
+  /** بصمة نسخة التصميم اللي جوّه البرنامج (حل 5). */
+  designImageHash?: string
+  designImageBytes?: number
   artworkFilePath?: string
   designVersion: string
   customerApproved: boolean
@@ -283,8 +286,9 @@ export function createSilkOrderV2(
           source_type, sewing_order_id, product_name, positions_text, press_type,
           fabric_type, priority, design_image_path, design_version,
           customer_approved, approval_locked, estimated_snapshot_json, has_actual_data,
-          curing_temp_c, curing_time_sec, squeegee_notes, customer_approved_at, artwork_file_path
-        ) VALUES (?, ?, ?, 1000, 0, 0, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0, ?, ?, ?, ?, ?)`
+          curing_temp_c, curing_time_sec, squeegee_notes, customer_approved_at, artwork_file_path,
+          design_image_hash, design_image_bytes, design_image_stored_at
+        ) VALUES (?, ?, ?, 1000, 0, 0, 0, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?)`
       )
       .run(
         orderId,
@@ -306,7 +310,10 @@ export function createSilkOrderV2(
         input.curingTimeSec ?? getSettingNum(sqlite, 'silk_default_curing_time_sec', 90),
         input.squeegeeNotes ?? '',
         input.customerApprovedAt ?? (input.customerApproved ? now.slice(0, 10) : ''),
-        input.artworkFilePath ?? ''
+        input.artworkFilePath ?? '',
+        input.designImageHash ?? '',
+        input.designImageBytes ?? 0,
+        input.designImageHash ? now : ''
       )
 
     const insMat = sqlite.prepare(
@@ -499,6 +506,8 @@ export function getSilkOrderDetailV2(
               sod.positions_text AS positionsText, sod.press_type AS pressType,
               sod.fabric_type AS fabricType, sod.priority,
               sod.design_image_path AS designImagePath, sod.design_version AS designVersion,
+              sod.design_image_hash AS designImageHash, sod.design_image_bytes AS designImageBytes,
+              sod.design_image_stored_at AS designImageStoredAt,
               sod.customer_approved AS customerApproved, sod.approval_locked AS approvalLocked,
               sod.estimated_snapshot_json AS estimatedSnapshotJson,
               sod.has_actual_data AS hasActualData, sod.cancel_reason AS cancelReason
@@ -531,6 +540,9 @@ export function getSilkOrderDetailV2(
         fabricType: string
         priority: 'normal' | 'urgent' | 'critical'
         designImagePath: string
+        designImageHash: string
+        designImageBytes: number
+        designImageStoredAt: string
         designVersion: string
         customerApproved: number
         approvalLocked: number
