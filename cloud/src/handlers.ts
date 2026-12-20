@@ -36,6 +36,9 @@ export interface ApiError {
   ok: false
   error: string
   message: string
+  /** تفاصيل اختيارية مع بعض الأخطاء (تاريخ الانتهاء/حالة التجربة). */
+  expiresAt?: string
+  status?: string
 }
 
 export type ApiResult = { ok: true; [key: string]: unknown } | ApiError
