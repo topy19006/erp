@@ -3617,6 +3617,69 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
   ensureColumn('sewing_cutting_logs', 'shift_name', `TEXT NOT NULL DEFAULT ''`)
   ensureColumn('dtf_sheet_logs', 'shift_name', `TEXT NOT NULL DEFAULT ''`)
   ensureColumn('lc_shopfloor_logs', 'shift_name', `TEXT NOT NULL DEFAULT ''`)
+  // أمر البيع (بيع مباشر) وجدولة الآلات: جداول مستقلة تمامًا عن أوامر التشغيل.
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS sales_orders (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      order_number TEXT NOT NULL UNIQUE,
+      customer_id INTEGER NOT NULL REFERENCES customers(id),
+      order_date TEXT NOT NULL,
+      delivery_date TEXT NOT NULL DEFAULT '',
+      status TEXT NOT NULL DEFAULT 'draft',
+      source_type TEXT NOT NULL DEFAULT 'manual',
+      source_quote_kind TEXT NOT NULL DEFAULT '',
+      source_quote_id INTEGER,
+      source_quote_number TEXT NOT NULL DEFAULT '',
+      subtotal_int INTEGER NOT NULL DEFAULT 0,
+      discount_kind TEXT NOT NULL DEFAULT 'none',
+      discount_value_int INTEGER NOT NULL DEFAULT 0,
+      discount_amount_int INTEGER NOT NULL DEFAULT 0,
+      vat_int INTEGER NOT NULL DEFAULT 0,
+      total_int INTEGER NOT NULL DEFAULT 0,
+      notes TEXT NOT NULL DEFAULT '',
+      cancel_reason TEXT NOT NULL DEFAULT '',
+      created_by_user_id INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_sales_orders_customer ON sales_orders(customer_id);
+    CREATE INDEX IF NOT EXISTS idx_sales_orders_status_date ON sales_orders(status, order_date);
+    -- عرض السعر بيتحول لأمر بيع واحد بس، حتى لو اتداس على الزرار مرتين.
+    CREATE UNIQUE INDEX IF NOT EXISTS idx_sales_orders_source_quote
+      ON sales_orders(source_quote_kind, source_quote_id)
+      WHERE source_quote_id IS NOT NULL;
+
+    CREATE TABLE IF NOT EXISTS sales_order_lines (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      sales_order_id INTEGER NOT NULL REFERENCES sales_orders(id),
+      line_no INTEGER NOT NULL,
+      item_id INTEGER REFERENCES items(id),
+      description TEXT NOT NULL,
+      unit TEXT NOT NULL DEFAULT '',
+      qty_x1000 INTEGER NOT NULL DEFAULT 0,
+      unit_price_int INTEGER NOT NULL DEFAULT 0,
+      discount_int INTEGER NOT NULL DEFAULT 0,
+      net_int INTEGER NOT NULL DEFAULT 0,
+      vat_rate_pct_int INTEGER NOT NULL DEFAULT 0,
+      vat_int INTEGER NOT NULL DEFAULT 0,
+      total_int INTEGER NOT NULL DEFAULT 0,
+      note TEXT NOT NULL DEFAULT ''
+    );
+    CREATE INDEX IF NOT EXISTS idx_sales_order_lines_order ON sales_order_lines(sales_order_id);
+
+    CREATE TABLE IF NOT EXISTS machine_schedule_entries (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+      department TEXT NOT NULL,
+      stage TEXT NOT NULL,
+      lane_key TEXT NOT NULL,
+      seq INTEGER NOT NULL DEFAULT 0,
+      updated_at TEXT NOT NULL,
+      updated_by_user_id INTEGER REFERENCES users(id)
+    );
+    CREATE UNIQUE INDEX IF NOT EXISTS machine_schedule_entries_order_stage_unique
+      ON machine_schedule_entries(production_order_id, stage);
+    CREATE INDEX IF NOT EXISTS idx_machine_schedule_lane ON machine_schedule_entries(lane_key, seq);
+  `)
 }
 
 /**

@@ -3867,3 +3867,72 @@ export const PriceHistoryFilterSchema = z.object({
 })
 
 export const QuotationIdOnlySchema = z.object({ quotationId: z.number().int().positive() })
+
+// ===== أمر البيع من عرض السعر + جدولة الآلات =====
+
+export const SalesQuoteKindSchema = z.enum(['silk', 'dtf', 'lc'])
+export const SalesOrderStatusSchema = z.enum(['draft', 'confirmed', 'delivered', 'cancelled'])
+
+/** عرض سعر ← أمر بيع بضغطة: نفس السطور والأسعار والخصم. */
+export const CreateSalesOrderFromQuoteSchema = z.object({
+  quoteKind: SalesQuoteKindSchema,
+  quotationId: z.number().int().positive(),
+  deliveryDate: z.string().max(10).optional(),
+  notes: z.string().max(2000).optional(),
+  discountKind: z.enum(['none', 'percent', 'amount']).optional(),
+  discountValueEgp: z.number().min(0).optional()
+})
+
+export const SalesOrderIdSchema = z.object({ salesOrderId: z.number().int().positive() })
+
+export const SetSalesOrderStatusSchema = z.object({
+  salesOrderId: z.number().int().positive(),
+  status: SalesOrderStatusSchema,
+  reason: z.string().max(500).optional()
+})
+
+export const ScheduleQuerySchema = z.object({
+  department: z.string().max(40).optional()
+})
+
+export const SaveSchedulePlanSchema = z.object({
+  entries: z
+    .array(
+      z.object({
+        productionOrderId: z.number().int().positive(),
+        stage: z.string().min(1).max(40),
+        laneKey: z.string().min(1).max(80),
+        seq: z.number().int().min(0).max(10000)
+      })
+    )
+    .min(1)
+    .max(500)
+})
+
+export const SaveScheduleConfigSchema = z.object({
+  workdayStartHour: z.number().min(0).max(23).optional(),
+  workdayMinutes: z.number().min(60).max(1440).optional(),
+  queueAlertMinutes: z.number().min(0).max(10080).optional(),
+  piecesPerHour: z.record(z.number().min(0).max(100000)).optional(),
+  setupMinutes: z.record(z.number().min(0).max(10000)).optional()
+})
+
+export interface IpcApi {
+  listSalesOrders: () => Promise<import('@main/modules/sales/orders').SalesOrderDto[]>
+  getSalesOrder: (salesOrderId: number) => Promise<import('@main/modules/sales/orders').SalesOrderDto>
+  createSalesOrderFromQuote: (
+    input: z.infer<typeof CreateSalesOrderFromQuoteSchema>
+  ) => Promise<import('@main/modules/sales/orders').SalesOrderDto>
+  setSalesOrderStatus: (
+    input: z.infer<typeof SetSalesOrderStatusSchema>
+  ) => Promise<import('@main/modules/sales/orders').SalesOrderDto>
+  getMachineSchedule: (
+    input?: z.infer<typeof ScheduleQuerySchema>
+  ) => Promise<import('@main/modules/scheduling/gantt').MachineScheduleDto>
+  saveSchedulePlan: (
+    input: z.infer<typeof SaveSchedulePlanSchema>
+  ) => Promise<{ saved: number }>
+  saveScheduleConfig: (
+    input: z.infer<typeof SaveScheduleConfigSchema>
+  ) => Promise<import('@shared/machineSchedule').ScheduleConfig>
+}

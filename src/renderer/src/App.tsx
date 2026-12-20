@@ -18,6 +18,8 @@ import { SettingsPage } from './features/settings/SettingsPage'
 import { CustomersPage } from './features/customers/CustomersPage'
 import { InventoryPage } from './features/inventory/InventoryPage'
 import { ProductionOrdersPage } from './features/production/ProductionOrdersPage'
+import { SalesOrdersPage } from './features/sales/SalesOrdersPage'
+import { MachineSchedulePage } from './features/scheduling/MachineSchedulePage'
 import { SewingPage } from './features/sewing/SewingPage'
 import { CostingPage } from './features/costing/CostingPage'
 import { WorkCentersPage } from './features/workCenters/WorkCentersPage'
@@ -164,6 +166,8 @@ export function App() {
           <Route path="/" element={<DashboardPage />} />
           <Route path="/customers" element={<CustomersPage />} />
           <Route path="/orders" element={<ProductionOrdersPage />} />
+          <Route path="/sales-orders" element={<SalesOrdersPage />} />
+          <Route path="/machine-schedule" element={<MachineSchedulePage />} />
           <Route path="/silk-screen" element={<SilkScreenPage />} />
           <Route path="/dtf" element={<DtfPage />} />
           <Route path="/lc" element={<LcPage />} />

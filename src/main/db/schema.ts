@@ -2921,3 +2921,99 @@ export const silkQuotationVersions = sqliteTable(
     )
   })
 )
+
+// ===== أمر البيع من عرض السعر (بيع منتج جاهز أو خدمة) =====
+
+/**
+ * أمر بيع: مستند بيع مباشر (منتج جاهز أو خدمة) مش أمر تصنيع.
+ * مالوش أي علاقة بـ production_orders، ومابيعملش أمر تشغيل ومابيحجزش ماكينة.
+ */
+export const salesOrders = sqliteTable(
+  'sales_orders',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    orderNumber: text('order_number').notNull().unique(),
+    customerId: integer('customer_id')
+      .notNull()
+      .references(() => customers.id),
+    orderDate: text('order_date').notNull(),
+    deliveryDate: text('delivery_date').notNull().default(''),
+    status: text('status').notNull().default('draft'), // draft | confirmed | delivered | cancelled
+    /** manual | quote — من عرض سعر ولا اتعمل بإيد المستخدم. */
+    sourceType: text('source_type').notNull().default('manual'),
+    /** silk | dtf | lc — نوع العرض اللي الأمر اتولد منه. */
+    sourceQuoteKind: text('source_quote_kind').notNull().default(''),
+    sourceQuoteId: integer('source_quote_id'),
+    sourceQuoteNumber: text('source_quote_number').notNull().default(''),
+    subtotalInt: integer('subtotal_int').notNull().default(0),
+    discountKind: text('discount_kind').notNull().default('none'), // none | percent | amount
+    discountValueInt: integer('discount_value_int').notNull().default(0),
+    discountAmountInt: integer('discount_amount_int').notNull().default(0),
+    vatInt: integer('vat_int').notNull().default(0),
+    totalInt: integer('total_int').notNull().default(0),
+    notes: text('notes').notNull().default(''),
+    cancelReason: text('cancel_reason').notNull().default(''),
+    createdByUserId: integer('created_by_user_id').references(() => users.id),
+    createdAt: text('created_at').notNull()
+  },
+  (table) => ({
+    customerIdx: index('idx_sales_orders_customer').on(table.customerId),
+    statusDateIdx: index('idx_sales_orders_status_date').on(table.status, table.orderDate)
+  })
+)
+
+export const salesOrderLines = sqliteTable(
+  'sales_order_lines',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    salesOrderId: integer('sales_order_id')
+      .notNull()
+      .references(() => salesOrders.id),
+    lineNo: integer('line_no').notNull(),
+    itemId: integer('item_id').references(() => items.id),
+    description: text('description').notNull(),
+    unit: text('unit').notNull().default(''),
+    qtyX1000: integer('qty_x1000').notNull().default(0),
+    unitPriceInt: integer('unit_price_int').notNull().default(0),
+    discountInt: integer('discount_int').notNull().default(0),
+    netInt: integer('net_int').notNull().default(0),
+    vatRatePctInt: integer('vat_rate_pct_int').notNull().default(0),
+    vatInt: integer('vat_int').notNull().default(0),
+    totalInt: integer('total_int').notNull().default(0),
+    note: text('note').notNull().default('')
+  },
+  (table) => ({
+    orderIdx: index('idx_sales_order_lines_order').on(table.salesOrderId)
+  })
+)
+
+// ===== جدولة الآلات (خط زمني للتخطيط بس — مش وعد ميعاد) =====
+
+/**
+ * ترتيب يدوي بيحفظه المستخدم من شاشة الجدولة: أي أمر على أي ماكينة وبأي ترتيب.
+ * الجدولة كلها بتتحسب من الأوامر + الترتيب ده؛ مفيش أي تعديل على تواريخ التسليم.
+ */
+export const machineScheduleEntries = sqliteTable(
+  'machine_schedule_entries',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    productionOrderId: integer('production_order_id')
+      .notNull()
+      .references(() => productionOrders.id),
+    department: text('department').notNull(),
+    stage: text('stage').notNull(),
+    /** مفتاح الماكينة/القسم (work_center:<id> أو dept:<department>). */
+    laneKey: text('lane_key').notNull(),
+    /** ترتيب المرحلة على الماكينة — الأصغر يبدأ الأول. */
+    seq: integer('seq').notNull().default(0),
+    updatedAt: text('updated_at').notNull(),
+    updatedByUserId: integer('updated_by_user_id').references(() => users.id)
+  },
+  (table) => ({
+    orderStage: uniqueIndex('machine_schedule_entries_order_stage_unique').on(
+      table.productionOrderId,
+      table.stage
+    ),
+    laneIdx: index('idx_machine_schedule_lane').on(table.laneKey, table.seq)
+  })
+)

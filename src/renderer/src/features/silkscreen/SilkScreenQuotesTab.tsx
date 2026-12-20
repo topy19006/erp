@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { ArrowRightLeft, Check, Send, X } from 'lucide-react'
+import { ArrowRightLeft, Check, Send, ShoppingCart, X } from 'lucide-react'
 import { fromMoneyInt } from '@shared/money'
 import { Button } from '@renderer/components/ui/Button'
 import { Input } from '@renderer/components/ui/FormControls'
@@ -25,6 +25,13 @@ export function SilkScreenQuotesTab() {
 
   const quotesQ = useQuery({ queryKey: ['silk-quotations'], queryFn: () => window.api.listSilkQuotations() })
   const quotes = quotesQ.data ?? []
+  // أمر البيع مسار تاني غير أمر التشغيل: العرض بيتحول لواحد منهم بس.
+  const salesQ = useQuery({ queryKey: ['sales-orders'], queryFn: () => window.api.listSalesOrders() })
+  const salesByQuote = new Map(
+    (salesQ.data ?? [])
+      .filter((order) => order.sourceQuoteKind === 'silk' && order.sourceQuoteId !== null)
+      .map((order) => [order.sourceQuoteId as number, order])
+  )
 
   const statusMut = useMutation({
     mutationFn: (input: { quotationId: number; status: 'sent' | 'accepted' | 'rejected'; reason?: string }) =>
@@ -34,6 +41,16 @@ export function SilkScreenQuotesTab() {
       void qc.invalidateQueries({ queryKey: ['silk-quotations'] })
       setRejectId(null)
       setRejectReason('')
+    },
+    onError: (err) => pushToast('error', err instanceof Error ? err.message : String(err))
+  })
+
+  const salesMut = useMutation({
+    mutationFn: (quotationId: number) =>
+      window.api.createSalesOrderFromQuote({ quoteKind: 'silk', quotationId }),
+    onSuccess: (order) => {
+      pushToast('success', t('salesOrders.createdFromQuote', { number: order.orderNumber }))
+      void qc.invalidateQueries({ queryKey: ['sales-orders'] })
     },
     onError: (err) => pushToast('error', err instanceof Error ? err.message : String(err))
   })
@@ -104,10 +121,25 @@ export function SilkScreenQuotesTab() {
                             size="sm"
                             variant="secondary"
                             onClick={() => convertMut.mutate(q.id)}
-                            disabled={convertMut.isPending || !q.convertible}
-                            title={q.convertible ? '' : t('silkscreen.quotePayloadMissing')}
+                            disabled={convertMut.isPending || !q.convertible || salesByQuote.has(q.id)}
+                            title={
+                              salesByQuote.has(q.id)
+                                ? t('salesOrders.noProductionOrder')
+                                : q.convertible
+                                  ? t('salesOrders.badgeProduction')
+                                  : t('silkscreen.quotePayloadMissing')
+                            }
                           >
-                            <ArrowRightLeft className="w-3.5 h-3.5 ml-1" />{t('silkscreen.convertToOrder')}
+                            <ArrowRightLeft className="w-3.5 h-3.5 ml-1" />{t('salesOrders.convertToProduction')}
+                          </Button>
+                          <Button
+                            size="sm"
+                            variant="secondary"
+                            onClick={() => salesMut.mutate(q.id)}
+                            disabled={salesMut.isPending || Boolean(q.convertedOrderId) || salesByQuote.has(q.id)}
+                            title={t('salesOrders.badgeSales')}
+                          >
+                            <ShoppingCart className="w-3.5 h-3.5 ml-1" />{t('salesOrders.createFromQuote')}
                           </Button>
                           {q.status !== 'accepted' && (
                             <Button
@@ -132,7 +164,14 @@ export function SilkScreenQuotesTab() {
                         </>
                       )}
                       {q.convertedOrderId && (
-                        <span className="text-text-muted">{q.convertedOrderNumber}</span>
+                        <span className="text-text-muted">
+                          {t('salesOrders.badgeProduction')}: {q.convertedOrderNumber}
+                        </span>
+                      )}
+                      {salesByQuote.has(q.id) && (
+                        <span className="text-text-muted">
+                          {t('salesOrders.badgeSales')}: {salesByQuote.get(q.id)?.orderNumber}
+                        </span>
                       )}
                     </div>
                   </td>
