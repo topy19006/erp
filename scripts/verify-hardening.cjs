@@ -70,14 +70,15 @@ function resolveTargets(input) {
   throw new Error(`مفيش app.asar في ${absolute} — المسار مش نسخة متغلّفة؟`)
 }
 
-/** قراءة هيدر asar من غير أي مكتبة: [حجم][حجم الهيدر][طول النص][JSON][الملفات]. */
+/**
+ * قراءة هيدر asar. بنستخدم مكتبة @electron/asar نفسها اللي electron-builder
+ * بيكتب بيها الملف — القراءة اليدوية للهيدر كانت بتفشل على ملفات فيها
+ * integrity resources وترمي «Unexpected token».
+ */
 function readAsarHeader(asarPath) {
-  const buffer = readFileSync(asarPath)
-  const headerSize = buffer.readUInt32LE(4)
-  const headerBuffer = buffer.subarray(8, 8 + headerSize)
-  const stringLength = headerBuffer.readUInt32LE(0)
-  const header = JSON.parse(headerBuffer.subarray(4, 4 + stringLength).toString('utf8'))
-  return { buffer, header, dataStart: 8 + headerSize }
+  const { getRawHeader, extractFile } = require('@electron/asar')
+  const { header, headerSize } = getRawHeader(asarPath)
+  return { buffer: null, header, dataStart: 8 + headerSize }
 }
 
 function findNode(root, segments) {
@@ -144,10 +145,8 @@ function checkAsar(resourcesDir) {
     return
   }
 
-  const content = buffer.subarray(
-    dataStart + Number(chunkEntry.offset ?? 0),
-    dataStart + Number(chunkEntry.offset ?? 0) + Number(chunkEntry.size ?? 0)
-  )
+  // بنقرأ محتوى الملف من الأرشيف نفسه بدل حساب الإزاحات يدويًا
+  const content = extractFile(asarPath, LICENSE_CHUNK)
   const sha256 = createHash('sha256').update(content).digest('hex')
 
   if (existsSync(MANIFEST)) {
