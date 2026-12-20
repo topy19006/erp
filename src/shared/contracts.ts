@@ -486,16 +486,37 @@ export const CreateDtfOrderSchema = z.object({
   costing: DtfCostingInputSchema
 })
 
-export const CreateInvoiceSchema = z.object({
-  /** يُترك فارغًا ليولّد النظام رقمًا متسلسلًا INV-YYYY-NNNN. */
-  invoiceNumber: z.string().trim().max(50).optional(),
-  customerId: z.number().int().positive(),
-  productionOrderId: z.number().int().positive().optional(),
-  /** قيمة البيع قبل ضريبة القيمة المضافة. */
-  totalAmount: z.number().positive(),
-  vatRate: z.number().min(0).max(100).default(0),
-  dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/)
+export const InvoiceLineInputSchema = z.object({
+  description: z.string().trim().min(1).max(200),
+  itemId: z.number().int().positive().optional(),
+  /** كود الصنف وقت الإصدار (EGS/GS1 لاحقًا) — يُحفظ كما هو. */
+  itemCode: z.string().trim().max(60).default(''),
+  unit: z.string().trim().max(20).default(''),
+  quantity: z.number().positive(),
+  unitPrice: z.number().min(0),
+  /** خصم بمبلغ ثابت على السطر كله (مش نسبة). */
+  discount: z.number().min(0).default(0),
+  /** نسبة الضريبة للسطر؛ لو مش محددة بياخد نسبة الفاتورة. */
+  vatRate: z.number().min(0).max(100).optional()
 })
+
+export const CreateInvoiceSchema = z
+  .object({
+    /** يُترك فارغًا ليولّد النظام رقمًا متسلسلًا INV-YYYY-NNNN. */
+    invoiceNumber: z.string().trim().max(50).optional(),
+    customerId: z.number().int().positive(),
+    productionOrderId: z.number().int().positive().optional(),
+    /** قيمة البيع قبل ضريبة القيمة المضافة. تُحسب من السطور لو موجودة. */
+    totalAmount: z.number().positive().optional(),
+    vatRate: z.number().min(0).max(100).default(0),
+    dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+    /** سطور الفاتورة: لو موجودة بتتحسب الإجماليات منها وتتخزن كنسخة ثابتة. */
+    lines: z.array(InvoiceLineInputSchema).min(1).max(200).optional()
+  })
+  .refine((value) => (value.lines && value.lines.length > 0) || typeof value.totalAmount === 'number', {
+    message: 'الفاتورة محتاجة سطور أو إجمالي',
+    path: ['totalAmount']
+  })
 
 export const RecordInvoicePaymentSchema = z.object({
   invoiceId: z.number().int().positive(),
@@ -704,6 +725,25 @@ export interface AccountDto {
   balanceInt: number
 }
 
+export interface InvoiceLineDto {
+  id: number
+  invoiceId: number
+  lineNo: number
+  itemId: number | null
+  description: string
+  itemCode: string
+  unit: string
+  qtyX1000: number
+  unitPriceInt: number
+  discountInt: number
+  netInt: number
+  vatRatePctInt: number
+  vatInt: number
+  totalInt: number
+  /** manual | derived | legacy_backfill | department */
+  source: string
+}
+
 export interface InvoiceDto {
   id: number
   invoiceNumber: string
@@ -719,6 +759,7 @@ export interface InvoiceDto {
   remainingInt: number
   issuedAt: string
   dueDate: string
+  lines: InvoiceLineDto[]
 }
 
 export interface CreditNoteDto {
@@ -987,6 +1028,62 @@ export interface AppSettingDto {
   min: string | null
   max: string | null
   isExample: boolean
+}
+
+/** بيئات منظومة الفاتورة الإلكترونية المصرية (ETA). */
+export const EtaEnvironmentSchema = z.enum(['preprod', 'production'])
+
+export const EtaAddressSchema = z.object({
+  governate: z.string().trim().max(80).default(''),
+  regionCity: z.string().trim().max(80).default(''),
+  street: z.string().trim().max(200).default(''),
+  buildingNumber: z.string().trim().max(40).default(''),
+  postalCode: z.string().trim().max(20).default(''),
+  floor: z.string().trim().max(20).default(''),
+  room: z.string().trim().max(20).default(''),
+  landmark: z.string().trim().max(120).default(''),
+  additionalInformation: z.string().trim().max(200).default('')
+})
+
+/**
+ * إعدادات الربط. `clientSecret` هنا **مدخل فقط** (يُشفّر قبل التخزين)،
+ * واللي بيرجع للواجهة هو `EtaConfigDto` من غير أي سر.
+ */
+export const EtaConfigInputSchema = z.object({
+  environment: EtaEnvironmentSchema.default('preprod'),
+  clientId: z.string().trim().max(200).default(''),
+  clientSecret: z.string().max(500).optional(),
+  rin: z.string().trim().max(20).default(''),
+  activityCode: z.string().trim().max(10).default(''),
+  branchId: z.string().trim().max(10).default('0'),
+  companyName: z.string().trim().max(200).default(''),
+  address: EtaAddressSchema.optional()
+})
+
+export interface EtaConfigDto {
+  environment: 'preprod' | 'production'
+  clientId: string
+  /** موجود ولا لأ — السر نفسه مايترجعش أبدًا للواجهة. */
+  hasClientSecret: boolean
+  rin: string
+  activityCode: string
+  branchId: string
+  companyName: string
+  address: z.infer<typeof EtaAddressSchema>
+  /** الإعدادات كافية للمحاولة؟ */
+  configured: boolean
+}
+
+export interface EtaConnectionTestDto {
+  ok: boolean
+  environment: 'preprod' | 'production'
+  identityUrl: string
+  apiUrl: string
+  tokenExpiresIn: number | null
+  documentTypes: number | null
+  invoiceVersion: string | null
+  /** رسالة عربية للواجهة، سواء نجح الاتصال أو فشل. */
+  message: string
 }
 
 export interface BackupLogDto {
@@ -3082,6 +3179,9 @@ export interface IpcApi {
   listAccounts: () => Promise<AccountDto[]>
   listInvoices: () => Promise<InvoiceDto[]>
   createAndIssueInvoice: (input: z.infer<typeof CreateInvoiceSchema>) => Promise<InvoiceDto>
+  getEtaConfig: () => Promise<EtaConfigDto>
+  saveEtaConfig: (input: z.infer<typeof EtaConfigInputSchema>) => Promise<EtaConfigDto>
+  testEtaConnection: () => Promise<EtaConnectionTestDto>
   recordInvoicePayment: (input: z.infer<typeof RecordInvoicePaymentSchema>) => Promise<InvoiceDto>
   reverseInvoice: (invoiceId: number) => Promise<InvoiceDto>
   listCreditNotes: () => Promise<CreditNoteDto[]>

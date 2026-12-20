@@ -31,3 +31,7 @@ cloud/.dev.vars
 cloud/node_modules/
 cloud/.wrangler/
 release-license-maker/
+
+# متغيّرات بيئة محلية (بيانات اعتماد ETA وغيرها) — ممنوع تدخل الريبو
+.env
+.env.*

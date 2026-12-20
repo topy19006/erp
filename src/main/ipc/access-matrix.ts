@@ -92,6 +92,10 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'settings:mark-reviewed': { kind: 'roles', roles: ['admin'] },
   'settings:pick-backup-folder': { kind: 'roles', roles: ['admin'] },
   'settings:pick-secondary-backup-folder': { kind: 'roles', roles: ['admin'] },
+  // ربط منظومة الفاتورة الإلكترونية (ETA): بيانات اعتماد نظام، للإدارة بس
+  'eta:get-config': { kind: 'roles', roles: ['admin'] },
+  'eta:save-config': { kind: 'roles', roles: ['admin'] },
+  'eta:test-connection': { kind: 'roles', roles: ['admin'] },
   // حدود الموافقة على الخصم (حل 30): القراءة للإدارة، والتحديد للمالك بس
   'settings:approval-limits': { kind: 'roles', roles: ['admin', 'manager'] },
   'settings:set-approval-limit': { kind: 'roles', roles: ['admin'] },

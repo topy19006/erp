@@ -8,11 +8,12 @@ import type {
   AccountLedgerDto,
   AccountingSummaryDto,
   InvoiceDto,
+  InvoiceLineDto,
   JournalEntryDto,
   JournalLineDto,
   TrialBalanceRowDto
 } from '@shared/contracts'
-import { formatMoney, toMoneyInt } from '@shared/money'
+import { formatMoney, formatQty, fromMoneyInt, toMoneyInt, toQtyInt } from '@shared/money'
 import { writeAuditLog } from '@main/services/audit'
 import { nextDocumentNumber } from './documents'
 import { MISSING_COMPANY_NAME } from '@main/services/printShell'
@@ -263,8 +264,21 @@ export function listAccounts(sqlite: Database.Database): AccountDto[] {
     .all() as AccountDto[]
 }
 
-export function listInvoices(sqlite: Database.Database): InvoiceDto[] {
+export function listInvoiceLines(sqlite: Database.Database, invoiceId: number): InvoiceLineDto[] {
   return sqlite
+    .prepare(
+      `SELECT id, invoice_id AS invoiceId, line_no AS lineNo, item_id AS itemId,
+              description, item_code AS itemCode, unit,
+              qty_x1000 AS qtyX1000, unit_price_int AS unitPriceInt, discount_int AS discountInt,
+              net_int AS netInt, vat_rate_pct_int AS vatRatePctInt, vat_int AS vatInt,
+              total_int AS totalInt, source
+       FROM invoice_lines WHERE invoice_id = ? ORDER BY line_no ASC`
+    )
+    .all(invoiceId) as InvoiceLineDto[]
+}
+
+export function listInvoices(sqlite: Database.Database): InvoiceDto[] {
+  const rows = sqlite
     .prepare(
       `SELECT inv.id, inv.invoice_number AS invoiceNumber, inv.customer_id AS customerId,
               c.name AS customerName,
@@ -280,7 +294,27 @@ export function listInvoices(sqlite: Database.Database): InvoiceDto[] {
        LEFT JOIN invoice_tax_details tax ON tax.invoice_id = inv.id
        ORDER BY inv.id DESC`
     )
-    .all() as InvoiceDto[]
+    .all() as Array<Omit<InvoiceDto, 'lines'>>
+
+  const lineRows = sqlite
+    .prepare(
+      `SELECT id, invoice_id AS invoiceId, line_no AS lineNo, item_id AS itemId,
+              description, item_code AS itemCode, unit,
+              qty_x1000 AS qtyX1000, unit_price_int AS unitPriceInt, discount_int AS discountInt,
+              net_int AS netInt, vat_rate_pct_int AS vatRatePctInt, vat_int AS vatInt,
+              total_int AS totalInt, source
+       FROM invoice_lines ORDER BY invoice_id ASC, line_no ASC`
+    )
+    .all() as InvoiceLineDto[]
+
+  const byInvoice = new Map<number, InvoiceLineDto[]>()
+  for (const line of lineRows) {
+    const bucket = byInvoice.get(line.invoiceId)
+    if (bucket) bucket.push(line)
+    else byInvoice.set(line.invoiceId, [line])
+  }
+
+  return rows.map((row) => ({ ...row, lines: byInvoice.get(row.id) ?? [] }))
 }
 
 export function listJournalEntries(sqlite: Database.Database): JournalEntryDto[] {
@@ -420,6 +454,113 @@ export function getAccountingSummary(sqlite: Database.Database): AccountingSumma
   }
 }
 
+export interface InvoiceLineInput {
+  description: string
+  itemId?: number
+  itemCode?: string
+  unit?: string
+  quantity: number
+  unitPrice: number
+  discount?: number
+  vatRate?: number
+}
+
+interface PreparedInvoiceLine {
+  lineNo: number
+  itemId: number | null
+  description: string
+  itemCode: string
+  unit: string
+  qtyX1000: number
+  unitPriceInt: number
+  discountInt: number
+  netInt: number
+  vatRatePctInt: number
+  vatInt: number
+  totalInt: number
+  source: string
+}
+
+/**
+ * يجهّز سطور الفاتورة كأرقام مقاسة. لو المستدعي مبعتش سطور،
+ * بيتعمل سطر واحد مشتق من الإجمالي (توافق مع الشاشات القديمة)،
+ * عشان كل فاتورة يبقى ليها سطور في قاعدة البيانات.
+ */
+function prepareInvoiceLines(
+  input: {
+    totalAmount?: number
+    vatRate?: number
+    lines?: InvoiceLineInput[]
+  }
+): { lines: PreparedInvoiceLine[]; subtotalAmountInt: number; vatAmountInt: number; totalAmountInt: number; vatRatePctInt: number } {
+  const fallbackRate = input.vatRate ?? 0
+  const rawLines: Array<InvoiceLineInput & { source?: string }> =
+    input.lines && input.lines.length > 0
+      ? input.lines.map((line) => ({ ...line, source: 'manual' }))
+      : [
+          {
+            description: 'قيمة المبيعات',
+            quantity: 1,
+            unitPrice: input.totalAmount ?? 0,
+            vatRate: fallbackRate,
+            source: 'derived'
+          }
+        ]
+
+  let subtotalAmountInt = 0
+  let vatAmountInt = 0
+  const rates = new Set<number>()
+  const lines = rawLines.map((line, index) => {
+    const qty = new Decimal(line.quantity)
+    if (!qty.isFinite() || qty.lte(0)) throw new Error(`كمية السطر ${index + 1} يجب أن تكون أكبر من صفر`)
+    const unitPriceInt = toMoneyInt(line.unitPrice)
+    const salesTotalInt = toMoneyInt(qty.times(fromMoneyInt(unitPriceInt)))
+    const discountInt = toMoneyInt(line.discount ?? 0)
+    if (discountInt > salesTotalInt) throw new Error(`خصم السطر ${index + 1} أكبر من قيمته`)
+    const netInt = salesTotalInt - discountInt
+    const rate = line.vatRate ?? fallbackRate
+    const vatRatePctInt = toMoneyInt(rate)
+    const vatInt = toMoneyInt(fromMoneyInt(netInt).times(rate).div(100))
+    const totalInt = netInt + vatInt
+    rates.add(vatRatePctInt)
+    subtotalAmountInt += netInt
+    vatAmountInt += vatInt
+    return {
+      lineNo: index + 1,
+      itemId: line.itemId ?? null,
+      description: line.description.trim(),
+      itemCode: (line.itemCode ?? '').trim(),
+      unit: (line.unit ?? '').trim(),
+      qtyX1000: toQtyInt(qty),
+      unitPriceInt,
+      discountInt,
+      netInt,
+      vatRatePctInt,
+      vatInt,
+      totalInt,
+      source: line.source ?? 'manual'
+    }
+  })
+
+  if (input.lines && input.lines.length > 0 && typeof input.totalAmount === 'number') {
+    const declared = toMoneyInt(input.totalAmount)
+    if (Math.abs(declared - subtotalAmountInt) > 1) {
+      throw new Error('إجمالي الفاتورة مش مطابق لمجموع السطور')
+    }
+  }
+
+  const totalAmountInt = subtotalAmountInt + vatAmountInt
+  // نسبة الضريبة على مستوى الفاتورة: النسبة الموحّدة لو كل السطور بنفس النسبة،
+  // وإلا نسبة فعّالة محسوبة (للعرض فقط؛ الحقيقة محفوظة في كل سطر).
+  const vatRatePctInt =
+    rates.size === 1
+      ? Number([...rates][0] ?? 0)
+      : subtotalAmountInt > 0
+        ? toMoneyInt(fromMoneyInt(vatAmountInt).div(fromMoneyInt(subtotalAmountInt)).times(100))
+        : 0
+  return { lines, subtotalAmountInt, vatAmountInt, totalAmountInt, vatRatePctInt }
+}
+
 export function createAndIssueInvoice(
   sqlite: Database.Database,
   actorUserId: number,
@@ -428,17 +569,18 @@ export function createAndIssueInvoice(
     invoiceNumber?: string
     customerId: number
     productionOrderId?: number
-    totalAmount: number
+    /** قيمة البيع قبل الضريبة — تُحسب من السطور لو موجودة. */
+    totalAmount?: number
     vatRate?: number
     dueDate: string
+    /** سطور الفاتورة: بتتخزن كنسخة ثابتة وقت الإصدار. */
+    lines?: InvoiceLineInput[]
   }
 ): InvoiceDto {
-  const subtotalAmountInt = toMoneyInt(input.totalAmount)
-  const vatRate = input.vatRate ?? 0
-  const vatAmountInt = toMoneyInt(new Decimal(input.totalAmount).times(vatRate).div(100))
-  const totalAmountInt = subtotalAmountInt + vatAmountInt
-  const vatRatePctInt = toMoneyInt(vatRate)
+  const prepared = prepareInvoiceLines(input)
+  const { subtotalAmountInt, vatAmountInt, totalAmountInt, vatRatePctInt } = prepared
   const issuedAt = new Date().toISOString().slice(0, 10)
+  const nowIso = new Date().toISOString()
   const requestedNumber = (input.invoiceNumber ?? '').trim()
   const invoiceId = sqlite.transaction(() => {
     const customer = sqlite
@@ -469,26 +611,58 @@ export function createAndIssueInvoice(
          VALUES (?, ?, ?, ?)`
       )
       .run(id, subtotalAmountInt, vatAmountInt, vatRatePctInt)
+    const insertLine = sqlite.prepare(
+      `INSERT INTO invoice_lines (
+         invoice_id, line_no, item_id, description, item_code, unit,
+         qty_x1000, unit_price_int, discount_int, net_int,
+         vat_rate_pct_int, vat_int, total_int, source, created_at
+       ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    for (const line of prepared.lines) {
+      insertLine.run(
+        id,
+        line.lineNo,
+        line.itemId,
+        line.description,
+        line.itemCode,
+        line.unit,
+        line.qtyX1000,
+        line.unitPriceInt,
+        line.discountInt,
+        line.netInt,
+        line.vatRatePctInt,
+        line.vatInt,
+        line.totalInt,
+        line.source,
+        nowIso
+      )
+    }
     captureInvoiceCostSnapshot(sqlite, id, input.productionOrderId ?? null, actorUserId)
     sqlite.prepare(`UPDATE customers SET balance_int = balance_int + ? WHERE id = ?`).run(totalAmountInt, input.customerId)
-    const lines: JournalLineInput[] = [
+    const journalLines: JournalLineInput[] = [
       { accountCode: getMappedAccountCode(sqlite, 'accounts_receivable'), debitInt: totalAmountInt, creditInt: 0 },
       { accountCode: getMappedAccountCode(sqlite, 'sales_revenue'), debitInt: 0, creditInt: subtotalAmountInt }
     ]
-    if (vatAmountInt > 0) lines.push({ accountCode: getMappedAccountCode(sqlite, 'vat_output'), debitInt: 0, creditInt: vatAmountInt })
+    if (vatAmountInt > 0) journalLines.push({ accountCode: getMappedAccountCode(sqlite, 'vat_output'), debitInt: 0, creditInt: vatAmountInt })
     postSystemJournalEntry(sqlite, {
       journalType: 'system',
       description: `إصدار فاتورة مبيعات رقم ${invoiceNumber}`,
       referenceType: 'invoice',
       referenceId: String(id),
-      lines
+      lines: journalLines
     })
     writeAuditLog(sqlite, {
       userId: actorUserId,
       action: 'ISSUE_INVOICE',
       tableName: 'invoices',
       recordId: String(id),
-      newValue: { ...input, subtotalAmountInt, vatAmountInt, totalAmountInt }
+      newValue: {
+        ...input,
+        lines: prepared.lines.length,
+        subtotalAmountInt,
+        vatAmountInt,
+        totalAmountInt
+      }
     })
     return id
   })()
@@ -613,10 +787,18 @@ export async function printInvoiceToPdf(
 ): Promise<void> {
   const { BrowserWindow } = await import('electron')
   const status = invoice.status === 'reversed' ? 'معكوسة / إشعار دائن' : 'مصدرة'
+  const linesTable = invoice.lines.length
+    ? `<table><thead><tr><th>#</th><th>البيان</th><th>الكمية</th><th>الوحدة</th><th>سعر الوحدة</th><th>الخصم</th><th>الضريبة</th><th>الإجمالي</th></tr></thead><tbody>${invoice.lines
+        .map(
+          (line) =>
+            `<tr><td>${line.lineNo}</td><td>${escapeHtml(line.description)}${line.itemCode ? ` <span class="muted">(${escapeHtml(line.itemCode)})</span>` : ''}</td><td>${formatQty(line.qtyX1000)}</td><td>${escapeHtml(line.unit)}</td><td>${formatMoney(line.unitPriceInt)}</td><td>${formatMoney(line.discountInt)}</td><td>${formatMoney(line.vatInt)}</td><td>${formatMoney(line.totalInt)}</td></tr>`
+        )
+        .join('')}</tbody></table>`
+    : ''
   const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8" />
 <style>@page { size:A4; margin:16mm; } body { font-family:'Cairo','Tahoma',Arial,sans-serif;color:#14213d;direction:rtl;font-size:13px; } .head { display:flex;justify-content:space-between;align-items:flex-start;border-bottom:3px solid #1e40af;padding-bottom:12px;margin-bottom:20px; } .brand { font-size:22px;font-weight:800;color:#1e3a8a; } .muted { color:#64748b;margin-top:4px; } .status { display:inline-block;padding:4px 9px;border-radius:999px;background:#e0e7ff;color:#1e3a8a;font-weight:700; } table { width:100%;border-collapse:collapse;margin-top:18px; } th,td { border:1px solid #cbd5e1;padding:9px;text-align:right;font-variant-numeric:tabular-nums; } th { background:#eff6ff;color:#1e3a8a; } .total td { font-weight:800;background:#f8fafc; }</style></head><body>
 <div class="head"><div><div class="brand">${escapeHtml(branding?.companyName || MISSING_COMPANY_NAME)}</div><div class="muted">فاتورة مبيعات ضريبية${branding?.companyPhone ? ` · ${escapeHtml(branding.companyPhone)}` : ''}</div></div>${branding?.logoDataUrl ? `<img src="${branding.logoDataUrl}" style="height:52px;" alt="logo" />` : ''}<div>رقم الفاتورة: <strong>${escapeHtml(invoice.invoiceNumber)}</strong></div><div class="muted">الإصدار: ${escapeHtml(invoice.issuedAt)} · الاستحقاق: ${escapeHtml(invoice.dueDate)}</div></div></div>
-<p>العميل: <strong>${escapeHtml(invoice.customerName)}</strong> &nbsp; <span class="status">${status}</span></p><table><thead><tr><th>البيان</th><th>القيمة (ج.م)</th></tr></thead><tbody>
+<p>العميل: <strong>${escapeHtml(invoice.customerName)}</strong> &nbsp; <span class="status">${status}</span></p>${linesTable}<table><thead><tr><th>البيان</th><th>القيمة (ج.م)</th></tr></thead><tbody>
 <tr><td>قيمة المبيعات قبل الضريبة</td><td>${formatMoney(invoice.subtotalAmountInt)}</td></tr><tr><td>ضريبة القيمة المضافة (${formatMoney(invoice.vatRatePctInt)}%)</td><td>${formatMoney(invoice.vatAmountInt)}</td></tr><tr class="total"><td>إجمالي الفاتورة</td><td>${formatMoney(invoice.totalAmountInt)}</td></tr><tr><td>إجمالي المحصل</td><td>${formatMoney(invoice.paidAmountInt)}</td></tr><tr class="total"><td>الرصيد المتبقي</td><td>${formatMoney(invoice.remainingInt)}</td></tr>
 </tbody></table></body></html>`
   const win = new BrowserWindow({ show: false, webPreferences: { sandbox: true, contextIsolation: true, nodeIntegration: false } })

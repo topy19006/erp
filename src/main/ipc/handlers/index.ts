@@ -25,6 +25,7 @@ import { profitabilityHandlers } from './profitability'
 import { silkOpsHandlers } from './silkOps'
 import { importHandlers } from './imports'
 import { draftsHandlers } from './drafts'
+import { etaHandlers } from './eta'
 
 /** كل أوامر IPC في النظام، مجمّعة من ملفات النطاقات. */
 export function allIpcHandlers(): IpcHandlerDef[] {
@@ -55,5 +56,6 @@ export function allIpcHandlers(): IpcHandlerDef[] {
     ...silkOpsHandlers(),
     ...importHandlers(),
     ...draftsHandlers(),
+    ...etaHandlers(),
   ]
 }

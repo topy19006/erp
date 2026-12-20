@@ -304,6 +304,32 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
       vat_rate_pct_int INTEGER NOT NULL DEFAULT 0
     );
 
+    CREATE TABLE IF NOT EXISTS invoice_lines (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      invoice_id INTEGER NOT NULL REFERENCES invoices(id),
+      line_no INTEGER NOT NULL,
+      item_id INTEGER REFERENCES items(id),
+      description TEXT NOT NULL,
+      item_code TEXT NOT NULL DEFAULT '',
+      unit TEXT NOT NULL DEFAULT '',
+      qty_x1000 INTEGER NOT NULL DEFAULT 0,
+      unit_price_int INTEGER NOT NULL DEFAULT 0,
+      discount_int INTEGER NOT NULL DEFAULT 0,
+      net_int INTEGER NOT NULL DEFAULT 0,
+      vat_rate_pct_int INTEGER NOT NULL DEFAULT 0,
+      vat_int INTEGER NOT NULL DEFAULT 0,
+      total_int INTEGER NOT NULL DEFAULT 0,
+      source TEXT NOT NULL DEFAULT 'manual',
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_invoice_lines_invoice ON invoice_lines(invoice_id);
+
+    CREATE TABLE IF NOT EXISTS eta_config (
+      key TEXT PRIMARY KEY,
+      value TEXT NOT NULL,
+      updated_at TEXT NOT NULL
+    );
+
     CREATE TABLE IF NOT EXISTS employees (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       code TEXT NOT NULL UNIQUE,
