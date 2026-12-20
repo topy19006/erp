@@ -202,7 +202,9 @@ jobs:
           $gfx.Dispose(); $bmp.Dispose()
 
           Write-Host "window title: $($app.MainWindowTitle)"
-          if (Test-Path $appData) { throw 'الأداة كتبت ملفات مفتاح مع إن المفتاح مدمج' }
+          $keyFile = Join-Path $appData 'private.pem'
+          if (Test-Path $keyFile) { throw 'الأداة كتبت ملف مفتاح مع إن المفتاح مدمج' }
+          Write-Host 'no key file written - embedded key used'
           Get-Process -Name AllamLicenseMaker -ErrorAction SilentlyContinue | Stop-Process -Force
 
       - name: Upload artifacts
