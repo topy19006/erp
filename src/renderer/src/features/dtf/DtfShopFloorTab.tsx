@@ -9,6 +9,14 @@ import { Section } from '@renderer/components/ui/Layout'
 import { useToastStore } from '@renderer/components/ui/Toast'
 import { localIsoDate } from '@renderer/lib/format'
 
+const SHEET_STATUS_LABEL: Record<string, string> = {
+  planned: 'مخطط',
+  printed: 'مطبوع',
+  cured: 'مُجفَّف',
+  cut_pressed: 'مقصوص ومكبوس',
+  done: 'منتهي'
+}
+
 export function DtfShopFloorTab() {
   const { t } = useTranslation()
   const qc = useQueryClient()
@@ -100,7 +108,7 @@ export function DtfShopFloorTab() {
           <form onSubmit={handleLog} className="grid grid-cols-2 md:grid-cols-5 gap-3 items-end">
             <Select label={t('dtf.sheetLabel')} value={sheetId} onChange={(e) => setSheetId(Number(e.target.value))}>
               {(sheetsQ.data ?? []).map((s) => (
-                <option key={s.id} value={s.id}>{s.sheetNumber} ({s.status})</option>
+                <option key={s.id} value={s.id}>{s.sheetNumber} ({SHEET_STATUS_LABEL[s.status] ?? s.status})</option>
               ))}
             </Select>
             <Select label={t('sewing.workerLabel')} value={employeeId} onChange={(e) => setEmployeeId(Number(e.target.value))}>

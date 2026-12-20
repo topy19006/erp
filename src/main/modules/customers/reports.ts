@@ -277,7 +277,7 @@ export function getCustomerReportData(
       .sort((a, b) => b.totalEgp - a.totalEgp)
 
     return {
-      title: 'تقادم مديونيات العملاء (0-30 / 31-60 / 61-90 / أكثر)',
+      title: 'تقادم مديونيات العملاء (0-30، 31-60، 61-90، أكثر من 90)',
       columns: [
         { key: 'code', label: 'الكود' },
         { key: 'name', label: 'العميل' },

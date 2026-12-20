@@ -18,6 +18,13 @@ import {
 import { packDtfGangSheet, type DtfNestDesignInput, type DtfNestingResult } from './nesting'
 
 export type DtfQualityMode = 'draft' | 'normal' | 'high'
+
+/** أسماء أوضاع الجودة بالعربي — بتُستخدم في الرسائل والشاشات بدل الكود الإنجليزي. */
+export const DTF_QUALITY_LABELS: Record<DtfQualityMode, string> = {
+  draft: 'سريع',
+  normal: 'عادي',
+  high: 'عالي'
+}
 export type DtfBlanksSource = 'own' | 'customer'
 
 export interface DtfEngineInput {
@@ -259,7 +266,7 @@ export function calculateDtfCost(input: DtfEngineInput): DtfEngineOutput {
       description: 'تشغيل الطابعة والهيد وتنظيف الحبر الأبيض',
       isFixed: true,
       estimatedInt: toLineInt(printerTotalEgp),
-      formulaExplanation: `${printMinutes.toFixed(1)} دقيقة طباعة (${input.qualityMode}) + ${input.wasteInkMlPerJob} مل تنظيف ثابت`
+      formulaExplanation: `${printMinutes.toFixed(1)} دقيقة طباعة (${DTF_QUALITY_LABELS[input.qualityMode]}) + ${input.wasteInkMlPerJob} مل تنظيف ثابت`
     },
     {
       category: 'curing_labor',
@@ -473,7 +480,7 @@ export function buildDtfEngineInputFromDb(
 
   const rates = listDtfConsumptionRates(sqlite)
   const rate = rates.find((r) => r.qualityMode === req.qualityMode)
-  if (!rate) throw new Error(`معدلات الاستهلاك غير موجودة لجودة (${req.qualityMode})`)
+  if (!rate) throw new Error(`معدلات الاستهلاك غير موجودة لجودة (${DTF_QUALITY_LABELS[req.qualityMode]})`)
 
   const consumables = listDtfConsumables(sqlite)
   const film = consumables.find((c) => c.kind === 'film')
