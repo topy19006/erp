@@ -280,7 +280,8 @@ export function getQuoteConversionStats(
     }
 
     const total = quotes.length
-    const denominator = total - rejected
+    // نسبة التحويل = المحوّل ÷ إجمالي العروض (المرفوض جزء من الإجمالي المعروض جنبها)
+    const denominator = total
     rows.push({
       source: source.source,
       total,

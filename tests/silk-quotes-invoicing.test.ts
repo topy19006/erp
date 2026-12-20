@@ -231,7 +231,7 @@ describe('عروض أسعار السلك سكرين (حل 12)', () => {
     expect(silk!.total).toBe(2)
     expect(silk!.converted).toBe(1)
     expect(silk!.rejected).toBe(1)
-    expect(silk!.conversionPct).toBe(100)
+    expect(silk!.conversionPct).toBe(50)
     expect(stats.awaitingReply).toHaveLength(0)
     ctx.sqlite.close()
   })

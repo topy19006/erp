@@ -277,24 +277,24 @@ export function getCustomerReportData(
       .sort((a, b) => b.totalEgp - a.totalEgp)
 
     return {
-      title: 'تقادم مديونيات العملاء (٠-٣٠ / ٣١-٦٠ / ٦١-٩٠ / أكثر)',
+      title: 'تقادم مديونيات العملاء (0-30 / 31-60 / 61-90 / أكثر)',
       columns: [
         { key: 'code', label: 'الكود' },
         { key: 'name', label: 'العميل' },
         { key: 'currentEgp', label: 'غير مستحق (ج.م)' },
-        { key: 'd0_30Egp', label: '٠-٣٠ يوم (ج.م)' },
-        { key: 'd31_60Egp', label: '٣١-٦٠ يوم (ج.م)' },
-        { key: 'd61_90Egp', label: '٦١-٩٠ يوم (ج.م)' },
-        { key: 'd90PlusEgp', label: 'أكثر من ٩٠ (ج.م)' },
+        { key: 'd0_30Egp', label: '0-30 يوم (ج.م)' },
+        { key: 'd31_60Egp', label: '31-60 يوم (ج.م)' },
+        { key: 'd61_90Egp', label: '61-90 يوم (ج.م)' },
+        { key: 'd90PlusEgp', label: 'أكثر من 90 (ج.م)' },
         { key: 'totalEgp', label: 'الإجمالي (ج.م)' }
       ],
       rows,
       chartSeries: [
         { name: 'غير مستحق', value: fromMoneyInt(bucketTotals.current).toNumber() },
-        { name: '٠-٣٠', value: fromMoneyInt(bucketTotals.d0_30).toNumber() },
-        { name: '٣١-٦٠', value: fromMoneyInt(bucketTotals.d31_60).toNumber() },
-        { name: '٦١-٩٠', value: fromMoneyInt(bucketTotals.d61_90).toNumber() },
-        { name: 'أكثر من ٩٠', value: fromMoneyInt(bucketTotals.d90_plus).toNumber() }
+        { name: '0-30', value: fromMoneyInt(bucketTotals.d0_30).toNumber() },
+        { name: '31-60', value: fromMoneyInt(bucketTotals.d31_60).toNumber() },
+        { name: '61-90', value: fromMoneyInt(bucketTotals.d61_90).toNumber() },
+        { name: 'أكثر من 90', value: fromMoneyInt(bucketTotals.d90_plus).toNumber() }
       ].filter((bucket) => bucket.value > 0)
     }
   }

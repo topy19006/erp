@@ -98,7 +98,13 @@ export function NetworkPage() {
             <div className="grid grid-cols-2 md:grid-cols-4 gap-space-sm text-sm">
               <div>
                 <div className="text-xs text-text-subtle">{t('network.mode')}</div>
-                <div className="font-semibold">{status.config.mode}</div>
+                <div className="font-semibold">
+                  {status.config.mode === 'server'
+                    ? t('network.modeServer')
+                    : status.config.mode === 'client'
+                      ? t('network.modeClient')
+                      : t('network.modeLocal')}
+                </div>
               </div>
               <div>
                 <div className="text-xs text-text-subtle">{t('network.port')}</div>
@@ -112,7 +118,7 @@ export function NetworkPage() {
               </div>
               <div>
                 <div className="text-xs text-text-subtle">{t('network.configPath')}</div>
-                <div className="font-mono text-xs break-all">{status.configPath}</div>
+                <div className="font-mono text-xs break-all" dir="ltr">{status.configPath}</div>
               </div>
             </div>
             {status.server ? (
@@ -120,8 +126,9 @@ export function NetworkPage() {
                 {t('network.serverStats', {
                   requests: status.server.requests,
                   sessions: status.server.activeSessions,
-                  since: status.server.startedAt
+                  since: ''
                 })}
+                <span dir="ltr">{status.server.startedAt}</span>
               </div>
             ) : null}
             {status.server?.lastError ? (
