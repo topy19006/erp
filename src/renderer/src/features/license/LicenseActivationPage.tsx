@@ -1,7 +1,9 @@
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import type { LicenseActivationError, LicenseStatus } from '@shared/contracts'
+import { AlertTriangle, Check, Copy, MessageCircle, ShieldCheck, Upload } from 'lucide-react'
 import { Button } from '@renderer/components/ui/Button'
+import { Icon } from '@renderer/components/ui/Icon'
 import { Input, Textarea } from '@renderer/components/ui/FormControls'
 
 interface LicenseActivationPageProps {
@@ -70,74 +72,144 @@ export function LicenseActivationPage({ license, onActivated }: LicenseActivatio
     onActivated(res)
   }
 
+  const waBuy = 'https://wa.me/201012379950'
+  const waRenew = 'https://wa.me/201551659399'
+  const waLabel = license.allowed ? t('license.whatsappRenew') : t('license.whatsappBuy')
+
   return (
-    <div className="max-w-2xl mx-auto sys-card shadow-md p-space-xl flex flex-col gap-space-md">
-      <div>
-        <h1 className="text-xl font-bold text-primary">{t('license.title')}</h1>
-        <p className="text-sm text-text-muted">{t('license.subtitle')}</p>
+    <div className="max-w-3xl mx-auto flex flex-col gap-space-md">
+      <div className="flex flex-col gap-1">
+        <h1 className="text-2xl font-bold text-text">{t('license.title')}</h1>
+        <p className="text-sm text-text-subtle">{t('license.subtitle')}</p>
       </div>
 
+      {/* حالة الترخيص */}
       <div
-        className={
-          license.allowed
-            ? 'p-space-md rounded-lg bg-success-container text-on-success-container border border-success/30 text-xs font-semibold'
-            : 'p-space-md rounded-lg bg-danger-container text-on-danger-container border border-danger/30 text-xs font-semibold'
-        }
+        className={`sys-card p-space-lg flex flex-col gap-space-sm border-2 ${
+          license.allowed ? 'border-success/40' : 'border-danger/40'
+        }`}
       >
-        {t(license.messageKey)}
-        {license.customerName && (
-          <div className="mt-1 text-xs font-normal">
-            {t('license.customerLabel')}: <strong>{license.customerName}</strong> |{' '}
-            {t('license.expiresLabel')}: <strong className="tabular-nums">{license.expiresAt}</strong>
+        <div className="flex items-start gap-3">
+          <span
+            className={`w-10 h-10 rounded-xl flex items-center justify-center shrink-0 ${
+              license.allowed
+                ? 'bg-success-container text-on-success-container'
+                : 'bg-danger-container text-on-danger-container'
+            }`}
+          >
+            <Icon icon={license.allowed ? ShieldCheck : AlertTriangle} size={20} />
+          </span>
+          <div className="flex flex-col gap-1 min-w-0">
+            <span className="text-xs font-semibold text-text-subtle">{t('license.statusTitle')}</span>
+            <span
+              className={`text-base font-bold ${license.allowed ? 'text-success' : 'text-danger'}`}
+            >
+              {t(license.messageKey)}
+            </span>
+          </div>
+        </div>
+
+        {(license.customerName || license.expiresAt) && (
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-space-sm pt-space-sm border-t border-border">
+            <div className="flex flex-col gap-0.5">
+              <span className="text-xs text-text-subtle">{t('license.customerLabel')}</span>
+              <strong className="text-sm text-text">{license.customerName || '—'}</strong>
+            </div>
+            <div className="flex flex-col gap-0.5">
+              <span className="text-xs text-text-subtle">{t('license.expiresLabel')}</span>
+              <strong className="text-sm text-text tabular-nums" dir="ltr">
+                {license.expiresAt || '—'}
+              </strong>
+            </div>
           </div>
         )}
       </div>
 
-      <div className="p-space-md rounded-lg bg-surface-subtle border border-border flex flex-col gap-space-xs">
-        <span className="text-xs font-semibold text-text-muted">{t('license.fingerprintLabel')}</span>
-        <div className="flex items-center gap-space-sm">
-          <code className="flex-1 bg-surface px-space-md py-2 rounded border border-border font-mono text-sm tabular-nums text-left text-text" dir="ltr">
+      {/* الشراء والتجديد */}
+      <div className="sys-card p-space-lg flex flex-col gap-space-sm">
+        <div className="flex flex-col gap-0.5">
+          <span className="text-sm font-bold text-text">{t('license.whatsappTitle')}</span>
+          <span className="text-xs text-text-subtle">{t('license.whatsappNote')}</span>
+        </div>
+        <div className="flex flex-wrap gap-space-sm">
+          <a
+            href={waBuy}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-2 h-10 px-4 rounded-lg bg-primary text-on-primary text-sm font-semibold hover:opacity-90 transition-opacity"
+          >
+            <Icon icon={MessageCircle} size={16} />
+            <span>{waLabel}</span>
+            <span dir="ltr" className="tabular-nums opacity-90">+20 101 237 9950</span>
+          </a>
+          <a
+            href={waRenew}
+            target="_blank"
+            rel="noreferrer"
+            className="inline-flex items-center gap-2 h-10 px-4 rounded-lg border border-primary/40 text-primary text-sm font-semibold hover:bg-primary-container/40 transition-colors"
+          >
+            <Icon icon={MessageCircle} size={16} />
+            <span>{waLabel}</span>
+            <span dir="ltr" className="tabular-nums">+20 155 165 9399</span>
+          </a>
+        </div>
+      </div>
+
+      {/* بصمة الجهاز */}
+      <div className="sys-card p-space-lg flex flex-col gap-space-sm">
+        <div className="flex flex-col gap-0.5">
+          <span className="text-sm font-bold text-text">{t('license.fingerprintTitle')}</span>
+          <span className="text-xs text-text-subtle">{t('license.fingerprintLabel')}</span>
+        </div>
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-space-sm">
+          <code
+            className="flex-1 bg-surface-subtle px-space-md py-2.5 rounded-lg border border-border font-mono text-sm tabular-nums text-left text-text break-all"
+            dir="ltr"
+          >
             {license.machineFingerprint}
           </code>
-          <Button type="button" onClick={() => void handleCopy()}>
-            {copied ? t('license.copied') : t('license.copyFingerprint')}
+          <Button type="button" variant="secondary" onClick={() => void handleCopy()}>
+            <Icon icon={copied ? Check : Copy} size={15} />
+            <span>{copied ? t('license.copied') : t('license.copyFingerprint')}</span>
           </Button>
         </div>
       </div>
 
-      <div className="p-space-md rounded-lg border border-primary/30 bg-primary/5 flex flex-col gap-space-sm">
-        <div>
-          <h2 className="text-sm font-bold text-primary">{t('license.codeTitle')}</h2>
-          <p className="text-xs text-text-muted mt-1">{t('license.codeHint')}</p>
+      {/* التفعيل */}
+      <div className="sys-card p-space-lg flex flex-col gap-space-md">
+        <div className="flex flex-col gap-0.5">
+          <span className="text-sm font-bold text-text">{t('license.codeTitle')}</span>
+          <span className="text-xs text-text-subtle">{t('license.codeHint')}</span>
         </div>
-        <Input
-          dir="ltr"
-          className="font-mono text-sm uppercase"
-          placeholder="ALLAM-XXXX-XXXX-XXXX"
-          value={code}
-          onChange={(e) => setCode(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === 'Enter') void handleActivateCode()
-          }}
-        />
-        {codeError && <p className="text-xs font-semibold text-danger">{codeError}</p>}
-        <div>
+
+        <div className="flex flex-col sm:flex-row gap-space-sm">
+          <Input
+            dir="ltr"
+            className="font-mono text-sm uppercase flex-1"
+            placeholder="ALLAM-XXXX-XXXX-XXXX"
+            value={code}
+            onChange={(e) => setCode(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') void handleActivateCode()
+            }}
+          />
           <Button type="button" disabled={busy} onClick={() => void handleActivateCode()}>
             {busy ? t('license.activating') : t('license.activateCodeBtn')}
           </Button>
         </div>
-      </div>
+        {codeError && <p className="text-xs font-semibold text-danger">{codeError}</p>}
 
-      <details className="p-space-md rounded-lg bg-surface-subtle border border-border">
-        <summary className="text-xs font-semibold text-text-muted cursor-pointer">
-          {t('license.offlineOptions')}
-        </summary>
-        <div className="flex flex-col gap-space-sm mt-space-sm">
-          <div className="flex items-center gap-space-sm">
-            <Button variant="secondary" type="button" onClick={() => void handlePickFile()}>
-              {t('license.selectFile')}
-            </Button>
-          </div>
+        <div className="pt-space-sm border-t border-border flex flex-col gap-space-sm">
+          <span className="text-sm font-bold text-text">{t('license.activateTitle')}</span>
+          <Button
+            variant="secondary"
+            type="button"
+            onClick={() => void handlePickFile()}
+            className="self-start"
+          >
+            <Icon icon={Upload} size={15} />
+            <span>{t('license.selectFile')}</span>
+          </Button>
           <Textarea
             label={t('license.pasteLabel')}
             rows={5}
@@ -146,13 +218,17 @@ export function LicenseActivationPage({ license, onActivated }: LicenseActivatio
             onChange={(e) => setLicenseJson(e.target.value)}
             className="font-mono text-xs"
           />
-          <div>
-            <Button variant="secondary" type="button" onClick={() => void handleActivateFile()}>
-              {t('license.activateBtn')}
-            </Button>
-          </div>
+          <Button
+            variant="secondary"
+            type="button"
+            className="self-start"
+            disabled={!licenseJson.trim()}
+            onClick={() => void handleActivateFile()}
+          >
+            {t('license.activateBtn')}
+          </Button>
         </div>
-      </details>
+      </div>
     </div>
   )
 }
