@@ -506,7 +506,7 @@ describe('البرنامج: التفعيل السحابي والحالة', () =>
     expect(afterGrace?.status).toBe('suspended')
   })
 
-  it('١٤ يوم من غير اتصال بيقفل البرنامج لحد ما النت يرجع', async () => {
+  it('١٥ يوم من غير اتصال: البرنامج لسه شغال عادي (السيرفر مش موجود ≠ السيرفر رفض)', async () => {
     mockFetchToServer()
     const license = await createLicense()
     await activateWithCode({
@@ -522,8 +522,51 @@ describe('البرنامج: التفعيل السحابي والحالة', () =>
       graceDays: 7,
       now: new Date(Date.now() + 15 * DAY_MS)
     })
-    expect(status?.allowed).toBe(false)
-    expect(status?.status).toBe('offline_expired')
+    expect(status?.allowed).toBe(true)
+    expect(status?.status).toBe('valid')
+  })
+
+  it('سنة كاملة من غير اتصال: شغال برضه، بس بيحذّر إن الجهاز مش موصول', async () => {
+    mockFetchToServer()
+    const license = await createLicense()
+    await activateWithCode({
+      licensePath: harness.licensePath,
+      code: license.code,
+      apiBase: 'http://license.test'
+    })
+    vi.stubGlobal('fetch', async () => {
+      throw new Error('offline')
+    })
+    const status = await resolveCloudLicenseStatus({
+      licensePath: harness.licensePath,
+      graceDays: 7,
+      now: new Date(Date.now() + 365 * DAY_MS)
+    })
+    expect(status?.allowed).toBe(true)
+    expect(status?.status).toBe('offline_warning')
+    expect(status?.messageKey).toBe('license.status.offlineWarning')
+  })
+
+  it('فشل الشبكة وقت النبضة مش بيمسح الترخيص المحلي ولا بيقفل البرنامج', async () => {
+    mockFetchToServer()
+    const license = await createLicense()
+    await activateWithCode({
+      licensePath: harness.licensePath,
+      code: license.code,
+      apiBase: 'http://license.test'
+    })
+    vi.stubGlobal('fetch', async () => {
+      throw new Error('ENOTFOUND')
+    })
+    const status = await resolveCloudLicenseStatus({
+      licensePath: harness.licensePath,
+      graceDays: 7,
+      now: new Date(Date.now() + 9 * DAY_MS)
+    })
+    expect(status?.allowed).toBe(true)
+    expect(status?.status).toBe('valid')
+    expect(existsSync(harness.licensePath)).toBe(true)
+    expect(readCloudState(harness.licensePath)?.serverStatus).toBe('active')
   })
 
   it('الترخيص الدائم مش بيبعت نبضة خالص', async () => {

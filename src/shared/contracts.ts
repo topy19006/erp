@@ -1116,8 +1116,8 @@ export type LicenseStatusCode =
   | 'suspended_grace'
   /** انتهت مهلة السماح بعد الإيقاف — البرنامج بيقفل. */
   | 'suspended'
-  /** عدّى ١٤ يوم من غير اتصال بالسيرفر. */
-  | 'offline_expired'
+  /** الجهاز بقاله مدة طويلة من غير اتصال بالسيرفر — تنبيه، والبرنامج شغال. */
+  | 'offline_warning'
 
 export interface LicenseStatus {
   status: LicenseStatusCode
