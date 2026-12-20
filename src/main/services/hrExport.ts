@@ -12,7 +12,12 @@ import type { HrMonthlyAttendanceSummaryDto } from '@shared/contracts'
 const DEPT_LABELS: Record<string, string> = {
   sewing: 'الخياطة',
   silk_screen: 'السلك سكرين',
-  dtf: 'DTF',
+  dtf: 'طباعة DTF',
+  sewing_own: 'خياطة (إنتاج خاص)',
+  sewing_cmt: 'خياطة (CMT)',
+  lc: 'القص والنقش',
+  embroidery: 'التطريز',
+  finishing: 'التشطيب',
   general: 'عام'
 }
 
@@ -264,7 +269,7 @@ export async function exportHrAttendanceToPdf(
 <body>
   <div class="head">
     ${PRINT_LOGO_HTML}
-    <div class="brand">ملخص الحضور والتأخير والسلف (${escapeHtml(month)})</div>
+    <div class="brand">ملخص الحضور والتأخير والسلف (<span dir="ltr">${escapeHtml(month)}</span>)</div>
     <div>${escapeHtml(new Date().toISOString().slice(0, 10))}</div>
   </div>
   <table>
@@ -362,7 +367,7 @@ export async function exportHrPayrollToPdf(
 <body>
   <div class="head">
     ${PRINT_LOGO_HTML}
-    <div class="brand">مسيّر الرواتب (${escapeHtml(month)})</div>
+    <div class="brand">مسيّر الرواتب (<span dir="ltr">${escapeHtml(month)}</span>)</div>
     <div>${escapeHtml(new Date().toISOString().slice(0, 10))}</div>
   </div>
   <table>
@@ -396,15 +401,15 @@ export async function exportPaySlipToPdf(slip: PaySlipData, filePath: string): P
     <div class="head">
       ${PRINT_LOGO_HTML}
     <div class="brand">قسيمة راتب (Pay Slip)</div>
-      <div>الشهر: <strong>${escapeHtml(slip.month)}</strong></div>
+      <div>الشهر: <strong><span dir="ltr">${escapeHtml(slip.month)}</span></strong></div>
     </div>
     <div class="meta">
       <div>الموظف: <strong>${escapeHtml(slip.employeeName)}</strong></div>
       <div>الكود: <strong>${escapeHtml(slip.employeeCode)}</strong></div>
       <div>القسم: <strong>${escapeHtml(DEPT_LABELS[slip.department] ?? slip.department)}</strong></div>
       <div>نظام الأجر: <strong>${escapeHtml(PAY_TYPE_LABELS[slip.payType] ?? slip.payType)}</strong></div>
-      <div>أيام الحضور / التأخير / الغياب: <strong>${slip.presentDays} / ${slip.lateDays} / ${slip.absentDays}</strong></div>
-      <div>دقائق التأخير / ساعات الإضافي: <strong>${slip.totalLateMinutes} د / ${slip.totalOvertimeHours} س</strong></div>
+      <div>أيام الحضور / التأخير / الغياب: <strong><span dir="ltr">${slip.presentDays} / ${slip.lateDays} / ${slip.absentDays}</span></strong></div>
+      <div>دقائق التأخير / ساعات الإضافي: <strong><span dir="ltr">${slip.totalLateMinutes} / ${slip.totalOvertimeHours}</span> دقيقة / ساعة</strong></div>
     </div>
     <table>
       <thead><tr><th>البند</th><th>القيمة</th></tr></thead>

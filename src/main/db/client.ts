@@ -2905,7 +2905,72 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
   insMap.run('overhead_variance', '5160', 'انحراف المصاريف الصناعية غير المباشرة')
   insMap.run('cogs', '5100', 'تكلفة المبيعات والإنتاج')
   insMap.run('wip', '1310', 'إنتاج تحت التشغيل (WIP)')
-  insMap.run('overhead_applied', '5260', 'مصاريف تشغيلية محملة')
+  // تحميل المصاريف غير المباشرة على WIP بيدين WIP ويقفل على حساب وسيط (التزام)،
+  // مش على حساب مصروف — القفل على حساب مصروف بيعمل مصروف بالسالب ويرفع صافي الربح فوق الإيراد.
+  insAcc.run('2310', 'مصاريف تشغيلية محملة (وسيط)', 'liability', 'credit')
+  insMap.run('overhead_applied', '2310', 'مصاريف تشغيلية محملة')
+  // قواعد قديمة كانت مربوطة بـ5260: نصلّح الربط القائم نفسه.
+  sqlite
+    .prepare(
+      `UPDATE account_mapping SET account_code = '2310'
+       WHERE mapping_key = 'overhead_applied' AND account_code = '5260'`
+    )
+    .run()
+
+  // ترحيل لمرة واحدة: قواعد اتبنت قبل ما الأرصدة الافتتاحية تتسجل كقيد.
+  // بنحوّل الفرق بين الرصيد المخزّن ومجموع القيود لقيد افتتاحي حقيقي (الباقي لرأس المال)
+  // عشان فحص سلامة الحسابات يبقى سليم والميزانية تتزن.
+  const hasOpeningEntry = (
+    sqlite
+      .prepare(`SELECT COUNT(*) AS cnt FROM journal_entries WHERE reference_type = 'opening_balance'`)
+      .get() as { cnt: number }
+  ).cnt
+  if (hasOpeningEntry === 0) {
+    const rows = sqlite
+      .prepare(
+        `SELECT a.id, a.code, a.account_type AS accountType, a.balance_int AS cachedInt,
+                COALESCE(SUM(jl.debit_int), 0) AS drInt, COALESCE(SUM(jl.credit_int), 0) AS crInt
+         FROM accounts a LEFT JOIN journal_lines jl ON jl.account_id = a.id
+         GROUP BY a.id`
+      )
+      .all() as Array<{ id: number; code: string; accountType: string; cachedInt: number; drInt: number; crInt: number }>
+    const deltas = rows
+      .map((r) => {
+        const debitSide = r.accountType === 'asset' || r.accountType === 'expense'
+        const computedInt = debitSide ? r.drInt - r.crInt : r.crInt - r.drInt
+        return { id: r.id, code: r.code, deltaInt: r.cachedInt - computedInt }
+      })
+      .filter((d) => d.deltaInt !== 0)
+    if (deltas.length > 0) {
+      const capitalRow = sqlite.prepare(`SELECT id FROM accounts WHERE code = '3100'`).get() as
+        | { id: number }
+        | undefined
+      const entryInfo = sqlite
+        .prepare(
+          `INSERT INTO journal_entries (entry_number, description, reference_type, reference_id, posted, created_at)
+           VALUES (?, ?, 'opening_balance', '0', 1, ?)`
+        )
+        .run(`OPEN-2025-12-31`, 'أرصدة افتتاحية (ترحيل)', '2025-12-31T00:00:00.000Z')
+      const entryId = Number(entryInfo.lastInsertRowid)
+      const insertLine = sqlite.prepare(
+        `INSERT INTO journal_lines (journal_entry_id, account_id, debit_int, credit_int) VALUES (?, ?, ?, ?)`
+      )
+      let residualInt = 0
+      for (const d of deltas) {
+        if (d.deltaInt > 0) {
+          insertLine.run(entryId, d.id, d.deltaInt, 0)
+          residualInt -= d.deltaInt
+        } else {
+          insertLine.run(entryId, d.id, 0, -d.deltaInt)
+          residualInt += -d.deltaInt
+        }
+      }
+      if (capitalRow && residualInt !== 0) {
+        if (residualInt > 0) insertLine.run(entryId, capitalRow.id, 0, residualInt)
+        else insertLine.run(entryId, capitalRow.id, -residualInt, 0)
+      }
+    }
+  }
 
   seedSetting.run('acc_overhead_variance_target', 'cogs', 'نص', '0', '0')
   seedSetting.run('acc_large_entry_threshold_egp', '50000', 'ج.م', '100', '10000000')
