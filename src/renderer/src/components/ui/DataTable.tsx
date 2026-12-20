@@ -438,12 +438,12 @@ export function DataTable<T>({
             >
               {[10, 15, 25, 50, 100].map((size) => (
                 <option key={size} value={size}>
-                  {size} / {t('common.rows')}
+                  <span dir="ltr">{size}</span> / {t('common.rows')}
                 </option>
               ))}
             </select>
             <span className="text-[12px] font-medium text-text-muted tabular-nums">
-              {table.getState().pagination.pageIndex + 1} / {Math.max(1, table.getPageCount())}
+              <span dir="ltr">{table.getState().pagination.pageIndex + 1} / {Math.max(1, table.getPageCount())}</span>
             </span>
           </div>
         </div>

@@ -542,7 +542,7 @@ export function SewingShopFloorPanel() {
           actions={
             snap ? (
               <Badge tone="success">
-                {snap.totalDeliveredQty} / {snap.orderedQty}
+                <span dir="ltr">{snap.totalDeliveredQty} / {snap.orderedQty}</span>
               </Badge>
             ) : undefined
           }

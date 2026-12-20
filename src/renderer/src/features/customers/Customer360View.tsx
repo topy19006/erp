@@ -212,7 +212,7 @@ export function Customer360View({
               <tbody>
                 {d.financial.statement.map((s, i) => (
                   <tr key={i} className="border-b">
-                    <td className="p-2">{s.date}</td>
+                    <td className="p-2"><span dir="ltr">{s.date}</span></td>
                     <td className="p-2">{s.ref}</td>
                     <td className="p-2">{s.debitInt > 0 ? fromMoneyInt(s.debitInt).toFixed(2) : '—'}</td>
                     <td className="p-2">{s.creditInt > 0 ? fromMoneyInt(s.creditInt).toFixed(2) : '—'}</td>

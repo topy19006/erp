@@ -138,7 +138,7 @@ export function HrAnalyticsTab({ month }: { month: string }) {
           <div className="p-3 bg-surface border border-border rounded-xl">
             <div className="text-text-muted text-xs">{t('hr.totalActive')}</div>
             <strong className="text-lg">
-              {a.totalEmployees} / {a.activeEmployees}
+              <span dir="ltr">{a.totalEmployees} / {a.activeEmployees}</span>
             </strong>
           </div>
           <div className="p-3 bg-surface border border-border rounded-xl">

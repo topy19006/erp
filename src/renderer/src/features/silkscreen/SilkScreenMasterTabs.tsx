@@ -10,6 +10,12 @@ import { Section } from '@renderer/components/ui/Layout'
 import { useToastStore } from '@renderer/components/ui/Toast'
 import { localIsoDate } from '@renderer/lib/format'
 
+const SCREEN_STATUS_LABEL: Record<string, string> = {
+  active: 'نشطة',
+  reclaim: 'قيد الاسترجاع',
+  retired: 'مسحوبة'
+}
+
 export function SilkScreenInksTab() {
   const { t } = useTranslation()
   const qc = useQueryClient()
@@ -355,8 +361,8 @@ export function SilkScreenScreensTab() {
                 <td className="py-2 px-3 tabular-nums">{s.meshCount}</td>
                 <td className="py-2 px-3">{s.frameSize}</td>
                 <td className="py-2 px-3">{s.linkedDesign || '—'}</td>
-                <td className="py-2 px-3 tabular-nums">{s.useCount} / {s.maxUses}</td>
-                <td className="py-2 px-3"><Badge tone="info">{s.status}</Badge></td>
+                <td className="py-2 px-3 tabular-nums"><span dir="ltr">{s.useCount} / {s.maxUses}</span></td>
+                <td className="py-2 px-3"><Badge tone="info">{SCREEN_STATUS_LABEL[s.status] ?? s.status}</Badge></td>
               </tr>
             ))}
           </tbody>

@@ -440,7 +440,7 @@ export function ExpensesPage() {
                     <td className="p-2">{a.name}</td>
                     <td className="p-2">{fromMoneyInt(a.totalAmountInt).toFixed(2)} {t('common.currencyEgp')}</td>
                     <td className="p-2">
-                      {a.monthsAmortized} / {a.monthsTotal} {t('expenses.monthsUnit')}
+                      <span dir="ltr">{a.monthsAmortized} / {a.monthsTotal}</span> {t('expenses.monthsUnit')}
                     </td>
                     <td className="p-2">
                       <Button

@@ -9,6 +9,14 @@ import { useToastStore } from '@renderer/components/ui/Toast'
 import { useSettings } from '@renderer/lib/settings'
 import { localIsoDate } from '@renderer/lib/format'
 
+const DTF_KIND_LABEL: Record<string, string> = {
+  film: 'فيلم',
+  powder: 'بودرة',
+  cmyk_ink: 'حبر CMYK',
+  white_ink: 'حبر أبيض',
+  cleaning: 'تنظيف'
+}
+
 export function DtfPrintersTab() {
   const { t } = useTranslation()
   const qc = useQueryClient()
@@ -87,7 +95,7 @@ export function DtfPrintersTab() {
                 <td className="py-2 px-3 font-mono">{p.code}</td>
                 <td className="py-2 px-3 font-semibold">{p.name}</td>
                 <td className="py-2 px-3 tabular-nums">{p.printableWidthCm} {t('dtf.cmUnit')}</td>
-                <td className="py-2 px-3 tabular-nums">{p.speedDraftM2Hr} / {p.speedNormalM2Hr} / {p.speedHighM2Hr}</td>
+                <td className="py-2 px-3 tabular-nums"><span dir="ltr">{p.speedDraftM2Hr} / {p.speedNormalM2Hr} / {p.speedHighM2Hr}</span></td>
                 <td className="py-2 px-3 tabular-nums">{fromMoneyInt(p.derivedCostPerHourInt).toFixed(2)}</td>
                 <td className="py-2 px-3 tabular-nums font-bold">{fromMoneyInt(p.derivedCostPerM2Int).toFixed(2)}</td>
               </tr>
@@ -124,7 +132,7 @@ export function DtfConsumablesTab() {
               <tr key={c.id} className="border-b border-border/40">
                 <td className="py-2 px-3 font-mono">{c.code}</td>
                 <td className="py-2 px-3 font-semibold">{c.name}</td>
-                <td className="py-2 px-3">{c.kind}</td>
+                <td className="py-2 px-3">{DTF_KIND_LABEL[c.kind] ?? c.kind}</td>
                 <td className="py-2 px-3 tabular-nums">{fromMoneyInt(c.effectiveUnitCostInt).toFixed(2)}</td>
                 <td className="py-2 px-3 tabular-nums font-bold">{fromMoneyInt(c.derivedPerMlOrGInt).toFixed(4)}</td>
               </tr>
