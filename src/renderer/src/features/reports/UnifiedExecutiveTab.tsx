@@ -355,7 +355,9 @@ export function UnifiedExecutiveTab({ reportActions }: { reportActions?: ExportA
                     onClick={() => setDrillDept(d.department)}
                     title="اضغط لعرض تفاصيل أوامر القسم"
                   >
-                    <td className="px-4 font-semibold text-primary">{d.department}</td>
+                    <td className="px-4 font-semibold text-primary">
+                      {t(`departments.${d.department}`, { defaultValue: d.department })}
+                    </td>
                     <td className="px-4">{d.orderCount}</td>
                     <td className="px-4">{d.revenueEgp.toFixed(2)}</td>
                     <td className="px-4">{d.actCostEgp === null ? '—' : d.actCostEgp.toFixed(2)}</td>

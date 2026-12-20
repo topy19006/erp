@@ -54,6 +54,25 @@ function BarcodePreview({ sku }: { sku: string }) {
 type MainTab = 'balances' | 'movements' | 'custody' | 'master' | 'counts_reports'
 type OwnerFilter = 'all' | 'own' | 'customer' | `customer:${number}`
 
+/** أسماء تصنيفات المخزن بالعربي — القيمة الخام في قاعدة البيانات تفضل إنجليزي. */
+const CATEGORY_LABELS: Record<string, string> = {
+  general: 'عام',
+  fabric: 'أقمشة',
+  ink: 'أحبار',
+  blanks: 'تيشرتات فارغة',
+  screens: 'شبلونات',
+  dtf: 'مستلزمات DTF',
+  accessories: 'إكسسوارات',
+  thread: 'خيوط',
+  film: 'أفلام',
+  packaging: 'تغليف',
+  spare: 'قطع غيار'
+}
+
+function categoryLabel(code: string): string {
+  return CATEGORY_LABELS[code] ?? code
+}
+
 export function InventoryPage() {
   const { t } = useTranslation()
   const qc = useQueryClient()
@@ -642,7 +661,7 @@ export function InventoryPage() {
                 <option value="all">{t('inventory.allCategories')}</option>
                 {categories.map((cat) => (
                   <option key={cat} value={cat}>
-                    {cat}
+                    {categoryLabel(cat)}
                   </option>
                 ))}
               </Select>
