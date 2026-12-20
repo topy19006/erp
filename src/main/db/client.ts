@@ -324,6 +324,11 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
       overtime_amount_int INTEGER NOT NULL DEFAULT 0,
       deductions_int INTEGER NOT NULL DEFAULT 0,
       net_pay_int INTEGER NOT NULL DEFAULT 0,
+      employee_insurance_int INTEGER NOT NULL DEFAULT 0,
+      employer_insurance_int INTEGER NOT NULL DEFAULT 0,
+      income_tax_int INTEGER NOT NULL DEFAULT 0,
+      insurance_base_int INTEGER NOT NULL DEFAULT 0,
+      taxable_annual_int INTEGER NOT NULL DEFAULT 0,
       created_at TEXT NOT NULL
     );
     CREATE INDEX IF NOT EXISTS idx_payroll_month ON payroll_runs(month);
