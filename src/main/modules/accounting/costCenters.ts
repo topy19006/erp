@@ -233,8 +233,12 @@ export function getCostCenterReport(
   }))
   unassigned.netInt = unassigned.revenueInt - unassigned.expenseInt
 
-  const totalRevenueInt = reportRows.reduce((sum, row) => sum + row.revenueInt, 0)
-  const totalExpenseInt = reportRows.reduce((sum, row) => sum + row.expenseInt, 0)
+  // الإجمالي لازم يشمل البنود اللي من غير مركز تكلفة، وإلا مجموع التقرير
+  // يطلع أقل من حركة الحسابات الفعلية والفارق يضيع في «غير مخصص».
+  const totalRevenueInt =
+    reportRows.reduce((sum, row) => sum + row.revenueInt, 0) + unassigned.revenueInt
+  const totalExpenseInt =
+    reportRows.reduce((sum, row) => sum + row.expenseInt, 0) + unassigned.expenseInt
 
   return {
     fromDate,
