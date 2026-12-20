@@ -149,7 +149,7 @@ describe('خصم وإضافة الفاتورة وأثرهما على الضري�
     expect(formatMoney(invoice.totalAmountInt)).toBe('2166.00')
 
     const lineNets = invoice.lines.map((line) => line.netInt)
-    expect(lineNets).toEqual([90000, 90000])
+    expect(lineNets).toEqual([9000000, 9000000]) // ٩٠٠٫٠٠ ج بمقياس MONEY_SCALE (١٠٠٠٠)
     expect(lineNets.reduce((sum, value) => sum + value, 0)).toBe(invoice.subtotalAmountInt)
 
     expect(formatMoney(invoiceAccount(sqlite, invoice.id, '4100').cr)).toBe('1800.00')
