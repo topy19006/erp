@@ -58,7 +58,9 @@ import {
 } from '@main/services/license'
 import {
   activateWithCode,
+  clearPlansCache,
   cloudStatePath,
+  getLicensePlans,
   readCloudState,
   resolveCloudLicenseStatus
 } from '@main/services/cloudLicense'
@@ -856,5 +858,106 @@ describe('كتالوج الخطط العام GET /plans', () => {
     )
     expect(response.status).toBe(204)
     expect(response.headers.get('access-control-allow-origin')).toBe('*')
+  })
+})
+
+
+describe('كتالوج الخطط في البرنامج (getLicensePlans)', () => {
+  const serverBody = {
+    plans: [
+      { key: 'daily', name_ar: 'يومي', days: 1, price: 60 },
+      { key: 'monthly', name_ar: 'شهري (٣٠ يوم)', days: 30, price: 600 },
+      { key: 'yearly', name_ar: 'سنوي (٣٦٥ يوم)', days: 365, price: 4800 },
+      { key: 'perpetual', name_ar: 'دائم', days: null, price: 12000 }
+    ],
+    currency: 'EGP',
+    vat_rate: 0.14
+  }
+
+  beforeEach(() => {
+    clearPlansCache()
+  })
+
+  it('بيجيب الخطط من السيرفر ويحوّلها للشكل اللي الواجهة بتستخدمه', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(JSON.stringify(serverBody), {
+          status: 200,
+          headers: { 'content-type': 'application/json' }
+        })
+      )
+    )
+    const result = await getLicensePlans({ apiBase: 'http://license.test' })
+    expect(result?.currency).toBe('EGP')
+    expect(result?.vatRate).toBe(0.14)
+    expect(result?.stale).toBe(false)
+    expect(result?.plans).toHaveLength(4)
+    expect(result?.plans[0]).toEqual({ key: 'daily', nameAr: 'يومي', days: 1, price: 60 })
+    expect(result?.plans[3]).toEqual({ key: 'perpetual', nameAr: 'دائم', days: null, price: 12000 })
+  })
+
+  it('الكاش ٦ ساعات: مش بيبعت طلب تاني للسيرفر', async () => {
+    const spy = vi.fn(
+      async () =>
+        new Response(JSON.stringify(serverBody), {
+          status: 200,
+          headers: { 'content-type': 'application/json' }
+        })
+    )
+    vi.stubGlobal('fetch', spy)
+    await getLicensePlans({ apiBase: 'http://license.test' })
+    const second = await getLicensePlans({ apiBase: 'http://license.test' })
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect(second?.plans).toHaveLength(4)
+  })
+
+  it('بعد ٦ ساعات بيجدد من السيرفر', async () => {
+    const spy = vi.fn(
+      async () =>
+        new Response(JSON.stringify(serverBody), {
+          status: 200,
+          headers: { 'content-type': 'application/json' }
+        })
+    )
+    vi.stubGlobal('fetch', spy)
+    const start = new Date('2026-12-20T10:00:00.000Z')
+    await getLicensePlans({ apiBase: 'http://license.test', now: start })
+    await getLicensePlans({
+      apiBase: 'http://license.test',
+      now: new Date(start.getTime() + 7 * 60 * 60 * 1000)
+    })
+    expect(spy).toHaveBeenCalledTimes(2)
+  })
+
+  it('شبكة مقطوعة ومفيش كاش: بيرجع null عشان الواجهة تستخدم الاحتياطي', async () => {
+    vi.stubGlobal('fetch', async () => {
+      throw new Error('offline')
+    })
+    const result = await getLicensePlans({ apiBase: 'http://license.test' })
+    expect(result).toBeNull()
+  })
+
+  it('شبكة مقطوعة وفيه كاش قديم: بيرجع الكاش ومعلّم stale', async () => {
+    const start = new Date('2026-12-20T10:00:00.000Z')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(JSON.stringify(serverBody), {
+          status: 200,
+          headers: { 'content-type': 'application/json' }
+        })
+      )
+    )
+    await getLicensePlans({ apiBase: 'http://license.test', now: start })
+    vi.stubGlobal('fetch', async () => {
+      throw new Error('offline')
+    })
+    const result = await getLicensePlans({
+      apiBase: 'http://license.test',
+      now: new Date(start.getTime() + 9 * 60 * 60 * 1000)
+    })
+    expect(result?.stale).toBe(true)
+    expect(result?.plans).toHaveLength(4)
   })
 })

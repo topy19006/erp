@@ -1146,6 +1146,24 @@ export type LicenseActivationError =
   | 'not_configured'
   | 'malformed_response'
 
+/** خطة في كتالوج الأسعار اللي جاي من السيرفر. */
+export interface LicensePlanInfo {
+  /** daily | monthly | quarterly | yearly | perpetual */
+  key: string
+  nameAr: string
+  days: number | null
+  price: number
+}
+
+export interface LicensePlansInfo {
+  plans: LicensePlanInfo[]
+  currency: string
+  vatRate: number
+  fetchedAt: string
+  /** true لو دي أرقام محفوظة لأن السيرفر مش متاح. */
+  stale: boolean
+}
+
 export interface LicenseActivationResult {
   ok: boolean
   status?: LicenseStatus
@@ -3013,6 +3031,8 @@ export interface IpcApi {
   getLicenseStatus: () => Promise<LicenseStatus>
   activateLicense: (licenseJson: string) => Promise<LicenseStatus>
   activateLicenseCode: (code: string) => Promise<LicenseActivationResult>
+  /** أسعار الخطط من السيرفر — null يعني استخدم الأرقام المحفوظة في الواجهة. */
+  getLicensePlans: () => Promise<LicensePlansInfo | null>
   selectLicenseFile: () => Promise<LicenseStatus | null>
   runOfflineUpdate: (packagePath?: string) => Promise<UpdateResult>
   listPartyMaster: () => Promise<Array<Record<string, unknown>>>

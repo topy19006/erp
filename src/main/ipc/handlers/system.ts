@@ -19,6 +19,7 @@ import { loadLicenseOrStartTrial, saveAndVerifyLicenseFile } from '@main/service
 import {
   activateWithCode,
   detachCloudLicense,
+  getLicensePlans,
   resolveCloudLicenseStatus
 } from '@main/services/cloudLicense'
 import { applyOfflineUpdate, loadUpdatePackageFromFile } from '@main/services/updater'
@@ -268,6 +269,12 @@ export function systemHandlers(): IpcHandlerDef[] {
       handler: ({ ctx }) => {
         return getCompanyBranding(ctx.sqlite)
       }
+    }),
+    publicQuery({
+      // أسعار الخطط من السيرفر (كاش ٦ ساعات) — الواجهة بتستخدم الأرقام
+      // المحفوظة جواها لو رجعت null.
+      channel: 'license:get-plans',
+      handler: () => getLicensePlans()
     }),
     publicQuery({
       channel: 'license:status',
