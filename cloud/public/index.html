@@ -199,10 +199,11 @@
         perpetual: 'دائم'
       }
       const PLAN_DAYS = { daily: 1, monthly: 30, quarterly: 90, annual: 365, perpetual: 0 }
-      // أسعار مبدئية لكل خطة — مش متفعّلة لحد ما محمد يوافق على الجدول.
-      // لما يوافق: خلي USE_DEFAULT_PRICES = true وهتتملا خانة السعر تلقائيًا (ويقدر يعدّلها).
-      const USE_DEFAULT_PRICES = false
+      // أسعار الخطط بالجنيه، قبل ضريبة ١٤٪. اختيار الخطة بيملّي خانة السعر
+      // تلقائيًا، والمورد يقدر يعدّلها لأي عميل قبل الحفظ.
+      const USE_DEFAULT_PRICES = true
       const DEFAULT_PRICES = { daily: 60, monthly: 600, quarterly: 1500, annual: 4800, perpetual: 12000 }
+      const VAT_RATE = 0.14
       function planLabel(item) {
         return PLAN_LABEL[item.plan] || (item.kind === 'perpetual' ? 'دائم' : (item.kind === 'trial' ? 'تجريبي' : '—'))
       }
@@ -434,7 +435,9 @@
           }
           const d = new Date()
           d.setDate(d.getDate() + days)
-          box.textContent = 'تاريخ الانتهاء: ' + d.toISOString().slice(0, 10) + ' (بعد ' + days + ' يوم من النهارده)'
+          const price = Number(form.priceEgp.value || 0)
+          const vat = price > 0 ? ' · بالضريبة ١٤٪: ' + Math.round(price * (1 + VAT_RATE)).toLocaleString('ar-EG') + ' ج.م' : ''
+          box.textContent = 'تاريخ الانتهاء: ' + d.toISOString().slice(0, 10) + ' (بعد ' + days + ' يوم من النهارده)' + vat
         }
         function fillDefaultPrice() {
           if (!USE_DEFAULT_PRICES) return
@@ -442,11 +445,12 @@
           form.priceEgp.value = price == null ? '' : String(price)
         }
         form.plan.addEventListener('change', () => {
-          previewExpiry()
           fillDefaultPrice()
+          previewExpiry()
         })
-        previewExpiry()
+        form.priceEgp.addEventListener('input', previewExpiry)
         fillDefaultPrice()
+        previewExpiry()
         form.addEventListener('submit', async (event) => {
           event.preventDefault()
           const fingerprint = form.expectedFingerprint.value.trim().toUpperCase().replace(/\s+/g, '')
