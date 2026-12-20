@@ -13,7 +13,7 @@ import {
   HEARTBEAT_TIMEOUT_MS,
   LICENSE_API_BASE,
   LICENSE_CLIENT_KEY,
-  OFFLINE_GRACE_DAYS,
+  OFFLINE_WARN_DAYS,
   SUSPENSION_GRACE_DAYS
 } from '@shared/licenseConfig'
 import { APP_VERSION } from '@shared/constants'
@@ -327,12 +327,17 @@ function buildStatus(
   // الدائم بيتحقق محليًا للأبد — مهلة الأوفلاين مش بتخصه.
   if (state.kind === 'perpetual') return local
 
+  // فشل الاتصال بالسيرفر (نت مقطوع، السيرفر وقع، عنوان غلط) **مش** سبب للإقفال.
+  // القفل بيحصل بس لما السيرفر يرد صريح إن الترخيص موقوف أو ملغي — فوق.
+  // اللي بيفضل هنا: تنبيه إن الجهاز بقاله مدة طويلة من غير اتصال، والبرنامج
+  // شغال عادي. العميل اللي مش بيوصل نت خالص بيشتغل للآخر — ده اختيار مقصود:
+  // مصنع مش هيقف عشان سيرفر تراخيص.
   const last = state.lastContactAt ? Date.parse(state.lastContactAt) : NaN
-  if (Number.isFinite(last) && now.getTime() - last > OFFLINE_GRACE_DAYS * DAY_MS) {
+  if (Number.isFinite(last) && now.getTime() - last > OFFLINE_WARN_DAYS * DAY_MS) {
     return withCloudState(local, {
-      status: 'offline_expired',
-      allowed: false,
-      messageKey: 'license.status.offlineExpired'
+      status: 'offline_warning',
+      allowed: local.allowed,
+      messageKey: 'license.status.offlineWarning'
     })
   }
 
