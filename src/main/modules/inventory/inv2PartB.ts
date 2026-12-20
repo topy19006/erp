@@ -280,8 +280,8 @@ export function approveCountSession(
       sqlite
         .prepare(
           `INSERT INTO stock_movements
-             (item_id, location_id, owner_type, movement_type, qty_int, unit_cost_int, delivery_note_no, reason, created_at)
-           VALUES (?, ?, ?, 'adjustment', ?, ?, ?, ?, ?)`
+             (item_id, location_id, owner_type, movement_type, qty_int, unit_cost_int, delivery_note_no, reason, created_by_user_id, created_at)
+           VALUES (?, ?, ?, 'adjustment', ?, ?, ?, ?, ?, ?)`
         )
         .run(
           l.itemId,
@@ -291,6 +291,7 @@ export function approveCountSession(
           s.ownerType === 'own' ? l.avgCostInt : 0,
           s.sessionNumber,
           l.reason || 'تسوية جرد',
+          actorUserId,
           nowIso
         )
 

@@ -463,6 +463,14 @@ export function InventoryPage() {
             formatMoney(val)
           )
         }
+      },
+      {
+        accessorKey: 'createdByName',
+        header: () => t('inventory.movedBy'),
+        cell: (c) => {
+          const val = c.getValue() as string | null | undefined
+          return val ? <span>{val}</span> : <span className="text-text-subtle">—</span>
+        }
       }
     ],
     [t]

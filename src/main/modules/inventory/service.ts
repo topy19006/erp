@@ -487,8 +487,10 @@ export function listStockMovements(
               fr.roll_no AS rollNo,
               sm.delivery_note_no AS deliveryNoteNo, sm.reason,
               sm.production_order_id AS productionOrderId, po.order_number AS orderNumber,
-              sm.qty_int AS qtyInt, sm.unit_cost_int AS unitCostInt, sm.created_at AS createdAt
+              sm.qty_int AS qtyInt, sm.unit_cost_int AS unitCostInt, sm.created_at AS createdAt,
+              u.full_name AS createdByName
        FROM stock_movements sm
+       LEFT JOIN users u ON u.id = sm.created_by_user_id
        INNER JOIN items i ON i.id = sm.item_id
        LEFT JOIN production_orders po ON po.id = sm.production_order_id
        LEFT JOIN stock_locations sl ON sl.id = sm.location_id
@@ -520,6 +522,7 @@ export function listStockMovements(
     qtyInt: number
     unitCostInt: number
     createdAt: string
+    createdByName: string | null
   }>
 
   return rows
@@ -625,8 +628,8 @@ export function executeInventoryOperation(
       `INSERT INTO stock_movements (
         item_id, order_id, production_order_id, location_id, to_location_id,
         owner_type, owner_customer_id, roll_id, movement_type, qty_int,
-        unit_cost_int, delivery_note_no, reason, department, created_at
-      ) VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        unit_cost_int, delivery_note_no, reason, department, created_by_user_id, created_at
+      ) VALUES (?, NULL, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
 
     let movementUnitCostInt = ownerType === 'own' ? item.avgCostInt : 0
@@ -844,6 +847,7 @@ export function executeInventoryOperation(
           '',
           'تحويل تلقائي عند الصرف المباشر',
           deptLoc.department,
+          actorUserId,
           nowIso
         )
         issueLoc = deptLoc
@@ -1039,6 +1043,7 @@ export function executeInventoryOperation(
       input.deliveryNoteNo,
       input.reason,
       loc.department,
+      actorUserId,
       nowIso
     )
 

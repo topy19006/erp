@@ -22,7 +22,7 @@ import { Input, Select } from '@renderer/components/ui/FormControls'
 import { Badge } from '@renderer/components/ui/Feedback'
 import { Section } from '@renderer/components/ui/Layout'
 import { PageHeader } from '@renderer/components/ui/PageHeader'
-import { Tabs } from '@renderer/components/ui/Tabs'
+import { TabGroups } from '@renderer/components/ui/TabGroups'
 import { ProfitBreakEvenCard } from '@renderer/components/shared/ProfitBreakEvenCard'
 import { CostApprovalPanel } from '@renderer/components/shared/CostApprovalPanel'
 import { localIsoDate } from '@renderer/lib/format'
@@ -345,22 +345,44 @@ export function SilkScreenPage() {
         <ExportDatasetMenu title={t('silkscreen.title')} />
       </div>
 
-      <Tabs
+      <TabGroups
         value={tab}
         onValueChange={(v) => setTab(v as SilkTab)}
-        items={[
-          { value: 'calculator', label: t('silkscreen.tabCalculator') },
-          { value: 'orders', label: t('silkscreen.tabOrders') },
-          { value: 'shopfloor', label: t('silkscreen.tabShopFloor') },
-          { value: 'daily', label: t('silkscreen.tabDailyPlan') },
-          { value: 'quality', label: t('silkscreen.tabQuality') },
-          { value: 'calibration', label: t('silkscreen.tabCalibration') },
-          { value: 'inks', label: t('silkscreen.tabInks'), badge: inksQ.data?.length },
-          { value: 'presses', label: t('silkscreen.tabPresses') },
-          { value: 'screens', label: t('silkscreen.tabScreens') },
-          { value: 'recipes', label: t('silkscreen.tabRecipes'), badge: recipesQ.data?.length },
-          { value: 'quotes', label: t('silkscreen.tabQuotes') },
-          { value: 'maintenance', label: t('silkscreen.tabMaintenance') }
+        groups={[
+          {
+            value: 'group_calc',
+            label: t('silkscreen.groupCalc'),
+            items: [
+              { value: 'calculator', label: t('silkscreen.tabCalculator') },
+              { value: 'quotes', label: t('silkscreen.tabQuotes') }
+            ]
+          },
+          {
+            value: 'group_ops',
+            label: t('silkscreen.groupOps'),
+            items: [
+              { value: 'orders', label: t('silkscreen.tabOrders') },
+              { value: 'shopfloor', label: t('silkscreen.tabShopFloor') },
+              { value: 'daily', label: t('silkscreen.tabDailyPlan') },
+              { value: 'quality', label: t('silkscreen.tabQuality') }
+            ]
+          },
+          {
+            value: 'group_master',
+            label: t('silkscreen.groupMaster'),
+            items: [
+              { value: 'inks', label: t('silkscreen.tabInks'), badge: inksQ.data?.length },
+              { value: 'presses', label: t('silkscreen.tabPresses') },
+              { value: 'screens', label: t('silkscreen.tabScreens') },
+              { value: 'recipes', label: t('silkscreen.tabRecipes'), badge: recipesQ.data?.length },
+              { value: 'calibration', label: t('silkscreen.tabCalibration') }
+            ]
+          },
+          {
+            value: 'group_maintenance',
+            label: t('silkscreen.groupMaintenance'),
+            items: [{ value: 'maintenance', label: t('silkscreen.tabMaintenance') }]
+          }
         ]}
       />
 

@@ -235,6 +235,7 @@ export const stockMovements = sqliteTable(
     deliveryNoteNo: text('delivery_note_no').notNull().default(''),
     reason: text('reason').notNull().default(''),
     department: text('department'),
+    createdByUserId: integer('created_by_user_id').references(() => users.id),
     createdAt: text('created_at').notNull()
   },
   (table) => ({

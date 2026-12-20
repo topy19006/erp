@@ -175,6 +175,8 @@ const api: IpcApi = {
     invoke('production:print-job-card', { orderId }),
   transitionProductionOrderStatus: (orderId, nextStatus) =>
     invoke('production:transition-status', { orderId, nextStatus }),
+  logProductionOutput: (input) => invoke('production:log-output', input),
+  listProductionLogs: (orderId) => invoke('production:list-logs', { orderId }),
   getProfitabilityReport: (input) => invoke('profitability:report', input),
   getSilkDeliverySummary: (orderId) => invoke('silkscreen:delivery-summary', { orderId }),
   createSilkDelivery: (input) => invoke('silkscreen:create-delivery', input),
