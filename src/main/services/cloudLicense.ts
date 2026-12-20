@@ -21,6 +21,10 @@ import { getMachineFingerprint, loadLicenseFromFile, saveAndVerifyLicenseFile } 
 
 const DAY_MS = 24 * 60 * 60 * 1000
 
+/** كل قد إيه بنعيد جلب كتالوج الخطط من السيرفر. */
+const PLANS_CACHE_MS = 6 * 60 * 60 * 1000
+const PLANS_TIMEOUT_MS = 6000
+
 export type CloudLicenseKind = 'trial' | 'annual' | 'perpetual'
 export type CloudServerStatus = 'active' | 'suspended' | 'revoked'
 
@@ -387,4 +391,104 @@ export async function resolveCloudLicenseStatus(options: {
 /** تفعيل ترخيص أوفلاين (ملف) بيلغي حالة السحابة القديمة عشان مساراته ما تتداخلش. */
 export function detachCloudLicense(licensePath: string): void {
   clearCloudState(licensePath)
+}
+
+
+/* ==================== كتالوج الخطط والأسعار ==================== */
+
+export interface LicensePlan {
+  /** daily | monthly | quarterly | yearly | perpetual */
+  key: string
+  /** الاسم العربي اللي بيتعرض للعميل. */
+  nameAr: string
+  /** مدة الخطة بالأيام — null للدائم. */
+  days: number | null
+  /** السعر بالجنيه قبل الضريبة. */
+  price: number
+}
+
+export interface LicensePlansPayload {
+  plans: LicensePlan[]
+  currency: string
+  /** نسبة الضريبة (0.14 = ١٤٪). */
+  vatRate: number
+  /** وقت آخر جلب ناجح من السيرفر. */
+  fetchedAt: string
+  /** true لو الأرقام دي من كاش قديم لأن السيرفر مش متاح. */
+  stale: boolean
+}
+
+let plansCache: { at: number; payload: LicensePlansPayload } | null = null
+
+function parsePlansPayload(raw: Record<string, unknown>): LicensePlansPayload | null {
+  const list = Array.isArray(raw.plans) ? raw.plans : null
+  if (!list) return null
+  const plans: LicensePlan[] = []
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue
+    const row = item as Record<string, unknown>
+    const key = typeof row.key === 'string' ? row.key : ''
+    const price = typeof row.price === 'number' ? row.price : Number(row.price)
+    const daysRaw = row.days === null || row.days === undefined ? null : Number(row.days)
+    if (!key || !Number.isFinite(price)) continue
+    plans.push({
+      key,
+      nameAr: typeof row.name_ar === 'string' ? row.name_ar : key,
+      days: daysRaw === null || !Number.isFinite(daysRaw) ? null : daysRaw,
+      price
+    })
+  }
+  if (!plans.length) return null
+  return {
+    plans,
+    currency: typeof raw.currency === 'string' ? raw.currency : 'EGP',
+    vatRate: typeof raw.vat_rate === 'number' ? raw.vat_rate : 0.14,
+    fetchedAt: new Date().toISOString(),
+    stale: false
+  }
+}
+
+/**
+ * أسعار الخطط من السيرفر — المصدر الوحيد عشان الأرقام ما تتكرر في مكانين.
+ *
+ * الكاش ٦ ساعات. لو الشبكة فشلت: بنرجّع آخر نسخة محفوظة (stale=true) لو موجودة،
+ * وإلا null — والواجهة ساعتها بتستخدم الأرقام المحفوظة جواها.
+ */
+export async function getLicensePlans(options?: {
+  apiBase?: string
+  now?: Date
+  force?: boolean
+}): Promise<LicensePlansPayload | null> {
+  const now = options?.now ?? new Date()
+  const cached = plansCache
+  if (!options?.force && cached && now.getTime() - cached.at < PLANS_CACHE_MS) {
+    return cached.payload
+  }
+
+  const apiBase = resolveApiBase(
+    options?.apiBase ? ({ apiBase: options.apiBase } as CloudLicenseState) : null
+  )
+  if (!apiBase) return cached?.payload ?? null
+
+  try {
+    const response = await fetch(`${apiBase}/plans`, {
+      method: 'GET',
+      headers: { accept: 'application/json' },
+      signal: AbortSignal.timeout(PLANS_TIMEOUT_MS)
+    })
+    if (!response.ok) throw new Error('plans_http_' + response.status)
+    const raw = (await response.json()) as Record<string, unknown>
+    const payload = parsePlansPayload(raw)
+    if (!payload) throw new Error('plans_malformed')
+    plansCache = { at: now.getTime(), payload }
+    return payload
+  } catch {
+    if (cached) return { ...cached.payload, stale: true }
+    return null
+  }
+}
+
+/** مسح الكاش — للاختبارات. */
+export function clearPlansCache(): void {
+  plansCache = null
 }
