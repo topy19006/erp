@@ -253,6 +253,7 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
 
   // أرض الورشة: لوحة الإنتاج، الحالات، الموافقة، صرف المواد، تذاكر الوقت، الفعلي مقابل المقدّر
   'production-floor:board': { kind: 'permission', module: 'production', action: 'view' },
+  'profitability:report': { kind: 'permission', module: 'reports', action: 'view' },
   'production-floor:order-detail': { kind: 'permission', module: 'production', action: 'view' },
   'production-floor:list-issues': { kind: 'permission', module: 'production', action: 'view' },
   'production-floor:list-tickets': { kind: 'permission', module: 'production', action: 'view' },

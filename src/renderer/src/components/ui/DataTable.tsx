@@ -25,6 +25,7 @@ import {
   X
 } from 'lucide-react'
 import { Button } from './Button'
+import { arabicCount } from '@renderer/lib/plural'
 import { EmptyState, ErrorState, Skeleton } from './Feedback'
 import { Icon } from './Icon'
 import { Popover } from './Overlay'
@@ -219,7 +220,13 @@ export function DataTable<T>({
 
           <div className="flex items-center gap-space-sm shrink-0">
             <span className="text-xs font-semibold text-text-subtle tabular-nums">
-              {allSortedRows.length.toLocaleString('en-US')} {t('common.rows')}
+              {allSortedRows.length.toLocaleString('en-US')}{' '}
+              {arabicCount(allSortedRows.length, {
+                one: t('common.rowOne'),
+                two: t('common.rowTwo'),
+                few: t('common.rows'),
+                many: t('common.rowMany')
+              })}
             </span>
 
             {hideableColumns.length > 0 && (

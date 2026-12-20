@@ -15,6 +15,7 @@ import {
   RecordOrderApprovalInput,
   RevokeOrderApprovalInput
 } from './productionFloorContracts'
+import { ProfitabilityQueryInput, type ProfitabilityReportDto } from './profitabilityContracts'
 import {
   BOM_GROUPS,
   DEPARTMENTS,
@@ -2382,6 +2383,9 @@ export interface IpcApi {
   updateProductionOrderActualCost: (input: z.infer<typeof UpdateActualCostSchema>) => Promise<ProductionOrderDto>
   printProductionJobCard: (orderId: number) => Promise<ExportResult>
   transitionProductionOrderStatus: (orderId: number, nextStatus: ProductionStatus) => Promise<ProductionOrderDto>
+  getProfitabilityReport: (
+    input: z.infer<typeof ProfitabilityQueryInput>
+  ) => Promise<ProfitabilityReportDto>
   getFloorBoard: () => Promise<FloorBoardDto>
   getFloorOrderDetail: (orderId: number) => Promise<OrderFloorDetailDto>
   transitionFloorStatus: (input: z.infer<typeof FloorTransitionInput>) => Promise<OrderFloorDetailDto>
