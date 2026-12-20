@@ -318,6 +318,8 @@ export function SettingsPage() {
         </Section>
       )}
 
+      {tab === 'settings' && <SettingsCatalogPanel settings={settings.all ?? []} />}
+
       {tab === 'settings' && (
         <Section
           title={t('settings.documentsTitle')}
@@ -351,8 +353,6 @@ export function SettingsPage() {
           <p className="text-[11px] text-text-subtle mt-2">{t('settings.documentsHint')}</p>
         </Section>
       )}
-
-      {tab === 'settings' && <SettingsCatalogPanel settings={settings.all ?? []} />}
 
       {tab === 'backup_health' && (
         <SystemHealthBackupTab
