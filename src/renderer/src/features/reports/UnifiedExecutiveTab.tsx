@@ -269,6 +269,14 @@ export function UnifiedExecutiveTab({ reportActions }: { reportActions?: ExportA
         </label>
       </div>
 
+      {rep && rep.incomeStatement && rep.incomeStatement.unpostedInvoicesCount > 0 && (
+        <div className="rounded-[var(--radius-control)] border border-warning/40 bg-warning-container px-3 py-2 text-[12px] text-on-warning-container">
+          فواتير صادرة من غير قيد محاسبي: {rep.incomeStatement.unpostedInvoicesCount} بقيمة{' '}
+          {rep.incomeStatement.unpostedInvoicesTotalEgp.toFixed(2)} ج.م — مش محسوبة في صافي الدخل
+          الدفتري لحد ما تترحّل.
+        </div>
+      )}
+
       {rep && (
         <div className="flex flex-col gap-4">
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
@@ -343,6 +351,7 @@ export function UnifiedExecutiveTab({ reportActions }: { reportActions?: ExportA
                   <th className="px-4 font-medium">القسم</th>
                   <th className="px-4 font-medium">عدد الأوامر</th>
                   <th className="px-4 font-medium">الإيراد (ج.م)</th>
+                  <th className="px-4 font-medium">التكلفة المقدّرة</th>
                   <th className="px-4 font-medium">التكلفة الفعلية</th>
                   <th className="px-4 font-medium">الربح</th>
                 </tr>
@@ -360,6 +369,7 @@ export function UnifiedExecutiveTab({ reportActions }: { reportActions?: ExportA
                     </td>
                     <td className="px-4">{d.orderCount}</td>
                     <td className="px-4">{d.revenueEgp.toFixed(2)}</td>
+                    <td className="px-4">{d.estCostEgp === null ? '—' : d.estCostEgp.toFixed(2)}</td>
                     <td className="px-4">{d.actCostEgp === null ? '—' : d.actCostEgp.toFixed(2)}</td>
                     <td className="px-4 font-bold">{d.profitEgp === null ? '—' : d.profitEgp.toFixed(2)}</td>
                   </tr>

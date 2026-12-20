@@ -3,6 +3,8 @@ import type Database from 'better-sqlite3'
 import type { StockLocationCode } from '@shared/constants'
 import { toMoneyInt, toQtyInt } from '@shared/money'
 import { executeInventoryOperation } from '@main/modules/inventory/service'
+import { postSystemJournalEntry } from '@main/modules/accounting/service'
+import { getMappedAccountCode } from '@main/modules/accounting/accountMapping'
 
 export function hashPassword(password: string): string {
   const salt = randomBytes(16).toString('hex')
@@ -245,10 +247,43 @@ export function seedDatabaseIfEmpty(sqlite: Database.Database): void {
     const insertInvoice = sqlite.prepare(
       `INSERT INTO invoices (invoice_number, order_id, customer_id, status, total_amount_int, paid_amount_int, issued_at, due_date) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
     )
-    insertInvoice.run('INV-2026-0001', o1, c1, 'issued', toMoneyInt(48000), toMoneyInt(20000), isoDate(2), isoDate(-15))
-    insertInvoice.run('INV-2026-0002', o2, c2, 'issued', toMoneyInt(22500), toMoneyInt(3600), isoDate(5), isoDate(-10))
-    insertInvoice.run('INV-2026-0003', o3, c3, 'issued', toMoneyInt(67000), toMoneyInt(57500), isoDate(12), isoDate(-5))
-    insertInvoice.run('INV-2026-0004', o4, c1, 'issued', toMoneyInt(31000), toMoneyInt(16500), isoDate(35), isoDate(5))
+    // الفواتير الأربعة بتترحّل قيد محاسبي زي أي فاتورة بتتعمل من الشاشة.
+    // قبل كده كانت بتتحفظ في invoices بس، فتقارير الأستاذ (نظرة مالية) كانت
+    // بتشوف إيراد ٠ والفاتورة موجودة — فرق ١٦٨٥٠٠ ج مش مفسّر.
+    const seedInvoices: Array<{ number: string; orderId: number; customerId: number; total: number; paid: number; issued: string; due: string }> = [
+      { number: 'INV-2026-0001', orderId: o1, customerId: c1, total: 48000, paid: 20000, issued: isoDate(2), due: isoDate(-15) },
+      { number: 'INV-2026-0002', orderId: o2, customerId: c2, total: 22500, paid: 3600, issued: isoDate(5), due: isoDate(-10) },
+      { number: 'INV-2026-0003', orderId: o3, customerId: c3, total: 67000, paid: 57500, issued: isoDate(12), due: isoDate(-5) },
+      { number: 'INV-2026-0004', orderId: o4, customerId: c1, total: 31000, paid: 16500, issued: isoDate(35), due: isoDate(5) }
+    ]
+    for (const inv of seedInvoices) {
+      const info = insertInvoice.run(
+        inv.number,
+        inv.orderId,
+        inv.customerId,
+        'issued',
+        toMoneyInt(inv.total),
+        toMoneyInt(inv.paid),
+        inv.issued,
+        inv.due
+      )
+      const invoiceId = Number(info.lastInsertRowid)
+      const totalInt = toMoneyInt(inv.total)
+      // ذمم العميل في السجل الفرعي لازم تتحرك مع حساب المراقبة، وإلا فحص السلامة
+      // بيرصد عدم تطابق (AR_SUBLEDGER_MISMATCH).
+      sqlite.prepare(`UPDATE customers SET balance_int = balance_int + ? WHERE id = ?`).run(totalInt, inv.customerId)
+      postSystemJournalEntry(sqlite, {
+        journalType: 'system',
+        entryDate: inv.issued,
+        description: `إصدار فاتورة مبيعات رقم ${inv.number}`,
+        referenceType: 'invoice',
+        referenceId: String(invoiceId),
+        lines: [
+          { accountCode: getMappedAccountCode(sqlite, 'accounts_receivable'), debitInt: totalInt, creditInt: 0 },
+          { accountCode: getMappedAccountCode(sqlite, 'sales_revenue'), debitInt: 0, creditInt: totalInt }
+        ]
+      })
+    }
 
     // 6. حركات المخزون: كلها بتتولد عبر executeInventoryOperation (توريد افتتاحي ← تحويل
     //    للمخزن الفرعي ← صرف لأمر إنتاج) عشان تمر على فحص الرصيد وتحدّث stock_balances

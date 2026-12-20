@@ -34,7 +34,8 @@ describe('الأرصدة الافتتاحية وسلامة الحسابات', ()
     const totalLiabilities = bs.liabilities.reduce((s, r) => s + r.amountInt, 0)
     const totalEquity = bs.equity.reduce((s, r) => s + r.amountInt, 0)
     expect(totalAssets).toBeGreaterThan(0)
-    expect(totalAssets).toBe(totalLiabilities + totalEquity)
+    // حقوق الملكية + ربح الفترة = الطرف الآخر للأصول (قائمة المركز المالي بتحسبه).
+    expect(totalAssets).toBe(bs.totalLiabilitiesAndEquityInt)
   })
 
   it('تحميل العمالة والمصاريف على WIP يقفل على أجور مستحقة ووسيط تحميل — مش على حساب مصروف', () => {

@@ -23,7 +23,7 @@ export function getUnifiedExecutiveReport(
               COALESCE(SUM(selling_price_int), 0) AS revenueInt,
               COALESCE(SUM(estimated_cost_int), 0) AS estCostInt,
               COALESCE(SUM(actual_cost_int), 0) AS actCostInt,
-              COALESCE(SUM(profit_int), 0) AS profitInt
+              COALESCE(SUM(CASE WHEN actual_cost_int > 0 THEN actual_cost_int ELSE estimated_cost_int END), 0) AS usedCostInt
        FROM production_orders
        WHERE deleted_at IS NULL AND status != 'cancelled'
          AND start_date BETWEEN ? AND ?
@@ -36,16 +36,19 @@ export function getUnifiedExecutiveReport(
     revenueInt: number
     estCostInt: number
     actCostInt: number
-    profitInt: number
+    usedCostInt: number
   }>
 
+  // الربح بيتحسب من نفس أساس التكلفة المعروضة: الفعلية لو اتسجلت، وإلا المقدّرة.
+  // الاعتماد على profit_int المخزّن كان بيخلّي الصف مش متسق (ربح على أساس التقدير
+  // جنب تكلفة معروضة على أساس الفعلي)، وممكن يطلع ربح أكبر من الإيراد.
   const departments = deptRows.map((d) => ({
     department: d.department,
     orderCount: d.orderCount,
     revenueEgp: fromMoneyInt(d.revenueInt).toNumber(),
     estCostEgp: showCost ? fromMoneyInt(d.estCostInt).toNumber() : null,
     actCostEgp: showCost ? fromMoneyInt(d.actCostInt).toNumber() : null,
-    profitEgp: showCost ? fromMoneyInt(d.profitInt).toNumber() : null
+    profitEgp: showCost ? fromMoneyInt(d.revenueInt - d.usedCostInt).toNumber() : null
   }))
 
   // 2. Ledger-tied Income Statement & Balance Sheet
@@ -128,7 +131,9 @@ export function getUnifiedExecutiveReport(
       ? {
           totalRevenueEgp: fromMoneyInt(incomeStatement.totalRevenueInt).toNumber(),
           totalExpenseEgp: fromMoneyInt(incomeStatement.totalExpenseInt).toNumber(),
-          netIncomeEgp: fromMoneyInt(incomeStatement.netIncomeInt).toNumber()
+          netIncomeEgp: fromMoneyInt(incomeStatement.netIncomeInt).toNumber(),
+          unpostedInvoicesCount: incomeStatement.unpostedInvoicesCount,
+          unpostedInvoicesTotalEgp: fromMoneyInt(incomeStatement.unpostedInvoicesTotalInt).toNumber()
         }
       : null,
     balanceSheet: balanceSheet
@@ -161,7 +166,8 @@ export function getDepartmentOrdersDrilldown(
     .prepare(
       `SELECT po.id, po.order_number AS orderNumber, c.name AS customerName, po.status,
               po.start_date AS startDate, po.qty, po.selling_price_int AS sellingPriceInt,
-              po.actual_cost_int AS actualCostInt, po.profit_int AS profitInt
+              po.actual_cost_int AS actualCostInt,
+              CASE WHEN po.actual_cost_int > 0 THEN po.actual_cost_int ELSE po.estimated_cost_int END AS usedCostInt
        FROM production_orders po
        JOIN customers c ON c.id = po.customer_id
        WHERE po.deleted_at IS NULL AND po.status != 'cancelled'
@@ -177,7 +183,7 @@ export function getDepartmentOrdersDrilldown(
     qty: number
     sellingPriceInt: number
     actualCostInt: number
-    profitInt: number
+    usedCostInt: number
   }>
 
   return rows.map((r) => ({
@@ -189,7 +195,8 @@ export function getDepartmentOrdersDrilldown(
     qty: r.qty,
     sellingPriceEgp: fromMoneyInt(r.sellingPriceInt).toNumber(),
     actualCostEgp: showCost ? fromMoneyInt(r.actualCostInt).toNumber() : null,
-    profitEgp: showCost ? fromMoneyInt(r.profitInt).toNumber() : null
+    // نفس أساس التكلفة المعروضة (الفعلية لو مسجلة، وإلا المقدّرة).
+    profitEgp: showCost ? fromMoneyInt(r.sellingPriceInt - r.usedCostInt).toNumber() : null
   }))
 }
 
@@ -210,13 +217,27 @@ export async function exportExecutiveExcelPack(
   s1.addRow(['نسبة تغير المصروفات (PoP %)', rep.popComparison.expensesChangePct])
   if (rep.incomeStatement) {
     s1.addRow(['صافي الدخل (الأستاذ)', rep.incomeStatement.netIncomeEgp])
+    if (rep.incomeStatement.unpostedInvoicesCount > 0) {
+      s1.addRow([
+        'فواتير صادرة من غير قيد محاسبي',
+        rep.incomeStatement.unpostedInvoicesCount,
+        rep.incomeStatement.unpostedInvoicesTotalEgp
+      ])
+    }
   }
 
   const s2 = wb.addWorksheet('الأقسام')
   s2.views = [{ rightToLeft: true }]
-  s2.addRow(['القسم', 'الأوامر', 'الإيراد', 'التكلفة الفعلية', 'الربح'])
+  s2.addRow(['القسم', 'الأوامر', 'الإيراد', 'التكلفة المقدّرة', 'التكلفة الفعلية', 'الربح'])
   for (const d of rep.departments) {
-    s2.addRow([d.department, d.orderCount, d.revenueEgp, d.actCostEgp ?? '—', d.profitEgp ?? '—'])
+    s2.addRow([
+      d.department,
+      d.orderCount,
+      d.revenueEgp,
+      d.estCostEgp ?? '—',
+      d.actCostEgp ?? '—',
+      d.profitEgp ?? '—'
+    ])
   }
 
   const s3 = wb.addWorksheet('المصروفات')
@@ -261,6 +282,7 @@ export async function exportUnifiedReportFile(
           { key: 'department', label: 'القسم' },
           { key: 'orderCount', label: 'عدد الأوامر' },
           { key: 'revenueEgp', label: 'الإيراد (ج.م)' },
+          { key: 'estCostEgp', label: 'التكلفة المقدّرة (ج.م)' },
           { key: 'actCostEgp', label: 'التكلفة الفعلية (ج.م)' },
           { key: 'profitEgp', label: 'الربح (ج.م)' }
         ],
@@ -268,6 +290,7 @@ export async function exportUnifiedReportFile(
           department: d.department,
           orderCount: d.orderCount,
           revenueEgp: d.revenueEgp,
+          estCostEgp: d.estCostEgp ?? '—',
           actCostEgp: d.actCostEgp ?? '—',
           profitEgp: d.profitEgp ?? '—'
         })),
@@ -281,9 +304,23 @@ export async function exportUnifiedReportFile(
     const ws = wb.addWorksheet('التقرير التنفيذي الموحد')
     ws.views = [{ rightToLeft: true }]
     ws.addRow([`التقرير التنفيذي الموحد (${input.fromDate} إلى ${input.toDate})`])
-    ws.addRow(['القسم', 'عدد الأوامر', 'الإيراد (ج.م)', 'التكلفة الفعلية (ج.م)', 'الربح (ج.م)'])
+    ws.addRow([
+      'القسم',
+      'عدد الأوامر',
+      'الإيراد (ج.م)',
+      'التكلفة المقدّرة (ج.م)',
+      'التكلفة الفعلية (ج.م)',
+      'الربح (ج.م)'
+    ])
     for (const d of rep.departments) {
-      ws.addRow([d.department, d.orderCount, d.revenueEgp, d.actCostEgp ?? '—', d.profitEgp ?? '—'])
+      ws.addRow([
+        d.department,
+        d.orderCount,
+        d.revenueEgp,
+        d.estCostEgp ?? '—',
+        d.actCostEgp ?? '—',
+        d.profitEgp ?? '—'
+      ])
     }
     ws.addRow([])
     ws.addRow(['إجمالي المصروفات التشغيلية', rep.expenses.totalEgp])
@@ -296,7 +333,8 @@ export async function exportUnifiedReportFile(
 
   const rowsHtml = rep.departments
     .map(
-      (d) => `<tr><td>${d.department}</td><td>${d.orderCount}</td><td>${d.revenueEgp}</td><td>${d.actCostEgp ?? '—'}</td><td>${d.profitEgp ?? '—'}</td></tr>`
+      (d) =>
+        `<tr><td>${d.department}</td><td>${d.orderCount}</td><td>${d.revenueEgp}</td><td>${d.estCostEgp ?? '—'}</td><td>${d.actCostEgp ?? '—'}</td><td>${d.profitEgp ?? '—'}</td></tr>`
     )
     .join('')
   const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8" />
