@@ -1135,7 +1135,7 @@ export const en = {
       fromDate: 'From',
       toDate: 'To',
       colSource: 'Department',
-      total: 'Quotes',
+      convTotal: 'Quotes',
       converted: 'Converted',
       rejected: 'Rejected',
       open: 'Still open',

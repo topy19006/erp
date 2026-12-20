@@ -127,7 +127,7 @@ function QuoteConversion(): JSX.Element {
             <table className="w-full text-[12px] border-collapse">
               <thead>
                 <tr>
-                  {['colSource', 'total', 'converted', 'rejected', 'open', 'pct', 'openValue'].map((key) => (
+                  {['colSource', 'convTotal', 'converted', 'rejected', 'open', 'pct', 'openValue'].map((key) => (
                     <th key={key} className="border border-border bg-surface-subtle px-2 py-1 text-right text-[11px] text-text-muted">
                       {t(`priceMatrix.quotes.${key}`)}
                     </th>

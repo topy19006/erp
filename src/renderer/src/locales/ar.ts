@@ -2222,7 +2222,7 @@ export const ar = {
       fromDate: 'من تاريخ',
       toDate: 'إلى تاريخ',
       colSource: 'القسم',
-      total: 'عدد العروض',
+      convTotal: 'عدد العروض',
       converted: 'اتحولت',
       rejected: 'مرفوضة',
       open: 'لسه مفتوحة',

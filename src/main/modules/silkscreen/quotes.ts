@@ -78,7 +78,11 @@ export interface CreateSilkQuotationInput {
   orderPayload?: unknown
 }
 
-function readQuoteRows(sqlite: Database.Database, where: string, params: unknown[]): SilkQuotationDto[] {
+function readQuoteRows(
+  sqlite: Database.Database,
+  where: string,
+  params: Array<string | number>
+): SilkQuotationDto[] {
   const today = new Date().toISOString().slice(0, 10)
   const rows = sqlite
     .prepare(
