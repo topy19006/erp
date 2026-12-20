@@ -27,6 +27,7 @@ import { applyOfflineUpdate, loadUpdatePackageFromFile } from '@main/services/up
 import { writeAuditLog } from '@main/services/audit'
 import { dirname, join } from 'path'
 import { readFileSync, writeFileSync, existsSync } from 'fs'
+import { saveDialog } from '@main/services/saveFile'
 
 /** مخطط تحقق لأمر SystemAuditLogsInput */
 const SystemAuditLogsInput =   z
@@ -172,7 +173,7 @@ export function systemHandlers(): IpcHandlerDef[] {
       handler: async ({ ctx, input }) => {
         const parsed = input
         const win = ctx.getMainWindow()
-        const res = await dialog.showSaveDialog(win!, {
+        const res = await saveDialog(ctx, win, {
           title: 'تصدير سجل التدقيق',
           defaultPath: `audit-log-${new Date().toISOString().slice(0, 10)}.xlsx`,
           filters: [{ name: 'Excel', extensions: ['xlsx'] }]
@@ -200,7 +201,7 @@ export function systemHandlers(): IpcHandlerDef[] {
         const win = ctx.getMainWindow()
         const keyPath = getBackupKeyFile(ctx.sqlite, ctx.backupDir)
         const { key } = ensureBackupKey(keyPath)
-        const res = await dialog.showSaveDialog(win!, {
+        const res = await saveDialog(ctx, win, {
           title: 'حفظ نسخة من مفتاح تشفير النسخ',
           defaultPath: `allam-backup-key-${new Date().toISOString().slice(0, 10)}.key`,
           filters: [{ name: 'Backup Key', extensions: ['key'] }]
@@ -242,7 +243,7 @@ export function systemHandlers(): IpcHandlerDef[] {
       channel: 'system:export-backup-to',
       handler: async ({ ctx, session }) => {
         const win = ctx.getMainWindow()
-        const res = await dialog.showSaveDialog(win!, {
+        const res = await saveDialog(ctx, win, {
           title: 'حفظ نسخة احتياطية في مسار خارجي',
           defaultPath: `allam-erp-backup-${new Date().toISOString().slice(0, 10)}.db`,
           filters: [{ name: 'SQLite Database', extensions: ['db', 'sqlite'] }]

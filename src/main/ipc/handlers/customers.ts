@@ -1,6 +1,6 @@
 import type { IpcHandlerDef } from '../registry'
 import { command, query } from '../registry'
-import { dialog } from 'electron'
+
 import { z } from 'zod'
 import { PartyTypeSchema, SavePartySchema } from '@shared/contracts'
 import { listParties, saveParty, softDeleteParty } from '@main/modules/customers/service'
@@ -10,6 +10,7 @@ import { getCustomerReportData } from '@main/modules/customers/reports'
 import { exportCustomerReportToFile, exportCustomerStatementFile } from '@main/services/cusReportsExport'
 import { CustomersSearchDirectoryInputSchema } from '../schemas/legacy'
 import { partiesMasterSaveSchema } from '@main/db/zod'
+import { saveDialog } from '@main/services/saveFile'
 
 const cusReportEnum = z.enum([
   'top_customers',
@@ -266,7 +267,7 @@ export function customersHandlers(): IpcHandlerDef[] {
       channel: 'parties:export-excel',
       handler: async ({ ctx, session }) => {
         const win = ctx.getMainWindow()
-        const res = await dialog.showSaveDialog(win!, {
+        const res = await saveDialog(ctx, win, {
           title: 'تصدير دليل الأطراف (Excel)',
           defaultPath: 'parties-master.xlsx',
           filters: [{ name: 'Excel', extensions: ['xlsx'] }]
@@ -331,7 +332,7 @@ export function customersHandlers(): IpcHandlerDef[] {
       handler: async ({ ctx, session, input }) => {
         const parsed = input
         const win = ctx.getMainWindow()
-        const res = await dialog.showSaveDialog(win!, {
+        const res = await saveDialog(ctx, win, {
           title: 'تصدير تقرير العملاء',
           defaultPath: `customer-report-${parsed.kind}.${parsed.format}`,
           filters: [
@@ -354,7 +355,7 @@ export function customersHandlers(): IpcHandlerDef[] {
         const ext = format === 'word' ? 'docx' : format
         const filterName = format === 'word' ? 'Word' : format === 'xlsx' ? 'Excel' : 'PDF'
         const win = ctx.getMainWindow()
-        const res = await dialog.showSaveDialog(win!, {
+        const res = await saveDialog(ctx, win, {
           title: `حفظ كشف حساب العميل (${filterName} A4)`,
           defaultPath: `customer-statement-${parsed.partyId}.${ext}`,
           filters: [{ name: filterName, extensions: [ext] }]

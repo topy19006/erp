@@ -1,6 +1,6 @@
 import type { IpcHandlerDef } from '../registry'
 import { command, query } from '../registry'
-import { dialog } from 'electron'
+
 import {
   CloseOrderInput,
   CreateMaterialIssueInput,
@@ -29,6 +29,7 @@ import {
   revokeOrderApproval,
   transitionFloorStatus
 } from '@main/modules/production/workflow'
+import { saveDialog } from '@main/services/saveFile'
 
 /** تاريخ اليوم بالتوقيت المحلي للجهاز (مش UTC). */
 function localToday(): string {
@@ -131,7 +132,7 @@ export function productionFloorHandlers(): IpcHandlerDef[] {
       input: ProductionOrderIdInput,
       handler: async ({ ctx, session, input }) => {
         const win = ctx.getMainWindow()
-        const saveRes = await dialog.showSaveDialog(win ?? undefined!, {
+        const saveRes = await saveDialog(ctx, win, {
           title: 'حفظ تقرير التكلفة الفعلية PDF',
           defaultPath: `variance-report-${input.orderId}.pdf`,
           filters: [{ name: 'PDF Document', extensions: ['pdf'] }]
@@ -146,7 +147,7 @@ export function productionFloorHandlers(): IpcHandlerDef[] {
       input: ProductionOrderIdInput,
       handler: async ({ ctx, session, input }) => {
         const win = ctx.getMainWindow()
-        const saveRes = await dialog.showSaveDialog(win ?? undefined!, {
+        const saveRes = await saveDialog(ctx, win, {
           title: 'حفظ جدول الفعلي مقابل المقدّر Excel',
           defaultPath: `variance-report-${input.orderId}.xlsx`,
           filters: [{ name: 'Excel Workbook', extensions: ['xlsx'] }]

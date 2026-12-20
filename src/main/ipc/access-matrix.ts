@@ -590,6 +590,13 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   // سجل التدقيق المرئي: المدير والمالك فقط
   'system:audit-view': { kind: 'roles', roles: ['admin', 'manager'] },
   'system:audit-view-export': { kind: 'roles', roles: ['admin', 'manager'] },
+  // الشبكة: إعداد الجهاز وحالة الاتصال (حل 26) — أوامر محلية بتشتغل قبل الدخول
+  'network:setup-state': { kind: 'public' },
+  'network:setup-save': { kind: 'public' },
+  'network:setup-test': { kind: 'public' },
+  'network:connection-status': { kind: 'public' },
+  'network:retry': { kind: 'public' },
+  'app:relaunch': { kind: 'public' },
 
 }
 

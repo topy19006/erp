@@ -1,6 +1,6 @@
 import type { IpcHandlerDef } from '../registry'
 import { command, query } from '../registry'
-import { dialog } from 'electron'
+
 import { z } from 'zod'
 import { getSmartAlerts } from '../../services/alerts'
 import { DashboardRequestSchema, ExportReportSchema, ReportRequestSchema } from '@shared/contracts'
@@ -13,6 +13,7 @@ import { getCompanyBranding } from '@main/modules/system/service'
 import { WasteReportExportSchema, WasteReportInputSchema } from '@shared/wasteReport'
 import { getWasteReport } from '@main/modules/reports/waste'
 import { exportWasteReportToFile } from '@main/services/wasteReportExport'
+import { saveDialog } from '@main/services/saveFile'
 
 /** مخطط تحقق لأمر ReportsUnifiedExecutiveInput */
 const ReportsUnifiedExecutiveInput =   z
@@ -69,7 +70,7 @@ export function reportsHandlers(): IpcHandlerDef[] {
       handler: async ({ ctx, session, input }) => {
         const parsed = input
         const win = ctx.getMainWindow()
-        const res = await dialog.showSaveDialog(win!, {
+        const res = await saveDialog(ctx, win, {
           title: 'تصدير التقرير التنفيذي الموحد',
           defaultPath: `executive-report-${parsed.input.toDate}.${parsed.format === 'word' ? 'docx' : parsed.format}`,
           filters: [
@@ -99,7 +100,7 @@ export function reportsHandlers(): IpcHandlerDef[] {
       handler: async ({ ctx, session, input }) => {
         const parsed = input
         const win = ctx.getMainWindow()
-        const res = await dialog.showSaveDialog(win!, {
+        const res = await saveDialog(ctx, win, {
           title: 'تصدير حزمة التقارير التنفيذية الشاملة',
           defaultPath: `executive-pack-${parsed.toDate}.xlsx`,
           filters: [{ name: 'Excel', extensions: ['xlsx'] }]
@@ -141,7 +142,7 @@ export function reportsHandlers(): IpcHandlerDef[] {
         const win = ctx.getMainWindow()
         const ext = parsed.format === 'excel' ? 'xlsx' : 'pdf'
 
-        const saveResult = await dialog.showSaveDialog(win ?? undefined!, {
+        const saveResult = await saveDialog(ctx, win, {
           title: 'حفظ التقرير',
           defaultPath: `report-${parsed.reportType}-${parsed.from}.${ext}`,
           filters: [
@@ -194,7 +195,7 @@ export function reportsHandlers(): IpcHandlerDef[] {
       handler: async ({ ctx, session, input }) => {
         const { format, ...reportInput } = input
         const win = ctx.getMainWindow()
-        const saveResult = await dialog.showSaveDialog(win ?? undefined!, {
+        const saveResult = await saveDialog(ctx, win, {
           title: 'حفظ تقرير الهالك',
           defaultPath: `waste-report-${reportInput.from}_${reportInput.to}.${
             format === 'excel' ? 'xlsx' : 'pdf'

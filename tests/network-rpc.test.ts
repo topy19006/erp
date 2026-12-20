@@ -94,10 +94,11 @@ describe('سيرفر الشبكة المحلية (حل 29)', () => {
     expect(settings.length).toBeGreaterThan(0)
   })
 
-  it('بيرفض أوامر الملفات والطباعة على الأجهزة البعيدة', async () => {
+  it('بيرفض أوامر فتح الملفات اللي بتخص جهاز السيرفر', async () => {
     const client = createNetworkClient({ serverUrl: baseUrl, token: TOKEN })
     await client.call('auth:login', { username: 'admin', password: 'admin123' })
-    await expect(client.call('reports:export')).rejects.toThrow(/الجهاز الرئيسي بس/)
+    await expect(client.call('settings:pick-backup-folder')).rejects.toThrow(/الجهاز الرئيسي بس/)
+    await expect(client.call('silkscreen:pick-design-image')).rejects.toThrow(/الجهاز الرئيسي بس/)
   })
 
   it('بيوصل لبيانات الأوامر الفعلية من قاعدة الجهاز الرئيسي', async () => {
@@ -107,19 +108,30 @@ describe('سيرفر الشبكة المحلية (حل 29)', () => {
     expect(Array.isArray(orders)).toBe(true)
   })
 
-  it('كل أمر بيفتح ملف أو بيطبع مسجل في قايمة الأوامر المحلية', () => {
+  it('أوامر فتح الملفات على السيرفر مسجلة في القايمة المحلية', () => {
     const defs = allIpcHandlers()
     const channels = new Set(defs.map((d) => d.channel))
-    // عينة من الأوامر المعروفة إنها بتفتح مربع حفظ/فتح ملف
+    // أوامر بتفتح مربع اختيار/حفظ ملف على جهاز السيرفر نفسه
     for (const channel of [
-      'reports:export',
-      'export:table-xlsx',
       'silkscreen:pick-design-image',
       'settings:pick-backup-folder',
-      'reports:daily-brief-export'
+      'settings:pick-secondary-backup-folder',
+      'updater:run'
     ]) {
       expect(channels.has(channel)).toBe(true)
       expect(LOCAL_ONLY_CHANNELS.has(channel)).toBe(true)
+    }
+  })
+
+  it('أوامر الطباعة والتصدير مش في القايمة المحلية — بتشتغل من أي جهاز', () => {
+    for (const channel of [
+      'accounting:print-invoice',
+      'reports:export',
+      'export:table-xlsx',
+      'hr:print-payslip',
+      'reports:daily-brief-export'
+    ]) {
+      expect(LOCAL_ONLY_CHANNELS.has(channel)).toBe(false)
     }
   })
 

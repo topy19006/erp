@@ -18,10 +18,12 @@ import {
   shouldRunDailyBackup
 } from './services/backup'
 import { runIntegrityCheck, shouldRunScheduledIntegrityCheck } from './modules/system/service'
-import { registerIpcHandlers } from './ipc/handlers'
-import { readNetworkConfig, type NetworkConfig } from './network/config'
+import { registerClientIpcHandlers, registerIpcHandlers, registerNetworkLocalHandlers } from './ipc/handlers'
+import type { HandlerContext } from './ipc/types'
+import { networkConfigPath, readNetworkConfig, type NetworkConfig } from './network/config'
 import { startNetworkServer, type NetworkServerHandle } from './network/server'
-import { createNetworkClient } from './network/client'
+import { createNetworkConnection, type NetworkConnection } from './network/connection'
+import { materializeRemoteFile, withLocalFilePath } from './network/files'
 import { configureMachineIdentity, warmMachineFingerprint } from './services/machineFingerprint'
 import { defaultTrialStorages, openTrialState } from './services/trialGuard'
 import { allIpcHandlers } from './ipc/handlers/index'
@@ -43,6 +45,7 @@ let currentSession: AppSessionInfo | null = null
 let isQuitting = false
 let networkServer: NetworkServerHandle | null = null
 let networkConfig: NetworkConfig | null = null
+let networkConnection: NetworkConnection | null = null
 
 function createMainWindow(): BrowserWindow {
   const win = new BrowserWindow({
@@ -168,24 +171,83 @@ app.whenReady().then(async () => {
     // قراءة السيريالات في الخلفية — أول طلب ترخيص بيوصل بعد فتح النافذة
     warmMachineFingerprint()
 
-    // وضع الشبكة (حل 29): محلي افتراضياً — نفس السلوك القديم بالحرف.
+    // أزرار النافذة (شريط العنوان المخصص) — لازم تتسجل في كل الأوضاع،
+    // حتى شاشة الإعداد الأولى وقبل تسجيل الدخول.
+    ipcMain.on('window:minimize', () => mainWindow?.minimize())
+    ipcMain.on('window:maximize', () => {
+      if (!mainWindow) return
+      if (mainWindow.isMaximized()) mainWindow.unmaximize()
+      else mainWindow.maximize()
+    })
+    ipcMain.on('window:close', () => mainWindow?.close())
+
+    // وضع الشبكة (حل 26): محلي افتراضياً — نفس السلوك القديم بالحرف.
     networkConfig = readNetworkConfig(userDataDir)
+
+    /**
+     * سياق الأوامر المحلية: إعداد الشبكة وحالة الاتصال بتتنفذ على الجهاز نفسه
+     * قبل وجود قاعدة بيانات (أول تشغيل) وقبل تسجيل الدخول (جهاز عميل).
+     * الأوامر دي مش بتلمس sqlite خالص.
+     */
+    const localContext = (connection: NetworkConnection | null): HandlerContext => ({
+      sqlite: null as unknown as Database.Database,
+      dbPath: '',
+      backupDir: defaultBackupDir,
+      licensePath: '',
+      getMainWindow: () => mainWindow,
+      getSession: () => currentSession,
+      setSession: (s) => {
+        currentSession = s
+      },
+      userDataDir,
+      networkStats: () => networkServer?.stats() ?? null,
+      networkConnection: connection
+        ? {
+            retryNow: () => connection.retryNow(),
+            status: () => connection.status()
+          }
+        : undefined
+    })
+
+    // أول تشغيل: مفيش network.json. البرنامج بيسأل: الجهاز ده رئيسي ولا عميل؟
+    if (!existsSync(networkConfigPath(userDataDir))) {
+      registerNetworkLocalHandlers(localContext(null))
+      mainWindow = createMainWindow()
+      log.info(`${APP_NAME} v${APP_VERSION} first run: waiting for network setup`)
+      return
+    }
 
     if (networkConfig.mode === 'client') {
       // جهاز تاني: مفيش قاعدة بيانات محلية. كل أمر بيتنفذ على الجهاز الرئيسي.
       if (!networkConfig.serverUrl || !networkConfig.token) {
-        throw new Error(
-          'وضع الجهاز البعيد محتاج عنوان الجهاز الرئيسي وسر الاتصال في network.json'
-        )
+        // إعداد ناقص: نرجّع شاشة الإعداد بدل ما البرنامج يقفل.
+        log.warn('Client mode without server address/token: opening setup screen')
+        registerNetworkLocalHandlers(localContext(null))
+        mainWindow = createMainWindow()
+        return
       }
-      const client = createNetworkClient({
+      const connection = createNetworkConnection({
         serverUrl: networkConfig.serverUrl,
-        token: networkConfig.token
+        token: networkConfig.token,
+        onStatus: (status) => {
+          mainWindow?.webContents.send('network:connection-status', status)
+        }
       })
-      registerIpcHandlers(null, {
-        call: (channel, input) => client.call(channel, input)
+      networkConnection = connection
+      registerClientIpcHandlers(localContext(connection), {
+        call: async (channel, input) => {
+          const outcome = await connection.call(channel, input)
+          if (!outcome.file) return outcome.result
+          // الأمر كتب ملف على الجهاز الرئيسي (تصدير/طباعة): المستخدم بيحفظه
+          // على جهازه هو، وبنرجع له مساره.
+          const saved = await materializeRemoteFile(() => mainWindow, outcome.file)
+          if (saved.canceled) return { canceled: true }
+          if (saved.printed || !saved.filePath) return { canceled: false }
+          return withLocalFilePath(outcome.result, saved.filePath)
+        }
       })
       mainWindow = createMainWindow()
+      connection.start()
       log.info(`${APP_NAME} v${APP_VERSION} started as client → ${networkConfig.serverUrl}`)
       return
     }
@@ -217,15 +279,7 @@ app.whenReady().then(async () => {
       }
     }
 
-    ipcMain.on('window:minimize', () => mainWindow?.minimize())
-    ipcMain.on('window:maximize', () => {
-      if (!mainWindow) return
-      if (mainWindow.isMaximized()) mainWindow.unmaximize()
-      else mainWindow.maximize()
-    })
-    ipcMain.on('window:close', () => mainWindow?.close())
-
-    registerIpcHandlers({
+    const serverCtx: HandlerContext = {
       sqlite,
       dbPath,
       backupDir: defaultBackupDir,
@@ -237,7 +291,10 @@ app.whenReady().then(async () => {
       },
       userDataDir,
       networkStats: () => networkServer?.stats() ?? null
-    })
+    }
+    registerIpcHandlers(serverCtx)
+    // أوامر إعداد الشبكة وحالة الاتصال بتتنفذ محلياً في كل الأوضاع.
+    registerNetworkLocalHandlers(serverCtx)
 
     if (networkConfig.mode === 'server') {
       if (!networkConfig.token) {
@@ -274,6 +331,7 @@ app.on('before-quit', async (event) => {
   isQuitting = true
   event.preventDefault()
   try {
+    networkConnection?.stop()
     if (networkServer) await networkServer.close()
     const dir = getBackupDirectory(activeSqlite, activeBackupDir)
     await createDatabaseBackup(activeSqlite, dir, 'shutdown')

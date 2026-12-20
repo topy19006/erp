@@ -1,13 +1,26 @@
-import { request } from 'http'
-import { request as requestHttps } from 'https'
 import type { AppSessionInfo } from '@shared/contracts'
+import type { DeliveredFilePayload } from '@main/ipc/delivery'
+import { createHttpTransport, NetworkTransportError, type HttpTransport } from './transport'
 
 /**
- * عميل الشبكة (حل 29): بيبعت أوامر IPC للسيرفر ويرجع النتيجة بنفس الشكل.
+ * عميل الشبكة (حل 26): بيبعت أوامر IPC للسيرفر ويرجع النتيجة بنفس الشكل.
  *
  * الواجهة (renderer) ما بتعرفش إنها بتكلم جهاز تاني — بتكلم نفس القنوات،
  * والعملية الرئيسية على الجهاز البعيد بتحوّل كل قناة لطلب واحد على السيرفر.
+ * إعادة المحاولة وحالة الاتصال في connection.ts.
  */
+
+export { NetworkTransportError }
+
+/** رد السيرفر نفسه (مش خطأ شبكة): رسالة عمل + كود لو موجود. */
+export class NetworkRpcError extends Error {
+  readonly code?: string
+  constructor(message: string, code?: string) {
+    super(message)
+    this.name = 'NetworkRpcError'
+    this.code = code
+  }
+}
 
 export interface NetworkClientOptions {
   /** عنوان السيرفر كامل، مثال: http://192.168.1.10:47825 */
@@ -15,10 +28,18 @@ export interface NetworkClientOptions {
   /** السر المشترك المضبوط على السيرفر. */
   token: string
   timeoutMs?: number
+  transport?: HttpTransport
+}
+
+export interface RpcOutcome {
+  result: unknown
+  /** ملف كتبه الأمر على الجهاز الرئيسي (تصدير/طباعة) لازم يتحفظ على جهاز العميل. */
+  file?: DeliveredFilePayload
 }
 
 export interface NetworkClient {
   call: (channel: string, input?: unknown) => Promise<unknown>
+  callWithFile: (channel: string, input?: unknown) => Promise<RpcOutcome>
   health: () => Promise<{ ok: boolean; version?: string }>
   /** آخر جلسة معروفة على الجهاز ده (مرآة لجلسة السيرفر). */
   currentSession: () => AppSessionInfo | null
@@ -29,67 +50,41 @@ interface RpcReply {
   ok?: boolean
   result?: unknown
   error?: string
+  code?: string
   sessionToken?: string
+  file?: DeliveredFilePayload
 }
 
 export function createNetworkClient(options: NetworkClientOptions): NetworkClient {
   const baseUrl = options.serverUrl.replace(/\/+$/, '')
   if (!/^https?:\/\//i.test(baseUrl)) {
-    throw new Error('عنوان السيرفر لازم يبدأ بـ http:// أو https://')
+    throw new NetworkTransportError('عنوان السيرفر لازم يبدأ بـ http:// أو https://')
   }
   const timeoutMs = options.timeoutMs ?? 30_000
+  const transport = options.transport ?? createHttpTransport()
   let sessionToken: string | null = null
   let session: AppSessionInfo | null = null
 
-  function post(path: string, payload: unknown): Promise<RpcReply> {
-    const url = new URL(`${baseUrl}${path}`)
-    const body = JSON.stringify(payload)
-    const isHttps = url.protocol === 'https:'
-    const send = isHttps ? requestHttps : request
-    return new Promise<RpcReply>((resolve, reject) => {
-      const req = send(
-        {
-          protocol: url.protocol,
-          hostname: url.hostname,
-          port: url.port || (isHttps ? 443 : 80),
-          path: url.pathname + url.search,
-          method: 'POST',
-          headers: {
-            'content-type': 'application/json; charset=utf-8',
-            'content-length': Buffer.byteLength(body)
-          },
-          timeout: timeoutMs
-        },
-        (res) => {
-          const chunks: Buffer[] = []
-          res.on('data', (chunk: Buffer) => chunks.push(chunk))
-          res.on('end', () => {
-            const text = Buffer.concat(chunks).toString('utf8')
-            try {
-              resolve(JSON.parse(text) as RpcReply)
-            } catch {
-              reject(new Error('رد السيرفر غير مفهوم'))
-            }
-          })
-        }
-      )
-      req.on('timeout', () => {
-        req.destroy(new Error('السيرفر مش بيرد. اتأكد إن الجهاز الرئيسي شغال على الشبكة'))
-      })
-      req.on('error', (err) => {
-        reject(
-          new Error(
-            `تعذر الاتصال بالجهاز الرئيسي (${baseUrl}): ${err instanceof Error ? err.message : String(err)}`
-          )
-        )
-      })
-      req.write(body)
-      req.end()
-    })
+  function parseReply(text: string): RpcReply {
+    try {
+      return JSON.parse(text) as RpcReply
+    } catch {
+      throw new NetworkTransportError('رد الجهاز الرئيسي غير مفهوم')
+    }
   }
 
-  async function call(channel: string, input?: unknown): Promise<unknown> {
-    const reply = await post('/rpc', {
+  async function post(payload: unknown): Promise<RpcReply> {
+    const response = await transport.send({
+      url: `${baseUrl}/rpc`,
+      method: 'POST',
+      body: JSON.stringify(payload),
+      timeoutMs
+    })
+    return parseReply(response.body)
+  }
+
+  async function callWithFile(channel: string, input?: unknown): Promise<RpcOutcome> {
+    const reply = await post({
       channel,
       input,
       token: options.token,
@@ -97,7 +92,7 @@ export function createNetworkClient(options: NetworkClientOptions): NetworkClien
     })
     if (reply.sessionToken) sessionToken = reply.sessionToken
     if (!reply.ok) {
-      throw new Error(reply.error || 'خطأ غير متوقع من الجهاز الرئيسي')
+      throw new NetworkRpcError(reply.error || 'خطأ غير متوقع من الجهاز الرئيسي', reply.code)
     }
     if (channel === 'auth:login') {
       session = (reply.result as AppSessionInfo) ?? null
@@ -109,34 +104,21 @@ export function createNetworkClient(options: NetworkClientOptions): NetworkClien
     if (channel === 'app:switch-role' && reply.result) {
       session = reply.result as AppSessionInfo
     }
-    return reply.result
+    return { result: reply.result, file: reply.file }
   }
 
   return {
-    call,
+    call: async (channel, input) => (await callWithFile(channel, input)).result,
+    callWithFile,
     health: async () => {
-      const url = new URL(`${baseUrl}/health`)
-      const isHttps = url.protocol === 'https:'
-      const send = isHttps ? requestHttps : request
-      return new Promise((resolve, reject) => {
-        const req = send(
-          { hostname: url.hostname, port: url.port || (isHttps ? 443 : 80), path: '/health', method: 'GET', timeout: timeoutMs },
-          (res) => {
-            const chunks: Buffer[] = []
-            res.on('data', (chunk: Buffer) => chunks.push(chunk))
-            res.on('end', () => {
-              try {
-                resolve(JSON.parse(Buffer.concat(chunks).toString('utf8')))
-              } catch {
-                reject(new Error('رد السيرفر غير مفهوم'))
-              }
-            })
-          }
-        )
-        req.on('timeout', () => req.destroy(new Error('السيرفر مش بيرد')))
-        req.on('error', reject)
-        req.end()
+      const response = await transport.send({
+        url: `${baseUrl}/health`,
+        method: 'GET',
+        timeoutMs
       })
+      const reply = parseReply(response.body)
+      if (reply.ok !== true) throw new NetworkTransportError('الجهاز الرئيسي مش بيرد')
+      return reply as { ok: boolean; version?: string }
     },
     currentSession: () => session,
     setSession: (next) => {

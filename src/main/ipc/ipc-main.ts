@@ -7,6 +7,7 @@ import {
   type IpcHandlerDef
 } from './registry'
 import { formatZodError } from './validation'
+import { createPrintJob } from '@main/services/printJob'
 
 /** يحوّل أي خطأ إلى خطأ IPC برسالة عربية مفهومة. */
 function toIpcError(err: unknown): Error {
@@ -32,7 +33,40 @@ export function registerIpcHandlersFrom(
         // وضع الجهاز البعيد: نفس القناة، لكن التنفيذ على الجهاز الرئيسي.
         if (remote) return await remote.call(def.channel, rawInput)
         if (!ctx) throw new Error('مفيش اتصال بقاعدة البيانات ولا بالجهاز الرئيسي')
-        return await runHandlerDef(def, ctx, rawInput)
+        // سياق لكل طلب: مهمة طباعة مستقلة (لو الأمر ده بيطلع مستند).
+        const requestCtx: HandlerContext = {
+          ...ctx,
+          printJob: createPrintJob(() => ctx.getMainWindow())
+        }
+        const result = await runHandlerDef(def, requestCtx, rawInput)
+        await requestCtx.printJob?.finish()
+        return result
+      } catch (err) {
+        throw toIpcError(err)
+      }
+    })
+  }
+}
+
+/**
+ * أوامر محلية بتتنفذ على الجهاز نفسه في أي وضع (إعداد الشبكة وحالة الاتصال).
+ * بتسجل بنفس السجل — نفس الصلاحية ونفس التحقق — بس بسياق محلي بدون قاعدة بيانات.
+ */
+export function registerLocalHandlersFrom(
+  ctx: HandlerContext,
+  defs: readonly IpcHandlerDef[]
+): void {
+  assertHandlerDefinitions(defs)
+  for (const def of defs) {
+    ipcMain.handle(def.channel, async (_event, rawInput: unknown) => {
+      try {
+        const requestCtx: HandlerContext = {
+          ...ctx,
+          printJob: createPrintJob(() => ctx.getMainWindow())
+        }
+        const result = await runHandlerDef(def, requestCtx, rawInput)
+        await requestCtx.printJob?.finish()
+        return result
       } catch (err) {
         throw toIpcError(err)
       }
