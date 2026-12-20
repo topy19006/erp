@@ -8,6 +8,8 @@ import { SectionExportBar } from '@renderer/components/shared/SectionExportBar'
 import { Input, Select } from '@renderer/components/ui/FormControls'
 import { Section } from '@renderer/components/ui/Layout'
 import { useToastStore } from '@renderer/components/ui/Toast'
+import { formatMoney } from '@renderer/lib/format'
+import { toMoneyInt } from '@shared/money'
 
 type ScanResult = Awaited<ReturnType<typeof window.api.resolveScanBarcode>>
 
@@ -100,7 +102,12 @@ export function Inv2PartBTab({
           <div className="p-3 bg-surface border rounded-lg">{t('inventory.inv2WidgetQuarantine')} <strong>{widgetsQ.data.quarantineItems}</strong></div>
           <div className="p-3 bg-surface border rounded-lg">{t('inventory.inv2WidgetExpiring')} <strong>{widgetsQ.data.expiringLots}</strong></div>
           <div className="p-3 bg-surface border rounded-lg">
-            {t('inventory.inv2WidgetValuation')} <strong>{widgetsQ.data.valuationTotalEgp === null ? '—' : `${widgetsQ.data.valuationTotalEgp} ${t('common.currencyEgp')}`}</strong>
+            {t('inventory.inv2WidgetValuation')}{' '}
+            <strong dir="ltr" className="tabular-nums">
+              {widgetsQ.data.valuationTotalEgp == null
+                ? '—'
+                : `${formatMoney(toMoneyInt(widgetsQ.data.valuationTotalEgp))} ${t('common.currencyEgp')}`}
+            </strong>
           </div>
         </div>
       )}
