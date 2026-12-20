@@ -498,6 +498,29 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
   ensureColumn('stock_movements', 'department', `TEXT`)
   // مين عمل الحركة: بيتسجل عند كل صرف/استلام/تسوية ويتعرض في سجل الحركات
   ensureColumn('stock_movements', 'created_by_user_id', `INTEGER REFERENCES users(id)`)
+  // الحركات القديمة اللي اتسجلت قبل العمود: اسمها موجود في audit_log
+  // (action = STOCK_MOVEMENT و record_id = رقم الحركة) — بنرجّعه منها بدل ما يفضل فاضي.
+  sqlite
+    .prepare(
+      `UPDATE stock_movements
+          SET created_by_user_id = (
+            SELECT al.user_id FROM audit_log al
+             WHERE al.table_name = 'stock_movements'
+               AND al.action = 'STOCK_MOVEMENT'
+               AND al.record_id = CAST(stock_movements.id AS TEXT)
+               AND al.user_id IS NOT NULL
+             ORDER BY al.id DESC LIMIT 1
+          )
+        WHERE created_by_user_id IS NULL
+          AND EXISTS (
+            SELECT 1 FROM audit_log al
+             WHERE al.table_name = 'stock_movements'
+               AND al.action = 'STOCK_MOVEMENT'
+               AND al.record_id = CAST(stock_movements.id AS TEXT)
+               AND al.user_id IS NOT NULL
+          )`
+    )
+    .run()
 
   ensureColumn('order_cost_lines', 'source', `TEXT NOT NULL DEFAULT 'own'`)
   ensureColumn('order_cost_lines', 'item_id', `INTEGER`)
