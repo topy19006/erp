@@ -602,7 +602,17 @@ const api: IpcApi = {
     return () => {
       ipcRenderer.removeListener('network:connection-status', handler)
     }
-  }
+  },
+  getBackupSchedule: () => invoke('backup:schedule'),
+  saveBackupSchedule: (input) => invoke('backup:save-schedule', input),
+  pickBackupDestination: (kind) => invoke('backup:pick-destination', { kind }),
+  testBackupDestination: (folder) => invoke('backup:test-destination', { folder }),
+  detectGoogleDriveFolders: () => invoke('backup:detect-drive'),
+  getUpdateState: () => invoke('update:state'),
+  checkForUpdates: () => invoke('update:check'),
+  downloadUpdate: () => invoke('update:download'),
+  installUpdate: () => invoke('update:install'),
+  saveUpdatePrefs: (input) => invoke('update:save-prefs', input)
 }
 
 const windowControls = {

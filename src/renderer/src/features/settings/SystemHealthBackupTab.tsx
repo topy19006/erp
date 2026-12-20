@@ -9,6 +9,7 @@ import { DataTable } from '@renderer/components/ui/DataTable'
 import { StatusBadge } from '@renderer/components/ui/Feedback'
 import { Section } from '@renderer/components/ui/Layout'
 import { useToastStore } from '@renderer/components/ui/Toast'
+import { BackupSchedulePanel } from './BackupSchedulePanel'
 
 export function SystemHealthBackupTab({
   backupFolderSetting,
@@ -117,6 +118,7 @@ export function SystemHealthBackupTab({
 
   return (
     <div className="space-y-4">
+      <BackupSchedulePanel />
       {h && (
         <Section
           title={t('settings.healthTitle')}

@@ -1,0 +1,71 @@
+name: Release Windows
+
+# إصدار جديد بيتنشر تلقائياً على GitHub Releases عند دفع وسم زي v1.0.1.
+# الـrelease بيحتوي المثبّت + latest.yml، وده اللي electron-updater بيقراه
+# عشان يعرف إن فيه إصدار أحدث ويجيب البصمة (sha512) بتاعته.
+#
+# الوسم لازم يطابق الإصدار في package.json، والخطوة الأولى بترفض غير كده
+# عشان ما ينشرش إصدار برقم غلط.
+
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-windows-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: build + verify + publish
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup Node
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - name: Tag matches package.json version
+        shell: pwsh
+        run: |
+          $version = (Get-Content package.json -Raw | ConvertFrom-Json).version
+          if ('${{ github.ref_name }}' -ne "v$version") {
+            throw "الوسم ${{ github.ref_name }} لا يطابق إصدار package.json (v$version)"
+          }
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Build (electron-vite)
+        run: npm run build
+
+      - name: Package and publish (nsis + portable, x64)
+        run: npx electron-builder --win --x64 --publish always
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          CSC_IDENTITY_AUTO_DISCOVERY: 'false'
+
+      # نفس فحص التحصين اللي في بناء الـCI: الأقفال + asar integrity + الترخيص المشوّش.
+      - name: Verify hardening (fuses + asar integrity + obfuscated license)
+        shell: pwsh
+        run: node scripts/verify-hardening.cjs release/win-unpacked
+
+      - name: Upload artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: allam-erp-release-${{ github.ref_name }}
+          path: |
+            release/*.exe
+            release/*.blockmap
+            release/latest.yml
+          retention-days: 30

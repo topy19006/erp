@@ -40,7 +40,8 @@ const BACKUP_TRIGGER_LABELS: Record<string, string> = {
   daily: 'يومية',
   shutdown: 'عند الإغلاق',
   pre_migration: 'قبل ترقية',
-  pre_restore: 'قبل استعادة'
+  pre_restore: 'قبل استعادة',
+  scheduled: 'تلقائية مجدولة'
 }
 
 type SysTab =
