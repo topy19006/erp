@@ -1176,12 +1176,38 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
       approved_by INTEGER REFERENCES users(id),
       approved_at TEXT NOT NULL
     );
+
+    -- سجل صيانة ماكينات السلك سكرين (حل 23): الساقية والمكبس والفانوس.
+    CREATE TABLE IF NOT EXISTS silk_machine_maintenance (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      machine_type TEXT NOT NULL DEFAULT 'press',
+      machine_name TEXT NOT NULL DEFAULT '',
+      maint_type TEXT NOT NULL DEFAULT 'clean',
+      maint_date TEXT NOT NULL,
+      cost_int INTEGER NOT NULL DEFAULT 0,
+      pieces_since_last_int INTEGER NOT NULL DEFAULT 0,
+      notes TEXT NOT NULL DEFAULT '',
+      created_by INTEGER REFERENCES users(id),
+      created_at TEXT NOT NULL
+    );
+
   `)
 
   seedSetting.run('silk_shift_hours', '8', 'ساعة', '1', '24')
   seedSetting.run('silk_variance_green_pct', '5', '%', '0', '50')
   seedSetting.run('silk_variance_orange_pct', '15', '%', '0', '100')
   seedSetting.run('silk_over_issue_threshold_pct', '10', '%', '0', '100')
+
+  // إعدادات التنبيهات الجديدة (حل 18 + 23 + 30). القيم مبدئية ومعلّمة كـ«مثال»
+  // عشان تتراجع من شاشة الإعدادات؛ وصيانة السلك صفر = مفيش تنبيه لحد ما يتحدد.
+  const seedExampleSetting = sqlite.prepare(
+    `INSERT OR IGNORE INTO app_settings (key, value, unit, min, max, is_example)
+     VALUES (?, ?, ?, ?, ?, 1)`
+  )
+  seedExampleSetting.run('acc_cheque_due_lead_days', '7', 'يوم', '0', '90')
+  seedExampleSetting.run('collection_due_lead_days', '7', 'يوم', '0', '90')
+  seedExampleSetting.run('silk_maint_interval_pieces', '0', 'قطعة', '0', '1000000')
+  seedExampleSetting.run('whatsapp_country_code', '20', '', null, null)
 
   // Silk Screen Part C: print sheet columns, positions table & settings
   addSsCol('curing_temp_c', `INTEGER NOT NULL DEFAULT 160`)
@@ -1245,6 +1271,18 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
       rotation_deg INTEGER NOT NULL DEFAULT 0,
       notes TEXT NOT NULL DEFAULT ''
     );
+
+    -- فهارس السلك سكرين (حل 13): القوايم والتجميعات بتقرأ بالأمر، وبلا فهرس
+    -- كانت كل شاشة بتعدي على الجدول كله.
+    CREATE INDEX IF NOT EXISTS idx_silk_matrix_order ON silk_order_matrix(production_order_id);
+    CREATE INDEX IF NOT EXISTS idx_silk_colors_order ON silk_order_colors(production_order_id, sort_order);
+    CREATE INDEX IF NOT EXISTS idx_silk_positions_order ON silk_order_positions(production_order_id);
+    CREATE INDEX IF NOT EXISTS idx_silk_notes_order ON silk_order_notes(production_order_id);
+    CREATE INDEX IF NOT EXISTS idx_silk_stage_logs_order ON silk_stage_logs(production_order_id, work_date);
+    CREATE INDEX IF NOT EXISTS idx_silk_stage_logs_emp_date ON silk_stage_logs(employee_id, work_date);
+    CREATE INDEX IF NOT EXISTS idx_silk_stage_logs_work_date ON silk_stage_logs(work_date);
+    CREATE INDEX IF NOT EXISTS idx_silk_screens_status ON silk_screens(status);
+    CREATE INDEX IF NOT EXISTS idx_silk_maint_machine ON silk_machine_maintenance(machine_type, maint_date);
   `)
 
   seedSetting.run('silk_require_print_sheet_fields', 'true', 'منطقي', '0', '1')
