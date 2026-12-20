@@ -1355,7 +1355,7 @@ export const ar = {
     modeByPiece: 'بالقطعة المكبوسة',
     manualPriceLabel: 'سعر يدوي (اختياري)',
     setupFees: 'رسوم التجهيز والملف',
-    createQuoteBtn: 'إنشاء عرض سعر (Quotation)',
+    createQuoteBtn: 'إنشاء عرض سعر',
     bandLabel: 'الشريحة',
     totalWithVat: 'الإجمالي شامل الضريبة',
     estimatedCost: 'التكلفة التقديرية',
