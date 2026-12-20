@@ -37,6 +37,10 @@ import { ExcelExportButton } from '@renderer/components/shared/ExcelExportButton
 import { Tabs } from '@renderer/components/ui/Tabs'
 import { useToastStore } from '@renderer/components/ui/Toast'
 import { AccPartATab } from './AccPartATab'
+import { AccBankReconTab } from './AccBankReconTab'
+import { AccCashFlowTab } from './AccCashFlowTab'
+import { AccCostCentersTab } from './AccCostCentersTab'
+import { AccGeneralLedgerTab } from './AccGeneralLedgerTab'
 import { AccCreditNotesTab } from './AccCreditNotesTab'
 import { AccPartBTab } from './AccPartBTab'
 import { InvoiceCostCell } from './InvoiceCostCell'
@@ -50,7 +54,11 @@ type Tab =
   | 'trial'
   | 'treasury_tax'
   | 'closing_statements'
-type ManualLine = { accountCode: string; debit: string; credit: string }
+  | 'bank_recon'
+  | 'cash_flow'
+  | 'cost_centers'
+  | 'general_ledger'
+type ManualLine = { accountCode: string; debit: string; credit: string; department: string }
 
 function todayIso(): string {
   return localIsoDate()
@@ -64,12 +72,25 @@ function nextJournalNumber(): string {
   return `JE-${localIsoDate().replaceAll('-', '')}-${Date.now().toString().slice(-4)}`
 }
 
-const invoiceSchema = z.object({
-  invoiceNumber: z.string().trim().min(1),
-  subtotal: z.number().positive(),
-  vatRate: z.number().min(0).max(100),
-  dueDate: z.string().min(1)
-})
+const invoiceSchema = z
+  .object({
+    invoiceNumber: z.string().trim().min(1),
+    subtotal: z.number().positive(),
+    vatRate: z.number().min(0).max(100),
+    dueDate: z.string().min(1),
+    discountKind: z.enum(['none', 'percent', 'amount']),
+    discountValue: z.number().min(0),
+    additionAmount: z.number().min(0)
+  })
+  .refine((value) => value.discountKind !== 'percent' || value.discountValue <= 100, {
+    path: ['discountValue'],
+    message: 'نسبة الخصم لا تزيد عن 100%'
+  })
+  .refine(
+    (value) =>
+      value.discountKind !== 'amount' || value.discountValue <= value.subtotal + 0.001,
+    { path: ['discountValue'], message: 'مبلغ الخصم أكبر من قيمة الفاتورة' }
+  )
 
 const paymentSchema = z.object({
   amount: z.number().positive()
@@ -95,11 +116,16 @@ export function AccountingPage() {
   const [invoiceDocsId, setInvoiceDocsId] = useState<number | null>(null)
   const [journalTarget, setJournalTarget] = useState<JournalEntryDto | null>(null)
   const [ledgerTarget, setLedgerTarget] = useState<AccountDto | null>(null)
+  const [glAccountCode, setGlAccountCode] = useState<string | undefined>(undefined)
 
   const [invoiceNumber, setInvoiceNumber] = useState(nextInvoiceNumber)
   const [customerId, setCustomerId] = useState(0)
   const [subtotal, setSubtotal] = useState('')
   const [vatRate, setVatRate] = useState('')
+  const [discountKind, setDiscountKind] = useState<'none' | 'percent' | 'amount'>('none')
+  const [discountValue, setDiscountValue] = useState('')
+  const [additionAmount, setAdditionAmount] = useState('')
+  const [additionNote, setAdditionNote] = useState('')
   // نسبة الضريبة الافتراضية من إعدادات التشغيل (default_vat_pct)
   useEffect(() => {
     if (settings.all.length === 0) return
@@ -117,8 +143,8 @@ export function AccountingPage() {
   const [journalDate, setJournalDate] = useState(todayIso)
   const [journalErrors, setJournalErrors] = useState<Record<string, string>>({})
   const [manualLines, setManualLines] = useState<ManualLine[]>([
-    { accountCode: '', debit: '', credit: '' },
-    { accountCode: '', debit: '', credit: '' }
+    { accountCode: '', debit: '', credit: '', department: '' },
+    { accountCode: '', debit: '', credit: '', department: '' }
   ])
 
   const customersQuery = useQuery({
@@ -150,6 +176,10 @@ export function AccountingPage() {
     queryFn: () => window.api.listJournalEntryLines(journalTarget!.id),
     enabled: journalTarget !== null
   })
+  const costCentersQuery = useQuery({
+    queryKey: ['acc-cost-centers'],
+    queryFn: () => window.api.listCostCenters()
+  })
   const ledgerQuery = useQuery({
     queryKey: ['accounting-ledger', ledgerTarget?.id],
     queryFn: () => window.api.getAccountLedger(ledgerTarget!.id),
@@ -157,15 +187,32 @@ export function AccountingPage() {
   })
 
   const invoiceSubtotalInt = toMoneyInt(Number(subtotal) || 0)
-  const invoiceVatInt = toMoneyInt(((Number(subtotal) || 0) * (Number(vatRate) || 0)) / 100)
-  const invoiceGrossInt = invoiceSubtotalInt + invoiceVatInt
+  const invoiceDiscountInt =
+    discountKind === 'percent'
+      ? toMoneyInt((invoiceSubtotalInt * (Number(discountValue) || 0)) / 100)
+      : discountKind === 'amount'
+        ? toMoneyInt(Number(discountValue) || 0)
+        : 0
+  const invoiceNetInt = invoiceSubtotalInt - invoiceDiscountInt
+  const invoiceAdditionInt = toMoneyInt(Number(additionAmount) || 0)
+  const invoiceVatInt = toMoneyInt(
+    ((invoiceNetInt + invoiceAdditionInt) * (Number(vatRate) || 0)) / 100
+  )
+  const invoiceGrossInt = invoiceNetInt + invoiceAdditionInt + invoiceVatInt
   const manualDebit = manualLines.reduce((sum, line) => sum + (Number(line.debit) || 0), 0)
   const manualCredit = manualLines.reduce((sum, line) => sum + (Number(line.credit) || 0), 0)
 
-  const isInvoiceDirty = subtotal.trim() !== ''
+  const isInvoiceDirty =
+    subtotal.trim() !== '' ||
+    discountValue.trim() !== '' ||
+    additionAmount.trim() !== '' ||
+    additionNote.trim() !== '' ||
+    discountKind !== 'none'
   const isJournalDirty =
     journalDescription.trim() !== '' ||
-    manualLines.some((l) => l.accountCode !== '' || l.debit !== '' || l.credit !== '')
+    manualLines.some(
+      (l) => l.accountCode !== '' || l.debit !== '' || l.credit !== '' || l.department !== ''
+    )
 
   const invoiceGuard = useUnsavedChangesGuard(isInvoiceDirty, (open) => {
     setInvoiceOpen(open)
@@ -192,6 +239,10 @@ export function AccountingPage() {
     setCustomerId(0)
     setSubtotal('')
     setVatRate(String(settings.num('default_vat_pct', 14)))
+    setDiscountKind('none')
+    setDiscountValue('')
+    setAdditionAmount('')
+    setAdditionNote('')
     setDueDate(todayIso())
     setInvoiceErrors({})
   }
@@ -202,8 +253,8 @@ export function AccountingPage() {
     setJournalDate(todayIso())
     setJournalErrors({})
     setManualLines([
-      { accountCode: '', debit: '', credit: '' },
-      { accountCode: '', debit: '', credit: '' }
+      { accountCode: '', debit: '', credit: '', department: '' },
+      { accountCode: '', debit: '', credit: '', department: '' }
     ])
   }
 
@@ -213,7 +264,10 @@ export function AccountingPage() {
       invoiceNumber,
       subtotal: Number(subtotal),
       vatRate: Number(vatRate),
-      dueDate
+      dueDate,
+      discountKind,
+      discountValue: Number(discountValue) || 0,
+      additionAmount: Number(additionAmount) || 0
     })
     if (!parsed.success) {
       const errs: Record<string, string> = {}
@@ -237,7 +291,11 @@ export function AccountingPage() {
         customerId: targetCustomer,
         totalAmount: parsed.data.subtotal,
         vatRate: parsed.data.vatRate,
-        dueDate: parsed.data.dueDate
+        dueDate: parsed.data.dueDate,
+        discountKind: parsed.data.discountKind,
+        discountValue: parsed.data.discountValue,
+        additionAmount: parsed.data.additionAmount,
+        additionNote: additionNote.trim() || undefined
       })
       pushToast('success', t('accounting.issuedOk'))
       setInvoiceOpen(false)
@@ -313,7 +371,8 @@ export function AccountingPage() {
         lines: manualLines.map((line) => ({
           accountCode: line.accountCode,
           debit: Number(line.debit) || 0,
-          credit: Number(line.credit) || 0
+          credit: Number(line.credit) || 0,
+          department: line.department.trim() || null
         }))
       })
       pushToast('success', t('accounting.manualJournalSaved'))
@@ -579,6 +638,26 @@ export function AccountingPage() {
         cell: (cell) => (
           <span className="font-bold">{formatMoney(cell.getValue() as number)}</span>
         )
+      },
+      {
+        id: 'ledger',
+        header: () => t('accounting.openLedger'),
+        cell: (cell) => {
+          const row = cell.row.original
+          return (
+            <Button
+              variant="ghost"
+              type="button"
+              onClick={() => {
+                setGlAccountCode(row.code)
+                setTab('general_ledger')
+              }}
+            >
+              <Icon icon={BookOpen} size={14} />
+              <span>{t('accounting.openLedger')}</span>
+            </Button>
+          )
+        }
       }
     ],
     [t]
@@ -691,6 +770,10 @@ export function AccountingPage() {
             badge: accountsQuery.data?.length
           },
           { value: 'trial', label: t('accounting.trialBalanceTab') },
+          { value: 'general_ledger', label: t('accounting.generalLedgerTab') },
+          { value: 'bank_recon', label: t('accounting.bankReconTab') },
+          { value: 'cash_flow', label: t('accounting.cashFlowTab') },
+          { value: 'cost_centers', label: t('accounting.costCentersTab') },
           { value: 'treasury_tax', label: 'الخزينة والضرائب والأصول والفترات' },
           { value: 'closing_statements', label: 'القوائم المالية والإقفال وفحص السلامة' }
         ]}
@@ -816,6 +899,15 @@ export function AccountingPage() {
             />
           </div>
         )}
+        {tab === 'general_ledger' && (
+          <AccGeneralLedgerTab
+            key={glAccountCode ?? 'all'}
+            initialAccountCode={glAccountCode}
+          />
+        )}
+        {tab === 'bank_recon' && <AccBankReconTab />}
+        {tab === 'cash_flow' && <AccCashFlowTab />}
+        {tab === 'cost_centers' && <AccCostCentersTab />}
         {tab === 'treasury_tax' && <AccPartATab />}
         {tab === 'closing_statements' && <AccPartBTab />}
       </Tabs>
@@ -843,18 +935,30 @@ export function AccountingPage() {
               <div className="flex items-center justify-between text-white/70">
                 <span>{t('accounting.subtotal')}</span>
                 <span className="tabular-nums text-white/90">
-                  {formatMoney(Number(subtotal) || 0)}
+                  {formatMoney(invoiceSubtotalInt)}
                 </span>
               </div>
+              {invoiceDiscountInt > 0 && (
+                <div className="flex items-center justify-between text-white/70">
+                  <span>{t('accounting.invoiceDiscount')}</span>
+                  <span className="tabular-nums text-white/90">
+                    - {formatMoney(invoiceDiscountInt)}
+                  </span>
+                </div>
+              )}
+              {invoiceAdditionInt > 0 && (
+                <div className="flex items-center justify-between text-white/70">
+                  <span>{t('accounting.invoiceAddition')}</span>
+                  <span className="tabular-nums text-white/90">
+                    {formatMoney(invoiceAdditionInt)}
+                  </span>
+                </div>
+              )}
               <div className="flex items-center justify-between text-white/70">
                 <span>
                   {t('accounting.vatAmount')} {Number(vatRate) || 0}%
                 </span>
-                <span className="tabular-nums text-white/90">
-                  {formatMoney(
-                    ((Number(subtotal) || 0) * (Number(vatRate) || 0)) / 100
-                  )}
-                </span>
+                <span className="tabular-nums text-white/90">{formatMoney(invoiceVatInt)}</span>
               </div>
             </div>
             <Button variant="onHero" type="submit" className="mt-auto w-full">
@@ -902,6 +1006,51 @@ export function AccountingPage() {
                 onChange={(event) => setVatRate(event.target.value)}
                 error={invoiceErrors.vatRate}
                 required
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <Select
+                label={t('accounting.discountKind')}
+                value={discountKind}
+                onChange={(event) => {
+                  const next = event.target.value as 'none' | 'percent' | 'amount'
+                  setDiscountKind(next)
+                  if (next === 'none') setDiscountValue('')
+                }}
+              >
+                <option value="none">{t('accounting.discountNone')}</option>
+                <option value="percent">{t('accounting.discountPercent')}</option>
+                <option value="amount">{t('accounting.discountAmount')}</option>
+              </Select>
+              <Input
+                label={
+                  discountKind === 'percent'
+                    ? `${t('accounting.discountValue')} (%)`
+                    : t('accounting.discountValue')
+                }
+                type="number"
+                min="0"
+                step="0.01"
+                value={discountValue}
+                onChange={(event) => setDiscountValue(event.target.value)}
+                error={invoiceErrors.discountValue}
+                disabled={discountKind === 'none'}
+              />
+            </div>
+            <div className="grid grid-cols-2 gap-4">
+              <Input
+                label={t('accounting.additionAmount')}
+                type="number"
+                min="0"
+                step="0.01"
+                value={additionAmount}
+                onChange={(event) => setAdditionAmount(event.target.value)}
+              />
+              <Input
+                label={t('accounting.additionNote')}
+                value={additionNote}
+                onChange={(event) => setAdditionNote(event.target.value)}
+                placeholder={t('accounting.additionNotePlaceholder')}
               />
             </div>
             <Input
@@ -1009,16 +1158,17 @@ export function AccountingPage() {
             required
           />
           <div className="rounded-xl border border-border overflow-hidden">
-            <div className="grid grid-cols-[minmax(0,1fr)_110px_110px_36px] gap-2 items-center bg-surface-subtle px-3 py-2 text-xs font-semibold text-text-muted">
+            <div className="grid grid-cols-[minmax(0,1fr)_100px_100px_130px_36px] gap-2 items-center bg-surface-subtle px-3 py-2 text-xs font-semibold text-text-muted">
               <span>{t('accounting.accountName')}</span>
               <span>{t('accounting.debit')}</span>
               <span>{t('accounting.credit')}</span>
+              <span>{t('accounting.costCentersTab')}</span>
               <span />
             </div>
             {manualLines.map((line, index) => (
               <div
                 key={index}
-                className="grid grid-cols-[minmax(0,1fr)_110px_110px_36px] gap-2 items-center px-3 py-2 border-t border-border"
+                className="grid grid-cols-[minmax(0,1fr)_100px_100px_130px_36px] gap-2 items-center px-3 py-2 border-t border-border"
               >
                 <select
                   value={line.accountCode}
@@ -1060,6 +1210,19 @@ export function AccountingPage() {
                   }
                   className="h-[var(--control-h)] min-w-0 rounded-lg bg-surface border border-border-strong px-2 text-sm text-text tabular-nums outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
                 />
+                <select
+                  value={line.department}
+                  onChange={(event) => setManualLine(index, { department: event.target.value })}
+                  aria-label={t('accounting.costCentersTab')}
+                  className="h-[var(--control-h)] min-w-0 rounded-lg bg-surface border border-border-strong px-2 text-sm text-text outline-none focus:border-primary focus:ring-2 focus:ring-primary/20"
+                >
+                  <option value="">{t('accounting.deptOptional')}</option>
+                  {(costCentersQuery.data ?? []).map((center) => (
+                    <option key={center.id} value={center.name}>
+                      {center.code} — {center.name}
+                    </option>
+                  ))}
+                </select>
                 <Button
                   type="button"
                   variant="ghost"
@@ -1087,7 +1250,7 @@ export function AccountingPage() {
               onClick={() =>
                 setManualLines((lines) => [
                   ...lines,
-                  { accountCode: '', debit: '', credit: '' }
+                  { accountCode: '', debit: '', credit: '', department: '' }
                 ])
               }
             >

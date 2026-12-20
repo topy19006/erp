@@ -7,6 +7,7 @@ import { fromMoneyInt } from '@shared/money'
 import { getBalanceSheet, getIncomeStatement } from '@main/modules/accounting/accStatements'
 import { getExpenseAnalytics } from '@main/modules/expenses/service'
 import { getInvDashboardWidgets } from '@main/modules/inventory/inv2Reports'
+import { ORDER_COST_SQL, ORDER_COST_SOURCE_SQL } from './orderCost'
 
 export function getUnifiedExecutiveReport(
   sqlite: Database.Database,
@@ -23,7 +24,8 @@ export function getUnifiedExecutiveReport(
               COALESCE(SUM(selling_price_int), 0) AS revenueInt,
               COALESCE(SUM(estimated_cost_int), 0) AS estCostInt,
               COALESCE(SUM(actual_cost_int), 0) AS actCostInt,
-              COALESCE(SUM(CASE WHEN actual_cost_int > 0 THEN actual_cost_int ELSE estimated_cost_int END), 0) AS usedCostInt
+              COALESCE(SUM(${ORDER_COST_SQL}), 0) AS usedCostInt,
+              COALESCE(SUM(CASE WHEN ${ORDER_COST_SOURCE_SQL} = 'none' THEN 1 ELSE 0 END), 0) AS missingCostCount
        FROM production_orders
        WHERE deleted_at IS NULL AND status != 'cancelled'
          AND start_date BETWEEN ? AND ?
@@ -37,6 +39,7 @@ export function getUnifiedExecutiveReport(
     estCostInt: number
     actCostInt: number
     usedCostInt: number
+    missingCostCount: number
   }>
 
   // الربح بيتحسب من نفس أساس التكلفة المعروضة: الفعلية لو اتسجلت، وإلا المقدّرة.
@@ -48,7 +51,8 @@ export function getUnifiedExecutiveReport(
     revenueEgp: fromMoneyInt(d.revenueInt).toNumber(),
     estCostEgp: showCost ? fromMoneyInt(d.estCostInt).toNumber() : null,
     actCostEgp: showCost ? fromMoneyInt(d.actCostInt).toNumber() : null,
-    profitEgp: showCost ? fromMoneyInt(d.revenueInt - d.usedCostInt).toNumber() : null
+    profitEgp: showCost ? fromMoneyInt(d.revenueInt - d.usedCostInt).toNumber() : null,
+    missingCostCount: d.missingCostCount
   }))
 
   // 2. Ledger-tied Income Statement & Balance Sheet

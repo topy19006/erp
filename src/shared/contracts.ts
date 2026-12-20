@@ -511,7 +511,13 @@ export const CreateInvoiceSchema = z
     vatRate: z.number().min(0).max(100).default(0),
     dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     /** سطور الفاتورة: لو موجودة بتتحسب الإجماليات منها وتتخزن كنسخة ثابتة. */
-    lines: z.array(InvoiceLineInputSchema).min(1).max(200).optional()
+    lines: z.array(InvoiceLineInputSchema).min(1).max(200).optional(),
+    /** خصم على مستوى الفاتورة يوزّع نسبياً على السطور قبل الضريبة. */
+    discountKind: z.enum(['none', 'percent', 'amount']).optional(),
+    discountValue: z.number().min(0).max(1_000_000_000).optional(),
+    /** إضافة (شحن/خدمات) تدخل الوعاء الضريبي وتتحسب إيراداً مستقلاً. */
+    additionAmount: z.number().min(0).max(1_000_000_000).optional(),
+    additionNote: z.string().trim().max(200).optional()
   })
   .refine((value) => (value.lines && value.lines.length > 0) || typeof value.totalAmount === 'number', {
     message: 'الفاتورة محتاجة سطور أو إجمالي',
@@ -528,7 +534,9 @@ export const ManualJournalLineSchema = z
   .object({
     accountCode: z.string().min(2).max(24),
     debit: z.number().min(0).default(0),
-    credit: z.number().min(0).default(0)
+    credit: z.number().min(0).default(0),
+    /** مركز التكلفة (department) المرتبط ببند القيد — اختياري. */
+    department: z.string().trim().max(60).nullish()
   })
   .refine((line) => (line.debit > 0) !== (line.credit > 0), {
     message: 'يجب أن يحتوي سطر القيد على مدين أو دائن فقط'
@@ -754,6 +762,11 @@ export interface InvoiceDto {
   subtotalAmountInt: number
   vatAmountInt: number
   vatRatePctInt: number
+  discountKind: 'none' | 'percent' | 'amount'
+  discountValueInt: number
+  discountAmountInt: number
+  additionAmountInt: number
+  additionNote: string
   totalAmountInt: number
   paidAmountInt: number
   remainingInt: number
@@ -3330,6 +3343,52 @@ export interface IpcApi {
   getMonthEndCloseChecklist: (periodId: number) => Promise<ReturnType<typeof import('@main/modules/accounting/accClosing').getMonthEndCloseChecklist>>
   lockPeriodWithChecklist: (periodId: number) => Promise<void>
   runYearEndClose: (yearCode: number) => Promise<ReturnType<typeof import('@main/modules/accounting/accClosing').runYearEndClose>>
+  getCashFlowStatement: (fromDate: string, toDate: string) => Promise<ReturnType<typeof import('@main/modules/accounting/cashFlow').getCashFlowStatement>>
+  getGeneralLedger: (
+    fromDate: string,
+    toDate: string,
+    opts?: { accountCode?: string; department?: string }
+  ) => Promise<ReturnType<typeof import('@main/modules/accounting/accStatements').getGeneralLedger>>
+  listCostCenters: () => Promise<ReturnType<typeof import('@main/modules/accounting/costCenters').listCostCenters>>
+  saveCostCenter: (input: {
+    id?: number
+    code: string
+    name: string
+    isActive?: boolean
+    notes?: string
+  }) => Promise<{ id: number }>
+  archiveCostCenter: (id: number) => Promise<{ archived: boolean; deleted: boolean }>
+  getCostCenterReport: (fromDate: string, toDate: string) => Promise<ReturnType<typeof import('@main/modules/accounting/costCenters').getCostCenterReport>>
+  getCostCenterLines: (code: string, fromDate: string, toDate: string) => Promise<ReturnType<typeof import('@main/modules/accounting/costCenters').getCostCenterLines>>
+  pickBankStatementFile: () => Promise<{
+    filePath: string
+    fileName: string
+    rows: Array<{ txDate: string; description: string; reference: string; amountEgp: number }>
+    skipped: Array<{ line: number; reason: string }>
+  } | null>
+  importBankStatement: (input: {
+    bankAccountCode: string
+    periodFrom: string
+    periodTo: string
+    statementOpeningEgp: number
+    statementClosingEgp: number
+    fileName?: string
+    rows: Array<{ txDate: string; description: string; reference: string; amountEgp: number }>
+  }) => Promise<{ reconciliationId: number; matched: number; remaining: number }>
+  listBankReconciliations: () => Promise<ReturnType<typeof import('@main/modules/accounting/bankReconciliation').listReconciliations>>
+  getBankReconciliationDetail: (reconciliationId: number) => Promise<{
+    summary: ReturnType<typeof import('@main/modules/accounting/bankReconciliation').getReconciliationSummary>
+    lines: ReturnType<typeof import('@main/modules/accounting/bankReconciliation').listReconciliationLines>
+    candidates: ReturnType<typeof import('@main/modules/accounting/bankReconciliation').listBookCandidates>
+  }>
+  autoMatchBankReconciliation: (reconciliationId: number) => Promise<{ matched: number; remaining: number }>
+  matchBankStatementLine: (lineId: number, journalEntryId: number) => Promise<void>
+  unmatchBankStatementLine: (lineId: number) => Promise<void>
+  postBankReconciliationAdjustment: (input: {
+    lineId: number
+    accountCode: string
+    description: string
+  }) => Promise<{ entryId: number; entryNumber: string }>
   getFullTrialBalance: (fromDate: string, toDate: string) => Promise<ReturnType<typeof import('@main/modules/accounting/accStatements').getFullTrialBalance>>
   getIncomeStatement: (fromDate: string, toDate: string, opts?: { department?: string; includeElimination?: boolean }) => Promise<ReturnType<typeof import('@main/modules/accounting/accStatements').getIncomeStatement>>
   getBalanceSheet: (asOfDate: string) => Promise<ReturnType<typeof import('@main/modules/accounting/accStatements').getBalanceSheet>>
