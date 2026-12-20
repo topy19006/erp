@@ -52,6 +52,14 @@ export function formatPercent(scaledInt: number, decimals = 2): string {
   return `${getMoneyFormatter(decimals).format(num)}%`
 }
 
+const intFormatter = new Intl.NumberFormat('en-US')
+
+/** عدد صحيح بفواصل آلاف وأرقام غربية (2,300). */
+export function formatInt(value: number): string {
+  if (!Number.isFinite(value)) return '0'
+  return intFormatter.format(value)
+}
+
 function pad2(value: number): string {
   return String(value).padStart(2, '0')
 }

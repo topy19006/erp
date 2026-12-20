@@ -166,7 +166,7 @@ export function Customer360View({
               {d.orders.map((o) => (
                 <tr key={o.id} className="border-b">
                   <td className="p-2 font-mono">{o.orderNumber}</td>
-                  <td className="p-2">{o.department}</td>
+                  <td className="p-2">{t(`departments.${o.department}`)}</td>
                   <td className="p-2">{statusLabel(t, o.status)}</td>
                   <td className="p-2">{o.qty}</td>
                   <td className="p-2">{fromMoneyInt(o.sellingPriceInt).toFixed(2)} {t('common.currencyEgp')}</td>
