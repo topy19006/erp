@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { quotationStatusLabel } from '@renderer/lib/status'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
 import { FileDown, ArrowRightLeft } from 'lucide-react'
@@ -181,7 +182,7 @@ export function DtfPricingQuotationsTab() {
                   <td className="py-2 px-3">{q.customerName}</td>
                   <td className="py-2 px-3 tabular-nums">{q.quoteDate}</td>
                   <td className="py-2 px-3 tabular-nums font-bold">{fromMoneyInt(q.totalInt).toFixed(2)}</td>
-                  <td className="py-2 px-3"><Badge tone="info">{q.status}</Badge></td>
+                  <td className="py-2 px-3"><Badge tone="info">{quotationStatusLabel(t, q.status)}</Badge></td>
                   <td className="py-2 px-3 flex gap-2">
                     <Button
                       size="sm"
