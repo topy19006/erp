@@ -106,7 +106,7 @@ export function RecycleBinTab() {
                   <tr key={key} className="border-t border-border">
                     <td className="p-2">{t(`ops.tables.${row.table}`, row.table)}</td>
                     <td className="p-2 font-semibold">{row.label || `#${row.recordId}`}</td>
-                    <td className="p-2 text-xs text-text-muted">{formatDateTime(row.deletedAt)}</td>
+                    <td className="p-2 text-xs text-text-muted"><span dir="ltr">{formatDateTime(row.deletedAt)}</span></td>
                     <td className="p-2">
                       <Button
                         size="sm"

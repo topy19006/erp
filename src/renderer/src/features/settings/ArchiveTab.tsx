@@ -134,7 +134,7 @@ export function ArchiveTab() {
                     <td className="p-2 font-semibold">{row.orderNumber}</td>
                     <td className="p-2">{row.customerName}</td>
                     <td className="p-2 text-xs">{t(`productionStatus.${row.status}`, row.status)}</td>
-                    <td className="p-2 text-xs">{formatDate(row.dueDate)}</td>
+                    <td className="p-2 text-xs"><span dir="ltr">{formatDate(row.dueDate)}</span></td>
                     <td className="p-2">{row.qty}</td>
                   </tr>
                 ))}
