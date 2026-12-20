@@ -2,11 +2,6 @@ name: Build Windows
 
 on:
   workflow_dispatch:
-    inputs:
-      upload_artifact:
-        description: 'ارفع ملفات البناء كـartifact'
-        type: boolean
-        default: true
 
 concurrency:
   group: build-windows-${{ github.ref }}
@@ -14,9 +9,9 @@ concurrency:
 
 jobs:
   build:
-    name: windows installer + portable
+    name: windows installer + portable + smoke
     runs-on: windows-latest
-    timeout-minutes: 40
+    timeout-minutes: 45
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -33,7 +28,7 @@ jobs:
       - name: Build (electron-vite)
         run: npm run build
 
-      - name: Package (electron-builder: nsis + portable)
+      - name: Package (nsis + portable, x64)
         run: npx electron-builder --win --x64 --publish never
         env:
           CSC_IDENTITY_AUTO_DISCOVERY: 'false'
@@ -42,8 +37,45 @@ jobs:
         shell: pwsh
         run: Get-ChildItem release | Format-Table Name,Length
 
-      - name: Upload artifacts
-        if: ${{ inputs.upload_artifact }}
+      - name: Smoke test - شغّل الـportable وصوّر الشاشة
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $portable = Get-ChildItem release/*-portable.exe | Select-Object -First 1
+          if (-not $portable) { throw 'الـportable exe مش موجود في release/' }
+          Write-Host "portable: $($portable.FullName) ($([math]::Round($portable.Length/1MB,1)) MB)"
+
+          $ud = Join-Path $env:RUNNER_TEMP 'smoke-ud'
+          $proc = Start-Process -FilePath $portable.FullName `
+            -ArgumentList "--user-data-dir=$ud" -PassThru
+          Start-Sleep -Seconds 30
+
+          Add-Type -AssemblyName System.Windows.Forms
+          Add-Type -AssemblyName System.Drawing
+          $bounds = [System.Windows.Forms.Screen]::PrimaryScreen.Bounds
+          $bmp = New-Object System.Drawing.Bitmap $bounds.Width, $bounds.Height
+          $gfx = [System.Drawing.Graphics]::FromImage($bmp)
+          $gfx.CopyFromScreen($bounds.Location, [System.Drawing.Point]::Empty, $bounds.Size)
+          $shot = Join-Path $env:GITHUB_WORKSPACE 'smoke-windows.png'
+          $bmp.Save($shot, [System.Drawing.Imaging.ImageFormat]::Png)
+          $gfx.Dispose(); $bmp.Dispose()
+          Write-Host "screenshot: $shot"
+
+          $app = Get-Process -Name AllamTextileERP -ErrorAction SilentlyContinue |
+            Where-Object { $_.MainWindowTitle }
+          if ($app) {
+            $app | Select-Object Id, ProcessName, MainWindowTitle | Format-Table -AutoSize
+            Write-Host "SMOKE OK: نافذة فتحت - $($app[0].MainWindowTitle)"
+          } else {
+            Get-Process | Where-Object { $_.MainWindowTitle } |
+              Select-Object Id, ProcessName, MainWindowTitle | Format-Table -AutoSize
+            throw 'SMOKE FAIL: البرنامج مفتحش نافذة خلال 30 ثانية'
+          }
+
+          Get-Process -Name AllamTextileERP -ErrorAction SilentlyContinue | Stop-Process -Force
+          Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue
+
+      - name: Upload artifacts (installer + portable + smoke shot)
         uses: actions/upload-artifact@v4
         with:
           name: allam-erp-windows-${{ github.sha }}
@@ -51,4 +83,5 @@ jobs:
             release/*.exe
             release/*.blockmap
             release/*.yml
+            smoke-windows.png
           retention-days: 14
