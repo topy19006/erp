@@ -30,6 +30,9 @@ import { AccountingPage } from './features/accounting/AccountingPage'
 import { ExpensesPage } from './features/expenses/ExpensesPage'
 import { HrPage } from './features/hr/HrPage'
 import { UiGalleryPage } from './features/dev/UiGalleryPage'
+import { MaterialForecastPage } from './features/silkscreen/MaterialForecastPage'
+import { DailyBriefPage } from './features/reports/DailyBriefPage'
+import { NetworkPage } from './features/network/NetworkPage'
 
 export function App() {
   const { t } = useTranslation()
@@ -118,6 +121,9 @@ export function App() {
           <Route path="/expenses" element={<ExpensesPage />} />
           <Route path="/hr" element={<HrPage />} />
           <Route path="/reports" element={<ReportsPage />} />
+          <Route path="/daily-brief" element={<DailyBriefPage />} />
+          <Route path="/silk-forecast" element={<MaterialForecastPage />} />
+          <Route path="/network" element={<NetworkPage />} />
           <Route path="/profitability" element={<ProfitabilityPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route

@@ -20,6 +20,7 @@ import { hrHandlers } from './hr'
 import { costingHandlers } from './costing'
 import { workCenterHandlers } from './workCenters'
 import { exportHandlers } from './export'
+import { briefHandlers } from './brief'
 import { profitabilityHandlers } from './profitability'
 import { silkOpsHandlers } from './silkOps'
 import { draftsHandlers } from './drafts'
@@ -48,6 +49,7 @@ export function allIpcHandlers(): IpcHandlerDef[] {
     ...costingHandlers(),
     ...workCenterHandlers(),
     ...exportHandlers(),
+    ...briefHandlers(),
     ...profitabilityHandlers(),
     ...silkOpsHandlers(),
     ...draftsHandlers(),

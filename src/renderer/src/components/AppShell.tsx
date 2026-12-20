@@ -158,7 +158,8 @@ export function AppShell({ session, license, onLogout, children }: AppShellProps
           item('/price-matrix', t('nav.priceMatrix'), <Icon icon={Calculator} size={17} />),
           item('/price-levels', t('nav.priceLevels'), <Icon icon={Calculator} size={17} />),
           item('/units', t('nav.units'), <Icon icon={Calculator} size={17} />),
-          item('/workshop-floor', t('nav.workshopFloor'), <Icon icon={ClipboardList} size={17} />)
+          item('/workshop-floor', t('nav.workshopFloor'), <Icon icon={ClipboardList} size={17} />),
+          item('/silk-forecast', t('nav.silkForecast'), <Icon icon={Boxes} size={17} />)
         ]
       },
       {
@@ -168,6 +169,7 @@ export function AppShell({ session, license, onLogout, children }: AppShellProps
           item('/accounting', t('nav.accounting'), <Icon icon={Receipt} size={17} />),
           item('/expenses', t('nav.expenses'), <Icon icon={Receipt} size={17} />),
           item('/reports', t('nav.reports'), <Icon icon={BarChart3} size={17} />),
+          item('/daily-brief', t('nav.dailyBrief'), <Icon icon={ClipboardList} size={17} />),
           item('/profitability', t('nav.profitability'), <Icon icon={TrendingUp} size={17} />)
         ]
       },
@@ -184,6 +186,9 @@ export function AppShell({ session, license, onLogout, children }: AppShellProps
         label: t('shell.sectionSystem'),
         items: [
           item('/settings', t('nav.settings'), <Icon icon={Settings} size={17} />),
+          ...(session.role === 'admin'
+            ? [item('/network', t('nav.network'), <Icon icon={Monitor} size={17} />)]
+            : []),
           ...(session.role === 'admin'
             ? [item('/users', t('nav.users'), <Icon icon={ShieldCheck} size={17} />)]
             : []),

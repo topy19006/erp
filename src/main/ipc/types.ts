@@ -10,4 +10,8 @@ export interface HandlerContext {
   getMainWindow: () => BrowserWindow | null
   getSession: () => import('@shared/contracts').AppSessionInfo | null
   setSession: (session: import('@shared/contracts').AppSessionInfo | null) => void
+  /** مجلد بيانات البرنامج (فيه network.json). */
+  userDataDir?: string
+  /** إحصائيات سيرفر الشبكة لو الجهاز ده شغال كجهاز رئيسي. */
+  networkStats?: () => import('@main/network/server').NetworkServerStats | null
 }
