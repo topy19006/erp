@@ -7,7 +7,6 @@ import { toMoneyInt } from '@shared/money'
 import {
   convertSilkQuotationToOrder,
   createSilkQuotation,
-  getSilkQuotation,
   listSilkQuotations,
   setSilkQuotationStatus
 } from '@main/modules/silkscreen/quotes'

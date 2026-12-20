@@ -295,6 +295,7 @@ export function SilkScreenPage() {
         orderPayload: { ...payload, approveImmediately: false, customerApproved: false }
       })
       pushToast('success', t('silkscreen.quoteSaved', { number: quote.quoteNumber }))
+      void qc.invalidateQueries({ queryKey: ['silk-quotations'] })
       setTab('quotes')
     } catch (err) {
       pushToast('error', err instanceof Error ? err.message : t('common.error'))
