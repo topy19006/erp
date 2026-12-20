@@ -65,11 +65,17 @@ export function parseStatementDate(raw: string): string | null {
   if (!value) return null
   const iso = /^(\d{4})[-/](\d{1,2})[-/](\d{1,2})/.exec(value)
   if (iso) {
-    return `${iso[1]}-${iso[2].padStart(2, '0')}-${iso[3].padStart(2, '0')}`
+    const year = iso[1]
+    const month = iso[2]
+    const day = iso[3]
+    if (year && month && day) return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`
   }
   const dmy = /^(\d{1,2})[-/.](\d{1,2})[-/.](\d{4})/.exec(value)
   if (dmy) {
-    return `${dmy[3]}-${dmy[2].padStart(2, '0')}-${dmy[1].padStart(2, '0')}`
+    const day = dmy[1]
+    const month = dmy[2]
+    const year = dmy[3]
+    if (day && month && year) return `${year}-${month.padStart(2, '0')}-${day.padStart(2, '0')}`
   }
   const serial = /^\d{5}$/.exec(value)
   if (serial) {
@@ -138,6 +144,7 @@ function rowsFromMatrix(matrix: string[][]): ParsedBankStatement {
   const headerRowIndex = matrix.findIndex((row) => row.some((cell) => cell.trim().length > 0))
   if (headerRowIndex < 0) return { rows, skipped }
   const headers = matrix[headerRowIndex]
+  if (!headers) return { rows, skipped }
   const dateIdx = headerIndex(headers, DATE_HEADERS)
   const descIdx = headerIndex(headers, DESC_HEADERS)
   const refIdx = headerIndex(headers, REF_HEADERS)

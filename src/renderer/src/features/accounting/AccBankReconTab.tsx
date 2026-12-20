@@ -94,10 +94,10 @@ export function AccBankReconTab() {
       if (!picked) return
       setParsed(picked)
       setClosingEgp('')
-      if (picked.rows.length > 0) {
-        setPeriodFrom(picked.rows[0].txDate)
-        setPeriodTo(picked.rows[picked.rows.length - 1].txDate)
-      }
+      const first = picked.rows[0]
+      const last = picked.rows[picked.rows.length - 1]
+      if (first) setPeriodFrom(first.txDate)
+      if (last) setPeriodTo(last.txDate)
       if (picked.skipped.length > 0) {
         pushToast('warning', t('bankRecon.skippedRows', { count: picked.skipped.length }))
       }

@@ -61,6 +61,7 @@ describe('دفتر الأستاذ الكامل', () => {
     const ledger = getGeneralLedger(sqlite, '2026-02-01', '2026-02-28', { accountCode: '1110' })
     expect(ledger.accounts).toHaveLength(1)
     const bank = ledger.accounts[0]
+    if (!bank) throw new Error('دفتر الأستاذ رجع بدون الحساب المطلوب')
     expect(formatMoney(bank.openingBalanceInt)).toBe('1000.00')
     expect(formatMoney(bank.periodDebitInt)).toBe('0.00')
     expect(formatMoney(bank.periodCreditInt)).toBe('500.00')
@@ -76,9 +77,12 @@ describe('دفتر الأستاذ الكامل', () => {
       { accountCode: '4100', debitInt: 0, creditInt: 400_0000 }
     ])
     const ledger = getGeneralLedger(sqlite, '2026-03-01', '2026-03-31', { accountCode: '1200' })
-    const trial = getTrialBalance(sqlite).find((row) => row.code === '1200')!
-    expect(ledger.accounts[0].closingBalanceInt).toBe(trial.balanceInt)
-    expect(formatMoney(ledger.accounts[0].closingBalanceInt)).toBe('400.00')
+    const account = ledger.accounts[0]
+    if (!account) throw new Error('دفتر الأستاذ رجع بدون حساب العملاء')
+    const trial = getTrialBalance(sqlite).find((row) => row.code === '1200')
+    if (!trial) throw new Error('حساب العملاء مش موجود في ميزان المراجعة')
+    expect(account.closingBalanceInt).toBe(trial.balanceInt)
+    expect(formatMoney(account.closingBalanceInt)).toBe('400.00')
   })
 
   it('يفلتر بمركز التكلفة ويستثني الحسابات بدون حركة في وضع كل الحسابات', () => {
@@ -95,7 +99,9 @@ describe('دفتر الأستاذ الكامل', () => {
       accountCode: '5250',
       department: 'sewing'
     })
-    expect(formatMoney(sewingOnly.accounts[0].periodDebitInt)).toBe('120.00')
+    const sewingAccount = sewingOnly.accounts[0]
+    if (!sewingAccount) throw new Error('فلتر مركز التكلفة رجع بدون حساب')
+    expect(formatMoney(sewingAccount.periodDebitInt)).toBe('120.00')
 
     const all = getGeneralLedger(sqlite, '2026-04-01', '2026-04-30')
     const codes = all.accounts.map((account) => account.code)

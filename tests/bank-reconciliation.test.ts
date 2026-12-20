@@ -12,8 +12,8 @@ import {
   listBookCandidates,
   listReconciliationLines,
   matchStatementLine,
-  parseBankStatementAmount,
-  parseBankStatementDate,
+  parseStatementAmount,
+  parseStatementDate,
   parseBankStatementFile,
   postReconciliationAdjustment,
   unmatchStatementLine
@@ -56,16 +56,16 @@ describe('المطابقة البنكية', () => {
   })
 
   it('يفهم تواريخ ومبالغ الكشف بصيغ البنوك المختلفة', () => {
-    expect(parseBankStatementDate('2026-03-05')).toBe('2026-03-05')
-    expect(parseBankStatementDate('05/03/2026')).toBe('2026-03-05')
-    expect(parseBankStatementDate('5-3-2026')).toBe('2026-03-05')
-    expect(parseBankStatementDate('كلام')).toBeNull()
+    expect(parseStatementDate('2026-03-05')).toBe('2026-03-05')
+    expect(parseStatementDate('05/03/2026')).toBe('2026-03-05')
+    expect(parseStatementDate('5-3-2026')).toBe('2026-03-05')
+    expect(parseStatementDate('كلام')).toBeNull()
 
-    expect(parseBankStatementAmount('1,234.56')).toBe(1234.56)
-    expect(parseBankStatementAmount('(500.00)')).toBe(-500)
-    expect(parseBankStatementAmount('-250')).toBe(-250)
-    expect(parseBankStatementAmount('1.234,50')).toBe(1234.5)
-    expect(parseBankStatementAmount('')).toBeNull()
+    expect(parseStatementAmount('1,234.56')).toBe(1234.56)
+    expect(parseStatementAmount('(500.00)')).toBe(-500)
+    expect(parseStatementAmount('-250')).toBe(-250)
+    expect(parseStatementAmount('1.234,50')).toBe(1234.5)
+    expect(parseStatementAmount('')).toBeNull()
   })
 
   it('يقرأ كشف CSV برؤوس عربية (مدين/دائن)', async () => {

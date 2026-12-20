@@ -14,12 +14,23 @@ import { formatMoney } from '@shared/money'
 
 type Db = ReturnType<typeof openDatabase>['sqlite']
 
-/** رصيد حساب بالكود من ميزان المراجعة (بالقرش). */
-function accountBalance(sqlite: Db, code: string): number {
-  const row = sqlite
-    .prepare(`SELECT balance_int AS balanceInt FROM accounts WHERE code = ?`)
-    .get(code) as { balanceInt: number } | undefined
-  return row?.balanceInt ?? 0
+/** صافي مدين/دائن حساب معين على قيود فاتورة محددة (أو قيود عكسها). */
+function invoiceAccount(
+  sqlite: Db,
+  invoiceId: number,
+  accountCode: string,
+  referenceTypes: string[] = ['invoice']
+): { dr: number; cr: number } {
+  const placeholders = referenceTypes.map(() => '?').join(',')
+  return sqlite
+    .prepare(
+      `SELECT COALESCE(SUM(jl.debit_int), 0) AS dr, COALESCE(SUM(jl.credit_int), 0) AS cr
+       FROM journal_lines jl
+       JOIN journal_entries je ON je.id = jl.journal_entry_id
+       JOIN accounts a ON a.id = jl.account_id
+       WHERE je.reference_id = ? AND je.reference_type IN (${placeholders}) AND a.code = ?`
+    )
+    .get(String(invoiceId), ...referenceTypes, accountCode) as { dr: number; cr: number }
 }
 
 function assertTrialBalanced(sqlite: Db): void {
@@ -78,9 +89,10 @@ describe('خصم وإضافة الفاتورة وأثرهما على الضري�
     expect(formatMoney(invoice.vatAmountInt)).toBe('126.00')
     expect(formatMoney(invoice.totalAmountInt)).toBe('1026.00')
 
-    expect(formatMoney(accountBalance(sqlite, '1200'))).toBe('1026.00')
-    expect(formatMoney(accountBalance(sqlite, '4100'))).toBe('900.00')
-    expect(formatMoney(accountBalance(sqlite, '2300'))).toBe('126.00')
+    // القيد نفسه: ذمم مدين بالإجمالي، إيراد بالصافي، ضريبة على الوعاء بعد الخصم
+    expect(formatMoney(invoiceAccount(sqlite, invoice.id, '1200').dr)).toBe('1026.00')
+    expect(formatMoney(invoiceAccount(sqlite, invoice.id, '4100').cr)).toBe('900.00')
+    expect(formatMoney(invoiceAccount(sqlite, invoice.id, '2300').cr)).toBe('126.00')
     assertTrialBalanced(sqlite)
   })
 
@@ -104,9 +116,9 @@ describe('خصم وإضافة الفاتورة وأثرهما على الضري�
     expect(formatMoney(invoice.totalAmountInt)).toBe('541.50')
     expect(invoice.additionNote).toBe('شحن')
 
-    expect(formatMoney(accountBalance(sqlite, '4100'))).toBe('450.00')
-    expect(formatMoney(accountBalance(sqlite, '4200'))).toBe('25.00')
-    expect(formatMoney(accountBalance(sqlite, '2300'))).toBe('66.50')
+    expect(formatMoney(invoiceAccount(sqlite, invoice.id, '4100').cr)).toBe('450.00')
+    expect(formatMoney(invoiceAccount(sqlite, invoice.id, '4200').cr)).toBe('25.00')
+    expect(formatMoney(invoiceAccount(sqlite, invoice.id, '2300').cr)).toBe('66.50')
     assertTrialBalanced(sqlite)
   })
 
@@ -149,10 +161,12 @@ describe('خصم وإضافة الفاتورة وأثرهما على الضري�
     })
     reverseInvoice(sqlite, 1, invoice.id)
 
-    expect(formatMoney(accountBalance(sqlite, '4100'))).toBe('0.00')
-    expect(formatMoney(accountBalance(sqlite, '4200'))).toBe('0.00')
-    expect(formatMoney(accountBalance(sqlite, '2300'))).toBe('0.00')
-    expect(formatMoney(accountBalance(sqlite, '1200'))).toBe('0.00')
+    // العكس يصفّر صافي الفاتورة والقيود العكسية على كل حساب
+    const both = ['invoice', 'invoice_reversal']
+    for (const code of ['1200', '4100', '4200', '2300']) {
+      const row = invoiceAccount(sqlite, invoice.id, code, both)
+      expect(row.dr - row.cr).toBe(0)
+    }
     assertTrialBalanced(sqlite)
 
     const listed = listInvoices(sqlite).find((row) => row.id === invoice.id)

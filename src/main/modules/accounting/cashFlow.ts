@@ -198,6 +198,7 @@ export function getCashFlowStatement(
     const sorted = movement.counterparts.slice().sort((a, b) => Math.abs(b.amountInt) - Math.abs(a.amountInt))
     for (let index = 0; index < sorted.length; index += 1) {
       const line = sorted[index]
+      if (!line) continue
       const isLast = index === sorted.length - 1
       const share = isLast
         ? movement.cashDeltaInt - allocated
