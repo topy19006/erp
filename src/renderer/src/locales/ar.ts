@@ -2000,6 +2000,7 @@ export const ar = {
     exportExcel: 'تصدير Excel'
   },
   bankRecon: {
+    ledger: 'قيود دفتر الأستاذ المطابقة',
     importTitle: 'استيراد كشف حساب البنك',
     importHint: 'اختر ملف CSV أو Excel من البنك، راجع الصفوف، وحدد الفترة والرصيد الختامي قبل الاستيراد.',
     bankAccount: 'الحساب البنكي',
