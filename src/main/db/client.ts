@@ -1050,10 +1050,10 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
       .prepare(
         `INSERT INTO silk_ink_types (code, name, item_id, fallback_price_per_kg_int, additive_pct_x100, default_defect_pct_x100, is_special_ink, is_example)
          VALUES
-         ('INK-PLAST', 'بلاستيزول (Plastisol)', NULL, 3200000, 500, 300, 0, 1),
-         ('INK-WATER', 'مائي (Water-Based)', NULL, 2800000, 300, 300, 0, 1),
-         ('INK-PUFF', 'باف بارز (Puff)', NULL, 4800000, 500, 400, 1, 1),
-         ('INK-FOIL', 'لاصق فويل (Foil Adhesive)', NULL, 5200000, 0, 400, 1, 1)`
+         ('INK-PLAST', 'بلاستيزول', NULL, 3200000, 500, 300, 0, 1),
+         ('INK-WATER', 'حبر مائي', NULL, 2800000, 300, 300, 0, 1),
+         ('INK-PUFF', 'باف بارز', NULL, 4800000, 500, 400, 1, 1),
+         ('INK-FOIL', 'لاصق فويل', NULL, 5200000, 0, 400, 1, 1)`
       )
       .run()
 

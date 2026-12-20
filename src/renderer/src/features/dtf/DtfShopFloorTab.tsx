@@ -17,6 +17,13 @@ const SHEET_STATUS_LABEL: Record<string, string> = {
   done: 'منتهي'
 }
 
+/** أوضاع الجودة بالعربي بدل قيمة إنجليزي خام في جدول الكفاءة. */
+const QUALITY_MODE_LABEL: Record<string, string> = {
+  draft: 'سريع',
+  normal: 'عادي',
+  high: 'عالي'
+}
+
 export function DtfShopFloorTab() {
   const { t } = useTranslation()
   const qc = useQueryClient()
@@ -190,7 +197,7 @@ export function DtfCalibrationTab() {
             <tbody>
               {(q.data ?? []).map((c) => (
                 <tr key={c.qualityMode} className="border-b border-border/40">
-                  <td className="py-2 px-3 font-semibold">{c.qualityMode}</td>
+                  <td className="py-2 px-3 font-semibold">{QUALITY_MODE_LABEL[c.qualityMode] ?? c.qualityMode}</td>
                   <td className="py-2 px-3 tabular-nums">{c.suggestedCmykMlPerM2}</td>
                   <td className="py-2 px-3 tabular-nums">{c.suggestedWhiteMlPerM2}</td>
                   <td className="py-2 px-3 tabular-nums">{c.suggestedPowderGPerM2}</td>
