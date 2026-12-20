@@ -1151,6 +1151,8 @@ export type LicenseStatusCode =
   | 'suspended'
   /** الجهاز بقاله مدة طويلة من غير اتصال بالسيرفر — تنبيه، والبرنامج شغال. */
   | 'offline_warning'
+  /** خلصت مهلة الأوفلاين — البرنامج شغال قراءة فقط لحد ما يتأكد من السيرفر. */
+  | 'offline_limited'
 
 export interface LicenseStatus {
   status: LicenseStatusCode
@@ -1161,8 +1163,17 @@ export interface LicenseStatus {
   graceDaysRemaining?: number
   /** أيام النسخة التجريبية الباقية (لما status = trial). */
   trialDaysRemaining?: number
+  /** البرنامج في وضع القراءة فقط (مفيش إدخال جديد) لحد ما الترخيص يتأكد. */
+  readOnly?: boolean
+  /** الميزات المسموحة للترخيص ده (بترجع من السيرفر في النبضة). */
+  features?: LicenseFeature[]
   messageKey: string
 }
+
+/** مفاتيح الميزات اللي السيرفر بيقولها في النبضة. */
+export type LicenseFeature = 'reports_export' | 'cloud_backup' | 'eta'
+
+export const ALL_LICENSE_FEATURES: LicenseFeature[] = ['reports_export', 'cloud_backup', 'eta']
 
 /** أسباب فشل التفعيل بكود — الواجهة بتترجمها لرسالة عربية. */
 export type LicenseActivationError =
@@ -1178,6 +1189,24 @@ export type LicenseActivationError =
   | 'server_error'
   | 'not_configured'
   | 'malformed_response'
+
+/** خطة في كتالوج الأسعار اللي جاي من السيرفر. */
+export interface LicensePlanInfo {
+  /** daily | monthly | quarterly | yearly | perpetual */
+  key: string
+  nameAr: string
+  days: number | null
+  price: number
+}
+
+export interface LicensePlansInfo {
+  plans: LicensePlanInfo[]
+  currency: string
+  vatRate: number
+  fetchedAt: string
+  /** true لو دي أرقام محفوظة لأن السيرفر مش متاح. */
+  stale: boolean
+}
 
 export interface LicenseActivationResult {
   ok: boolean
@@ -3049,6 +3078,8 @@ export interface IpcApi {
   getLicenseStatus: () => Promise<LicenseStatus>
   activateLicense: (licenseJson: string) => Promise<LicenseStatus>
   activateLicenseCode: (code: string) => Promise<LicenseActivationResult>
+  /** أسعار الخطط من السيرفر — null يعني استخدم الأرقام المحفوظة في الواجهة. */
+  getLicensePlans: () => Promise<LicensePlansInfo | null>
   selectLicenseFile: () => Promise<LicenseStatus | null>
   runOfflineUpdate: (packagePath?: string) => Promise<UpdateResult>
   listPartyMaster: () => Promise<Array<Record<string, unknown>>>

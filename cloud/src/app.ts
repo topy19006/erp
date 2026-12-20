@@ -1,5 +1,16 @@
-import { activate, deactivate, heartbeat, type Env, type RequestMeta } from './handlers'
 import {
+  activate,
+  deactivate,
+  heartbeat,
+  reportLimited,
+  reportTamper,
+  startTrial,
+  trialStatus,
+  type Env,
+  type RequestMeta
+} from './handlers'
+import {
+  adminAttention,
   adminCreateLicense,
   adminDeactivateDevice,
   adminExtend,
@@ -7,14 +18,22 @@ import {
   adminListLicenses,
   adminLogin,
   adminLog,
+  adminSetFeatures,
   adminSetFingerprint,
   adminSetStatus,
   adminStats
 } from './admin'
 import { createSessionToken, readCookie, timingSafeEqual, verifySessionToken } from './auth'
-import { hitRateLimit, logRequest, pruneLog, pruneRateLimits } from './db'
+import { hitRateLimit, listPlans, logRequest, pruneLog, pruneRateLimits } from './db'
 
 const SESSION_COOKIE = 'allam_admin'
+
+/** ترويسات CORS للـendpoints العامة (قراءة فقط). */
+const PUBLIC_CORS = {
+  'access-control-allow-origin': '*',
+  'access-control-allow-methods': 'GET, OPTIONS',
+  'access-control-allow-headers': 'content-type'
+}
 const SESSION_TTL_SECONDS = 12 * 60 * 60
 const MAX_BODY_BYTES = 8 * 1024
 
@@ -27,6 +46,10 @@ interface RateRule {
 
 const RATE_RULES: Record<string, RateRule> = {
   activate: { limit: 20, windowSeconds: 60 },
+  trial: { limit: 10, windowSeconds: 60 },
+  'trial-status': { limit: 60, windowSeconds: 60 },
+  tamper: { limit: 30, windowSeconds: 60 },
+  limited: { limit: 30, windowSeconds: 60 },
   heartbeat: { limit: 60, windowSeconds: 60 },
   deactivate: { limit: 10, windowSeconds: 60 },
   login: { limit: 5, windowSeconds: 60 },
@@ -107,6 +130,38 @@ export function createApp(options: AppOptions): App {
         })
       }
 
+      // كتالوج الخطط — عام بدون auth، عشان البرنامج يعرض الأسعار الحقيقية.
+      if (path === '/plans') {
+        if (request.method === 'OPTIONS') {
+          return new Response(null, { status: 204, headers: PUBLIC_CORS })
+        }
+        if (request.method === 'GET') {
+          const rows = await listPlans(env.DB)
+          return new Response(
+            JSON.stringify({
+              plans: rows.map((row) => ({
+                key: row.key === 'annual' ? 'yearly' : row.key,
+                name_ar: row.name_ar,
+                days: row.days,
+                price: row.price_egp
+              })),
+              currency: 'EGP',
+              vat_rate: 0.14,
+              serverTime: now.toISOString()
+            }),
+            {
+              status: 200,
+              headers: {
+                'content-type': 'application/json; charset=utf-8',
+                'cache-control': 'public, max-age=300',
+                ...PUBLIC_CORS
+              }
+            }
+          )
+        }
+        return json({ ok: false, error: 'method_not_allowed', message: 'GET فقط' }, 405)
+      }
+
       if (request.method === 'GET' && path === '/health') {
         return json({ ok: true, service: 'allam-license', version: SERVER_VERSION, time: now.toISOString() })
       }
@@ -144,7 +199,11 @@ export function createApp(options: AppOptions): App {
     }
 
     const route = path.replace('/v1/', '')
-    if (!['activate', 'heartbeat', 'deactivate'].includes(route)) {
+    if (
+      !['activate', 'heartbeat', 'deactivate', 'trial', 'trial-status', 'tamper', 'limited'].includes(
+        route
+      )
+    ) {
       return json({ ok: false, error: 'not_found', message: 'المسار غير موجود' }, 404)
     }
 
@@ -166,7 +225,15 @@ export function createApp(options: AppOptions): App {
         ? await activate(env, body, meta)
         : route === 'heartbeat'
           ? await heartbeat(env, body, meta)
-          : await deactivate(env, body, meta)
+          : route === 'trial'
+            ? await startTrial(env, body, meta)
+            : route === 'trial-status'
+              ? await trialStatus(env, body, meta)
+              : route === 'tamper'
+                ? await reportTamper(env, body, meta)
+                : route === 'limited'
+                  ? await reportLimited(env, body, meta)
+                  : await deactivate(env, body, meta)
 
     return json(result.body, result.status)
   }
@@ -228,6 +295,11 @@ export function createApp(options: AppOptions): App {
       return json(result.body, result.status)
     }
 
+    if (route === 'attention' && request.method === 'GET') {
+      const result = await adminAttention(env, 50)
+      return json(result.body, result.status)
+    }
+
     if (route === 'log' && request.method === 'GET') {
       const result = await adminLog(env, 50)
       return json(result.body, result.status)
@@ -255,7 +327,7 @@ export function createApp(options: AppOptions): App {
       return json(result.body, result.status)
     }
 
-    const actionMatch = /^licenses\/([^/]+)\/(extend|status|fingerprint)$/.exec(route)
+    const actionMatch = /^licenses\/([^/]+)\/(extend|status|fingerprint|features)$/.exec(route)
     if (actionMatch && request.method === 'POST') {
       const id = decodeURIComponent(actionMatch[1] as string)
       const body = await readJson(request)
@@ -269,7 +341,9 @@ export function createApp(options: AppOptions): App {
                 { id, expectedFingerprint: body.expectedFingerprint },
                 meta
               )
-            : await adminSetStatus(env, { id, status: body.status }, meta)
+            : actionMatch[2] === 'features'
+              ? await adminSetFeatures(env, { id, features: body.features }, meta)
+              : await adminSetStatus(env, { id, status: body.status }, meta)
       return json(result.body, result.status)
     }
 

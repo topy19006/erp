@@ -139,6 +139,15 @@ export function App() {
 
   return (
     <HashRouter>
+      {license.readOnly && (
+        <div
+          dir="rtl"
+          role="alert"
+          className="sticky top-0 z-50 bg-error text-on-error text-[13px] font-semibold px-3 py-2 border-b-2 border-error/60 shadow-sm"
+        >
+          {t('license.readOnlyBanner')}
+        </div>
+      )}
       {license.status === 'trial' && (
         <div
           dir="rtl"

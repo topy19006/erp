@@ -17,13 +17,20 @@
 export const LICENSE_API_BASE = 'https://allam-license.allamtextile.workers.dev'
 export const LICENSE_CLIENT_KEY = 'e13882706fe6087986791b12236e4c21f562d0b9102634b3'
 
-/** كل قد إيه البرنامج بيبعت نبضة للسيرفر. */
-export const HEARTBEAT_INTERVAL_DAYS = 7
+/** كل قد إيه البرنامج بيبعت نبضة للسيرفر (٦ ساعات = ٤ مرات في اليوم). */
+export const HEARTBEAT_INTERVAL_HOURS = 6
 /**
- * بعد قد إيه من غير اتصال ناجح بالسيرفر ننبّه إن الجهاز بقاله مدة مش موصول.
- * تنبيه فقط — البرنامج بيفضل شغال ومش بيقفل بسبب انقطاع النت.
+ * مهلة الأوفلاين الافتراضية: بعد كده البرنامج بيدخل الوضع المحدود (قراءة فقط).
+ * السيرفر بيقدر يظبطها لكل ترخيص لوحده (grace_days) — الافتراضي ٧ أيام،
+ * وأقصى حاجة ٣٠ يوم، عشان عميل نتّه بيقطع أسبوع ما يتقفلش بالغلط.
  */
-export const OFFLINE_WARN_DAYS = 90
+export const OFFLINE_LIMIT_DAYS = 7
+export const OFFLINE_LIMIT_MAX_DAYS = 30
+/**
+ * قبل ما تخلص مهلة الأوفلاين بكام يوم ننبّه العميل إن الجهاز مش موصول.
+ * تنبيه فقط — البرنامج شغال عادي في الفترة دي.
+ */
+export const OFFLINE_WARN_DAYS = 3
 /** بعد ما السيرفر يقول «موقوف»: مهلة السماح قبل الإقفال. */
 export const SUSPENSION_GRACE_DAYS = 3
 /** قبل الانتهاء بكام يوم نبدأ نسأل السيرفر بدري (عشان التمديد يوصل). */

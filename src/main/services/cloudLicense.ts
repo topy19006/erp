@@ -4,15 +4,19 @@ import os from 'os'
 import type {
   LicenseActivationError,
   LicenseActivationResult,
+  LicenseFeature,
   LicenseStatus
 } from '@shared/contracts'
+import { ALL_LICENSE_FEATURES } from '@shared/contracts'
 import {
   ACTIVATION_TIMEOUT_MS,
   EARLY_REFRESH_DAYS,
-  HEARTBEAT_INTERVAL_DAYS,
+  HEARTBEAT_INTERVAL_HOURS,
   HEARTBEAT_TIMEOUT_MS,
   LICENSE_API_BASE,
   LICENSE_CLIENT_KEY,
+  OFFLINE_LIMIT_DAYS,
+  OFFLINE_LIMIT_MAX_DAYS,
   OFFLINE_WARN_DAYS,
   SUSPENSION_GRACE_DAYS
 } from '@shared/licenseConfig'
@@ -20,6 +24,26 @@ import { APP_VERSION } from '@shared/constants'
 import { getMachineFingerprint, loadLicenseFromFile, saveAndVerifyLicenseFile } from './license'
 
 const DAY_MS = 24 * 60 * 60 * 1000
+
+/** مفاتيح الميزات المعروفة — أي حاجة تانية بتتجاهل. */
+function parseFeatures(value: unknown): LicenseFeature[] {
+  if (!Array.isArray(value)) return [...ALL_LICENSE_FEATURES]
+  return value.filter(
+    (item): item is LicenseFeature =>
+      typeof item === 'string' && (ALL_LICENSE_FEATURES as string[]).includes(item)
+  )
+}
+
+/** مهلة الأوفلاين للترخيص: ١..٣٠ يوم، والافتراضي ٧. */
+function clampGraceDays(value: unknown): number {
+  const days = typeof value === 'number' ? Math.floor(value) : Number.NaN
+  if (!Number.isFinite(days) || days <= 0) return OFFLINE_LIMIT_DAYS
+  return Math.min(days, OFFLINE_LIMIT_MAX_DAYS)
+}
+
+/** كل قد إيه بنعيد جلب كتالوج الخطط من السيرفر. */
+const PLANS_CACHE_MS = 6 * 60 * 60 * 1000
+const PLANS_TIMEOUT_MS = 6000
 
 export type CloudLicenseKind = 'trial' | 'annual' | 'perpetual'
 export type CloudServerStatus = 'active' | 'suspended' | 'revoked'
@@ -33,6 +57,12 @@ export interface CloudLicenseState {
   lastContactAt: string | null
   serverStatus: CloudServerStatus
   statusChangedAt: string | null
+  /** الميزات اللي السيرفر قال إنها مفتوحة للترخيص ده. */
+  features: LicenseFeature[]
+  /** مهلة الأوفلاين بالخصوص للترخيص ده (السيرفر بيبعتها، الافتراضي ٧). */
+  graceDays: number
+  /** آخر مرة بلّغنا السيرفر إن الجهاز دخل الوضع المحدود (عشان تبان في اللوحة). */
+  limitedReportedAt: string | null
 }
 
 export function cloudStatePath(licensePath: string): string {
@@ -60,7 +90,11 @@ export function readCloudState(licensePath: string): CloudLicenseState | null {
         typeof parsed.activatedAt === 'string' ? parsed.activatedAt : new Date().toISOString(),
       lastContactAt: typeof parsed.lastContactAt === 'string' ? parsed.lastContactAt : null,
       serverStatus,
-      statusChangedAt: typeof parsed.statusChangedAt === 'string' ? parsed.statusChangedAt : null
+      statusChangedAt: typeof parsed.statusChangedAt === 'string' ? parsed.statusChangedAt : null,
+      features: parseFeatures(parsed.features),
+      graceDays: clampGraceDays(parsed.graceDays),
+      limitedReportedAt:
+        typeof parsed.limitedReportedAt === 'string' ? parsed.limitedReportedAt : null
     }
   } catch {
     return null
@@ -185,7 +219,10 @@ export async function activateWithCode(options: {
     activatedAt: nowIso,
     lastContactAt: nowIso,
     serverStatus: 'active',
-    statusChangedAt: null
+    statusChangedAt: null,
+    features: [...ALL_LICENSE_FEATURES],
+    graceDays: OFFLINE_LIMIT_DAYS,
+    limitedReportedAt: null
   })
 
   return { ok: true, status }
@@ -255,6 +292,9 @@ async function heartbeatOnce(
   writeCloudState(licensePath, {
     ...state,
     kind,
+    features: parseFeatures(data.features),
+    graceDays: clampGraceDays(data.graceDays),
+    limitedReportedAt: null,
     serverStatus: 'active',
     statusChangedAt: null,
     lastContactAt: nowIso
@@ -270,7 +310,7 @@ function shouldHeartbeat(
   if (!state.lastContactAt) return true
   const last = Date.parse(state.lastContactAt)
   if (!Number.isFinite(last)) return true
-  if (now.getTime() - last >= HEARTBEAT_INTERVAL_DAYS * DAY_MS) return true
+  if (now.getTime() - last >= HEARTBEAT_INTERVAL_HOURS * 60 * 60 * 1000) return true
   if (local.expiresAt) {
     const expiry = Date.parse(`${local.expiresAt}T23:59:59.999Z`)
     if (Number.isFinite(expiry) && expiry - now.getTime() <= EARLY_REFRESH_DAYS * DAY_MS) {
@@ -293,6 +333,14 @@ function withCloudState(
 }
 
 function buildStatus(
+  state: CloudLicenseState,
+  local: LicenseStatus,
+  now: Date
+): LicenseStatus {
+  return { ...buildStatusInner(state, local, now), features: state.features }
+}
+
+function buildStatusInner(
   state: CloudLicenseState,
   local: LicenseStatus,
   now: Date
@@ -334,7 +382,22 @@ function buildStatus(
   // شغال عادي. العميل اللي مش بيوصل نت خالص بيشتغل للآخر — ده اختيار مقصود:
   // مصنع مش هيقف عشان سيرفر تراخيص.
   const last = state.lastContactAt ? Date.parse(state.lastContactAt) : NaN
-  if (Number.isFinite(last) && now.getTime() - last > OFFLINE_WARN_DAYS * DAY_MS) {
+  const offlineDays = Number.isFinite(last) ? (now.getTime() - last) / DAY_MS : 0
+  const graceDays = clampGraceDays(state.graceDays)
+
+  // خلصت مهلة الأوفلاين: وضع محدود — قراءة فقط، مش قفل. الشغل المحفوظ
+  // والتقارير شغالين، وأي إدخال جديد بيترفض لحد ما الترخيص يتأكد من السيرفر.
+  if (Number.isFinite(last) && offlineDays >= graceDays) {
+    return withCloudState(local, {
+      status: 'offline_limited',
+      allowed: true,
+      readOnly: true,
+      messageKey: 'license.status.offlineLimited'
+    })
+  }
+
+  // قربت تخلص المهلة: تنبيه والبرنامج شغال عادي.
+  if (Number.isFinite(last) && offlineDays >= Math.min(OFFLINE_WARN_DAYS, graceDays)) {
     return withCloudState(local, {
       status: 'offline_warning',
       allowed: local.allowed,
@@ -381,10 +444,165 @@ export async function resolveCloudLicenseStatus(options: {
     }
   }
 
-  return buildStatus(state, local, now)
+  const status = buildStatus(state, local, now)
+  if (status.readOnly) {
+    await reportLimitedMode(options.licensePath, state, now)
+  }
+  return status
+}
+
+/**
+ * بلاغ «دخلت الوضع المحدود» — بيتسجل في اللوحة عشان محمد يعرف إن نت العميل
+ * بيقطع. مرة واحدة كل ٢٠ ساعة، وbest-effort: مفيش نت = مفيش بلاغ، والبرنامج
+ * مش بيتأثر.
+ */
+async function reportLimitedMode(
+  licensePath: string,
+  state: CloudLicenseState,
+  now: Date
+): Promise<void> {
+  const last = state.limitedReportedAt ? Date.parse(state.limitedReportedAt) : NaN
+  if (Number.isFinite(last) && now.getTime() - last < 20 * 60 * 60 * 1000) return
+  const response = await postJson(
+    resolveApiBase(state),
+    '/v1/limited',
+    {
+      licenseId: state.licenseId,
+      fingerprint: getMachineFingerprint(),
+      lastContactAt: state.lastContactAt,
+      graceDays: clampGraceDays(state.graceDays)
+    },
+    HEARTBEAT_TIMEOUT_MS
+  )
+  if (response.network || response.status === 0) return
+  const fresh = readCloudState(licensePath)
+  if (fresh) writeCloudState(licensePath, { ...fresh, limitedReportedAt: now.toISOString() })
+}
+
+export interface LicenseGateState {
+  /** البرنامج في وضع القراءة فقط (خلصت مهلة الأوفلاين). */
+  readOnly: boolean
+  /** الميزات المفتوحة للترخيص. */
+  features: LicenseFeature[]
+}
+
+/**
+ * حالة البوابة بدون أي شبكة — بتتقرأ من ملف حالة السحابة.
+ * بتستخدمها طبقة الأوامر عشان ترفض أي إدخال جديد في الوضع المحدود.
+ */
+export function readLicenseGate(licensePath: string, now: Date = new Date()): LicenseGateState {
+  const state = readCloudState(licensePath)
+  if (!state) return { readOnly: false, features: [...ALL_LICENSE_FEATURES] }
+  if (state.kind === 'perpetual') return { readOnly: false, features: state.features }
+  const last = state.lastContactAt ? Date.parse(state.lastContactAt) : NaN
+  const offlineDays = Number.isFinite(last) ? (now.getTime() - last) / DAY_MS : 0
+  return {
+    readOnly: Number.isFinite(last) && offlineDays >= clampGraceDays(state.graceDays),
+    features: state.features
+  }
 }
 
 /** تفعيل ترخيص أوفلاين (ملف) بيلغي حالة السحابة القديمة عشان مساراته ما تتداخلش. */
 export function detachCloudLicense(licensePath: string): void {
   clearCloudState(licensePath)
+}
+
+
+/* ==================== كتالوج الخطط والأسعار ==================== */
+
+export interface LicensePlan {
+  /** daily | monthly | quarterly | yearly | perpetual */
+  key: string
+  /** الاسم العربي اللي بيتعرض للعميل. */
+  nameAr: string
+  /** مدة الخطة بالأيام — null للدائم. */
+  days: number | null
+  /** السعر بالجنيه قبل الضريبة. */
+  price: number
+}
+
+export interface LicensePlansPayload {
+  plans: LicensePlan[]
+  currency: string
+  /** نسبة الضريبة (0.14 = ١٤٪). */
+  vatRate: number
+  /** وقت آخر جلب ناجح من السيرفر. */
+  fetchedAt: string
+  /** true لو الأرقام دي من كاش قديم لأن السيرفر مش متاح. */
+  stale: boolean
+}
+
+let plansCache: { at: number; payload: LicensePlansPayload } | null = null
+
+function parsePlansPayload(raw: Record<string, unknown>): LicensePlansPayload | null {
+  const list = Array.isArray(raw.plans) ? raw.plans : null
+  if (!list) return null
+  const plans: LicensePlan[] = []
+  for (const item of list) {
+    if (!item || typeof item !== 'object') continue
+    const row = item as Record<string, unknown>
+    const key = typeof row.key === 'string' ? row.key : ''
+    const price = typeof row.price === 'number' ? row.price : Number(row.price)
+    const daysRaw = row.days === null || row.days === undefined ? null : Number(row.days)
+    if (!key || !Number.isFinite(price)) continue
+    plans.push({
+      key,
+      nameAr: typeof row.name_ar === 'string' ? row.name_ar : key,
+      days: daysRaw === null || !Number.isFinite(daysRaw) ? null : daysRaw,
+      price
+    })
+  }
+  if (!plans.length) return null
+  return {
+    plans,
+    currency: typeof raw.currency === 'string' ? raw.currency : 'EGP',
+    vatRate: typeof raw.vat_rate === 'number' ? raw.vat_rate : 0.14,
+    fetchedAt: new Date().toISOString(),
+    stale: false
+  }
+}
+
+/**
+ * أسعار الخطط من السيرفر — المصدر الوحيد عشان الأرقام ما تتكرر في مكانين.
+ *
+ * الكاش ٦ ساعات. لو الشبكة فشلت: بنرجّع آخر نسخة محفوظة (stale=true) لو موجودة،
+ * وإلا null — والواجهة ساعتها بتستخدم الأرقام المحفوظة جواها.
+ */
+export async function getLicensePlans(options?: {
+  apiBase?: string
+  now?: Date
+  force?: boolean
+}): Promise<LicensePlansPayload | null> {
+  const now = options?.now ?? new Date()
+  const cached = plansCache
+  if (!options?.force && cached && now.getTime() - cached.at < PLANS_CACHE_MS) {
+    return cached.payload
+  }
+
+  const apiBase = resolveApiBase(
+    options?.apiBase ? ({ apiBase: options.apiBase } as CloudLicenseState) : null
+  )
+  if (!apiBase) return cached?.payload ?? null
+
+  try {
+    const response = await fetch(`${apiBase}/plans`, {
+      method: 'GET',
+      headers: { accept: 'application/json' },
+      signal: AbortSignal.timeout(PLANS_TIMEOUT_MS)
+    })
+    if (!response.ok) throw new Error('plans_http_' + response.status)
+    const raw = (await response.json()) as Record<string, unknown>
+    const payload = parsePlansPayload(raw)
+    if (!payload) throw new Error('plans_malformed')
+    plansCache = { at: now.getTime(), payload }
+    return payload
+  } catch {
+    if (cached) return { ...cached.payload, stale: true }
+    return null
+  }
+}
+
+/** مسح الكاش — للاختبارات. */
+export function clearPlansCache(): void {
+  plansCache = null
 }

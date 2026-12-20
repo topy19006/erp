@@ -44,6 +44,8 @@ export interface LicenseRow {
   plan?: string | null
   /** السعر بالجنيه — null يعني مش مسجّل. */
   price_egp?: number | null
+  /** ميزات الترخيص (JSON array) — null = كل الميزات. */
+  features?: string | null
   created_at: string
   updated_at: string
 }
@@ -367,6 +369,148 @@ export async function getStats(
     revenue_egp: Number(licenses?.revenue_egp ?? 0),
     paid_licenses: Number(licenses?.paid_licenses ?? 0)
   }
+}
+
+export interface PlanRow {
+  key: string
+  name_ar: string
+  days: number | null
+  price_egp: number
+  sort_order: number
+}
+
+/** كتالوج الخطط — مصدر الأسعار والمدد الوحيد اللي البرنامج واللوحة بيقروا منه. */
+export async function listPlans(db: D1Database): Promise<PlanRow[]> {
+  const result = await db
+    .prepare('SELECT key, name_ar, days, price_egp, sort_order FROM plan_catalog ORDER BY sort_order')
+    .all<PlanRow>()
+  return result.results ?? []
+}
+
+export interface TrialGrantRow {
+  fingerprint: string
+  license_id: string
+  issued_at: string
+  expires_at: string
+  last_seen_at: string | null
+  status: 'active' | 'expired' | 'tampered'
+  tamper_kind: string | null
+  tamper_at: string | null
+}
+
+export async function getTrialGrant(
+  db: D1Database,
+  fingerprint: string
+): Promise<TrialGrantRow | null> {
+  return db
+    .prepare('SELECT * FROM trial_grants WHERE fingerprint = ?')
+    .bind(fingerprint)
+    .first<TrialGrantRow>()
+}
+
+export async function insertTrialGrant(db: D1Database, row: TrialGrantRow): Promise<void> {
+  await db
+    .prepare(
+      `INSERT INTO trial_grants
+        (fingerprint, license_id, issued_at, expires_at, last_seen_at, status, tamper_kind, tamper_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`
+    )
+    .bind(
+      row.fingerprint,
+      row.license_id,
+      row.issued_at,
+      row.expires_at,
+      row.last_seen_at,
+      row.status,
+      row.tamper_kind,
+      row.tamper_at
+    )
+    .run()
+}
+
+export async function touchTrialGrant(
+  db: D1Database,
+  fingerprint: string,
+  lastSeenAt: string
+): Promise<void> {
+  await db
+    .prepare('UPDATE trial_grants SET last_seen_at = ? WHERE fingerprint = ?')
+    .bind(lastSeenAt, fingerprint)
+    .run()
+}
+
+export async function markTrialTampered(
+  db: D1Database,
+  fingerprint: string,
+  kind: string,
+  at: string
+): Promise<void> {
+  await db
+    .prepare(
+      "UPDATE trial_grants SET status = 'tampered', tamper_kind = ?, tamper_at = ? WHERE fingerprint = ?"
+    )
+    .bind(kind.slice(0, 60), at, fingerprint)
+    .run()
+}
+
+/** مفاتيح الميزات اللي التطبيق بيفهمها. */
+export const LICENSE_FEATURES = ['reports_export', 'cloud_backup', 'eta'] as const
+export type LicenseFeatureKey = (typeof LICENSE_FEATURES)[number]
+
+/** ميزات الترخيص من الصف — فاضي أو غلط = كل الميزات. */
+export function licenseFeatures(row: LicenseRow): LicenseFeatureKey[] {
+  const raw = row.features
+  if (!raw) return [...LICENSE_FEATURES]
+  try {
+    const parsed = JSON.parse(raw) as unknown
+    if (!Array.isArray(parsed)) return [...LICENSE_FEATURES]
+    const picked = parsed.filter(
+      (item): item is LicenseFeatureKey =>
+        typeof item === 'string' && (LICENSE_FEATURES as readonly string[]).includes(item)
+    )
+    return picked
+  } catch {
+    return [...LICENSE_FEATURES]
+  }
+}
+
+export async function updateLicenseFeatures(
+  db: D1Database,
+  id: string,
+  features: LicenseFeatureKey[],
+  updatedAt: string
+): Promise<void> {
+  await db
+    .prepare('UPDATE licenses SET features = ?, updated_at = ? WHERE id = ?')
+    .bind(JSON.stringify(features), updatedAt, id)
+    .run()
+}
+
+export interface AttentionEventRow {
+  ts: string
+  endpoint: string
+  license_id: string | null
+  fingerprint: string | null
+  status: number
+  reason: string | null
+}
+
+/** أحداث محتاجة متابعة من اللوحة: تلاعب + دخول الوضع المحدود. */
+export async function listAttentionEvents(
+  db: D1Database,
+  limit = 50
+): Promise<AttentionEventRow[]> {
+  const result = await db
+    .prepare(
+      `SELECT ts, endpoint, license_id, fingerprint, status, reason
+       FROM api_log
+       WHERE endpoint IN ('tamper', 'limited')
+       ORDER BY ts DESC
+       LIMIT ?`
+    )
+    .bind(limit)
+    .all<AttentionEventRow>()
+  return result.results ?? []
 }
 
 export async function recentLog(db: D1Database, licenseId: string, limit = 20): Promise<LogRow[]> {

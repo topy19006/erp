@@ -5,8 +5,10 @@ import { dirname, join } from 'path'
 import { tmpdir } from 'os'
 import { createApp } from '../cloud/src/app'
 import {
+  adminAttention,
   adminCreateLicense,
   adminExtend,
+  adminSetFeatures,
   adminLicenseDetail,
   adminSetFingerprint,
   adminStats,
@@ -58,7 +60,9 @@ import {
 } from '@main/services/license'
 import {
   activateWithCode,
+  clearPlansCache,
   cloudStatePath,
+  getLicensePlans,
   readCloudState,
   resolveCloudLicenseStatus
 } from '@main/services/cloudLicense'
@@ -68,7 +72,10 @@ import { sha256Hex } from '../cloud/src/auth'
 
 const SCHEMA = [
   readFileSync(join(__dirname, '..', 'cloud', 'migrations', '0001_init.sql'), 'utf8'),
-  readFileSync(join(__dirname, '..', 'cloud', 'migrations', '0002_license_plan_lock_price.sql'), 'utf8')
+  readFileSync(join(__dirname, '..', 'cloud', 'migrations', '0002_license_plan_lock_price.sql'), 'utf8'),
+  readFileSync(join(__dirname, '..', 'cloud', 'migrations', '0003_plan_catalog.sql'), 'utf8'),
+  readFileSync(join(__dirname, '..', 'cloud', 'migrations', '0004_trial_grants.sql'), 'utf8'),
+  readFileSync(join(__dirname, '..', 'cloud', 'migrations', '0005_license_features.sql'), 'utf8')
 ].join('\n')
 const PANEL = readFileSync(join(__dirname, '..', 'cloud', 'public', 'index.html'), 'utf8')
 const ADMIN_PASSWORD = 'test-owner-password'
@@ -516,7 +523,7 @@ describe('البرنامج: التفعيل السحابي والحالة', () =>
     expect(afterGrace?.status).toBe('suspended')
   })
 
-  it('١٥ يوم من غير اتصال: البرنامج لسه شغال عادي (السيرفر مش موجود ≠ السيرفر رفض)', async () => {
+  it('١٥ يوم من غير اتصال: البرنامج بيفتح قراءة فقط، ومش بيقفل (السيرفر مش موجود ≠ السيرفر رفض)', async () => {
     mockFetchToServer()
     const license = await createLicense()
     await activateWithCode({
@@ -533,10 +540,11 @@ describe('البرنامج: التفعيل السحابي والحالة', () =>
       now: new Date(Date.now() + 15 * DAY_MS)
     })
     expect(status?.allowed).toBe(true)
-    expect(status?.status).toBe('valid')
+    expect(status?.status).toBe('offline_limited')
+    expect(status?.readOnly).toBe(true)
   })
 
-  it('سنة كاملة من غير اتصال: شغال برضه، بس بيحذّر إن الجهاز مش موصول', async () => {
+  it('سنة كاملة من غير اتصال: لسه بيفتح قراءة فقط ومش بيقفل', async () => {
     mockFetchToServer()
     const license = await createLicense()
     await activateWithCode({
@@ -553,8 +561,9 @@ describe('البرنامج: التفعيل السحابي والحالة', () =>
       now: new Date(Date.now() + 365 * DAY_MS)
     })
     expect(status?.allowed).toBe(true)
-    expect(status?.status).toBe('offline_warning')
-    expect(status?.messageKey).toBe('license.status.offlineWarning')
+    expect(status?.status).toBe('offline_limited')
+    expect(status?.readOnly).toBe(true)
+    expect(status?.messageKey).toBe('license.status.offlineLimited')
   })
 
   it('فشل الشبكة وقت النبضة مش بيمسح الترخيص المحلي ولا بيقفل البرنامج', async () => {
@@ -574,7 +583,8 @@ describe('البرنامج: التفعيل السحابي والحالة', () =>
       now: new Date(Date.now() + 9 * DAY_MS)
     })
     expect(status?.allowed).toBe(true)
-    expect(status?.status).toBe('valid')
+    expect(status?.status).toBe('offline_limited')
+    expect(status?.readOnly).toBe(true)
     expect(existsSync(harness.licensePath)).toBe(true)
     expect(readCloudState(harness.licensePath)?.serverStatus).toBe('active')
   })
@@ -819,5 +829,323 @@ describe('خطط المدة والسعر', () => {
     const extended = await adminExtend(harness.env, { id: license.id, plan: 'quarterly' }, meta())
     const body = extended.body as unknown as { expiresAt: string }
     expect(body.expiresAt).toBe(isoPlus(30 + 90))
+  })
+})
+
+
+describe('كتالوج الخطط العام GET /plans', () => {
+  it('بيرجّع الخطط الخمس بأسعارها ومددها من غير auth', async () => {
+    const response = await harness.app.handle(
+      new Request('http://license.test/plans', { method: 'GET' }),
+      harness.env
+    )
+    expect(response.status).toBe(200)
+    expect(response.headers.get('access-control-allow-origin')).toBe('*')
+    const body = (await response.json()) as {
+      plans: Array<{ key: string; name_ar: string; days: number | null; price: number }>
+    }
+    expect(body.plans).toHaveLength(5)
+    const plan = (key: string): { days: number | null; price: number } => {
+      const found = body.plans.find((item) => item.key === key)
+      expect(found).toBeTruthy()
+      return found as { days: number | null; price: number }
+    }
+    expect(plan('daily').price).toBe(60)
+    expect(plan('daily').days).toBe(1)
+    expect(plan('monthly').price).toBe(600)
+    expect(plan('monthly').days).toBe(30)
+    expect(plan('quarterly').price).toBe(1500)
+    expect(plan('quarterly').days).toBe(90)
+    expect(plan('yearly').price).toBe(4800)
+    expect(plan('yearly').days).toBe(365)
+    expect(plan('perpetual').price).toBe(12000)
+    expect(plan('perpetual').days).toBeNull()
+  })
+
+  it('بيرد على OPTIONS بترويسات CORS عشان المتصفح', async () => {
+    const response = await harness.app.handle(
+      new Request('http://license.test/plans', { method: 'OPTIONS' }),
+      harness.env
+    )
+    expect(response.status).toBe(204)
+    expect(response.headers.get('access-control-allow-origin')).toBe('*')
+  })
+})
+
+
+describe('كتالوج الخطط في البرنامج (getLicensePlans)', () => {
+  const serverBody = {
+    plans: [
+      { key: 'daily', name_ar: 'يومي', days: 1, price: 60 },
+      { key: 'monthly', name_ar: 'شهري (٣٠ يوم)', days: 30, price: 600 },
+      { key: 'yearly', name_ar: 'سنوي (٣٦٥ يوم)', days: 365, price: 4800 },
+      { key: 'perpetual', name_ar: 'دائم', days: null, price: 12000 }
+    ],
+    currency: 'EGP',
+    vat_rate: 0.14
+  }
+
+  beforeEach(() => {
+    clearPlansCache()
+  })
+
+  it('بيجيب الخطط من السيرفر ويحوّلها للشكل اللي الواجهة بتستخدمه', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(JSON.stringify(serverBody), {
+          status: 200,
+          headers: { 'content-type': 'application/json' }
+        })
+      )
+    )
+    const result = await getLicensePlans({ apiBase: 'http://license.test' })
+    expect(result?.currency).toBe('EGP')
+    expect(result?.vatRate).toBe(0.14)
+    expect(result?.stale).toBe(false)
+    expect(result?.plans).toHaveLength(4)
+    expect(result?.plans[0]).toEqual({ key: 'daily', nameAr: 'يومي', days: 1, price: 60 })
+    expect(result?.plans[3]).toEqual({ key: 'perpetual', nameAr: 'دائم', days: null, price: 12000 })
+  })
+
+  it('الكاش ٦ ساعات: مش بيبعت طلب تاني للسيرفر', async () => {
+    const spy = vi.fn(
+      async () =>
+        new Response(JSON.stringify(serverBody), {
+          status: 200,
+          headers: { 'content-type': 'application/json' }
+        })
+    )
+    vi.stubGlobal('fetch', spy)
+    await getLicensePlans({ apiBase: 'http://license.test' })
+    const second = await getLicensePlans({ apiBase: 'http://license.test' })
+    expect(spy).toHaveBeenCalledTimes(1)
+    expect(second?.plans).toHaveLength(4)
+  })
+
+  it('بعد ٦ ساعات بيجدد من السيرفر', async () => {
+    const spy = vi.fn(
+      async () =>
+        new Response(JSON.stringify(serverBody), {
+          status: 200,
+          headers: { 'content-type': 'application/json' }
+        })
+    )
+    vi.stubGlobal('fetch', spy)
+    const start = new Date('2026-12-20T10:00:00.000Z')
+    await getLicensePlans({ apiBase: 'http://license.test', now: start })
+    await getLicensePlans({
+      apiBase: 'http://license.test',
+      now: new Date(start.getTime() + 7 * 60 * 60 * 1000)
+    })
+    expect(spy).toHaveBeenCalledTimes(2)
+  })
+
+  it('شبكة مقطوعة ومفيش كاش: بيرجع null عشان الواجهة تستخدم الاحتياطي', async () => {
+    vi.stubGlobal('fetch', async () => {
+      throw new Error('offline')
+    })
+    const result = await getLicensePlans({ apiBase: 'http://license.test' })
+    expect(result).toBeNull()
+  })
+
+  it('شبكة مقطوعة وفيه كاش قديم: بيرجع الكاش ومعلّم stale', async () => {
+    const start = new Date('2026-12-20T10:00:00.000Z')
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        new Response(JSON.stringify(serverBody), {
+          status: 200,
+          headers: { 'content-type': 'application/json' }
+        })
+      )
+    )
+    await getLicensePlans({ apiBase: 'http://license.test', now: start })
+    vi.stubGlobal('fetch', async () => {
+      throw new Error('offline')
+    })
+    const result = await getLicensePlans({
+      apiBase: 'http://license.test',
+      now: new Date(start.getTime() + 9 * 60 * 60 * 1000)
+    })
+    expect(result?.stale).toBe(true)
+    expect(result?.plans).toHaveLength(4)
+  })
+})
+
+describe('النسخة التجريبية على السيرفر (تجربة واحدة لكل جهاز)', () => {
+  const FP = 'ALLAM-33D4-EE97-DA0B-12BD'
+
+  it('أول طلب بيسجّل تجربة ١٤ يوم ويرجّع ترخيص موقّع', async () => {
+    const response = await call('/v1/trial', { fingerprint: FP, machineName: 'PC-TEST' })
+    expect(response.status).toBe(200)
+    expect(response.body.ok).toBe(true)
+    expect(response.body.trialDays).toBe(14)
+    const signed = response.body.license as unknown as Record<string, unknown>
+    const status = verifyLicenseContent(JSON.stringify(signed), {
+      machineFingerprint: FP,
+      publicKeyPem: harness.publicKey
+    })
+    expect(status.allowed).toBe(true)
+  })
+
+  it('نفس البصمة تاني: مرفوض — مفيش تجربة جديدة', async () => {
+    await call('/v1/trial', { fingerprint: FP })
+    const second = await call('/v1/trial', { fingerprint: FP })
+    expect(second.status).toBe(409)
+    expect(second.body.error).toBe('trial_already_used')
+    expect(typeof second.body.expiresAt).toBe('string')
+  })
+
+  it('جهاز تاني بياخد تجربته الخاصة', async () => {
+    await call('/v1/trial', { fingerprint: FP })
+    const other = await call('/v1/trial', { fingerprint: 'ALLAM-1111-2222-3333-4444' })
+    expect(other.status).toBe(200)
+  })
+
+  it('حالة التجربة بترجّع active وبعدين مفيش تجربة جديدة', async () => {
+    await call('/v1/trial', { fingerprint: FP })
+    const status = await call('/v1/trial-status', { fingerprint: FP })
+    expect(status.status).toBe(200)
+    expect(status.body.known).toBe(true)
+    expect(status.body.status).toBe('active')
+    const unknown = await call('/v1/trial-status', { fingerprint: 'ALLAM-9999-8888-7777-6666' })
+    expect(unknown.body.known).toBe(false)
+  })
+
+  it('تسجيل تلاعب بيظهر في سجل الترخيص بنوعه', async () => {
+    const started = await call('/v1/trial', { fingerprint: FP })
+    const licenseId = started.body.licenseId as string
+    const report = await call('/v1/tamper', { fingerprint: FP, kind: 'clock_rollback' })
+    expect(report.status).toBe(200)
+    const detail = await adminLicenseDetail(harness.env, licenseId)
+    const log = (detail.body as unknown as { log: Array<Record<string, unknown>> }).log
+    expect(log.some((entry) => entry.reason === 'clock_rollback')).toBe(true)
+  })
+
+  it('بعد تسجيل التلاعب، حالة التجربة بتبقى tampered', async () => {
+    await call('/v1/trial', { fingerprint: FP })
+    await call('/v1/tamper', { fingerprint: FP, kind: 'deleted_copy' })
+    const status = await call('/v1/trial-status', { fingerprint: FP })
+    expect(status.body.status).toBe('tampered')
+  })
+})
+
+describe('النبضة والميزات والوضع المحدود', () => {
+  const FP = 'ALLAM-AAAA-BBBB-CCCC-DDDD'
+
+  it('النبضة بترجّع الميزات ومهلة الأوفلاين', async () => {
+    const license = await createLicense()
+    await call('/v1/activate', { code: license.code, fingerprint: FP })
+    const heartbeat = await call('/v1/heartbeat', { licenseId: license.id, fingerprint: FP })
+    expect(heartbeat.status).toBe(200)
+    expect(heartbeat.body.features).toEqual(['reports_export', 'cloud_backup', 'eta'])
+    expect(heartbeat.body.graceDays).toBeGreaterThanOrEqual(1)
+  })
+
+  it('تحديد ميزات أقل للترخيص بينعكس في النبضة', async () => {
+    const license = await createLicense()
+    await call('/v1/activate', { code: license.code, fingerprint: FP })
+    const saved = await adminSetFeatures(
+      harness.env,
+      { id: license.id, features: ['cloud_backup'] },
+      meta()
+    )
+    expect(saved.status).toBe(200)
+    const heartbeat = await call('/v1/heartbeat', { licenseId: license.id, fingerprint: FP })
+    expect(heartbeat.body.features).toEqual(['cloud_backup'])
+  })
+
+  it('بلاغ الوضع المحدود بيتقبل وبيبان في أحداث المتابعة', async () => {
+    const license = await createLicense()
+    const response = await call('/v1/limited', {
+      licenseId: license.id,
+      fingerprint: FP,
+      graceDays: 7
+    })
+    expect(response.status).toBe(200)
+    expect(response.body.ok).toBe(true)
+    const attention = await adminAttention(harness.env, 10)
+    const events = (attention.body as unknown as { events: { kind: string }[] }).events
+    expect(events.some((event) => event.kind === 'limited')).toBe(true)
+  })
+
+  it('بعد مهلة الأوفلاين البرنامج بيدخل وضع قراءة فقط', async () => {
+    const fingerprint = getMachineFingerprint()
+    const signed = await signLicense(
+      {
+        customerName: 'مصنع النور',
+        machineFingerprint: fingerprint,
+        issuedAt: '2026-12-20',
+        expiresAt: '2099-12-31',
+        graceDays: 7,
+        edition: 'standard'
+      },
+      harness.privateKey
+    )
+    writeFileSync(harness.licensePath, JSON.stringify(signed), 'utf8')
+    const old = new Date(Date.now() - 8 * DAY_MS).toISOString()
+    writeFileSync(
+      cloudStatePath(harness.licensePath),
+      JSON.stringify({
+        licenseId: 'lic_offline',
+        kind: 'annual',
+        apiBase: 'http://127.0.0.1:9',
+        activatedAt: old,
+        lastContactAt: old,
+        serverStatus: 'active',
+        statusChangedAt: null,
+        features: ['reports_export'],
+        graceDays: 7,
+        limitedReportedAt: null
+      }),
+      'utf8'
+    )
+    const status = await resolveCloudLicenseStatus({
+      licensePath: harness.licensePath,
+      graceDays: 7
+    })
+    expect(status?.status).toBe('offline_limited')
+    expect(status?.readOnly).toBe(true)
+    expect(status?.features).toEqual(['reports_export'])
+  })
+
+  it('نفس الجهاز بمهلة ٣٠ يوم لسه شغال بعد ٨ أيام أوفلاين', async () => {
+    const fingerprint = getMachineFingerprint()
+    const signed = await signLicense(
+      {
+        customerName: 'مصنع النور',
+        machineFingerprint: fingerprint,
+        issuedAt: '2026-12-20',
+        expiresAt: '2099-12-31',
+        graceDays: 7,
+        edition: 'standard'
+      },
+      harness.privateKey
+    )
+    writeFileSync(harness.licensePath, JSON.stringify(signed), 'utf8')
+    const old = new Date(Date.now() - 8 * DAY_MS).toISOString()
+    writeFileSync(
+      cloudStatePath(harness.licensePath),
+      JSON.stringify({
+        licenseId: 'lic_offline',
+        kind: 'annual',
+        apiBase: 'http://127.0.0.1:9',
+        activatedAt: old,
+        lastContactAt: old,
+        serverStatus: 'active',
+        statusChangedAt: null,
+        features: ['reports_export', 'cloud_backup'],
+        graceDays: 30,
+        limitedReportedAt: null
+      }),
+      'utf8'
+    )
+    const status = await resolveCloudLicenseStatus({
+      licensePath: harness.licensePath,
+      graceDays: 7
+    })
+    expect(status?.readOnly).toBeUndefined()
+    expect(status?.status).toBe('offline_warning')
   })
 })
