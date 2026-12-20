@@ -2348,6 +2348,8 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
   addItemCol('barcode', `TEXT NOT NULL DEFAULT ''`)
   addItemCol('is_active', `INTEGER NOT NULL DEFAULT 1`)
   addItemCol('notes', `TEXT NOT NULL DEFAULT ''`)
+  // سعر الشراء: رقم بيدخله المستخدم، منفصل عن متوسط التكلفة (اللي بيتحسب من الاستلامات).
+  addItemCol('purchase_price_int', `INTEGER NOT NULL DEFAULT 0`)
 
   // Backfill gapless ITM-NNNN codes for existing items without code
   const uncoded = sqlite

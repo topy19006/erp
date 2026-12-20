@@ -63,6 +63,8 @@ export interface SaveItemMasterInput {
   leadTimeDays?: number
   defaultLocationId?: number | null
   defaultSupplierId?: number | null
+  defaultBinId?: number | null
+  purchasePrice?: number
   shelfLifeDays?: number | null
   photoPath?: string
   barcode?: string
@@ -88,7 +90,8 @@ export function saveItemMaster(
            SET sku = ?, name = ?, unit = ?, category = ?, category_id = ?, item_type = ?,
                tracking_mode = ?, tracked_by_roll = ?, min_qty_int = ?, max_qty_int = ?,
                reorder_qty_int = ?, lead_time_days = ?, default_location_id = ?,
-               default_supplier_id = ?, shelf_life_days = ?, photo_path = ?, barcode = ?, notes = ?
+               default_supplier_id = ?, default_bin_id = ?, purchase_price_int = ?,
+               shelf_life_days = ?, photo_path = ?, barcode = ?, notes = ?
            WHERE id = ?`
         )
         .run(
@@ -106,6 +109,8 @@ export function saveItemMaster(
           input.leadTimeDays ?? 7,
           input.defaultLocationId ?? null,
           input.defaultSupplierId ?? null,
+          input.defaultBinId ?? null,
+          toMoneyInt(input.purchasePrice ?? 0),
           input.shelfLifeDays ?? null,
           input.photoPath ?? '',
           input.barcode ?? '',
@@ -119,9 +124,10 @@ export function saveItemMaster(
           `INSERT INTO items
              (code, sku, name, unit, category, category_id, item_type, tracking_mode, tracked_by_roll,
               current_qty_int, min_qty_int, max_qty_int, reorder_qty_int, lead_time_days,
-              default_location_id, default_supplier_id, shelf_life_days, photo_path, barcode,
+              default_location_id, default_supplier_id, default_bin_id, purchase_price_int,
+              shelf_life_days, photo_path, barcode,
               is_active, notes, avg_cost_int, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 0, ?)`
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1, ?, 0, ?)`
         )
         .run(
           code,
@@ -139,6 +145,8 @@ export function saveItemMaster(
           input.leadTimeDays ?? 7,
           input.defaultLocationId ?? null,
           input.defaultSupplierId ?? null,
+          input.defaultBinId ?? null,
+          toMoneyInt(input.purchasePrice ?? 0),
           input.shelfLifeDays ?? null,
           input.photoPath ?? '',
           input.barcode || code,
@@ -201,6 +209,9 @@ export interface ItemMasterRowDto {
   variantAttrsJson: string
   barcode: string
   defaultSupplierId: number | null
+  defaultBinId: number | null
+  /** سعر الشراء اللي بيدخله المستخدم (مش متوسط التكلفة). */
+  purchasePriceInt: number | null
   isActive: number
 }
 
@@ -212,16 +223,21 @@ export function listItemMaster(sqlite: Database.Database, role: UserRole): ItemM
               current_qty_int AS currentQtyInt, min_qty_int AS minQtyInt, max_qty_int AS maxQtyInt,
               reorder_qty_int AS reorderQtyInt, avg_cost_int AS avgCostInt,
               parent_item_id AS parentItemId, variant_attrs_json AS variantAttrsJson,
-              barcode, default_supplier_id AS defaultSupplierId, is_active AS isActive
+              barcode, default_supplier_id AS defaultSupplierId, default_bin_id AS defaultBinId,
+              purchase_price_int AS purchasePriceInt, is_active AS isActive
        FROM items
        WHERE deleted_at IS NULL AND is_active = 1
        ORDER BY id DESC`
     )
-    .all() as Array<Omit<ItemMasterRowDto, 'avgCostInt'> & { avgCostInt: number }>
+    .all() as Array<Omit<ItemMasterRowDto, 'avgCostInt' | 'purchasePriceInt'> & {
+    avgCostInt: number
+    purchasePriceInt: number
+  }>
 
   return rows.map((r) => ({
     ...r,
-    avgCostInt: showCost ? r.avgCostInt : null
+    avgCostInt: showCost ? r.avgCostInt : null,
+    purchasePriceInt: showCost ? r.purchasePriceInt : null
   }))
 }
 
