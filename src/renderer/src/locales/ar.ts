@@ -683,6 +683,29 @@ export const ar = {
     sewing_cmt: 'خياطة (تشغيل للغير CMT)',
     lc: 'قسم القص والنقش'
   },
+  hrStatus: {
+    pending: 'قيد المراجعة',
+    approved: 'معتمد',
+    rejected: 'مرفوض',
+    active: 'ساري',
+    settled: 'اتسدد',
+    cancelled: 'ملغي'
+  },
+  leaveType: {
+    annual: 'سنوية',
+    sick: 'مرضية',
+    unpaid: 'بدون أجر',
+    emergency: 'طارئة'
+  },
+  quotationStatus: {
+    draft: 'مسودة',
+    sent: 'اتبعت',
+    accepted: 'مقبول',
+    rejected: 'مرفوض',
+    converted: 'اتحول لأمر',
+    expired: 'منتهي',
+    cancelled: 'ملغي'
+  },
   productionStatus: {
     approved: 'معتمد',
     draft: 'مسودة',
@@ -1332,7 +1355,7 @@ export const ar = {
     modeByPiece: 'بالقطعة المكبوسة',
     manualPriceLabel: 'سعر يدوي (اختياري)',
     setupFees: 'رسوم التجهيز والملف',
-    createQuoteBtn: 'إنشاء عرض سعر (Quotation)',
+    createQuoteBtn: 'إنشاء عرض سعر',
     bandLabel: 'الشريحة',
     totalWithVat: 'الإجمالي شامل الضريبة',
     estimatedCost: 'التكلفة التقديرية',
