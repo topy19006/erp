@@ -171,7 +171,7 @@ export const ar = {
   parties: {
     reportsTitle: 'تقارير العملاء والتحليلات',
     reportKind: 'التقرير',
-    reports: {
+  reports: {
       top_customers: 'أعلى العملاء مبيعاً وربحية',
       customer_ranking_over_time: 'ترتيب العملاء عبر الزمن',
       receivables_by_customer: 'المستحقات حسب العميل',
@@ -490,6 +490,7 @@ export const ar = {
     expenses: 'المصروفات التشغيلية',
     hr: 'الموارد البشرية',
     reports: 'التقارير',
+    profitability: 'ربحية العميل والمنتج',
     settings: 'الإعدادات',
     users: 'المستخدمون',
     update: 'التحديث الأوفلاين',
@@ -2462,4 +2463,38 @@ export const ar = {
     empty: 'مفيش موافقات مسجلة على الأمر ده لحد الآن'
   },
 
+profitability: {
+title: 'ربحية العميل والمنتج',
+subtitle: 'الإيراد والتكلفة والهامش لكل عميل ولكل منتج، مع الشغل الجاري والمتأخرات',
+fromDate: 'من تاريخ',
+toDate: 'إلى تاريخ',
+department: 'القسم',
+allDepartments: 'كل الأقسام',
+inRange: 'في الفترة المختارة',
+kpiProfit: 'إجمالي الربح',
+kpiProfitHint: 'إيراد − تكلفة (الفعلية وإلا المقدّرة)',
+kpiAvgMargin: 'متوسط الهامش',
+kpiAvgMarginHint: 'الربح ÷ الإيراد',
+kpiWip: 'الشغل الجاري (WIP)',
+kpiWipHint: 'قيمة تكلفة الأوامر اللي لسه شغالة — والعدد جنبها',
+kpiOverdue: 'المتأخرات',
+kpiOverdueHint: 'قيمة إيراد الأوامر اللي فات ميعادها — والعدد جنبها',
+customersTitle: 'ربحية العملاء',
+customersHint: 'مرتّبة بالأعلى ربحًا',
+productsTitle: 'ربحية المنتجات',
+productsHint: 'المنتج من بيانات الأمر نفسه، ولو مش مسجّل بيتجمع تحت القسم',
+colName: 'الاسم',
+colOrders: 'أوامر',
+colQty: 'الكمية',
+colRevenue: 'الإيراد',
+colCost: 'التكلفة',
+colMargin: 'الربح',
+colMarginPct: 'الهامش',
+colWip: 'شغل جاري',
+colOverdue: 'متأخر',
+lowMargin: 'هامش منخفض',
+lowMarginHint: 'هامشه أقل من {{pct}}%',
+overdueHint: 'متأخر عن الميعاد ومحتاج متابعة',
+empty: 'مفيش أوامر في الفترة دي'
+},
 } as const

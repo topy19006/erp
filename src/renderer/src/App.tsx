@@ -6,6 +6,7 @@ import { AppShell } from './components/AppShell'
 import { ToastContainer } from './components/ui/Toast'
 import { DashboardPage } from './features/dashboard/DashboardPage'
 import { ReportsPage } from './features/reports/ReportsPage'
+import { ProfitabilityPage } from './features/profitability/ProfitabilityPage'
 import { LicenseActivationPage } from './features/license/LicenseActivationPage'
 import { UpdatePage } from './features/updater/UpdatePage'
 import { LoginPage, ForceChangePasswordPage } from './features/auth/LoginPage'
@@ -115,6 +116,7 @@ export function App() {
           <Route path="/expenses" element={<ExpensesPage />} />
           <Route path="/hr" element={<HrPage />} />
           <Route path="/reports" element={<ReportsPage />} />
+          <Route path="/profitability" element={<ProfitabilityPage />} />
           <Route path="/settings" element={<SettingsPage />} />
           <Route
             path="/users"

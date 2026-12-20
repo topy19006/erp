@@ -293,6 +293,14 @@ export const STARTUP_MIGRATIONS: StartupMigration[] = [
     `
   },
   {
+    // حل 28: حد الهامش المنخفض اللي الشاشة بتلوّن عنده العميل/المنتج — من الإدخال مش من الكود.
+    id: '026_profitability_low_margin_setting',
+    sql: `
+      INSERT OR IGNORE INTO app_settings (key, value, unit, min, max, is_example)
+      VALUES ('profitability_low_margin_pct', '15', '%', '1', '100', 1);
+    `
+  },
+  {
     // إغلاق الأمر بالفعلي مقابل المقدّر (حل 24): أعمدة جديدة بقيم افتراضية آمنة.
     id: '024_production_order_close',
     apply: (sqlite) => {

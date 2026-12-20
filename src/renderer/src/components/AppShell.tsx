@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { useQuery } from '@tanstack/react-query'
 import { useTranslation } from 'react-i18next'
-import { BarChart3, Bell, BookOpen, Boxes, Calculator, ClipboardList, Columns3, DatabaseBackup, Download, Factory, Gauge, KeyRound, Keyboard, LayoutDashboard, LayoutGrid, LogOut, Minus, Monitor, Moon, Printer, Receipt, Scissors, Search, Settings, ShieldCheck, Square, Sun, UserCheck, Users, X } from 'lucide-react'
+import { BarChart3, Bell, BookOpen, Boxes, Calculator, ClipboardList, Columns3, DatabaseBackup, Download, Factory, Gauge, KeyRound, Keyboard, LayoutDashboard, LayoutGrid, LogOut, Minus, Monitor, Moon, Printer, Receipt, Scissors, Search, Settings, ShieldCheck, Square, Sun, TrendingUp, UserCheck, Users, X } from 'lucide-react'
 import type { AppSessionInfo, LicenseStatus } from '@shared/contracts'
 import {
   CommandPalette,
@@ -166,7 +166,8 @@ export function AppShell({ session, license, onLogout, children }: AppShellProps
         items: [
           item('/accounting', t('nav.accounting'), <Icon icon={Receipt} size={17} />),
           item('/expenses', t('nav.expenses'), <Icon icon={Receipt} size={17} />),
-          item('/reports', t('nav.reports'), <Icon icon={BarChart3} size={17} />)
+          item('/reports', t('nav.reports'), <Icon icon={BarChart3} size={17} />),
+          item('/profitability', t('nav.profitability'), <Icon icon={TrendingUp} size={17} />)
         ]
       },
       {

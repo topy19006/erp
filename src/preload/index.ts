@@ -141,6 +141,7 @@ const api: IpcApi = {
     invoke('production:print-job-card', { orderId }),
   transitionProductionOrderStatus: (orderId, nextStatus) =>
     invoke('production:transition-status', { orderId, nextStatus }),
+  getProfitabilityReport: (input) => invoke('profitability:report', input),
   getFloorBoard: () => invoke('production-floor:board'),
   getFloorOrderDetail: (orderId) => invoke('production-floor:order-detail', { orderId }),
   transitionFloorStatus: (input) => invoke('production-floor:transition', input),
