@@ -523,7 +523,7 @@ describe('البرنامج: التفعيل السحابي والحالة', () =>
     expect(afterGrace?.status).toBe('suspended')
   })
 
-  it('١٥ يوم من غير اتصال: البرنامج لسه شغال عادي (السيرفر مش موجود ≠ السيرفر رفض)', async () => {
+  it('١٥ يوم من غير اتصال: البرنامج بيفتح قراءة فقط، ومش بيقفل (السيرفر مش موجود ≠ السيرفر رفض)', async () => {
     mockFetchToServer()
     const license = await createLicense()
     await activateWithCode({
@@ -540,10 +540,11 @@ describe('البرنامج: التفعيل السحابي والحالة', () =>
       now: new Date(Date.now() + 15 * DAY_MS)
     })
     expect(status?.allowed).toBe(true)
-    expect(status?.status).toBe('valid')
+    expect(status?.status).toBe('offline_limited')
+    expect(status?.readOnly).toBe(true)
   })
 
-  it('سنة كاملة من غير اتصال: شغال برضه، بس بيحذّر إن الجهاز مش موصول', async () => {
+  it('سنة كاملة من غير اتصال: لسه بيفتح قراءة فقط ومش بيقفل', async () => {
     mockFetchToServer()
     const license = await createLicense()
     await activateWithCode({
@@ -560,8 +561,9 @@ describe('البرنامج: التفعيل السحابي والحالة', () =>
       now: new Date(Date.now() + 365 * DAY_MS)
     })
     expect(status?.allowed).toBe(true)
-    expect(status?.status).toBe('offline_warning')
-    expect(status?.messageKey).toBe('license.status.offlineWarning')
+    expect(status?.status).toBe('offline_limited')
+    expect(status?.readOnly).toBe(true)
+    expect(status?.messageKey).toBe('license.status.offlineLimited')
   })
 
   it('فشل الشبكة وقت النبضة مش بيمسح الترخيص المحلي ولا بيقفل البرنامج', async () => {
@@ -581,7 +583,8 @@ describe('البرنامج: التفعيل السحابي والحالة', () =>
       now: new Date(Date.now() + 9 * DAY_MS)
     })
     expect(status?.allowed).toBe(true)
-    expect(status?.status).toBe('valid')
+    expect(status?.status).toBe('offline_limited')
+    expect(status?.readOnly).toBe(true)
     expect(existsSync(harness.licensePath)).toBe(true)
     expect(readCloudState(harness.licensePath)?.serverStatus).toBe('active')
   })
@@ -1143,6 +1146,6 @@ describe('النبضة والميزات والوضع المحدود', () => {
       graceDays: 7
     })
     expect(status?.readOnly).toBeUndefined()
-    expect(status?.status).toBe('valid')
+    expect(status?.status).toBe('offline_warning')
   })
 })
