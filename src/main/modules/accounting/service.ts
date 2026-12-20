@@ -13,7 +13,7 @@ import type {
   JournalLineDto,
   TrialBalanceRowDto
 } from '@shared/contracts'
-import { MONEY_SCALE, formatMoney, formatQty, fromMoneyInt, toMoneyInt, toQtyInt } from '@shared/money'
+import { formatMoney, formatQty, fromMoneyInt, toMoneyInt, toQtyInt } from '@shared/money'
 import { grossLineTotals } from '@shared/invoiceLineTotals'
 import { writeAuditLog } from '@main/services/audit'
 import { nextDocumentNumber } from './documents'
