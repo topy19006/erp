@@ -54,10 +54,13 @@ export function cashAccountCodes(sqlite: Database.Database): string[] {
 }
 
 /**
- * تصنيف قسم التدفق حسب الحساب المقابل:
+ * تصنيف قسم التدفق حسب الحساب المقابل (متوافق مع IAS 7):
  * - أصول ثابتة وإهلاكها وأرباح/خسائر بيع الأصول = استثمارية.
- * - حقوق الملكية والقروض طويلة الأجل = تمويلية.
- * - الباقي (عملاء، موردين، مخزون، ضريبة، إيراد، مصروف) = تشغيلية.
+ * - حقوق الملكية (رأس المال والتوزيعات) وكل القروض قصيرة وطويلة الأجل = تمويلية.
+ * - الالتزامات التجارية والضريبية والمستحقة (موردين، شيكات، ضريبة، مستحقات)
+ *   والباقي = تشغيلية.
+ * السحب على المكشوف مش تمويل: الحساب البنكي المكشوف بيتسجل كخزينة/بنك في
+ * acc_cash_boxes فبيعتبر جزءاً من النقد في القائمة (زي ما IAS 7 بيطلب).
  */
 export function classifyCashFlowSection(accountType: string, accountCode: string): CashFlowSection {
   const code = accountCode.trim()
@@ -68,8 +71,11 @@ export function classifyCashFlowSection(accountType: string, accountCode: string
   if (code === '4300' || code === '5290' || code === '5270' || code === '1590') {
     return 'investing'
   }
-  if (accountType === 'liability' && (code.startsWith('25') || code.startsWith('26'))) {
-    return 'financing'
+  if (accountType === 'liability') {
+    // 25xx–29xx = قروض وتسهيلات (قصيرة وطويلة) → تمويلي
+    if (/^2[5-9]/.test(code)) return 'financing'
+    // 21xx–24xx = موردين وشيكات دفع وضريبة ومستحقات → تشغيلي
+    return 'operating'
   }
   return 'operating'
 }

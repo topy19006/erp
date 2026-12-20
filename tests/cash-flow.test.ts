@@ -52,6 +52,11 @@ describe('قائمة التدفقات النقدية', () => {
     expect(classifyCashFlowSection('expense', '5270')).toBe('investing')
     expect(classifyCashFlowSection('equity', '3100')).toBe('financing')
     expect(classifyCashFlowSection('asset', '1200')).toBe('operating')
+    // القروض قصيرة وطويلة الأجل تمويلية (IAS 7)، والموردين والضريبة تشغيلية
+    expect(classifyCashFlowSection('liability', '2510')).toBe('financing')
+    expect(classifyCashFlowSection('liability', '2600')).toBe('financing')
+    expect(classifyCashFlowSection('liability', '2100')).toBe('operating')
+    expect(classifyCashFlowSection('liability', '2300')).toBe('operating')
   })
 
   it('يجمع الحسابات النقدية من الخزائن والبنوك', () => {
