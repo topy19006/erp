@@ -12,6 +12,7 @@ import {
   Clock,
   Download,
   FileSpreadsheet,
+  Fingerprint,
   Pencil,
   Printer,
   RotateCcw,
@@ -49,7 +50,7 @@ import {
 import { Icon } from '@renderer/components/ui/Icon'
 import { ConfirmDialog, Drawer, Modal, useUnsavedChangesGuard } from '@renderer/components/ui/Modal'
 import { PageHeader } from '@renderer/components/ui/PageHeader'
-import { Tabs } from '@renderer/components/ui/Tabs'
+import { TabGroups } from '@renderer/components/ui/TabGroups'
 import { useToastStore } from '@renderer/components/ui/Toast'
 
 /** شهور بأسماء عربية وأرقام لاتينية (نفس باقي الشاشة). */
@@ -67,7 +68,14 @@ function monthOptions(current: string): Array<{ value: string; label: string }> 
   return out
 }
 
-type HrTab = 'analytics' | 'employees' | 'daily' | 'attendance' | 'leaves_loans' | 'payroll'
+type HrTab =
+  | 'analytics'
+  | 'employees'
+  | 'daily'
+  | 'attendance'
+  | 'devices'
+  | 'leaves_loans'
+  | 'payroll'
 type AdjDraft = { absentDays: string; advance: string; notes: string }
 type DailyDraft = {
   status: AttendanceStatus
@@ -993,43 +1001,71 @@ export function HrPage() {
 
       {/* Tabs + Department Filter */}
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <Tabs
+        <TabGroups
           value={tab}
           onValueChange={(v) => handleTabChange(v as HrTab)}
-          items={[
+          groups={[
             {
-              value: 'analytics',
-              label: t('hr.tabAnalytics'),
-              icon: <Icon icon={BarChart3} size={14} />
+              value: 'group_overview',
+              label: t('hr.groupOverview'),
+              icon: <Icon icon={BarChart3} size={14} />,
+              items: [{ value: 'analytics', label: t('hr.tabAnalytics') }]
             },
             {
-              value: 'employees',
-              label: t('hr.employeesTab'),
-              badge: employeesQuery.data?.length
+              value: 'group_people',
+              label: t('hr.groupPeople'),
+              icon: <Icon icon={Users} size={14} />,
+              items: [
+                {
+                  value: 'employees',
+                  label: t('hr.employeesTab'),
+                  badge: employeesQuery.data?.length
+                }
+              ]
             },
             {
-              value: 'daily',
-              label: t('hr.dailyTab')
+              value: 'group_attendance',
+              label: t('hr.groupAttendance'),
+              icon: <Icon icon={Clock} size={14} />,
+              items: [
+                { value: 'daily', label: t('hr.dailyTab') },
+                {
+                  value: 'attendance',
+                  label: t('hr.attendanceTab'),
+                  badge: hasDirtyEdits ? dirtyRows.length : undefined
+                },
+                {
+                  value: 'devices',
+                  label: t('hr.devicesTab'),
+                  icon: <Icon icon={Fingerprint} size={14} />
+                }
+              ]
             },
             {
-              value: 'attendance',
-              label: t('hr.attendanceTab'),
-              badge: hasDirtyEdits ? dirtyRows.length : undefined
+              value: 'group_entitlements',
+              label: t('hr.groupEntitlements'),
+              icon: <Icon icon={CalendarDays} size={14} />,
+              items: [{ value: 'leaves_loans', label: t('hr.tabLeavesLoans') }]
             },
             {
-              value: 'leaves_loans',
-              label: t('hr.tabLeavesLoans'),
-              icon: <Icon icon={CalendarDays} size={14} />
-            },
-            {
-              value: 'payroll',
-              label: t('hr.payrollTab'),
-              badge: payrollQuery.data?.length
+              value: 'group_payroll',
+              label: t('hr.groupPayroll'),
+              icon: <Icon icon={Wallet} size={14} />,
+              items: [
+                {
+                  value: 'payroll',
+                  label: t('hr.payrollTab'),
+                  badge: payrollQuery.data?.length
+                }
+              ]
             }
           ]}
         />
 
-        {tab !== 'payroll' && tab !== 'analytics' && tab !== 'leaves_loans' && (
+        {tab !== 'payroll' &&
+          tab !== 'analytics' &&
+          tab !== 'leaves_loans' &&
+          tab !== 'devices' && (
           <div className="w-48">
             <Select
               value={deptFilter}
@@ -1051,6 +1087,14 @@ export function HrPage() {
         <HrAnalyticsTab month={month} />
       ) : tab === 'leaves_loans' ? (
         <HrLeavesLoansTab employees={employeesQuery.data ?? []} month={month} />
+      ) : tab === 'devices' ? (
+        <div className="sys-card p-6">
+          <EmptyState
+            icon={<Icon icon={Fingerprint} size={20} />}
+            title={t('hr.devicesEmptyTitle')}
+            description={t('hr.devicesEmptyHint')}
+          />
+        </div>
       ) : tab === 'employees' ? (
         <DataTable
           data={filteredEmployees}
