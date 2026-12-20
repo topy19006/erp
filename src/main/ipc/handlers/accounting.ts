@@ -408,7 +408,15 @@ export function accountingHandlers(): IpcHandlerDef[] {
           filters: [{ name: 'PDF Document', extensions: ['pdf'] }]
         })
         if (saveRes.canceled || !saveRes.filePath) return { canceled: true }
-        await printInvoiceToPdf(inv, saveRes.filePath, getCompanyBranding(ctx.sqlite))
+        // إعداد: إجمالي السطر يشمل توزيع خصم الفاتورة والإضافات (افتراضي: نعم)
+        const lineMode = (
+          ctx.sqlite
+            .prepare(`SELECT value FROM app_settings WHERE key = 'invoice_line_total_mode'`)
+            .get() as { value: string } | undefined
+        )?.value
+        await printInvoiceToPdf(inv, saveRes.filePath, getCompanyBranding(ctx.sqlite), {
+          lineTotalsIncludeAdjustments: lineMode !== 'gross'
+        })
         return { canceled: false, filePath: saveRes.filePath }
       }
     }),
