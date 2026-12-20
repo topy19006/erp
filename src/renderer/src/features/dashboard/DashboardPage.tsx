@@ -1,17 +1,20 @@
-import { useEffect, useMemo, useRef } from 'react'
-import { useQuery } from '@tanstack/react-query'
+import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useNavigate } from 'react-router-dom'
 import { useTranslation } from 'react-i18next'
 import * as echarts from 'echarts'
 import {
   AlertTriangle,
+  CheckCircle2,
+  ClipboardCheck,
   Factory,
+  Play,
   RefreshCw,
   TrendingUp,
   Wallet
 } from 'lucide-react'
 import type { ColumnDef } from '@tanstack/react-table'
-import type { LatestOrderRow } from '@shared/contracts'
+import type { LatestOrderRow, ProductionStatus } from '@shared/contracts'
 import { formatMoney as formatMoneyRaw } from '@shared/money'
 import { formatDate, formatMoney, formatQty } from '@renderer/lib/format'
 import { Button } from '@renderer/components/ui/Button'
@@ -31,9 +34,21 @@ import {
 } from '@renderer/components/ui/System'
 import { Icon } from '@renderer/components/ui/Icon'
 import { PageHeader } from '@renderer/components/ui/PageHeader'
+import { Drawer } from '@renderer/components/ui/Modal'
+import { Input } from '@renderer/components/ui/FormControls'
+import { useToastStore } from '@renderer/components/ui/Toast'
 import { arabicCount } from '@renderer/lib/plural'
 import { useUiPrefsStore } from '@renderer/stores/uiPrefsStore'
 import { ExportDatasetMenu } from '@renderer/features/_shared/ExportDatasetMenu'
+
+/** الخطوة الجاية لكل حالة أمر على لوحة الإنتاج (نفس سلسلة شاشة الأوامر). */
+const NEXT_STEP: Partial<Record<string, { next: ProductionStatus; labelKey: string }>> = {
+  draft: { next: 'confirmed', labelKey: 'dashboard.approveOrder' },
+  confirmed: { next: 'in_progress', labelKey: 'dashboard.startOrder' },
+  new: { next: 'in_progress', labelKey: 'dashboard.startOrder' },
+  in_progress: { next: 'completed', labelKey: 'dashboard.finishOrder' },
+  completed: { next: 'delivered', labelKey: 'dashboard.deliverOrder' }
+}
 
 function orderStatusTone(status: string) {
   if (status === 'delivered' || status === 'completed') return 'success' as const
@@ -66,6 +81,46 @@ export function DashboardPage() {
     queryFn: () => window.api.getFloorBoard()
   })
   const overdueOrders = floorBoardQ.data?.overdue ?? []
+
+  const qc = useQueryClient()
+  const pushToast = useToastStore((st) => st.push)
+  const [logOrder, setLogOrder] = useState<LatestOrderRow | null>(null)
+  const [logWorker, setLogWorker] = useState('')
+  const [logPieces, setLogPieces] = useState('')
+  const [logHours, setLogHours] = useState('')
+  const [logRate, setLogRate] = useState('')
+
+  const transitionMut = useMutation({
+    mutationFn: (vars: { orderId: number; nextStatus: ProductionStatus }) =>
+      window.api.transitionProductionOrderStatus(vars.orderId, vars.nextStatus),
+    onSuccess: () => {
+      pushToast('success', t('dashboard.actionDone'))
+      void qc.invalidateQueries({ queryKey: ['dashboard'] })
+      void qc.invalidateQueries({ queryKey: ['floor-board'] })
+    },
+    onError: (err) => pushToast('error', err instanceof Error ? err.message : String(err))
+  })
+
+  const logMut = useMutation({
+    mutationFn: (vars: { orderId: number }) =>
+      window.api.logProductionOutput({
+        orderId: vars.orderId,
+        workerName: logWorker.trim(),
+        piecesCompleted: Math.trunc(Number(logPieces) || 0),
+        hoursWorked: Number(logHours) || 0,
+        pieceRate: Number(logRate) || 0
+      }),
+    onSuccess: () => {
+      pushToast('success', t('dashboard.logDone'))
+      setLogOrder(null)
+      setLogWorker('')
+      setLogPieces('')
+      setLogHours('')
+      setLogRate('')
+      void qc.invalidateQueries({ queryKey: ['dashboard'] })
+    },
+    onError: (err) => pushToast('error', err instanceof Error ? err.message : String(err))
+  })
 
   const columns = useMemo<ColumnDef<LatestOrderRow, unknown>[]>(
     () => [
@@ -122,14 +177,74 @@ export function DashboardPage() {
         }
       },
       {
+        id: 'progress',
+        header: () => t('dashboard.colProgress'),
+        meta: { align: 'numeric' },
+        cell: ({ row }) => {
+          const { producedPieces, qty } = row.original
+          const pct = qty > 0 ? Math.min(100, Math.round((producedPieces / qty) * 100)) : 0
+          return (
+            <div className="flex flex-col gap-1 min-w-[110px]">
+              <span className="tabular-nums text-xs text-text-muted">
+                {producedPieces.toLocaleString('en-US')} / {qty.toLocaleString('en-US')}
+              </span>
+              <ProgressBar value={pct} />
+            </div>
+          )
+        }
+      },
+      {
         accessorKey: 'createdAt',
         header: () => t('dashboard.colDate'),
         cell: ({ getValue }) => (
           <span className="text-text-muted tabular-nums">{formatDate(getValue() as string)}</span>
         )
+      },
+      {
+        id: 'actions',
+        header: () => t('dashboard.colActions'),
+        enableHiding: false,
+        cell: ({ row }) => {
+          const order = row.original
+          const step = NEXT_STEP[order.status]
+          const canLog = ['new', 'confirmed', 'in_progress'].includes(order.status)
+          return (
+            <div className="flex flex-wrap items-center gap-1">
+              {step && (
+                <Button
+                  size="sm"
+                  variant="secondary"
+                  disabled={transitionMut.isPending}
+                  onClick={() =>
+                    transitionMut.mutate({ orderId: order.id, nextStatus: step.next })
+                  }
+                >
+                  {step.next === 'in_progress' ? <Play size={13} /> : <CheckCircle2 size={13} />}
+                  <span>{t(step.labelKey)}</span>
+                </Button>
+              )}
+              {canLog && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  onClick={() => {
+                    setLogOrder(order)
+                    setLogWorker('')
+                    setLogPieces('')
+                    setLogHours('')
+                    setLogRate('')
+                  }}
+                >
+                  <ClipboardCheck size={13} />
+                  <span>{t('dashboard.logProduction')}</span>
+                </Button>
+              )}
+            </div>
+          )
+        }
       }
     ],
-    [t]
+    [t, transitionMut]
   )
 
   const salesTrend = useMemo<
@@ -553,6 +668,58 @@ export function DashboardPage() {
           )}
         </div>
       </div>
+
+      <Drawer
+        open={logOrder !== null}
+        onOpenChange={(open) => {
+          if (!open) setLogOrder(null)
+        }}
+        title={t('dashboard.logProductionTitle')}
+        description={logOrder ? `${logOrder.orderNumber} — ${logOrder.customerName}` : undefined}
+      >
+        {logOrder && (
+          <div className="flex flex-col gap-3">
+            <p className="text-[12px] text-text-muted">
+              {t('dashboard.logRemaining')}:{' '}
+              <span className="font-bold tabular-nums">
+                {Math.max(0, logOrder.qty - logOrder.producedPieces).toLocaleString('en-US')}
+              </span>
+            </p>
+            <Input
+              label={t('dashboard.logWorker')}
+              value={logWorker}
+              onChange={(e) => setLogWorker(e.target.value)}
+            />
+            <Input
+              label={t('dashboard.logPieces')}
+              type="number"
+              min={1}
+              value={logPieces}
+              onChange={(e) => setLogPieces(e.target.value)}
+            />
+            <Input
+              label={t('dashboard.logHours')}
+              type="number"
+              min={0}
+              value={logHours}
+              onChange={(e) => setLogHours(e.target.value)}
+            />
+            <Input
+              label={t('dashboard.logRate')}
+              type="number"
+              min={0}
+              value={logRate}
+              onChange={(e) => setLogRate(e.target.value)}
+            />
+            <Button
+              disabled={!logWorker.trim() || !Number(logPieces) || logMut.isPending}
+              onClick={() => logMut.mutate({ orderId: logOrder.id })}
+            >
+              {t('dashboard.logSave')}
+            </Button>
+          </div>
+        )}
+      </Drawer>
     </div>
   )
 }

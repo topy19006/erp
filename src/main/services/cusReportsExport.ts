@@ -6,6 +6,7 @@ import { fromMoneyInt } from '@shared/money'
 import { getCustomer360 } from '@main/modules/customers/customer360'
 import { getCustomerReportData, type CustomerReportKind } from '@main/modules/customers/reports'
 import { buildReportDocx } from './reportDocx'
+import { addressLabel as partyAddress, paymentTermsLabel } from '@shared/partyText'
 
 function esc(raw: string): string {
   return String(raw)
@@ -81,6 +82,8 @@ export function renderCustomerStatementHtml(
   <div class="head">
     <h2>كشف حساب عميل — ${esc(data.party.name)} (${esc(data.party.code)})</h2>
     <div>الهاتف: ${esc(data.party.phone || '—')} | الرقم الضريبي: ${esc(data.party.taxRegNo || '—')}</div>
+    <div>العنوان: ${esc(partyAddress(data.party) || '—')} | البريد الإلكتروني: ${esc(data.party.email || '—')}</div>
+    <div>شروط السداد: ${esc(paymentTermsLabel(data.party.paymentTermsDays))}</div>
   </div>
   <table>
     <thead><tr><th>التاريخ</th><th>البيان</th><th>مدين (ج.م)</th><th>دائن (ج.م)</th><th>الرصيد التراكمي</th></tr></thead>
@@ -132,7 +135,13 @@ export async function exportCustomerStatementFile(
       filePath,
       buildReportDocx({
         title,
-        subtitle: `الهاتف: ${data.party.phone || '—'} | الرقم الضريبي: ${data.party.taxRegNo || '—'}`,
+        subtitle: [
+          `الهاتف: ${data.party.phone || '—'}`,
+          `الرقم الضريبي: ${data.party.taxRegNo || '—'}`,
+          `العنوان: ${partyAddress(data.party) || '—'}`,
+          `البريد الإلكتروني: ${data.party.email || '—'}`,
+          `شروط السداد: ${paymentTermsLabel(data.party.paymentTermsDays)}`
+        ].join(' | '),
         columns: [
           { key: 'date', label: 'التاريخ' },
           { key: 'description', label: 'البيان' },
@@ -153,9 +162,11 @@ export async function exportCustomerStatementFile(
   ws.addRow([title])
   ws.getRow(1).font = { name: 'Cairo', size: 14, bold: true }
   ws.addRow([`الهاتف: ${data.party.phone || '—'}`, '', `الرقم الضريبي: ${data.party.taxRegNo || '—'}`])
+  ws.addRow([`العنوان: ${partyAddress(data.party) || '—'}`, '', `البريد الإلكتروني: ${data.party.email || '—'}`])
+  ws.addRow([`شروط السداد: ${paymentTermsLabel(data.party.paymentTermsDays)}`])
   ws.addRow([])
   ws.addRow(['التاريخ', 'البيان', 'مدين (ج.م)', 'دائن (ج.م)', 'الرصيد التراكمي'])
-  ws.getRow(4).font = { name: 'Cairo', size: 11, bold: true }
+  ws.getRow(6).font = { name: 'Cairo', size: 11, bold: true }
   for (const r of rows) {
     ws.addRow([r.date, r.description, r.debit, r.credit, r.balance])
   }

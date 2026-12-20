@@ -287,6 +287,8 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'production:scan-order': { kind: 'permission', module: 'production', action: 'view' },
   'production:transition-status': { kind: 'roles', roles: ['admin', 'manager', 'operator'] },
   // أرشفة الأوامر القديمة المُسلَّمة: المعاينة للإدارة، والتنفيذ والترجيع للمالك
+  'production:log-output': { kind: 'roles', roles: ['admin', 'manager', 'operator'] },
+  'production:list-logs': { kind: 'permission', module: 'production', action: 'view' },
   'production:archive-preview': { kind: 'roles', roles: ['admin', 'manager'] },
   'production:archive-orders': { kind: 'roles', roles: ['admin'] },
   'production:unarchive-order': { kind: 'roles', roles: ['admin'] },

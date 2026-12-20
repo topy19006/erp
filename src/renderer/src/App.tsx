@@ -10,6 +10,7 @@ import { DashboardPage } from './features/dashboard/DashboardPage'
 import { ReportsPage } from './features/reports/ReportsPage'
 import { ProfitabilityPage } from './features/profitability/ProfitabilityPage'
 import { LicenseActivationPage } from './features/license/LicenseActivationPage'
+import { PlansPage } from './features/license/PlansPage'
 import { UpdatePage } from './features/updater/UpdatePage'
 import { LoginPage, ForceChangePasswordPage } from './features/auth/LoginPage'
 import { UsersPage } from './features/users/UsersPage'
@@ -193,6 +194,7 @@ export function App() {
             path="/license"
             element={<LicenseActivationPage license={license} onActivated={handleActivated} />}
           />
+          <Route path="/license/plans" element={<PlansPage />} />
           {import.meta.env.DEV && <Route path="/ui-gallery" element={<UiGalleryPage />} />}
           <Route path="*" element={<Navigate to="/" replace />} />
         </Routes>

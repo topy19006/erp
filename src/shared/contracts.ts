@@ -390,6 +390,30 @@ export const TransitionOrderStatusSchema = z.object({
   nextStatus: z.enum(PRODUCTION_STATUSES)
 })
 
+export const ProductionLogInputSchema = z.object({
+  orderId: z.number().int().positive(),
+  workerName: z.string().trim().min(2).max(120),
+  department: z.string().trim().max(40).optional(),
+  piecesCompleted: z.number().int().positive(),
+  hoursWorked: z.number().min(0).max(24).optional(),
+  pieceRate: z.number().min(0).optional(),
+  workDate: z.string().optional()
+})
+export type ProductionLogInput = z.infer<typeof ProductionLogInputSchema>
+
+/** سطر إنتاج مسجل على أمر تشغيل. */
+export interface ProductionLogDto {
+  id: number
+  orderId: number
+  orderNumber: string | null
+  workerName: string
+  department: string
+  piecesCompleted: number
+  hoursWorked: number
+  pieceRate: number
+  workDate: string
+}
+
 export const UpdateActualCostSchema = z.object({
   orderId: z.number().int().positive(),
   actualCost: z.number().min(0)
@@ -785,6 +809,8 @@ export interface StockMovementDto {
   reason?: string
   qtyInt: number
   unitCostInt: number | null
+  /** اسم المستخدم اللي سجّل الحركة. */
+  createdByName?: string | null
   createdAt: string
 }
 
@@ -1061,6 +1087,10 @@ export interface LatestOrderRow {
   customerName: string
   department: Department
   status: OrderStatus
+  /** الكمية المطلوبة في الأمر. */
+  qty: number
+  /** القطع المسجلة إنتاج على الأمر. */
+  producedPieces: number
   totalAmountInt: number
   profitInt: number | null
   createdAt: string
@@ -2725,6 +2755,9 @@ export interface IpcApi {
   /** مسح كارت الأمر (حل 20): بيرجع الأمر وحالته والخطوة الجاية. */
   scanProductionOrder: (code: string) => Promise<import('@main/modules/production/orderScan').ScannedOrderDto | null>
   transitionProductionOrderStatus: (orderId: number, nextStatus: ProductionStatus) => Promise<ProductionOrderDto>
+  /** تسجيل إنتاج على أمر من لوحة الإنتاج (بيغذي أجر القطعة وتقرير الإنتاجية). */
+  logProductionOutput: (input: ProductionLogInput) => Promise<ProductionLogDto>
+  listProductionLogs: (orderId: number) => Promise<ProductionLogDto[]>
   getSilkDeliverySummary: (orderId: number) => Promise<SilkDeliverySummaryDto>
   createSilkDelivery: (
     input: z.infer<typeof SilkDeliveryInput>
