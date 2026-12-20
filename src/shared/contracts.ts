@@ -3327,6 +3327,14 @@ export interface IpcApi {
   }) => Promise<{ ok: boolean; version?: string; error?: string }>
   getReport: (req: ReportRequest) => Promise<ReportResult>
   exportReport: (req: ExportReportRequest) => Promise<ExportResult>
+  /** تقرير الهالك الموحّد لكل ماكينة ووردية (بند 8). */
+  getWasteReport: (
+    input: import('@shared/wasteReport').WasteReportInput
+  ) => Promise<import('@shared/wasteReport').WasteReportResult>
+  exportWasteReport: (
+    input: import('@shared/wasteReport').WasteReportInput,
+    format: 'excel' | 'pdf'
+  ) => Promise<ExportResult>
   getLicenseStatus: () => Promise<LicenseStatus>
   activateLicense: (licenseJson: string) => Promise<LicenseStatus>
   activateLicenseCode: (code: string) => Promise<LicenseActivationResult>

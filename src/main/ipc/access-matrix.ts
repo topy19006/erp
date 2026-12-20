@@ -248,6 +248,8 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'reports:department-drilldown': { kind: 'permission', module: 'reports', action: 'view' },
   'reports:export-executive-pack': { kind: 'permission', module: 'reports', action: 'export' },
   'reports:get': { kind: 'permission', module: 'reports', action: 'view' },
+  'reports:waste': { kind: 'permission', module: 'reports', action: 'view' },
+  'reports:export-waste': { kind: 'permission', module: 'reports', action: 'export' },
   'reports:daily-brief': { kind: 'permission', module: 'reports', action: 'view' },
   'reports:daily-brief-preview': { kind: 'permission', module: 'reports', action: 'view' },
   'reports:daily-brief-export': { kind: 'permission', module: 'reports', action: 'export' },

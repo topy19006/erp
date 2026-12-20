@@ -1,5 +1,6 @@
 import { contextBridge, ipcRenderer } from 'electron'
 import type { ExportReportRequest, IpcApi, ReportRequest, UserRole } from '@shared/contracts'
+import type { WasteReportInput } from '@shared/wasteReport'
 
 /**
  * كل نداءات IPC بتمر من هنا: بنشيل غلاف Electron من رسالة الخطأ
@@ -558,6 +559,9 @@ const api: IpcApi = {
   testNetworkConnection: (input) => invoke('network:test', input),
   getReport: (req: ReportRequest) => invoke('reports:get', req),
   exportReport: (req: ExportReportRequest) => invoke('reports:export', req),
+  getWasteReport: (input: WasteReportInput) => invoke('reports:waste', input),
+  exportWasteReport: (input: WasteReportInput, format: 'excel' | 'pdf') =>
+    invoke('reports:export-waste', { ...input, format }),
   getLicenseStatus: () => invoke('license:status'),
   activateLicense: (licenseJson: string) =>
     invoke('license:activate', { licenseJson }),

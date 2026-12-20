@@ -10,6 +10,9 @@ import { exportExecutiveExcelPack, exportUnifiedReportFile, getDepartmentOrdersD
 import { exportReportToExcel, exportReportToPdf } from '@main/services/export'
 import { writeAuditLog } from '@main/services/audit'
 import { getCompanyBranding } from '@main/modules/system/service'
+import { WasteReportExportSchema, WasteReportInputSchema } from '@shared/wasteReport'
+import { getWasteReport } from '@main/modules/reports/waste'
+import { exportWasteReportToFile } from '@main/services/wasteReportExport'
 
 /** مخطط تحقق لأمر ReportsUnifiedExecutiveInput */
 const ReportsUnifiedExecutiveInput =   z
@@ -177,5 +180,57 @@ export function reportsHandlers(): IpcHandlerDef[] {
         return { canceled: false, filePath: saveResult.filePath }
       }
     }),
+    // ── تقرير الهالك لكل ماكينة ووردية (بند 8) ────────────────────────────
+    command({
+      channel: 'reports:waste',
+      input: WasteReportInputSchema,
+      handler: ({ ctx, session, input }) => {
+        return getWasteReport(ctx.sqlite, session.role, input)
+      }
+    }),
+    command({
+      channel: 'reports:export-waste',
+      input: WasteReportExportSchema,
+      handler: async ({ ctx, session, input }) => {
+        const { format, ...reportInput } = input
+        const win = ctx.getMainWindow()
+        const saveResult = await dialog.showSaveDialog(win ?? undefined!, {
+          title: 'حفظ تقرير الهالك',
+          defaultPath: `waste-report-${reportInput.from}_${reportInput.to}.${
+            format === 'excel' ? 'xlsx' : 'pdf'
+          }`,
+          filters: [
+            format === 'excel'
+              ? { name: 'Excel Workbook', extensions: ['xlsx'] }
+              : { name: 'PDF Document', extensions: ['pdf'] }
+          ]
+        })
+        if (saveResult.canceled || !saveResult.filePath) return { canceled: true }
+
+        await exportWasteReportToFile(
+          ctx.sqlite,
+          session.role,
+          reportInput,
+          format,
+          saveResult.filePath
+        )
+
+        writeAuditLog(ctx.sqlite, {
+          userId: session.userId,
+          action: 'EXPORT_WASTE_REPORT',
+          tableName: 'reports',
+          recordId: 'waste_report',
+          newValue: {
+            format,
+            from: reportInput.from,
+            to: reportInput.to,
+            department: reportInput.department ?? null,
+            filePath: saveResult.filePath
+          }
+        })
+
+        return { canceled: false, filePath: saveResult.filePath }
+      }
+    })
   ]
 }

@@ -34,6 +34,8 @@ interface ReportEntry {
   group: ReportGroupKey
   /** تقرير جوه شاشة التقارير نفسها: بيتفتح تفصيلي. */
   detailType?: ReportType
+  /** تاب مخصوص جوه شاشة التقارير (زي تقرير الهالك). */
+  detailTab?: ReportType | 'waste'
   /** شاشة تانية في البرنامج: بنروح لها. */
   route?: string
   /** تصدير مباشر من المركز. */
@@ -319,6 +321,15 @@ function buildEntries(
     group: 'production',
     route: '/workshop-floor'
   })
+  entries.push({
+    id: 'waste_report',
+    titleKey: 'wasteReport.title',
+    descKey: 'wasteReport.subtitle',
+    group: 'production',
+    detailTab: 'waste',
+    exportXlsx: () => window.api.exportWasteReport({ from, to }, 'excel'),
+    exportPdf: () => window.api.exportWasteReport({ from, to }, 'pdf')
+  })
 
   // ── الحسابات ──────────────────────────────────────────────────────────────
   entries.push({
@@ -383,7 +394,7 @@ export function ReportsCenterTab({
 }: {
   from: string
   to: string
-  onOpenDetail: (type: ReportType) => void
+  onOpenDetail: (type: ReportType | 'waste') => void
 }): JSX.Element {
   const { t } = useTranslation()
   const navigate = useNavigate()
@@ -458,17 +469,19 @@ export function ReportsCenterTab({
                     <p className="text-[12px] text-text-muted leading-5">{t(entry.descKey)}</p>
                   </div>
                   <div className="flex flex-wrap items-center gap-1.5 mt-auto">
-                    {entry.detailType && (
+                    {(entry.detailTab || entry.detailType) && (
                       <Button
                         size="sm"
                         variant="secondary"
-                        onClick={() => onOpenDetail(entry.detailType as ReportType)}
+                        onClick={() =>
+                          onOpenDetail((entry.detailTab ?? entry.detailType) as ReportType | 'waste')
+                        }
                       >
                         <ArrowLeft size={13} />
                         <span>{t('reportsCenter.openReport')}</span>
                       </Button>
                     )}
-                    {!entry.detailType && entry.route && (
+                    {!entry.detailTab && !entry.detailType && entry.route && (
                       <Button
                         size="sm"
                         variant="secondary"

@@ -1742,4 +1742,53 @@ export const en = {
     password: 'Password',
     unlock: 'Unlock'
   },
+  wasteReport: {
+    title: 'Waste report by machine and shift',
+    subtitle: 'Waste from every recorded source, split by machine, shift, worker, item and defect reason, with the waste share of production, its cost in EGP and a comparison with the previous period',
+    prevPeriod: 'Compared with the previous period: {{from}} → {{to}}',
+    hint: 'Every figure comes from recorded movements: silk screen, sewing, cutting, DTF, laser and warehouse movements',
+    coverageHint: 'What each source records and what it does not — anything missing shows as not recorded, never as zero',
+    missingSources: 'Sources with no recorded movement in the period',
+    costMissingSources: 'Sources recorded without a cost basis',
+    notRecordedNote: 'A cost appears only when the source records a unit cost or an item average cost',
+    recorded: 'Recorded',
+    noMovements: 'No recorded movement in the period',
+    unitPiece: 'piece',
+    kpi: {
+      cost: 'Recorded waste cost (EGP)',
+      piecePct: 'Waste share of production (pieces)',
+      pieceWaste: 'Total waste in pieces',
+      unknownCost: 'Waste quantity without a recorded cost'
+    },
+    tables: {
+      source: 'Waste by source',
+      machine: 'Waste by machine',
+      shift: 'Waste by shift',
+      worker: 'Waste by worker',
+      item: 'Waste by item',
+      reason: 'Waste by defect reason',
+      coverage: 'Source coverage'
+    },
+    col: {
+      name: 'Name',
+      unit: 'Unit',
+      good: 'Good',
+      waste: 'Waste',
+      pct: 'Waste %',
+      cost: 'Waste cost (EGP)',
+      unknownCost: 'Waste without cost',
+      prevWaste: 'Previous period waste',
+      prevPct: 'Previous %',
+      delta: 'Change',
+      source: 'Source',
+      movements: 'Movements',
+      qty: 'Quantity',
+      machine: 'Machine',
+      shift: 'Shift',
+      worker: 'Worker',
+      reason: 'Defect reason',
+      costBasis: 'Cost basis',
+      missing: 'Missing'
+    }
+  },
 }
