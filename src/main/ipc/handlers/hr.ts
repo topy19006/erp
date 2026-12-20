@@ -18,7 +18,19 @@ import {
   SaveEmployeeShiftSchema,
   SaveEndOfServiceSchema,
   SaveHolidaySchema,
-  SaveHrAdjustmentSchema
+  SaveHrAdjustmentSchema,
+  SaveHrDeviceSchema,
+  HrDeviceIdSchema,
+  HrDeviceSyncSchema,
+  HrImportAttendanceFileSchema,
+  HrDeviceUserQuerySchema,
+  HrMapDeviceUserSchema,
+  HrAutoMapSchema,
+  HrPunchQuerySchema,
+  HrProposeSchema,
+  HrApplyAttendanceSchema,
+  HrApplyProposalSchema,
+  HrAdmsPortSchema
 } from '@shared/contracts'
 import { cancelLoan, createBonusPenalty, createLeaveRequest, createLoan, decideLeaveRequest, deleteBonusPenalty, disbursePayrollRun, getHrAnalytics, listBonusesPenalties, listLeaveRequests, listLoans, listShifts, markAllActivePresent, reversePayrollRun, saveShift } from '@main/modules/hr/hrV2'
 import { generatePayrollRun, getMonthlyAttendanceMatrixData, getMonthlyAttendanceSummary, getPaySlipData, listDailyAttendance, listEmployees, listHrAdjustments, listPayrollRuns, saveDailyAttendanceBatch, saveEmployee, saveHrAdjustment, softDeleteEmployee } from '@main/modules/hr/service'
@@ -35,6 +47,24 @@ import { deleteHoliday, listHolidays, saveHoliday } from '@main/modules/hr/holid
 import { applyYearEndCarryover, listLeaveLedger, runLeaveAccrual } from '@main/modules/hr/leave'
 import { previewGratuity, saveEndOfService } from '@main/modules/hr/gratuityService'
 import { listHrAlerts } from '@main/modules/hr/hrAlerts'
+import {
+  autoMapDeviceUsersByName,
+  deleteDevice,
+  listDevices,
+  listDeviceUsers,
+  listPunches,
+  mapDeviceUser,
+  saveDevice
+} from '@main/modules/hr/devices/store'
+import { importAttendanceFromPath, syncDevice } from '@main/modules/hr/devices/sync'
+import { applyDeviceAttendance, applyProposal, proposeAttendance } from '@main/modules/hr/devices/apply'
+import {
+  getAdmsState,
+  startAdmsServer,
+  stopAdmsServer,
+  testPort
+} from '@main/modules/hr/devices/admsServer'
+import { ZkLanAdapter } from '@main/modules/hr/devices/zkAdapter'
 import { canViewCostAndProfit } from '@shared/constants'
 import { fromMoneyInt } from '@shared/money'
 
@@ -558,6 +588,158 @@ export function hrHandlers(): IpcHandlerDef[] {
           res.filePath
         )
         return { canceled: false, filePath: res.filePath }
+      }
+    }),
+    query({
+      channel: 'hr:list-devices',
+      handler: ({ ctx }) => listDevices(ctx.sqlite)
+    }),
+    command({
+      channel: 'hr:save-device',
+      input: SaveHrDeviceSchema,
+      handler: ({ ctx, session, input }) => saveDevice(ctx.sqlite, session.userId, input)
+    }),
+    command({
+      channel: 'hr:delete-device',
+      input: HrDeviceIdSchema,
+      handler: ({ ctx, session, input }) => {
+        deleteDevice(ctx.sqlite, session.userId, input.id)
+      }
+    }),
+    command({
+      channel: 'hr:test-device',
+      input: HrDeviceIdSchema,
+      handler: async ({ ctx, input }) => {
+        const config = ctx.sqlite
+          .prepare(
+            `SELECT id, name, kind, ip, port, comm_password AS commPassword, serial_no AS serialNo
+             FROM hr_devices WHERE id = ?`
+          )
+          .get(input.id) as
+          | {
+              id: number
+              name: string
+              kind: 'lan' | 'file' | 'adms'
+              ip: string
+              port: number
+              commPassword: string
+              serialNo: string
+            }
+          | undefined
+        if (!config) throw new Error('الجهاز غير موجود')
+        const adapter = new ZkLanAdapter(config)
+        try {
+          return await adapter.testConnection()
+        } finally {
+          await adapter.close()
+        }
+      }
+    }),
+    command({
+      channel: 'hr:sync-device',
+      input: HrDeviceSyncSchema,
+      handler: ({ ctx, session, input }) => syncDevice(ctx.sqlite, session.userId, input)
+    }),
+    command({
+      channel: 'hr:import-attendance-file',
+      input: HrImportAttendanceFileSchema,
+      emptyInputIsValid: true,
+      handler: async ({ ctx, session, input }) => {
+        const win = ctx.getMainWindow()
+        const res = await dialog.showOpenDialog(win!, {
+          title: 'اختار ملف الحضور من الفلاشة',
+          properties: ['openFile'],
+          filters: [
+            { name: 'ملفات الحضور', extensions: ['txt', 'csv', 'dat', 'log'] },
+            { name: 'كل الملفات', extensions: ['*'] }
+          ]
+        })
+        if (res.canceled || res.filePaths.length === 0) return { canceled: true }
+        const result = await importAttendanceFromPath(ctx.sqlite, session.userId, {
+          deviceId: input.deviceId ?? null,
+          filePath: res.filePaths[0]!
+        })
+        return { canceled: false, filePath: res.filePaths[0]!, ...result }
+      }
+    }),
+    command({
+      channel: 'hr:list-device-users',
+      input: HrDeviceUserQuerySchema,
+      emptyInputIsValid: true,
+      handler: ({ ctx, input }) => listDeviceUsers(ctx.sqlite, input.deviceId)
+    }),
+    command({
+      channel: 'hr:map-device-user',
+      input: HrMapDeviceUserSchema,
+      handler: ({ ctx, session, input }) => {
+        mapDeviceUser(ctx.sqlite, session.userId, input)
+      }
+    }),
+    command({
+      channel: 'hr:auto-map-device-users',
+      input: HrAutoMapSchema,
+      emptyInputIsValid: true,
+      handler: ({ ctx, session, input }) => ({
+        mapped: autoMapDeviceUsersByName(ctx.sqlite, session.userId, input.deviceId)
+      })
+    }),
+    command({
+      channel: 'hr:list-punches',
+      input: HrPunchQuerySchema,
+      emptyInputIsValid: true,
+      handler: ({ ctx, input }) => listPunches(ctx.sqlite, input)
+    }),
+    command({
+      channel: 'hr:propose-attendance',
+      input: HrProposeSchema,
+      handler: ({ ctx, input }) => proposeAttendance(ctx.sqlite, input)
+    }),
+    command({
+      channel: 'hr:apply-device-attendance',
+      input: HrApplyAttendanceSchema,
+      handler: ({ ctx, session, input }) => applyDeviceAttendance(ctx.sqlite, session.userId, input)
+    }),
+    command({
+      channel: 'hr:apply-attendance-proposal',
+      input: HrApplyProposalSchema,
+      handler: ({ ctx, session, input }) => applyProposal(ctx.sqlite, session.userId, input)
+    }),
+    query({
+      channel: 'hr:adms-status',
+      handler: () => getAdmsState()
+    }),
+    command({
+      channel: 'hr:start-adms',
+      input: HrAdmsPortSchema,
+      emptyInputIsValid: true,
+      handler: ({ ctx, input }) => {
+        const row = ctx.sqlite
+          .prepare(`SELECT value FROM app_settings WHERE key = 'hr_attendance_push_port'`)
+          .get() as { value: string } | undefined
+        const configured = Number(row?.value)
+        const port = input.port ?? (Number.isFinite(configured) && configured > 0 ? configured : 8081)
+        return startAdmsServer(ctx.sqlite, port)
+      }
+    }),
+    command({
+      channel: 'hr:stop-adms',
+      input: z.object({}).optional(),
+      emptyInputIsValid: true,
+      handler: async () => {
+        await stopAdmsServer()
+      }
+    }),
+    command({
+      channel: 'hr:test-adms-port',
+      input: HrAdmsPortSchema,
+      emptyInputIsValid: true,
+      handler: ({ ctx, input }) => {
+        const row = ctx.sqlite
+          .prepare(`SELECT value FROM app_settings WHERE key = 'hr_attendance_push_port'`)
+          .get() as { value: string } | undefined
+        const configured = Number(row?.value)
+        const port = input.port ?? (Number.isFinite(configured) && configured > 0 ? configured : 8081)
+        return testPort(port)
       }
     }),
   ]

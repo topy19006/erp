@@ -48,7 +48,8 @@
     "react-router-dom": "^6.28.0",
     "sharp": "^0.35.6",
     "zod": "^3.23.8",
-    "zustand": "^5.0.1"
+    "zustand": "^5.0.1",
+    "zkteco-js": "^1.7.2"
   },
   "devDependencies": {
     "@electron-toolkit/utils": "^3.0.0",

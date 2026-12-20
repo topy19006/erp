@@ -23,6 +23,7 @@ import {
 } from 'lucide-react'
 import { HrAnalyticsTab } from './HrAnalyticsTab'
 import { HrLeavesLoansTab } from './HrLeavesLoansTab'
+import { HrDevicesTab } from './HrDevicesTab'
 import { DEPARTMENTS, type Department } from '@shared/constants'
 import {
   PAY_TYPES,
@@ -1088,13 +1089,7 @@ export function HrPage() {
       ) : tab === 'leaves_loans' ? (
         <HrLeavesLoansTab employees={employeesQuery.data ?? []} month={month} />
       ) : tab === 'devices' ? (
-        <div className="sys-card p-6">
-          <EmptyState
-            icon={<Icon icon={Fingerprint} size={20} />}
-            title={t('hr.devicesEmptyTitle')}
-            description={t('hr.devicesEmptyHint')}
-          />
-        </div>
+        <HrDevicesTab month={month} />
       ) : tab === 'employees' ? (
         <DataTable
           data={filteredEmployees}

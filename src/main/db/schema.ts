@@ -2361,6 +2361,73 @@ export const hrEndOfService = sqliteTable('hr_end_of_service', {
   createdAt: text('created_at').notNull()
 })
 
+export const hrDevices = sqliteTable('hr_devices', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  name: text('name').notNull(),
+  kind: text('kind').notNull().default('lan'),
+  ip: text('ip').notNull().default(''),
+  port: integer('port').notNull().default(4370),
+  commPassword: text('comm_password').notNull().default(''),
+  serialNo: text('serial_no').notNull().default(''),
+  model: text('model').notNull().default(''),
+  isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+  lastSyncAt: text('last_sync_at'),
+  lastSyncStatus: text('last_sync_status').notNull().default(''),
+  notes: text('notes').notNull().default(''),
+  createdAt: text('created_at').notNull()
+})
+
+export const hrDeviceUsers = sqliteTable(
+  'hr_device_users',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    deviceId: integer('device_id')
+      .notNull()
+      .references(() => hrDevices.id),
+    deviceUserId: text('device_user_id').notNull(),
+    deviceName: text('device_name').notNull().default(''),
+    employeeId: integer('employee_id').references(() => employees.id),
+    lastSeenAt: text('last_seen_at').notNull().default(''),
+    createdAt: text('created_at').notNull()
+  },
+  (table) => ({
+    empIdx: index('idx_hr_device_users_emp').on(table.employeeId)
+  })
+)
+
+export const hrPunches = sqliteTable(
+  'hr_punches',
+  {
+    id: integer('id').primaryKey({ autoIncrement: true }),
+    deviceId: integer('device_id').references(() => hrDevices.id),
+    deviceSerial: text('device_serial').notNull().default(''),
+    deviceUserId: text('device_user_id').notNull(),
+    employeeId: integer('employee_id').references(() => employees.id),
+    punchAt: text('punch_at').notNull(),
+    punchKind: text('punch_kind').notNull().default('unknown'),
+    source: text('source').notNull().default('lan'),
+    dedupeKey: text('dedupe_key').notNull().unique(),
+    raw: text('raw').notNull().default(''),
+    appliedAttendanceId: integer('applied_attendance_id'),
+    importedAt: text('imported_at').notNull()
+  },
+  (table) => ({
+    empDayIdx: index('idx_hr_punches_emp_day').on(table.employeeId, table.punchAt)
+  })
+)
+
+export const hrDeviceSyncLog = sqliteTable('hr_device_sync_log', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  deviceId: integer('device_id').references(() => hrDevices.id),
+  startedAt: text('started_at').notNull(),
+  finishedAt: text('finished_at'),
+  status: text('status').notNull().default('running'),
+  usersCount: integer('users_count').notNull().default(0),
+  punchesNew: integer('punches_new').notNull().default(0),
+  punchesDup: integer('punches_dup').notNull().default(0),
+  message: text('message').notNull().default('')
+})
+
 export const hrDailyAttendance = sqliteTable(
   'hr_daily_attendance',
   {
@@ -2376,6 +2443,7 @@ export const hrDailyAttendance = sqliteTable(
     // REAL in the bootstrap DDL; stored as a number here.
     overtimeHours: integer('overtime_hours').notNull().default(0),
     deductionAmountInt: integer('deduction_amount_int').notNull().default(0),
+    appliedFromDevice: integer('applied_from_device', { mode: 'boolean' }).notNull().default(false),
     notes: text('notes').notNull().default(''),
     createdAt: text('created_at').notNull()
   },
