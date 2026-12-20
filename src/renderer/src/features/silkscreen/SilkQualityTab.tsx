@@ -190,7 +190,7 @@ export function SilkQualityTab() {
             <tbody>
               {orderIssues.map((issue) => (
                 <tr key={issue.id} className="border-b last:border-0">
-                  <td className="py-1">{issue.issueDate}</td>
+                  <td className="py-1"><span dir="ltr">{issue.issueDate}</span></td>
                   <td className="py-1">
                     {issue.kind === 'complaint'
                       ? t('silkscreen.qualityKindComplaint')

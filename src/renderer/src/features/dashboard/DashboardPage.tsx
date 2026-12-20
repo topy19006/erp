@@ -475,7 +475,7 @@ export function DashboardPage() {
                         <span className="font-semibold text-text truncate">{item.name}</span>
                       </StatusDot>
                       <span className="text-[12px] text-text-subtle tabular-nums pr-3">
-                        {formatQty(item.currentQtyInt)} / {formatQty(item.minQtyInt)} {item.unit}
+                        <span dir="ltr">{formatQty(item.currentQtyInt)} / {formatQty(item.minQtyInt)}</span> {item.unit}
                       </span>
                     </div>
                     <div className="flex items-center gap-2 shrink-0">

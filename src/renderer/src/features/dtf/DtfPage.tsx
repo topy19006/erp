@@ -390,7 +390,7 @@ export function DtfPage() {
                     <div className="p-2.5 rounded-lg bg-surface-muted">
                       <div className="text-text-muted">{t('dtf.netFilmLabel')} / {t('dtf.grossFilmLabel')}</div>
                       <div className="font-bold text-sm tabular-nums">
-                        {preview.netFilmLengthM.toFixed(2)} / {preview.grossFilmLengthM.toFixed(2)} م
+                        <span dir="ltr">{preview.netFilmLengthM.toFixed(2)} / {preview.grossFilmLengthM.toFixed(2)}</span> م
                       </div>
                     </div>
                     <div className="p-2.5 rounded-lg bg-surface-muted">

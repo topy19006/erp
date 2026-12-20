@@ -153,12 +153,12 @@ export function SystemHealthBackupTab({
             </div>
             <div className="p-3 bg-surface-subtle border border-border rounded-lg">
               <div className="text-xs text-text-muted">{t('settings.lastBackup')}</div>
-              <strong className="text-xs">{h.lastBackupAt ? formatDateTime(h.lastBackupAt) : t('settings.none')}</strong>
+              <strong className="text-xs">{h.lastBackupAt ? <span dir="ltr">{formatDateTime(h.lastBackupAt)}</span> : t('settings.none')}</strong>
             </div>
             <div className="p-3 bg-surface-subtle border border-border rounded-lg">
               <div className="text-xs text-text-muted">{t('ops.lastIntegrityCheck')}</div>
               <strong className="text-xs">
-                {lastIntegrity ? formatDateTime(lastIntegrity.checkedAt) : t('settings.none')}
+                {lastIntegrity ? <span dir="ltr">{formatDateTime(lastIntegrity.checkedAt)}</span> : t('settings.none')}
               </strong>
               {lastIntegrity && (
                 <div className="mt-1 text-[11px]">

@@ -8,6 +8,24 @@ import { Input, Select } from '@renderer/components/ui/FormControls'
 import { Section } from '@renderer/components/ui/Layout'
 import { useToastStore } from '@renderer/components/ui/Toast'
 
+type ScanResult = Awaited<ReturnType<typeof window.api.resolveScanBarcode>>
+
+/** وصف مقروء لنتيجة مسح الباركود بدل ما نطبع كائن JSON خام للمستخدم. */
+function scanKindLabel(res: NonNullable<ScanResult>): string {
+  switch (res.kind) {
+    case 'item':
+      return `صنف — ${res.name} (${res.sku})`
+    case 'lot':
+      return `لوط — ${res.lotNo} · ${res.itemName}`
+    case 'roll':
+      return `رول — ${res.rollNo} · ${res.itemName}`
+    case 'bin':
+      return `موقع تخزين — ${res.binCode}`
+    default:
+      return ''
+  }
+}
+
 export function Inv2PartBTab({
   onExportValuation,
   onExportStockByLocationPdf
@@ -132,7 +150,7 @@ export function Inv2PartBTab({
         </div>
         {scanRes && (
           <div className="mt-2 sys-notice sys-notice-success">
-            {t('inventory.inv2ScanResult')} <strong>{scanRes.kind}</strong> — {JSON.stringify(scanRes)}
+            {t('inventory.inv2ScanResult')} <strong>{scanKindLabel(scanRes)}</strong>
           </div>
         )}
       </Section>
@@ -252,7 +270,7 @@ export function Inv2PartBTab({
             <tbody>
               {cardQ.data.lines.map((l, idx) => (
                 <tr key={idx} className="border-b">
-                  <td className="p-2">{l.date}</td>
+                  <td className="p-2"><span dir="ltr">{l.date}</span></td>
                   <td className="p-2">{l.movementType}</td>
                   <td className="p-2">{l.documentNo}</td>
                   <td className="p-2">{l.qtyIn}</td>

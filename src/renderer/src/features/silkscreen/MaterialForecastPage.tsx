@@ -95,7 +95,7 @@ export function MaterialForecastPage() {
             <Card>
               <div className="text-xs text-text-subtle">{t('forecast.screensAndFilms')}</div>
               <div className="text-xl font-semibold tabular-nums">
-                {forecast.totals.newScreens} / {forecast.totals.films}
+                <span dir="ltr">{forecast.totals.newScreens} / {forecast.totals.films}</span>
               </div>
             </Card>
           </div>
