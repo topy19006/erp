@@ -39,6 +39,7 @@ import { useToastStore } from '@renderer/components/ui/Toast'
 import { AccPartATab } from './AccPartATab'
 import { AccCreditNotesTab } from './AccCreditNotesTab'
 import { AccPartBTab } from './AccPartBTab'
+import { AccBankReconTab } from './AccBankReconTab'
 import { InvoiceCostCell } from './InvoiceCostCell'
 
 type Tab =
@@ -50,6 +51,7 @@ type Tab =
   | 'trial'
   | 'treasury_tax'
   | 'closing_statements'
+  | 'bank_recon'
 type ManualLine = { accountCode: string; debit: string; credit: string }
 
 function todayIso(): string {
@@ -715,6 +717,7 @@ export function AccountingPage() {
           },
           { value: 'trial', label: t('accounting.trialBalanceTab') },
           { value: 'treasury_tax', label: 'الخزينة والضرائب والأصول والفترات' },
+          { value: 'bank_recon', label: t('accounting.bankReconTab') },
           { value: 'closing_statements', label: 'القوائم المالية والإقفال وفحص السلامة' }
         ]}
       >
@@ -840,6 +843,7 @@ export function AccountingPage() {
           </div>
         )}
         {tab === 'treasury_tax' && <AccPartATab />}
+        {tab === 'bank_recon' && <AccBankReconTab />}
         {tab === 'closing_statements' && <AccPartBTab />}
       </Tabs>
 
