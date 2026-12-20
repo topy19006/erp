@@ -121,6 +121,29 @@ describe('سجل التدقيق المرئي', () => {
     expect(stock?.userName).toBe('أمين المخزن')
   })
 
+  it('١ب) حركة المخزن بتتوصف بالعربي ومفيش أسهم فاضية', () => {
+    const { sqlite } = setup()
+    const result = queryAuditView(sqlite, { fromDate: '2026-12-01', toDate: '2026-12-31' })
+    const stock = result.rows.find((r) => r.action === 'STOCK_MOVEMENT')
+
+    // السجل ده إنشاء حركة (مفيش «قبل»)، فالتغييرات فاضية والوصف بيشرح الحركة
+    expect(stock?.changes).toHaveLength(0)
+    expect(stock?.summary).toContain('حركة مخزن')
+    expect(stock?.summary).toContain('صرف على أمر تشغيل')
+    expect(stock?.summary).toContain('25.00')
+    expect(stock?.summary).toContain('SEWING')
+    expect(stock?.summary).not.toContain('issue_to_order')
+  })
+
+  it('١ج) مفيش حدث بلا وصف: كل سطر ملخصه فيه كلام', () => {
+    const { sqlite } = setup()
+    const result = queryAuditView(sqlite, { fromDate: '2026-12-01', toDate: '2026-12-31' })
+    for (const row of result.rows) {
+      expect(row.summary.trim().length, row.action).toBeGreaterThan(0)
+      expect(row.summary, row.action).not.toBe('—')
+    }
+  })
+
   it('٢) تغييرات الأسعار من price_history بتيجي كحدث سعر', () => {
     const { sqlite } = setup()
     const result = queryAuditView(sqlite, { category: 'price' })

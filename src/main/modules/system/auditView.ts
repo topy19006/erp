@@ -481,6 +481,43 @@ export function describeAuditTable(tableName: string): string {
   return TABLE_LABELS[tableName] ?? ''
 }
 
+/**
+ * قيم الحقول اللي بتتخزن إنجليزي (enums): بتتعرض عربي دايمًا.
+ * أي قيمة مش موجودة هنا بتفضل زي ما هي بدل ما تختفي.
+ */
+const VALUE_LABELS: Record<string, string> = {
+  issue_to_order: 'صرف على أمر تشغيل',
+  receipt: 'استلام',
+  issue: 'صرف',
+  return_from_order: 'إرجاع من أمر',
+  customer_receipt: 'استلام عهدة عميل',
+  customer_return: 'إرجاع للعميل',
+  transfer: 'تحويل بين مخازن',
+  adjustment: 'تسوية',
+  waste: 'هالك',
+  count_variance: 'فرق جرد',
+  purchase_receipt: 'استلام مشتريات',
+  sale_issue: 'صرف بيع',
+  issued: 'مصدرة',
+  reversed: 'معكوسة',
+  draft: 'مسودة',
+  confirmed: 'مؤكد',
+  delivered: 'تم التسليم',
+  cancelled: 'ملغي',
+  paid: 'مدفوعة',
+  partially_paid: 'مدفوعة جزئيًا',
+  unpaid: 'غير مدفوعة',
+  in_progress: 'قيد التنفيذ',
+  completed: 'مكتمل',
+  own: 'ملك المصنع',
+  customer: 'عهدة عميل',
+  admin: 'مدير النظام',
+  manager: 'مدير',
+  accountant: 'محاسب',
+  storekeeper: 'أمين مخزن',
+  operator: 'مشغل'
+}
+
 const FIELD_LABELS: Record<string, string> = {
   qtyInt: 'الكمية',
   qty: 'الكمية',
@@ -566,6 +603,7 @@ function formatAuditValue(key: string, value: unknown): string {
   }
   const text = String(value)
   if (/password/i.test(key)) return '••••'
+  if (VALUE_LABELS[text]) return VALUE_LABELS[text]
   return text.length > 160 ? `${text.slice(0, 157)}...` : text
 }
 
@@ -690,6 +728,47 @@ function buildWhere(filters: AuditViewFilters, params: unknown[]): string {
   return where.length > 0 ? `WHERE ${where.join(' AND ')}` : ''
 }
 
+/** قيمة فاضية = null/undefined/نص فاضي (أو '—' اللي بيرجّعه المنسّق). */
+function isBlankValue(value: unknown): boolean {
+  return value === null || value === undefined || (typeof value === 'string' && value.trim() === '')
+}
+
+/** ملخص الحدث من محتوى السجل: بيفضل مفهوم حتى لو مفيش «قبل/بعد». */
+function summarizeFromPayload(
+  actionLabel: string,
+  newObj: Record<string, unknown>
+): string {
+  const parts: string[] = []
+  const operation = newObj.operation
+  if (typeof operation === 'string' && operation) {
+    parts.push(VALUE_LABELS[operation] ?? operation)
+  }
+  const qty = newObj.qtyInt ?? newObj.qty
+  if (typeof qty === 'number' && qty !== 0) parts.push(`${formatQty(qty)} قطعة`)
+  const location = newObj.locationCode
+  if (typeof location === 'string' && location) parts.push(`المخزن ${location}`)
+  const toLocation = newObj.toLocationCode
+  if (typeof toLocation === 'string' && toLocation) parts.push(`إلى ${toLocation}`)
+  const name = newObj.name ?? newObj.description
+  if (typeof name === 'string' && name.trim()) parts.push(name.trim())
+  const status = newObj.status
+  if (typeof status === 'string' && status) parts.push(VALUE_LABELS[status] ?? status)
+  return parts.length > 0 ? `${actionLabel}: ${parts.join(' — ')}` : actionLabel
+}
+
+/** قراءة JSON السجل بأمان — بيرجّع كائن فاضي لو النص مش JSON. */
+function parseJsonObject(raw: string | null): Record<string, unknown> {
+  if (!raw) return {}
+  try {
+    const parsed = JSON.parse(raw) as unknown
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed)
+      ? (parsed as Record<string, unknown>)
+      : { value: parsed }
+  } catch {
+    return {}
+  }
+}
+
 function toChangeList(row: RawEventRow): AuditChangeDto[] {
   if (row.source === 'price') {
     const field = row.priceField ?? ''
@@ -732,6 +811,9 @@ function toChangeList(row: RawEventRow): AuditChangeDto[] {
     }
     const before = oldObj[key]
     const after = newObj[key]
+    // حقل طرفه فاضي (إنشاء أو حذف سجل) مش «تغيير من — إلى قيمة»؛
+    // بيتوصف في ملخص الحدث بدل سهم ورا سهم فاضي.
+    if (isBlankValue(before) || isBlankValue(after)) continue
     const beforeText = formatAuditValue(key, before)
     const afterText = formatAuditValue(key, after)
     if (beforeText === afterText) continue
@@ -863,12 +945,18 @@ export function queryAuditView(
       const actionLabel =
         row.source === 'price' ? 'تعديل سعر' : describeAuditAction(row.action)
       const entityLabel = describeAuditTable(row.tableName)
+      // الملخص لازم يبقى مفهوم دايمًا: لو مفيش «قبل/بعد» بنوصف الحدث من محتواه،
+      // ولو مفيش محتوى برضه بنكتب وصف عام بدل شرطة فاضية.
       const summary =
         row.source === 'price'
-          ? `تعديل سعر: ${changes[0]?.fieldLabel ?? ''} من ${changes[0]?.oldValue ?? '—'} إلى ${changes[0]?.newValue ?? '—'}`
-          : [actionLabel, entityLabel, row.recordId ? `#${row.recordId}` : '']
+          ? `تعديل سعر: ${changes[0]?.fieldLabel ?? 'السعر'} من ${changes[0]?.oldValue ?? '—'} إلى ${changes[0]?.newValue ?? '—'}`
+          : [
+              changes.length > 0 ? actionLabel : summarizeFromPayload(actionLabel, parseJsonObject(row.newJson)),
+              entityLabel,
+              row.recordId ? `#${row.recordId}` : ''
+            ]
               .filter(Boolean)
-              .join(' — ')
+              .join(' — ') || 'حدث في النظام'
       return {
         id: row.id,
         source: row.source,

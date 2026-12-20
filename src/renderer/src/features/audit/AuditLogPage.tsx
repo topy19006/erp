@@ -226,9 +226,7 @@ export function AuditLogPage() {
                         </span>
                       </td>
                       <td className="p-2 max-w-[24rem]">
-                        {row.changes.length === 0 ? (
-                          <span className="text-text-subtle">—</span>
-                        ) : (
+                        {row.changes.length === 0 ? null : (
                           <span className="text-[12px] text-text-muted">
                             {row.changes
                               .slice(0, 2)
