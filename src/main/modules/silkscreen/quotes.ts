@@ -4,6 +4,7 @@ import { fromMoneyInt, toMoneyInt } from '@shared/money'
 import { writeAuditLog } from '@main/services/audit'
 import { assertQuoteConvertible, defaultValidUntil, isExpired } from '@main/modules/costing/quoteValidity'
 import { recordPriceChange, recordQuotationVersion } from '@main/modules/costing/priceHistory'
+import { CreateSilkOrderV2Schema } from '@shared/contracts'
 import { createSilkOrderV2, type CreateSilkOrderV2Input } from './orders'
 
 /**
@@ -198,10 +199,19 @@ export function createSilkQuotation(
     .get(input.customerId) as { id: number } | undefined
   if (!customer) throw new Error('العميل غير موجود')
 
-  const payloadJson =
-    input.orderPayload === undefined || input.orderPayload === null
-      ? '{}'
-      : JSON.stringify(input.orderPayload)
+  // بيانات الأمر بتتحفظ زي ما هي وبتستخدم حرفيًا وقت التحويل، فلو ناقصة
+  // العرض بيتحفظ وبعدين يفشل التحويل برسالة غامضة. بنرفضها من الأول برسالة واضحة.
+  let payloadJson = '{}'
+  if (input.orderPayload !== undefined && input.orderPayload !== null) {
+    const parsedPayload = CreateSilkOrderV2Schema.safeParse(input.orderPayload)
+    if (!parsedPayload.success) {
+      const first = parsedPayload.error.issues[0]
+      throw new Error(
+        `بيانات العرض ناقصة — الحقل «${first?.path.join('.') || 'orderPayload'}»: ${first?.message ?? 'غير صالح'}`
+      )
+    }
+    payloadJson = JSON.stringify(parsedPayload.data)
+  }
 
   const quoteId = sqlite.transaction(() => {
     const quoteNumber = nextSilkQuoteNumber(sqlite, Number(quoteDate.slice(0, 4)))

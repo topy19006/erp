@@ -110,8 +110,8 @@ export function seedDatabaseIfEmpty(sqlite: Database.Database): void {
       ['2100', 'ذمم الموردين', 'liability', 0],
       ['2200', 'رواتب وأجور مستحقة', 'liability', 0],
       ['2300', 'ضريبة القيمة المضافة المستحقة', 'liability', 0],
-      ['3100', 'رأس المال وحقوق الملكية', 'equity', 0],
-      ['4100', 'إيرادات المبيعات', 'revenue', toMoneyInt(168500)],
+      ['3100', 'رأس المال وحقوق الملكية', 'equity', toMoneyInt(168500)],
+      ['4100', 'إيرادات المبيعات', 'revenue', 0],
       ['4200', 'إيرادات أخرى', 'revenue', 0],
       ['5100', 'تكلفة المبيعات والإنتاج', 'expense', 0],
       ['5210', 'مصروف الإيجار', 'expense', 0],
@@ -124,6 +124,33 @@ export function seedDatabaseIfEmpty(sqlite: Database.Database): void {
     ]
     for (const [code, name, accountType, balanceInt] of chartOfAccounts) {
       insertAccount.run(code, name, accountType, balanceInt)
+    }
+
+    // 4-ب. الأرصدة الافتتاحية بتتسجل كقيد افتتاحي حقيقي، مش رقم معلّق في جدول الحسابات.
+    // من غير كده فحص سلامة الحسابات بيقارن الرصيد المخزّن بمجموع القيود ويلاقي فرق
+    // على قاعدة جديدة تمامًا، والميزانية مش بتتزن (أصول من غير رأس مال مقابل).
+    const openingEntryCount = (
+      sqlite.prepare(`SELECT COUNT(*) AS cnt FROM journal_entries WHERE reference_type = 'opening_balance'`).get() as { cnt: number }
+    ).cnt
+    if (openingEntryCount === 0) {
+      const accountId = (code: string) =>
+        (sqlite.prepare(`SELECT id FROM accounts WHERE code = ?`).get(code) as { id: number }).id
+      const openingDate = '2025-12-31'
+      const entryInfo = sqlite
+        .prepare(
+          `INSERT INTO journal_entries (entry_number, description, reference_type, reference_id, posted, created_at)
+           VALUES (?, ?, 'opening_balance', '0', 1, ?)`
+        )
+        .run(`OPEN-${openingDate}`, 'أرصدة افتتاحية', `${openingDate}T00:00:00.000Z`)
+      const entryId = Number(entryInfo.lastInsertRowid)
+      const insertLine = sqlite.prepare(
+        `INSERT INTO journal_lines (journal_entry_id, account_id, debit_int, credit_int) VALUES (?, ?, ?, ?)`
+      )
+      for (const [code, , , balanceInt] of chartOfAccounts) {
+        if (balanceInt <= 0) continue
+        const isDebitSide = code === '1100' || code === '1200' || code === '1300'
+        insertLine.run(entryId, accountId(code), isDebitSide ? balanceInt : 0, isDebitSide ? 0 : balanceInt)
+      }
     }
 
     // 5. Sample operational records for Dashboard & Reports
@@ -286,6 +313,16 @@ export function seedDatabaseIfEmpty(sqlite: Database.Database): void {
       }
     ]
 
+    // الموردون: التوريد الافتتاحي بيتسجل على حساب الموردين (credit)، فلازم يكون
+    // فيه سجل مورد بنفس الرصيد، وإلا مطابقة ذمم الموردين مع حساب المراقبة هتفشل
+    // من أول تشغيل على قاعدة جديدة.
+    sqlite
+      .prepare(
+        `INSERT OR IGNORE INTO suppliers (code, name, phone, balance_int, created_at)
+         VALUES ('SUP-OPEN', 'مورد أرصدة افتتاحية', '', 0, ?)`
+      )
+      .run(nowIso)
+
     for (const line of stockLines) {
       // الرصيد الافتتاحي بيدخل كتوريد حقيقي: بيعمل stock_balances وبيعيد حساب متوسط التكلفة.
       executeInventoryOperation(sqlite, adminUserId, 'admin', {
@@ -334,6 +371,14 @@ export function seedDatabaseIfEmpty(sqlite: Database.Database): void {
         date: line.issuedOn
       })
     }
+
+    // رصيد المورد الافتتاحي = رصيد حساب الموردين بعد التوريد الافتتاحي
+    sqlite
+      .prepare(
+        `UPDATE suppliers SET balance_int = (SELECT COALESCE(balance_int, 0) FROM accounts WHERE code = '2100')
+         WHERE code = 'SUP-OPEN'`
+      )
+      .run()
 
     const insertProd = sqlite.prepare(
       `INSERT INTO production_logs (order_id, worker_name, department, pieces_completed, hours_worked_int, piece_rate_int, work_date) VALUES (?, ?, ?, ?, ?, ?, ?)`

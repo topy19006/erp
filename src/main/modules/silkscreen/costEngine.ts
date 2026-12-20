@@ -113,8 +113,17 @@ function validateEngineInput(input: SilkScreenEngineInput): void {
     throw new Error('يجب إضافة لون واحد على الأقل للتسعير')
   }
   for (const c of input.colors) {
-    if (c.areaCm2 <= 0 || c.coveragePct < 0 || c.depositGramsPerCm2 <= 0) {
-      throw new Error(`بيانات المساحة أو التغطية أو الكثافة غير صالحة للون (${c.name})`)
+    // الحقول الرقمية ممكن تيجي ناقصة من مسار API (عرض سعر محفوظ ناقص)،
+    // وundefined في المقارنة بيرجع false فيعدّي ويتحول لخطأ Decimal إنجليزي غامض.
+    if (
+      !Number.isFinite(c.areaCm2) ||
+      !Number.isFinite(c.coveragePct) ||
+      !Number.isFinite(c.depositGramsPerCm2) ||
+      c.areaCm2 <= 0 ||
+      c.coveragePct < 0 ||
+      c.depositGramsPerCm2 <= 0
+    ) {
+      throw new Error(`بيانات المساحة أو التغطية أو الكثافة ناقصة أو غير صالحة للون (${c.name})`)
     }
     if (c.inkPricePerKg < 0) {
       throw new Error(`سعر الحبر غير صالح للون (${c.name})`)

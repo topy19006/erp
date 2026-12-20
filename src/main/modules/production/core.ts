@@ -481,6 +481,16 @@ export async function printProductionJobCardPdf(
     sewing_cmt: 'خياطة (CMT)',
     lc: 'قسم القص والنقش'
   }
+  // الكارت بيتطبع للورشة، فالحالة لازم تكون عربي مش قيمة إنجليزي خام.
+  const statusMap: Record<string, string> = {
+    new: 'جديد',
+    draft: 'مسودة',
+    approved: 'معتمد',
+    in_progress: 'تحت التشغيل',
+    completed: 'منتهي',
+    delivered: 'تم التسليم',
+    cancelled: 'ملغي'
+  }
 
   // شروط الدفع وشرط فحص الجودة بيتطبعوا على كارت التشغيل كمان (الكارت نفسه بدون أسعار)
   const sellingTotalInt =
@@ -545,7 +555,7 @@ export async function printProductionJobCardPdf(
   <table>
     <tr><th>العميل</th><td>${row.customerName}</td><th>القسم</th><td>${deptMap[row.department]}</td></tr>
     <tr><th>الكمية المطلوبة</th><td><strong>${row.qty}</strong> قطعة</td><th>تاريخ التسليم</th><td><strong>${row.dueDate}</strong></td></tr>
-    <tr><th>تاريخ البدء</th><td>${row.startDate}</td><th>الحالة</th><td>${row.status}</td></tr>
+    <tr><th>تاريخ البدء</th><td>${row.startDate}</td><th>الحالة</th><td>${statusMap[row.status] ?? row.status}</td></tr>
     ${specRows}
   </table>
   ${barcodeBlock}
