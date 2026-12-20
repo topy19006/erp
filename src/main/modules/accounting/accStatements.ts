@@ -225,6 +225,119 @@ export function getAccountDrilldown(
   return { lines, totalDebitInt, totalCreditInt }
 }
 
+/**
+ * دفتر الأستاذ الكامل: لكل حساب رصيد افتتاحي قبل الفترة، وبنود الفترة بالمدين
+ * والدائن والرصيد الجاري، ورصيد ختامي — بنفس اتجاه طبيعة الحساب.
+ * لو اتبعت كود حساب واحد يرجّع الحساب ده بس؛ من غيره يرجّع كل الحسابات اللي عليها حركة.
+ */
+export function getGeneralLedger(
+  sqlite: Database.Database,
+  fromDate: string,
+  toDate: string,
+  opts?: { accountCode?: string; department?: string }
+) {
+  const accountCode = opts?.accountCode?.trim() || null
+  const department = opts?.department?.trim() || null
+
+  const accounts = sqlite
+    .prepare(
+      `SELECT id, code, name, account_type AS accountType, normal_side AS normalSide
+       FROM accounts
+       WHERE (? IS NULL OR code = ?)
+       ORDER BY code ASC`
+    )
+    .all(accountCode, accountCode) as Array<{
+    id: number
+    code: string
+    name: string
+    accountType: 'asset' | 'liability' | 'equity' | 'revenue' | 'expense'
+    normalSide: string
+  }>
+
+  const result = accounts.map((account) => {
+    const debitNature = account.accountType === 'asset' || account.accountType === 'expense'
+    const openRow = sqlite
+      .prepare(
+        `SELECT COALESCE(SUM(jl.debit_int), 0) AS dr, COALESCE(SUM(jl.credit_int), 0) AS cr
+         FROM journal_lines jl
+         JOIN journal_entries je ON je.id = jl.journal_entry_id
+         WHERE jl.account_id = ? AND substr(je.created_at, 1, 10) < ?
+           AND (? IS NULL OR jl.department = ?)`
+      )
+      .get(account.id, fromDate, department, department) as { dr: number; cr: number }
+
+    const movements = sqlite
+      .prepare(
+        `SELECT je.id AS entryId, je.entry_number AS entryNumber,
+                substr(je.created_at, 1, 10) AS entryDate, je.description,
+                je.reference_type AS referenceType, je.reference_id AS referenceId,
+                COALESCE(jl.department, '') AS department,
+                jl.debit_int AS debitInt, jl.credit_int AS creditInt
+         FROM journal_lines jl
+         JOIN journal_entries je ON je.id = jl.journal_entry_id
+         WHERE jl.account_id = ? AND substr(je.created_at, 1, 10) BETWEEN ? AND ?
+           AND (? IS NULL OR jl.department = ?)
+         ORDER BY je.created_at ASC, jl.id ASC`
+      )
+      .all(account.id, fromDate, toDate, department, department) as Array<{
+      entryId: number
+      entryNumber: string
+      entryDate: string
+      description: string
+      referenceType: string
+      referenceId: string
+      department: string
+      debitInt: number
+      creditInt: number
+    }>
+
+    const openingBalanceInt = debitNature
+      ? openRow.dr - openRow.cr
+      : openRow.cr - openRow.dr
+    let running = openingBalanceInt
+    const rows = movements.map((row) => {
+      running += debitNature ? row.debitInt - row.creditInt : row.creditInt - row.debitInt
+      return { ...row, balanceAfterInt: running }
+    })
+
+    const periodDebitInt = movements.reduce((sum, row) => sum + row.debitInt, 0)
+    const periodCreditInt = movements.reduce((sum, row) => sum + row.creditInt, 0)
+    const closingBalanceInt = debitNature
+      ? openingBalanceInt + periodDebitInt - periodCreditInt
+      : openingBalanceInt + periodCreditInt - periodDebitInt
+
+    return {
+      accountId: account.id,
+      code: account.code,
+      name: account.name,
+      accountType: account.accountType,
+      debitNature,
+      openingBalanceInt,
+      periodDebitInt,
+      periodCreditInt,
+      closingBalanceInt,
+      movements: rows
+    }
+  })
+
+  const withMovement = accountCode
+    ? result
+    : result.filter(
+        (account) =>
+          account.movements.length > 0 ||
+          account.openingBalanceInt !== 0 ||
+          account.closingBalanceInt !== 0
+      )
+
+  return {
+    fromDate,
+    toDate,
+    accounts: withMovement,
+    totalDebitInt: withMovement.reduce((sum, account) => sum + account.periodDebitInt, 0),
+    totalCreditInt: withMovement.reduce((sum, account) => sum + account.periodCreditInt, 0)
+  }
+}
+
 export function getAccountingControlsReport(sqlite: Database.Database) {
   const thresholdEgp = getSettingNum(sqlite, 'acc_large_entry_threshold_egp', 50000)
   const thresholdInt = thresholdEgp * 10000

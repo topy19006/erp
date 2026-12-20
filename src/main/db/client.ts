@@ -2607,6 +2607,64 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
   addJeCol('reversed_entry_id', `INTEGER`)
   addJeCol('attachment_path', `TEXT NOT NULL DEFAULT ''`)
 
+  // الفواتير: خصم وإضافة. ترحيل إضافي فقط (أعمدة بقيم افتراضية)، فالفواتير
+  // القديمة تفضل زي ما هي وبتظهر بخصم صفر وإضافة صفر.
+  const invCols = (
+    sqlite.prepare(`PRAGMA table_info(invoices)`).all() as Array<{ name: string }>
+  ).map((c) => c.name)
+  const addInvCol = (col: string, ddl: string) => {
+    if (!invCols.includes(col)) sqlite.exec(`ALTER TABLE invoices ADD COLUMN ${col} ${ddl}`)
+  }
+  addInvCol('discount_kind', `TEXT NOT NULL DEFAULT 'none'`)
+  addInvCol('discount_value_int', `INTEGER NOT NULL DEFAULT 0`)
+  addInvCol('discount_amount_int', `INTEGER NOT NULL DEFAULT 0`)
+  addInvCol('addition_amount_int', `INTEGER NOT NULL DEFAULT 0`)
+  addInvCol('addition_note', `TEXT NOT NULL DEFAULT ''`)
+
+  // المطابقة البنكية: فترة الكشف ورصيده الافتتاحي واتجاه البنود ونوع المطابقة.
+  const recCols = (
+    sqlite.prepare(`PRAGMA table_info(acc_bank_reconciliations)`).all() as Array<{ name: string }>
+  ).map((c) => c.name)
+  const tableExists = (name: string): boolean =>
+    Boolean(
+      sqlite.prepare(`SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?`).get(name)
+    )
+  const addRecCol = (col: string, ddl: string) => {
+    // القاعدة الجديدة بتتعمل بكل الأعمدة من CREATE TABLE تحت، فالـALTER للقواعد القديمة بس
+    if (!tableExists('acc_bank_reconciliations')) return
+    if (!recCols.includes(col)) {
+      sqlite.exec(`ALTER TABLE acc_bank_reconciliations ADD COLUMN ${col} ${ddl}`)
+    }
+  }
+  addRecCol('statement_opening_int', `INTEGER NOT NULL DEFAULT 0`)
+  addRecCol('period_from', `TEXT NOT NULL DEFAULT ''`)
+  addRecCol('period_to', `TEXT NOT NULL DEFAULT ''`)
+  addRecCol('import_file_name', `TEXT NOT NULL DEFAULT ''`)
+
+  const bsCols = (
+    sqlite.prepare(`PRAGMA table_info(acc_bank_statement_lines)`).all() as Array<{ name: string }>
+  ).map((c) => c.name)
+  const addBsCol = (col: string, ddl: string) => {
+    if (!tableExists('acc_bank_statement_lines')) return
+    if (!bsCols.includes(col)) {
+      sqlite.exec(`ALTER TABLE acc_bank_statement_lines ADD COLUMN ${col} ${ddl}`)
+    }
+  }
+  addBsCol('direction', `TEXT NOT NULL DEFAULT 'debit'`)
+  addBsCol('match_type', `TEXT NOT NULL DEFAULT 'none'`)
+
+  // مراكز التكلفة: جدول تعريف بس، والقيود بتربط عليه من عمود department الموجود
+  sqlite.exec(`
+    CREATE TABLE IF NOT EXISTS acc_cost_centers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      code TEXT NOT NULL UNIQUE,
+      name_ar TEXT NOT NULL,
+      is_active INTEGER NOT NULL DEFAULT 1,
+      notes TEXT NOT NULL DEFAULT '',
+      created_at TEXT NOT NULL
+    );
+  `)
+
   sqlite.exec(`
     CREATE TABLE IF NOT EXISTS account_mapping (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -2801,6 +2859,7 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
     ['accrued_expense', '2400', 'مصروفات مستحقة'],
     ['opening_equity', '3100', 'رأس المال / الأرصدة الافتتاحية'],
     ['sales_revenue', '4100', 'إيرادات المبيعات'],
+    ['sales_additions', '4200', 'إيرادات خدمات وشحن على الفواتير'],
     ['internal_elimination', '4900', 'مقاصة الخدمات الداخلية'],
     ['asset_gain', '4300', 'أرباح بيع أصول'],
     ['depreciation_expense', '5270', 'مصروف الإهلاك'],
@@ -2868,6 +2927,10 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
       ledger_balance_int INTEGER NOT NULL DEFAULT 0,
       difference_int INTEGER NOT NULL DEFAULT 0,
       status TEXT NOT NULL DEFAULT 'draft',
+      statement_opening_int INTEGER NOT NULL DEFAULT 0,
+      period_from TEXT NOT NULL DEFAULT '',
+      period_to TEXT NOT NULL DEFAULT '',
+      import_file_name TEXT NOT NULL DEFAULT '',
       created_by INTEGER REFERENCES users(id),
       created_at TEXT NOT NULL
     );
@@ -2880,7 +2943,9 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
       description TEXT NOT NULL DEFAULT '',
       amount_int INTEGER NOT NULL,
       matched_journal_entry_id INTEGER,
-      is_cleared INTEGER NOT NULL DEFAULT 0
+      is_cleared INTEGER NOT NULL DEFAULT 0,
+      direction TEXT NOT NULL DEFAULT 'debit',
+      match_type TEXT NOT NULL DEFAULT 'none'
     );
 
     CREATE TABLE IF NOT EXISTS acc_budgets (

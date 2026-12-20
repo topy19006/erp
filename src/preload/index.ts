@@ -418,6 +418,27 @@ const api: IpcApi = {
   getMonthEndCloseChecklist: (periodId) => invoke('acc:close-checklist', { periodId }),
   lockPeriodWithChecklist: (periodId) => invoke('acc:lock-period', { periodId }),
   runYearEndClose: (yearCode) => invoke('acc:year-end-close', { yearCode }),
+  getCashFlowStatement: (fromDate, toDate) => invoke('acc:cash-flow', { fromDate, toDate }),
+  getGeneralLedger: (fromDate, toDate, opts) =>
+    invoke('acc:general-ledger', { fromDate, toDate, opts }),
+  listCostCenters: () => invoke('acc:cost-centers'),
+  saveCostCenter: (input) => invoke('acc:save-cost-center', input),
+  archiveCostCenter: (id) => invoke('acc:archive-cost-center', { id }),
+  getCostCenterReport: (fromDate, toDate) =>
+    invoke('acc:cost-center-report', { fromDate, toDate }),
+  getCostCenterLines: (code, fromDate, toDate) =>
+    invoke('acc:cost-center-lines', { code, fromDate, toDate }),
+  pickBankStatementFile: () => invoke('acc:bank-pick-statement'),
+  importBankStatement: (input) => invoke('acc:bank-import-statement', input),
+  listBankReconciliations: () => invoke('acc:bank-list-reconciliations'),
+  getBankReconciliationDetail: (reconciliationId) =>
+    invoke('acc:bank-reconciliation-detail', { reconciliationId }),
+  autoMatchBankReconciliation: (reconciliationId) =>
+    invoke('acc:bank-auto-match', { reconciliationId }),
+  matchBankStatementLine: (lineId, journalEntryId) =>
+    invoke('acc:bank-match-line', { lineId, journalEntryId }),
+  unmatchBankStatementLine: (lineId) => invoke('acc:bank-unmatch-line', { lineId }),
+  postBankReconciliationAdjustment: (input) => invoke('acc:bank-post-adjustment', input),
   getFullTrialBalance: (fromDate, toDate) =>
     invoke('acc:full-trial-balance', { fromDate, toDate }),
   getIncomeStatement: (fromDate, toDate, opts) =>
