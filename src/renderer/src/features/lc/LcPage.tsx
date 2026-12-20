@@ -24,6 +24,7 @@ import { LcOrdersTab } from './LcOrdersTab'
 import { LcShopFloorTab } from './LcShopFloorTab'
 import { LcPricingQuotationsTab } from './LcPricingQuotationsTab'
 import { LcReportsTab } from './LcReportsTab'
+import { ExportDatasetMenu } from '@renderer/features/_shared/ExportDatasetMenu'
 
 type LcTab = 'calculator' | 'orders' | 'shopfloor' | 'pricing' | 'reports' | 'machines' | 'materials' | 'compatibility' | 'remnants'
 
@@ -181,6 +182,9 @@ export function LcPage() {
   return (
     <div className="space-y-4">
       <PageHeader title={t('lc.title')} subtitle={t('lc.subtitle')} />
+      <div className="flex justify-end px-1 pt-2">
+        <ExportDatasetMenu title={t('lc.title')} />
+      </div>
 
       <Tabs
         value={tab}

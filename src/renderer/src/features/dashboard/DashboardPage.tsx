@@ -33,6 +33,7 @@ import { Icon } from '@renderer/components/ui/Icon'
 import { PageHeader } from '@renderer/components/ui/PageHeader'
 import { arabicCount } from '@renderer/lib/plural'
 import { useUiPrefsStore } from '@renderer/stores/uiPrefsStore'
+import { ExportDatasetMenu } from '@renderer/features/_shared/ExportDatasetMenu'
 
 function orderStatusTone(status: string) {
   if (status === 'delivered' || status === 'completed') return 'success' as const
@@ -285,6 +286,9 @@ export function DashboardPage() {
           <>
             <Button type="button" size="md" onClick={() => navigate('/orders')}>
               <Icon icon={Factory} size={15} />
+      <div className="flex justify-end px-1 pt-2">
+        <ExportDatasetMenu title={t('dashboard.welcome')} />
+      </div>
 
 
               <span>{t('dashboard.newOrder')}</span>

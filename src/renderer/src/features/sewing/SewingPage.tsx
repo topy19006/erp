@@ -32,6 +32,7 @@ import { CostApprovalPanel } from '@renderer/components/shared/CostApprovalPanel
 import { Tabs } from '@renderer/components/ui/Tabs'
 import { useToastStore } from '@renderer/components/ui/Toast'
 import { SewingShopFloorPanel } from './SewingShopFloorPanel'
+import { ExportDatasetMenu } from '@renderer/features/_shared/ExportDatasetMenu'
 
 type SewingTab = 'order' | 'shopfloor' | 'styles' | 'operations'
 
@@ -372,6 +373,9 @@ export function SewingPage() {
           </div>
         }
       />
+      <div className="flex justify-end px-1 pt-2">
+        <ExportDatasetMenu title={t('sewing.title')} />
+      </div>
 
       <Tabs
         value={tab}

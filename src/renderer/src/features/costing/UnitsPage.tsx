@@ -8,6 +8,7 @@ import { Section } from '@renderer/components/ui/Layout'
 import { PageHeader } from '@renderer/components/ui/PageHeader'
 import { useToastStore } from '@renderer/components/ui/Toast'
 import type { UnitConversionRow } from '@main/modules/costing/units'
+import { ExportDatasetMenu } from '@renderer/features/_shared/ExportDatasetMenu'
 
 /**
  * وحدات القياس والتحويل (حل 17).
@@ -96,6 +97,9 @@ export function UnitsPage(): JSX.Element {
   return (
     <div className="space-y-4">
       <PageHeader title={t('units.title')} subtitle={t('units.subtitle')} />
+      <div className="flex justify-end px-1 pt-2">
+        <ExportDatasetMenu title={t('units.title')} />
+      </div>
 
       {missing.length > 0 && (
         <div className="rounded-[10px] bg-warn-bg px-3 py-2 text-[11.5px] text-warn">
