@@ -238,8 +238,7 @@ export async function adminLicenseFile(
     machine_name: null,
     app_version: null,
     activated_at: nowIso,
-    last_seen_at: null,
-    deactivated_at: null
+    last_seen_at: null
   })
 
   const signed = await signLicense(
