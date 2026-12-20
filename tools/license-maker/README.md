@@ -4,8 +4,14 @@
 
 ## الفكرة
 
-- المفتاح الخاص **مش متضمن في الـexe**. الأداة بتقراه من ملف بيختاره المستخدم أول مرة،
-  وبتنسخه في `%APPDATA%\allam-license-maker\private.pem` (صلاحية الملف 0600).
+- نسختين من الأداة:
+  - **نسخة محمد (المسلَّمة):** المفتاح الخاص **مدمج** في الـexe كملف مولّد `core/embedded-key.js`
+    (مشوّش: XOR + base64 + تقطيع) — بتتفتح وتولّد على طول من غير أي ملف مفتاح.
+  - **نسخة الريبو:** من غير مفتاح — بتطلب من المستخدم يختار `private.pem` وتنسخه في
+    `%APPDATA%\allam-license-maker\private.pem` (0600).
+- `core/embedded-key.js` **مش متتبَّع في git** (في `.gitignore`)، وبيتولد وقت البناء:
+  `node tools/license-maker/scripts/embed-key.js <private.pem>`
+- تحذير: أي حد معاه النسخة اللي فيها المفتاح يقدر يستخرجه ويولّد تراخيص. الأداة دي لمحمد بس.
 - المدة: أزرار جاهزة (يومي ١ / ٣٠ / ربع سنوي ٩٠ / سنوي ٣٦٥ / دائم = 2099-12-31) + «مخصص» لعدد أيام حر.
 - التوقيع بيستخدم نفس دالة البرنامج `canonicalLicensePayload` (منقولة بالحرف في `core/license-core.js`)،
   والتوقيع Ed25519 بنفس طريقة `scripts/sign-license.ts`، والملف بيتكتب `JSON.stringify(signed, null, 2)`.
@@ -14,6 +20,7 @@
 
 ```bash
 npm ci
+node tools/license-maker/scripts/embed-key.js /path/to/private.pem   # اختياري: للنسخة اللي فيها المفتاح
 npx electron-builder --config tools/license-maker/electron-builder.yml --win --x64 --publish never
 ```
 

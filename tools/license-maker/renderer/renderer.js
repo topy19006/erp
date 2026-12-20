@@ -27,19 +27,27 @@ function shortFingerprint(hex) {
 
 function renderKey(status) {
   if (status && status.hasKey) {
+    const embedded = status.source === 'embedded'
     setChip(
-      (status.matchesEmbedded ? '✓ المفتاح جاهز · ' : '⚠ مفتاح مختلف · ') +
+      (status.matchesEmbedded ? '✓ ' : '⚠ ') +
+        (embedded ? 'المفتاح مدمج' : 'المفتاح جاهز') +
+        ' · ' +
         shortFingerprint(status.fingerprint),
       status.matchesEmbedded ? 'ok' : 'warn'
     )
+    show($('changeKeyBtn'), !embedded)
     const warn = $('keyWarn')
     if (status.matchesEmbedded) {
       show(warn, false)
     } else {
       warn.textContent =
-        'المفتاح المحفوظ مختلف عن المفتاح المدمج في البرنامج (' +
+        (embedded ? 'المفتاح المدمج في الأداة مختلف' : 'المفتاح المحفوظ مختلف') +
+        ' عن المفتاح اللي البرنامج بيتحقق بيه (' +
         shortFingerprint(status.embeddedFingerprint) +
-        '). التراخيص اللي هتتولد منه مش هتشتغل عند العميل — غيّر المفتاح لو ده مش مقصود.'
+        '). التراخيص اللي هتتولد ' +
+        (embedded ? 'منها' : 'منه') +
+        ' مش هتشتغل عند العميل' +
+        (embedded ? ' — الأداة لازم تتبني من جديد بالمفتاح الصح.' : ' — غيّر المفتاح لو ده مش مقصود.')
       show(warn, true)
     }
     return true

@@ -9,6 +9,7 @@ const path = require('path')
 const fs = require('fs')
 const crypto = require('crypto')
 const core = require('./core/license-core')
+const { resolvePrivateKey } = require('./core/key-source')
 
 const KEY_FILE_NAME = 'private.pem'
 const APP_TITLE = 'ALLAM ERP — مولّد التراخيص'
@@ -21,11 +22,13 @@ function keyFilePath() {
 
 function keyStatus() {
   const filePath = keyFilePath()
-  if (!fs.existsSync(filePath)) return { hasKey: false, path: filePath }
+  const resolved = resolvePrivateKey(filePath)
+  if (!resolved) return { hasKey: false, path: filePath }
   try {
-    const info = core.readPrivateKey(fs.readFileSync(filePath, 'utf8'))
+    const info = core.readPrivateKey(resolved.pem)
     return {
       hasKey: true,
+      source: resolved.source,
       path: filePath,
       fingerprint: info.fingerprint,
       matchesEmbedded: info.matchesEmbedded,
@@ -35,6 +38,7 @@ function keyStatus() {
     return {
       hasKey: false,
       broken: true,
+      source: resolved.source,
       path: filePath,
       error: error && error.message ? error.message : String(error)
     }
@@ -83,6 +87,10 @@ function registerIpc() {
   ipcMain.handle('license-maker:key-status', () => keyStatus())
 
   ipcMain.handle('license-maker:choose-key', async (event) => {
+    const current = keyStatus()
+    if (current.hasKey && current.source === 'embedded') {
+      return { error: 'المفتاح مدمج جوه الأداة — مش محتاج تختار ملف' }
+    }
     const win = BrowserWindow.fromWebContents(event.sender)
     const picked = await dialog.showOpenDialog(win, {
       title: 'اختار ملف المفتاح الخاص (private.pem)',
@@ -102,15 +110,15 @@ function registerIpc() {
   })
 
   ipcMain.handle('license-maker:generate', async (event, data) => {
-    const status = keyStatus()
-    if (!status.hasKey) {
+    const resolved = resolvePrivateKey(keyFilePath())
+    if (!resolved) {
       return { ok: false, error: 'مفيش مفتاح محفوظ — اختار ملف المفتاح الأول' }
     }
 
     let built
     try {
       built = core.buildLicense({
-        privateKeyPem: fs.readFileSync(status.path, 'utf8'),
+        privateKeyPem: resolved.pem,
         customerName: data && data.customerName,
         machineFingerprint: data && data.fingerprint,
         mode: data && data.mode === 'perpetual' ? 'perpetual' : 'days',
@@ -174,9 +182,12 @@ function runCli(argv) {
   const result = { ok: false }
   try {
     const keyArg = arg('--key') || process.env.LICENSE_MAKER_KEY
-    if (!keyArg) throw new Error('--key مطلوب')
+    const resolved = keyArg
+      ? { pem: fs.readFileSync(keyArg, 'utf8'), source: 'file' }
+      : resolvePrivateKey(null)
+    if (!resolved) throw new Error('مفيش مفتاح: مفيش مفتاح مدمج ولا --key')
     const built = core.buildLicense({
-      privateKeyPem: fs.readFileSync(keyArg, 'utf8'),
+      privateKeyPem: resolved.pem,
       customerName: arg('--customer') || '',
       machineFingerprint: arg('--fp') || '',
       mode: arg('--mode') === 'perpetual' ? 'perpetual' : 'days',
@@ -188,6 +199,7 @@ function runCli(argv) {
     fs.writeFileSync(outPath, built.json, 'utf8')
     Object.assign(result, {
       ok: true,
+      keySource: resolved.source,
       file: outPath,
       sha256: crypto.createHash('sha256').update(fs.readFileSync(outPath)).digest('hex'),
       payload: built.payload

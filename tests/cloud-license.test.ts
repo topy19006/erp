@@ -413,6 +413,85 @@ describe('لوحة الإدارة', () => {
   })
 })
 
+describe('توليد ملف ترخيص من اللوحة', () => {
+  it('بيرجع .lic موقّع بيقبله البرنامج لنفس البصمة ويرفضه لغيرها', async () => {
+    const login = await call('/v1/admin/login', { password: ADMIN_PASSWORD })
+    const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0] as string
+    const res = await call(
+      '/v1/admin/license-file',
+      {
+        customerName: 'مصنع اللوحة',
+        machineFingerprint: 'allam-9fd3-abb5-4961-1614',
+        kind: 'annual',
+        days: 365,
+        graceDays: 7
+      },
+      { cookie, 'x-csrf': '1' }
+    )
+    expect(res.status).toBe(201)
+    const body = res.body as {
+      file: string
+      fileName: string
+      license: { fingerprint: string; expiresAt: string; code: string }
+    }
+    expect(body.license.fingerprint).toBe('ALLAM-9FD3-ABB5-4961-1614')
+    expect(body.fileName).toContain('ALLAM-9FD3-ABB5-4961-1614')
+
+    const ok = verifyLicenseContent(body.file, {
+      machineFingerprint: 'ALLAM-9FD3-ABB5-4961-1614',
+      publicKeyPem: harness.publicKey
+    })
+    expect(ok.status).toBe('valid')
+    expect(ok.allowed).toBe(true)
+
+    const other = verifyLicenseContent(body.file, {
+      machineFingerprint: 'ALLAM-1111-2222-3333-4444',
+      publicKeyPem: harness.publicKey
+    })
+    expect(other.status).toBe('hardware_mismatch')
+
+    const list = await call('/v1/admin/licenses?q=اللوحة', undefined, { cookie })
+    expect((list.body.items as unknown[]).length).toBe(1)
+  })
+
+  it('الترخيص الدائم من اللوحة تاريخه 2099-12-31', async () => {
+    const login = await call('/v1/admin/login', { password: ADMIN_PASSWORD })
+    const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0] as string
+    const res = await call(
+      '/v1/admin/license-file',
+      {
+        customerName: 'مصنع دائم',
+        machineFingerprint: 'ALLAM-2222-3333-4444-5555',
+        kind: 'perpetual'
+      },
+      { cookie, 'x-csrf': '1' }
+    )
+    expect(res.status).toBe(201)
+    const body = res.body as { file: string; license: { expiresAt: string } }
+    expect(body.license.expiresAt).toBe('2099-12-31')
+    const parsed = JSON.parse(body.file) as { payload: { expiresAt: string } }
+    expect(parsed.payload.expiresAt).toBe('2099-12-31')
+    const ok = verifyLicenseContent(body.file, {
+      machineFingerprint: 'ALLAM-2222-3333-4444-5555',
+      publicKeyPem: harness.publicKey
+    })
+    expect(ok.status).toBe('valid')
+  })
+
+  it('بصمة بصيغة غلط بترفض من غير ما تتسجل', async () => {
+    const login = await call('/v1/admin/login', { password: ADMIN_PASSWORD })
+    const cookie = (login.headers.get('set-cookie') ?? '').split(';')[0] as string
+    const res = await call(
+      '/v1/admin/license-file',
+      { customerName: 'س', machineFingerprint: 'ALLAM-123' },
+      { cookie, 'x-csrf': '1' }
+    )
+    expect(res.status).toBe(400)
+    const list = await call('/v1/admin/licenses', undefined, { cookie })
+    expect((list.body.items as unknown[]).length).toBe(0)
+  })
+})
+
 describe('البرنامج: التفعيل السحابي والحالة', () => {
   it('تفعيل بكود بيحفظ الترخيص والحالة محليًا', async () => {
     mockFetchToServer()

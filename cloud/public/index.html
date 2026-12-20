@@ -165,6 +165,7 @@
             <option value="revoked">ملغي</option>
           </select>
           <button class="btn btn-primary" id="new-btn">+ عميل جديد</button>
+          <button class="btn" id="file-btn">+ ترخيص بملف (.lic)</button>
         </div>
 
         <div class="table-wrap">
@@ -448,6 +449,8 @@
         if (event.target === el('modal')) closeModal()
       })
 
+      el('file-btn').addEventListener('click', openLicenseFileModal)
+
       el('new-btn').addEventListener('click', () => {
         openModal(
           '<h2>عميل جديد</h2>' +
@@ -526,6 +529,73 @@
           }
         })
       })
+
+      function downloadText(fileName, text) {
+        const blob = new Blob([text], { type: 'application/json' })
+        const url = URL.createObjectURL(blob)
+        const link = document.createElement('a')
+        link.href = url
+        link.download = fileName
+        document.body.appendChild(link)
+        link.click()
+        setTimeout(() => { URL.revokeObjectURL(url); link.remove() }, 1500)
+      }
+
+      function openLicenseFileModal() {
+        openModal(
+          '<h2>ترخيص بملف (.lic)</h2>' +
+          '<p class="hint">بيولّد ملف ترخيص موقّع لبصمة الجهاز اللي هتدخّلها — البرنامج بيقراه من «الترخيص ← استيراد ملف الترخيص» من غير إنترنت.</p>' +
+          '<form id="file-form">' +
+          '<div class="field"><label>اسم الشركة *</label><input name="customerName" required maxlength="120" /></div>' +
+          '<div class="field"><label>بصمة جهاز الشركة *</label><input name="machineFingerprint" required dir="ltr" placeholder="ALLAM-XXXX-XXXX-XXXX-XXXX" maxlength="29" /></div>' +
+          '<div class="grid2">' +
+          '<div class="field"><label>نوع الترخيص</label><select name="kind">' +
+          '<option value="annual">سنوي</option><option value="perpetual">دائم</option><option value="trial">تجريبي</option>' +
+          '</select></div>' +
+          '<div class="field"><label>المدة بالأيام</label><input name="days" type="number" min="1" max="3650" value="365" /></div>' +
+          '<div class="field"><label>أيام السماح</label><input name="graceDays" type="number" min="0" max="90" value="7" /></div>' +
+          '</div>' +
+          '<div class="modal-actions"><button class="btn btn-primary" type="submit">توليد وتحميل الملف</button>' +
+          '<button class="btn" type="button" id="cancel-btn">إلغاء</button></div>' +
+          '</form>'
+        )
+        el('cancel-btn').addEventListener('click', closeModal)
+        const form = el('file-form')
+        form.kind.addEventListener('change', () => {
+          form.days.value = form.kind.value === 'trial' ? 30 : form.kind.value === 'annual' ? 365 : 0
+          form.days.disabled = form.kind.value === 'perpetual'
+        })
+        form.machineFingerprint.addEventListener('input', () => {
+          form.machineFingerprint.value = form.machineFingerprint.value.trim().toUpperCase().replace(/\s+/g, '')
+        })
+        form.addEventListener('submit', async (event) => {
+          event.preventDefault()
+          const body = {
+            customerName: form.customerName.value.trim(),
+            machineFingerprint: form.machineFingerprint.value.trim(),
+            kind: form.kind.value,
+            days: form.kind.value === 'perpetual' ? 0 : Number(form.days.value),
+            graceDays: Number(form.graceDays.value)
+          }
+          try {
+            const data = await api('/license-file', { method: 'POST', body })
+            downloadText(data.fileName, data.file)
+            openModal(
+              '<h2>الترخيص جاهز</h2>' +
+              '<p class="hint">الملف «' + escapeHtml(data.fileName) + '» اتنزّل. ابعته للشركة وهي تحمّله من شاشة «الترخيص» ← «استيراد ملف الترخيص».</p>' +
+              '<div class="code-box"><code>' + escapeHtml(data.license.fingerprint) + '</code></div>' +
+              '<p class="hint">تاريخ الانتهاء: ' + escapeHtml(data.license.expiresAt) + ' · كود التفعيل للربط السحابي: ' + escapeHtml(data.license.code) + '</p>' +
+              '<div class="modal-actions"><button class="btn btn-primary" id="again-download">تحميل الملف تاني</button>' +
+              '<button class="btn" id="done-btn">تم</button></div>'
+            )
+            el('again-download').addEventListener('click', () => downloadText(data.fileName, data.file))
+            el('done-btn').addEventListener('click', closeModal)
+            await loadAll()
+          } catch (error) {
+            toast(error.message)
+          }
+        })
+      }
 
       function showCode(code, customerName) {
         openModal(

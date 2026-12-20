@@ -45,6 +45,14 @@ jobs:
           npx tsx tools/license-maker/tests/self-check.ts $keys
           if ($LASTEXITCODE -ne 0) { throw 'self-check failed' }
 
+      - name: ادمج مفتاح تجريبي جوه الأداة (اختبار آلية الدمج)
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node tools/license-maker/scripts/embed-key.js "$env:RUNNER_TEMP\licmaker-keys\test-private.pem"
+          if ($LASTEXITCODE -ne 0) { throw 'embed-key failed' }
+          if (Select-String -Path tools/license-maker/core/embedded-key.js -Pattern 'BEGIN PRIVATE KEY' -Quiet) { throw 'المفتاح ظاهر كنص واضح!' }
+
       - name: Build portable exe
         run: npx electron-builder --config tools/license-maker/electron-builder.yml --win --x64 --publish never
         env:
@@ -80,7 +88,7 @@ jobs:
           Write-Host "runner fingerprint: $fp"
 
           # ١) ترخيص باسم شركة عربي — لازم يطلع valid/allowed بكود البرنامج
-          $r1 = Invoke-Maker $exe "$out\tool-ar.json" "--cli --key `"$keys\test-private.pem`" --customer `"مصنع تجريبي`" --fp $fp --days 365 --grace 7 --out `"$out\arabic.lic`" --result-json `"$out\tool-ar.json`""
+          $r1 = Invoke-Maker $exe "$out\tool-ar.json" "--cli --customer `"مصنع تجريبي`" --fp $fp --days 365 --grace 7 --out `"$out\arabic.lic`" --result-json `"$out\tool-ar.json`""
           $r1 | ConvertTo-Json -Depth 5 | Write-Host
           if (-not $r1.ok) { throw "توليد الترخيص فشل: $($r1.error)" }
           if ($r1.payload.customerName -ne 'مصنع تجريبي') { throw "اسم الشركة العربي اتغيّر: $($r1.payload.customerName)" }
@@ -92,7 +100,7 @@ jobs:
           if ($s1.status -ne 'valid' -or $s1.allowed -ne $true) { throw "متوقع valid/allowed — طلع $($s1.status)" }
 
           # ٢) نفس المدخلات بكود البرنامج (scripts/sign-license.ts) — لازم يطلع نفس الملف بالحرف
-          $r2 = Invoke-Maker $exe "$out\tool-en.json" "--cli --key `"$keys\test-private.pem`" --customer `"Test Factory`" --fp $fp --days 365 --grace 7 --out `"$out\tool.lic`" --result-json `"$out\tool-en.json`""
+          $r2 = Invoke-Maker $exe "$out\tool-en.json" "--cli --customer `"Test Factory`" --fp $fp --days 365 --grace 7 --out `"$out\tool.lic`" --result-json `"$out\tool-en.json`""
           if (-not $r2.ok) { throw "توليد الترخيص فشل: $($r2.error)" }
           npx tsx scripts/sign-license.ts --private-key "$keys\test-private.pem" --customer "Test Factory" --fp $fp --days 365 --grace 7 --out "$out\script.lic" | Out-Null
           $hashTool = (Get-FileHash "$out\tool.lic" -Algorithm SHA256).Hash
@@ -102,7 +110,7 @@ jobs:
           if ($hashTool -ne $hashScript) { throw 'ناتج الأداة مش مطابق لناتج scripts/sign-license.ts' }
 
           # ٣) نفس الملف على بصمة جهاز تانية — لازم يطلع hardware_mismatch
-          $r3 = Invoke-Maker $exe "$out\other.json" "--cli --key `"$keys\test-private.pem`" --customer `"Test Factory`" --fp ALLAM-1111-2222-3333-4444 --days 365 --grace 7 --out `"$out\other.lic`" --result-json `"$out\other.json`""
+          $r3 = Invoke-Maker $exe "$out\other.json" "--cli --customer `"Test Factory`" --fp ALLAM-1111-2222-3333-4444 --days 365 --grace 7 --out `"$out\other.lic`" --result-json `"$out\other.json`""
           if (-not $r3.ok) { throw "توليد ترخيص الجهاز التاني فشل: $($r3.error)" }
           # الترخيص ده اتعمل لبصمة ALLAM-1111-… — بنتحقق منه على بصمة الرَنَّر الحقيقية
           $env:VERIFY_FP = $fp
@@ -121,7 +129,7 @@ jobs:
           foreach ($d in @(1, 30, 90, 365)) {
             $rj = "$out\dur-$d.json"
             $rl = "$out\dur-$d.lic"
-            $rd = Invoke-Maker $exe $rj "--cli --key `"$keys\test-private.pem`" --customer `"مصنع $d`" --fp $fp --days $d --out `"$rl`" --result-json `"$rj`""
+            $rd = Invoke-Maker $exe $rj "--cli --customer `"مصنع $d`" --fp $fp --days $d --out `"$rl`" --result-json `"$rj`""
             if (-not $rd.ok) { throw "توليد مدة $d يوم فشل: $($rd.error)" }
             $expected = [datetime]::ParseExact($rd.payload.issuedAt, 'yyyy-MM-dd', $null).AddDays($d).ToString('yyyy-MM-dd')
             if ($rd.payload.expiresAt -ne $expected) { throw "مدة $d يوم: متوقع $expected وطلع $($rd.payload.expiresAt)" }
@@ -131,7 +139,7 @@ jobs:
           }
 
           # ٥) الترخيص الدائم = 2099-12-31 وقابل للقبول
-          $r4 = Invoke-Maker $exe "$out\perpetual.json" "--cli --key `"$keys\test-private.pem`" --mode perpetual --customer `"مصنع دائم`" --fp $fp --out `"$out\perpetual.lic`" --result-json `"$out\perpetual.json`""
+          $r4 = Invoke-Maker $exe "$out\perpetual.json" "--cli --mode perpetual --customer `"مصنع دائم`" --fp $fp --out `"$out\perpetual.lic`" --result-json `"$out\perpetual.json`""
           if (-not $r4.ok) { throw "توليد الترخيص الدائم فشل: $($r4.error)" }
           if ($r4.payload.expiresAt -ne '2099-12-31') { throw "الترخيص الدائم تاريخه غلط: $($r4.payload.expiresAt)" }
           $env:VERIFY_PUB = "$keys\test-public.pem"
@@ -142,7 +150,7 @@ jobs:
           if ($s4.expiresAt -ne '2099-12-31') { throw "المحقق قرا تاريخ غلط: $($s4.expiresAt)" }
 
           # ٦) بصمة بصيغة غلط — لازم تترفض
-          $r5 = Invoke-Maker $exe "$out\bad.json" "--cli --key `"$keys\test-private.pem`" --customer `"س`" --fp ALLAM-123 --days 30 --out `"$out\bad.lic`" --result-json `"$out\bad.json`""
+          $r5 = Invoke-Maker $exe "$out\bad.json" "--cli --customer `"س`" --fp ALLAM-123 --days 30 --out `"$out\bad.lic`" --result-json `"$out\bad.json`""
           $r5 | ConvertTo-Json -Depth 5 | Write-Host
           if ($r5.ok) { throw 'بصمة غلط اتقبلت!' }
 
@@ -150,7 +158,7 @@ jobs:
           Remove-Item Env:VERIFY_PUB -ErrorAction SilentlyContinue
           Write-Host 'END-TO-END OK'
 
-      - name: Screenshot — أول تشغيل (مفيش مفتاح)
+      - name: Screenshot — الشاشة الرئيسية (المفتاح مدمج، مفيش ملف مفتاح)
         shell: pwsh
         run: |
           $ErrorActionPreference = 'Stop'
@@ -190,58 +198,13 @@ jobs:
           $bmp = New-Object System.Drawing.Bitmap 990, 730
           $gfx = [System.Drawing.Graphics]::FromImage($bmp)
           $gfx.CopyFromScreen(0, 0, 0, 0, (New-Object System.Drawing.Size 990, 730))
-          $bmp.Save((Join-Path $env:GITHUB_WORKSPACE 'licmaker-01-setup.png'), [System.Drawing.Imaging.ImageFormat]::Png)
+          $bmp.Save((Join-Path $env:GITHUB_WORKSPACE 'licmaker-main.png'), [System.Drawing.Imaging.ImageFormat]::Png)
           $gfx.Dispose(); $bmp.Dispose()
 
           Write-Host "window title: $($app.MainWindowTitle)"
-          Get-Process -Name AllamLicenseMaker -ErrorAction SilentlyContinue | Stop-Process -Force
-
-      - name: Screenshot — الشاشة الرئيسية بمفتاح محمّل
-        shell: pwsh
-        run: |
-          $ErrorActionPreference = 'Stop'
-          Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-          Add-Type @'
-          using System;
-          using System.Runtime.InteropServices;
-          public class Win32Shot2 {
-            [DllImport("user32.dll")] public static extern bool SetWindowPos(IntPtr hWnd, IntPtr after, int X, int Y, int cx, int cy, uint flags);
-            [DllImport("user32.dll")] public static extern bool SetForegroundWindow(IntPtr hWnd);
-          }
-          '@
-
-          function Wait-Window([int]$seconds) {
-            $deadline = (Get-Date).AddSeconds($seconds)
-            while ((Get-Date) -lt $deadline) {
-              $p = Get-Process -Name AllamLicenseMaker -ErrorAction SilentlyContinue |
-                Where-Object { $_.MainWindowHandle -ne 0 } | Select-Object -First 1
-              if ($p) { return $p }
-              Start-Sleep -Milliseconds 500
-            }
-            return $null
-          }
-
-          $keys = Join-Path $env:RUNNER_TEMP 'licmaker-keys'
-          $appData = Join-Path $env:APPDATA 'allam-license-maker'
-          New-Item -ItemType Directory -Force -Path $appData | Out-Null
-          Copy-Item "$keys\test-private.pem" (Join-Path $appData 'private.pem') -Force
-
-          $exe = (Get-ChildItem release-license-maker/*-portable.exe | Select-Object -First 1).FullName
-          Start-Process -FilePath $exe | Out-Null
-          $app = Wait-Window 90
-          if (-not $app) { throw 'الأداة مفتحتش نافذة' }
-          Start-Sleep -Seconds 3
-          [Win32Shot2]::SetWindowPos($app.MainWindowHandle, [IntPtr]::Zero, 0, 0, 990, 730, 0x0040) | Out-Null
-          [Win32Shot2]::SetForegroundWindow($app.MainWindowHandle) | Out-Null
-          Start-Sleep -Seconds 2
-
-          $bmp = New-Object System.Drawing.Bitmap 990, 730
-          $gfx = [System.Drawing.Graphics]::FromImage($bmp)
-          $gfx.CopyFromScreen(0, 0, 0, 0, (New-Object System.Drawing.Size 990, 730))
-          $bmp.Save((Join-Path $env:GITHUB_WORKSPACE 'licmaker-02-main.png'), [System.Drawing.Imaging.ImageFormat]::Png)
-          $gfx.Dispose(); $bmp.Dispose()
-
-          Write-Host "window title: $($app.MainWindowTitle)"
+          $keyFile = Join-Path $appData 'private.pem'
+          if (Test-Path $keyFile) { throw 'الأداة كتبت ملف مفتاح مع إن المفتاح مدمج' }
+          Write-Host 'no key file written - embedded key used'
           Get-Process -Name AllamLicenseMaker -ErrorAction SilentlyContinue | Stop-Process -Force
 
       - name: Upload artifacts
@@ -250,7 +213,7 @@ jobs:
           name: allam-license-maker-${{ github.sha }}
           path: |
             release-license-maker/*-portable.exe
-            licmaker-*.png
+            licmaker-main.png
             licmaker-out/*.lic
             licmaker-out/*.json
           retention-days: 14
