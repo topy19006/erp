@@ -62,7 +62,6 @@ export function SilkScreenShopFloorTab() {
   const [inkRetG, setInkRetG] = useState('50')
   const [spoiledOwn, setSpoiledOwn] = useState('0')
   const [spoiledCust, setSpoiledCust] = useState('2')
-  const [defectReason, setDefectReason] = useState('')
   const [pieceRate, setPieceRate] = useState('')
   // حل 16: سبب العيب من قائمة ثابتة بدل نص حر
   const [defectReasonId, setDefectReasonId] = useState<number>(0)
@@ -112,7 +111,7 @@ export function SilkScreenShopFloorTab() {
         inkReturnedG: Number(inkRetG),
         spoiledOwnQty: Number(spoiledOwn),
         spoiledCustomerQty: Number(spoiledCust),
-        defectReason,
+        defectReason: '',
         defectReasonId: defectReasonId > 0 ? defectReasonId : null,
         pieceRateInt: pieceRate.trim() === '' ? 0 : toMoneyInt(Number(pieceRate))
       })
