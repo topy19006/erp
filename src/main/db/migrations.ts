@@ -694,6 +694,15 @@ const STARTUP_MIGRATIONS_LIST: StartupMigration[] = [
     },
   },
   {
+    // طريقة عرض إجمالي سطر الفاتورة: 'allocated' (افتراضي) = شامل نصيبه من خصم
+    // الفاتورة والإضافات، و'gross' = (كمية × سعر) − خصم السطر بس.
+    id: '038_invoice_line_total_mode',
+    sql: `
+      INSERT OR IGNORE INTO app_settings (key, value, unit, min, max, is_example) VALUES
+        ('invoice_line_total_mode', 'allocated', '', NULL, NULL, 1);
+    `,
+  },
+  {
     // الزمن القياسي والكفاءة (حل 23 من ورقة الحلول) + سجل تغييرات الأسعار
     // وإصدارات العرض (حل 29). إضافات بس: جداول جديدة، ومفيش عمود قديم بيتغير.
     id: '033_standard_time_and_price_history',

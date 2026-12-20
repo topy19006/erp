@@ -13,7 +13,7 @@ import type {
   JournalLineDto,
   TrialBalanceRowDto
 } from '@shared/contracts'
-import { formatMoney, formatQty, fromMoneyInt, toMoneyInt, toQtyInt } from '@shared/money'
+import { MONEY_SCALE, formatMoney, formatQty, fromMoneyInt, toMoneyInt, toQtyInt } from '@shared/money'
 import { writeAuditLog } from '@main/services/audit'
 import { nextDocumentNumber } from './documents'
 import { MISSING_COMPANY_NAME } from '@main/services/printShell'
@@ -944,15 +944,32 @@ function escapeHtml(value: string): string {
 export async function printInvoiceToPdf(
   invoice: InvoiceDto,
   filePath: string,
-  branding?: { logoDataUrl?: string; companyName?: string; companyAddress?: string; companyPhone?: string; printFooterNote?: string }
+  branding?: { logoDataUrl?: string; companyName?: string; companyAddress?: string; companyPhone?: string; printFooterNote?: string },
+  /**
+   * إعداد «إجمالي السطر يشمل توزيع الخصم والإضافات» (افتراضي: نعم).
+   * لما يبقى false: إجمالي السطر = (كمية × سعر) − خصم السطر + ضريبته،
+   * وخصم الفاتورة والإضافات يظهروا في المجاميع بس. الأرقام المخزّنة ما بتتغيرش.
+   */
+  options?: { lineTotalsIncludeAdjustments?: boolean }
 ): Promise<void> {
+  const includeAdjustments = options?.lineTotalsIncludeAdjustments !== false
   const { BrowserWindow } = await import('electron')
   const status = invoice.status === 'reversed' ? 'معكوسة / إشعار دائن' : 'مصدرة'
   const linesTable = invoice.lines.length
     ? `<table><thead><tr><th>#</th><th>البيان</th><th>الكمية</th><th>الوحدة</th><th>سعر الوحدة</th><th>الخصم</th><th>الضريبة</th><th>الإجمالي</th></tr></thead><tbody>${invoice.lines
         .map(
           (line) =>
-            `<tr><td>${line.lineNo}</td><td>${escapeHtml(line.description)}${line.itemCode ? ` <span class="muted">(${escapeHtml(line.itemCode)})</span>` : ''}</td><td>${formatQty(line.qtyX1000)}</td><td>${escapeHtml(line.unit || '—')}</td><td>${formatMoney(line.unitPriceInt)}</td><td>${formatMoney(line.discountInt)}</td><td>${formatMoney(line.vatInt)}</td><td>${formatMoney(line.totalInt)}</td></tr>`
+            (() => {
+              if (includeAdjustments) {
+                return `<tr><td>${line.lineNo}</td><td>${escapeHtml(line.description)}${line.itemCode ? ` <span class="muted">(${escapeHtml(line.itemCode)})</span>` : ''}</td><td>${formatQty(line.qtyX1000)}</td><td>${escapeHtml(line.unit || '—')}</td><td>${formatMoney(line.unitPriceInt)}</td><td>${formatMoney(line.discountInt)}</td><td>${formatMoney(line.vatInt)}</td><td>${formatMoney(line.totalInt)}</td></tr>`
+              }
+              // الوضع التاني: إجمالي السطر من غير نصيبه من خصم الفاتورة والإضافات
+              const baseInt = Math.round(
+                (line.qtyX1000 / 1000) * line.unitPriceInt - line.discountInt
+              )
+              const vatInt = Math.round((baseInt * line.vatRatePctInt) / 100 / MONEY_SCALE) * MONEY_SCALE
+              return `<tr><td>${line.lineNo}</td><td>${escapeHtml(line.description)}${line.itemCode ? ` <span class="muted">(${escapeHtml(line.itemCode)})</span>` : ''}</td><td>${formatQty(line.qtyX1000)}</td><td>${escapeHtml(line.unit || '—')}</td><td>${formatMoney(line.unitPriceInt)}</td><td>${formatMoney(line.discountInt)}</td><td>${formatMoney(vatInt)}</td><td>${formatMoney(baseInt + vatInt)}</td></tr>`
+            })()
         )
         .join('')}</tbody></table>`
     : ''
