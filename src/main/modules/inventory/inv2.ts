@@ -3,11 +3,19 @@ import ExcelJS from 'exceljs'
 import type Database from 'better-sqlite3'
 import { getMappedAccountCode } from '@main/modules/accounting/accountMapping'
 import { canViewCostAndProfit, type UserRole } from '@shared/constants'
-import { fromMoneyInt, fromQtyInt, MONEY_SCALE, toMoneyInt, toQtyInt } from '@shared/money'
+import {
+  fromMoneyInt,
+  fromQtyInt,
+  MONEY_SCALE,
+  multiplyQtyByMoney,
+  toMoneyInt,
+  toQtyInt
+} from '@shared/money'
 import { convertUnitCostToBase, convertUnitQty } from '@shared/units'
 import { writeAuditLog } from '@main/services/audit'
 import { postSystemJournalEntry } from '@main/modules/accounting/service'
 import { computeWeightedAvgCostInt } from './service'
+import { addCostLayer, getInventoryCostMethod } from './costLayers'
 
 function getSettingStr(sqlite: Database.Database, key: string, fallback: string): string {
   const row = sqlite.prepare(`SELECT value FROM app_settings WHERE key = ?`).get(key) as
@@ -672,6 +680,17 @@ export function postReceipt(sqlite: Database.Database, actorUserId: number, rece
         sqlite
           .prepare(`UPDATE items SET avg_cost_int = ? WHERE id = ?`)
           .run(newAvg, l.itemId)
+
+        // FIFO: كل استلام بيفتح طبقة بسعره الفعلي بعد تحميل المصاريف (landed cost)
+        if (getInventoryCostMethod(sqlite) === 'fifo') {
+          addCostLayer(sqlite, {
+            itemId: l.itemId,
+            qtyInt: acceptedBaseInt,
+            unitCostInt: effectiveBaseCostInt,
+            sourceType: 'purchase_receipt',
+            createdAt: nowIso
+          })
+        }
       }
 
       // Upsert stock_balances
@@ -698,9 +717,9 @@ export function postReceipt(sqlite: Database.Database, actorUserId: number, rece
       sqlite
         .prepare(
           `INSERT INTO stock_movements
-             (item_id, location_id, owner_type, owner_customer_id, movement_type, qty_int, unit_cost_int,
-              delivery_note_no, reason, created_by_user_id, created_at)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+             (item_id, location_id, owner_type, owner_customer_id, movement_type, qty_int,
+              unit_cost_int, total_cost_int, delivery_note_no, reason, created_by_user_id, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
         )
         .run(
           l.itemId,
@@ -710,6 +729,7 @@ export function postReceipt(sqlite: Database.Database, actorUserId: number, rece
           rec.ownerType === 'own' ? 'purchase_receipt' : 'customer_receipt',
           acceptedBaseInt,
           rec.ownerType === 'own' ? effectiveBaseCostInt : 0,
+          rec.ownerType === 'own' ? multiplyQtyByMoney(acceptedBaseInt, effectiveBaseCostInt) : 0,
           rec.deliveryNoteNo,
           rec.receiptNumber,
           actorUserId,

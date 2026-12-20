@@ -1,6 +1,7 @@
 import type Database from 'better-sqlite3'
 import type { AppSettingDto } from '@shared/contracts'
 import { writeAuditLog } from '@main/services/audit'
+import { resetCostLayersToBookValue } from '@main/modules/inventory/costLayers'
 
 export function listSettings(sqlite: Database.Database): AppSettingDto[] {
   const rows = sqlite
@@ -66,6 +67,17 @@ export function updateSetting(
       throw new Error('وضع تكلفة البضاعة لازم يكون: estimated أو actual أو hybrid')
     }
   }
+  if (key === 'inventory_cost_method') {
+    const allowed = ['weighted_avg', 'fifo']
+    if (!allowed.includes(value.trim().toLowerCase())) {
+      throw new Error('طريقة تقييم المخزون لازم تكون weighted_avg (متوسط مرجح) أو fifo')
+    }
+    // التحويل لـFIFO بيبدأ من قيمة الدفاتر الحالية: طبقة افتتاحية لكل صنف بسعر
+    // المتوسط المرجح. القيود المرحّلة قبل التحويل ما تتلمسش خالص.
+    if (value.trim().toLowerCase() === 'fifo') {
+      resetCostLayersToBookValue(sqlite)
+    }
+  }
   if (key === 'payroll_absence_basis') {
     const allowed = ['26', '30', 'month', 'work']
     if (!allowed.includes(value.trim().toLowerCase())) {
@@ -76,7 +88,9 @@ export function updateSetting(
   sqlite
     .prepare(`UPDATE app_settings SET value = ?, is_example = 0 WHERE key = ?`)
     .run(
-      key === 'payroll_absence_basis' || key === 'cogs_mode' ? value.trim().toLowerCase() : value,
+      key === 'payroll_absence_basis' || key === 'cogs_mode' || key === 'inventory_cost_method'
+        ? value.trim().toLowerCase()
+        : value,
       key
     )
 

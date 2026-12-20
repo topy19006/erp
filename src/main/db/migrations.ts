@@ -958,7 +958,61 @@ const STARTUP_MIGRATIONS_LIST: StartupMigration[] = [
         ON machine_schedule_entries(production_order_id, stage);
       CREATE INDEX IF NOT EXISTS idx_machine_schedule_lane ON machine_schedule_entries(lane_key, seq);
     `
-  }
+  },
+  {
+    // FIFO كطريقة تقييم بديلة: جدول طبقات تكلفة + عمود التكلفة الإجمالية للحركة.
+    // الترحيل ده إضافي بالكامل: مفيش قيد ولا حركة قديمة بتتعدل، وطبقة افتتاحية
+    // واحدة لكل صنف بتتحط بقيمته الدفترية الحالية (الكمية × المتوسط المرجح)
+    // عشان التقييم يفضل متسق مع دفتر الأستاذ يوم التحويل.
+    id: '040_inventory_fifo_cost_layers',
+    apply: (sqlite) => {
+      sqlite.exec(`
+        CREATE TABLE IF NOT EXISTS inv_cost_layers (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          item_id INTEGER NOT NULL REFERENCES items(id),
+          source_type TEXT NOT NULL DEFAULT 'purchase_receipt',
+          source_movement_id INTEGER,
+          qty_in_int INTEGER NOT NULL,
+          qty_remaining_int INTEGER NOT NULL,
+          unit_cost_int INTEGER NOT NULL,
+          created_at TEXT NOT NULL
+        );
+        CREATE INDEX IF NOT EXISTS idx_inv_cost_layers_item
+          ON inv_cost_layers(item_id, created_at, id);
+        CREATE INDEX IF NOT EXISTS idx_inv_cost_layers_open
+          ON inv_cost_layers(item_id, qty_remaining_int);
+      `)
+      const cols = sqlite.prepare(`PRAGMA table_info(stock_movements)`).all() as Array<{ name: string }>
+      if (!cols.some((c) => c.name === 'total_cost_int')) {
+        sqlite.exec(`ALTER TABLE stock_movements ADD COLUMN total_cost_int INTEGER NOT NULL DEFAULT 0`)
+      }
+      sqlite
+        .prepare(
+          `INSERT OR IGNORE INTO app_settings (key, value, unit, min, max, is_example)
+           VALUES ('inventory_cost_method', 'weighted_avg', 'weighted_avg | fifo', NULL, NULL, 0)`
+        )
+        .run()
+      sqlite
+        .prepare(
+          `INSERT OR IGNORE INTO app_settings (key, value, unit, min, max, is_example)
+           VALUES ('company_activity', '', '', NULL, NULL, 0)`
+        )
+        .run()
+      const layerCount = (sqlite.prepare(`SELECT COUNT(*) AS c FROM inv_cost_layers`).get() as { c: number }).c
+      if (layerCount === 0) {
+        sqlite.exec(`
+          INSERT INTO inv_cost_layers
+            (item_id, source_type, source_movement_id, qty_in_int, qty_remaining_int, unit_cost_int, created_at)
+          SELECT i.id, 'opening_balance', NULL, sb.qtyInt, sb.qtyInt, i.avg_cost_int, datetime('now')
+          FROM items i
+          JOIN (
+            SELECT item_id, SUM(qty_int) AS qtyInt FROM stock_balances
+            WHERE owner_type = 'own' GROUP BY item_id
+          ) sb ON sb.item_id = i.id
+          WHERE i.deleted_at IS NULL AND sb.qtyInt > 0 AND i.avg_cost_int > 0;
+        `)
+      }
+    }  }
 ]
 
 // الترحيلات بتتنفذ بترتيب رقمها تصاعديًا مهما كان ترتيب الكتابة فوق،

@@ -28,6 +28,7 @@ import { draftsHandlers } from './drafts'
 import { etaHandlers } from './eta'
 import { salesHandlers } from './sales'
 import { scheduleHandlers } from './schedule'
+import { vatHandlers } from './vat'
 import { custodyHandlers } from './custody'
 import { auditViewHandlers } from './auditView'
 
@@ -63,7 +64,8 @@ export function allIpcHandlers(): IpcHandlerDef[] {
     ...etaHandlers(),
     ...salesHandlers(),
     ...scheduleHandlers(),
+    ...vatHandlers(),
     ...custodyHandlers(),
-    ...auditViewHandlers(),
+    ...auditViewHandlers()
   ]
 }

@@ -8,6 +8,11 @@ import {
   getCustodyReconciliation,
   listStockBalances
 } from '@main/modules/inventory/service'
+import {
+  getInventoryCostMethod,
+  getLayerBalancesMap,
+  getOwnStockValueInt
+} from '@main/modules/inventory/costLayers'
 
 function calcMarginPctInt(profitInt: number, revenueInt: number): number {
   if (revenueInt <= 0) return profitInt < 0 ? -100 * MONEY_SCALE : 0
@@ -505,9 +510,11 @@ export function generateReport(
     }
 
     case 'inventory_valuation': {
+      const costMethod = getInventoryCostMethod(sqlite)
+      const layerBalances = costMethod === 'fifo' ? getLayerBalancesMap(sqlite) : undefined
       const rows = sqlite
         .prepare(
-          `SELECT i.sku, i.name, i.unit,
+          `SELECT i.id AS itemId, i.sku, i.name, i.unit,
                   COALESCE(SUM(CASE WHEN sb.owner_type = 'own' THEN sb.qty_int ELSE 0 END), 0) AS currentQtyInt,
                   i.avg_cost_int AS avgCostInt
            FROM items i
@@ -518,6 +525,7 @@ export function generateReport(
            ORDER BY i.name ASC`
         )
         .all() as Array<{
+        itemId: number
         sku: string
         name: string
         unit: string
@@ -534,25 +542,38 @@ export function generateReport(
         { key: 'valuationInt', labelKey: 'reports.col.valuation', type: 'money' }
       ]
 
-      const mapped = rows.map((r) => ({
-        sku: r.sku,
-        name: r.name,
-        unit: r.unit,
-        currentQtyInt: r.currentQtyInt,
-        avgCostInt: showCost ? r.avgCostInt : null,
-        valuationInt: showCost ? multiplyQtyByMoney(r.currentQtyInt, r.avgCostInt) : null
-      }))
+      const valueInts = rows.map((r) =>
+        getOwnStockValueInt(
+          sqlite,
+          costMethod,
+          r.itemId,
+          r.currentQtyInt,
+          r.avgCostInt,
+          layerBalances
+        )
+      )
+      const mapped = rows.map((r, idx) => {
+        const valueInt = valueInts[idx] ?? 0
+        return {
+          sku: r.sku,
+          name: r.name,
+          unit: r.unit,
+          currentQtyInt: r.currentQtyInt,
+          avgCostInt: showCost
+            ? r.currentQtyInt !== 0
+              ? valueInt / (r.currentQtyInt / 1000)
+              : r.avgCostInt
+            : null,
+          valuationInt: showCost ? valueInt : null
+        }
+      })
 
       return {
         reportType: req.reportType,
         columns,
         rows: mapped,
         totals: {
-          valuationInt: showCost
-            ? sumScaled(
-                rows.map((r) => multiplyQtyByMoney(r.currentQtyInt, r.avgCostInt))
-              )
-            : null
+          valuationInt: showCost ? sumScaled(valueInts) : null
         },
         redactedCostFields: !showCost
       }

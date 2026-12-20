@@ -428,6 +428,22 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
       created_at TEXT NOT NULL
     );
 
+    -- طبقات تكلفة FIFO: كل توريد بيفتح طبقة بسعره، والصرف بياخد من الأقدم للأحدث.
+    CREATE TABLE IF NOT EXISTS inv_cost_layers (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      item_id INTEGER NOT NULL REFERENCES items(id),
+      source_type TEXT NOT NULL DEFAULT 'purchase_receipt',
+      source_movement_id INTEGER,
+      qty_in_int INTEGER NOT NULL,
+      qty_remaining_int INTEGER NOT NULL,
+      unit_cost_int INTEGER NOT NULL,
+      created_at TEXT NOT NULL
+    );
+    CREATE INDEX IF NOT EXISTS idx_inv_cost_layers_item
+      ON inv_cost_layers(item_id, created_at, id);
+    CREATE INDEX IF NOT EXISTS idx_inv_cost_layers_open
+      ON inv_cost_layers(item_id, qty_remaining_int);
+
     CREATE TABLE IF NOT EXISTS stock_balances (
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       item_id INTEGER NOT NULL REFERENCES items(id),
@@ -512,6 +528,9 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
   ensureColumn('production_orders', 'quality_clause', `TEXT NOT NULL DEFAULT ''`)
 
   ensureColumn('stock_movements', 'production_order_id', `INTEGER`)
+  // تكلفة الحركة الإجمالية: مع FIFO الصرف ممكن ياخد من أكتر من طبقة بسعر مختلف،
+  // فسعر الوحدة المقرّب لوحده مش كفاية لتسجيل القيمة بالظبط.
+  ensureColumn('stock_movements', 'total_cost_int', `INTEGER NOT NULL DEFAULT 0`)
   // الفواتير بترتبط بأمر إنتاج حقيقي: order_id القديم بيفضل للجدول القديم orders
   ensureColumn('invoices', 'production_order_id', `INTEGER REFERENCES production_orders(id)`)
   ensureColumn('stock_movements', 'location_id', `INTEGER`)
@@ -2963,6 +2982,10 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
   }
 
   seedSetting.run('vat_rate_pct', '14', '%', '0', '50')
+  // طريقة تقييم المخزون: weighted_avg (الافتراضي) أو fifo — تتغيّر من الإعدادات
+  seedSetting.run('inventory_cost_method', 'weighted_avg', 'weighted_avg | fifo', null, null)
+  // نشاط المنشأة كما هو مكتوب في البطاقة الضريبية — بيطبع في إقرار ض.ق.م
+  seedSetting.run('company_activity', '', '', null, null)
   seedSetting.run('acc_cheque_bounce_fee_egp', '50', 'ج.م', '0', '5000')
 
   // ACC Part B: Bank reconciliation, budgets, retained earnings & settings

@@ -577,6 +577,10 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'silk:settlement-summary': { kind: 'permission', module: 'accounting', action: 'view' },
   'silk:record-payment': { kind: 'permission', module: 'accounting', action: 'approve' },
 
+  // إقرار ضريبة القيمة المضافة: شاشة وطباعة للمحاسب والإدارة
+  'tax:vat-return': { kind: 'permission', module: 'accounting', action: 'view' },
+  'tax:export-vat-return': { kind: 'permission', module: 'accounting', action: 'export' },
+
   // عهدة العملاء: كشف للكل، وتسجيل/صرف/إرجاع لأمين المخزن والإدارة
   'customers:custody-overview': { kind: 'permission', module: 'customers', action: 'view' },
   'customers:custody-receipt': { kind: 'roles', roles: ['admin', 'manager', 'storekeeper'] },
