@@ -120,6 +120,7 @@ jobs:
           if (-not $r4.ok) { throw "توليد الترخيص الدائم فشل: $($r4.error)" }
           if ($r4.payload.expiresAt -ne '2099-12-31') { throw "الترخيص الدائم تاريخه غلط: $($r4.payload.expiresAt)" }
           $env:VERIFY_PUB = "$keys\test-public.pem"
+          $env:VERIFY_FP = $fp
           $s4 = (npx tsx tools/license-maker/tests/verify-license.ts "$out\perpetual.lic" | Out-String) | ConvertFrom-Json
           $s4 | ConvertTo-Json -Depth 5 | Write-Host
           if ($s4.status -ne 'valid' -or $s4.allowed -ne $true) { throw "الترخيص الدائم مش مقبول: $($s4.status)" }
