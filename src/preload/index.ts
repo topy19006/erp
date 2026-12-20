@@ -143,6 +143,12 @@ const api: IpcApi = {
   listCustomerCustody: (customerId) => invoke('inventory:customer-custody', { customerId }),
   getCustodyReconciliation: (customerId) =>
     invoke('inventory:custody-reconciliation', { customerId }),
+  getCustodyOverview: (partyId: number) => invoke('customers:custody-overview', { partyId }),
+  recordCustodyReceipt: (input) => invoke('customers:custody-receipt', input),
+  issueCustodyToOrder: (input) => invoke('customers:custody-issue', input),
+  returnCustody: (input) => invoke('customers:custody-return', input),
+  getAuditView: (filters) => invoke('system:audit-view', filters ?? {}),
+  exportAuditView: (filters) => invoke('system:audit-view-export', filters ?? {}),
   exportInventoryReport: (req) => invoke('inventory:export-report', req),
   previewSewingCost: (input) => invoke('sewing:preview-cost', input),
   createSewingOrder: (input) => invoke('sewing:create-order', input),
