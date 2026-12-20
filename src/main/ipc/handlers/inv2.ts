@@ -2,7 +2,7 @@ import type { IpcHandlerDef } from '../registry'
 import { command, query } from '../registry'
 import { dialog } from 'electron'
 import { z } from 'zod'
-import { archiveItem, createAndInspectReceipt, createManualPurchaseOrder, exportReorderSuggestionsToExcel, generateItemVariants, getItemAvailability, getReorderSuggestions, listInvCategories, listItemMaster, postReceipt, saveInvCategory, saveItemMaster } from '@main/modules/inventory/inv2'
+import { approvePurchaseOrder, cancelPurchaseOrder, listPurchaseOrders, updatePurchaseOrder, archiveItem, createAndInspectReceipt, createManualPurchaseOrder, exportReorderSuggestionsToExcel, generateItemVariants, getItemAvailability, getReorderSuggestions, listInvCategories, listItemMaster, postReceipt, saveInvCategory, saveItemMaster } from '@main/modules/inventory/inv2'
 import { approveCountSession, createCountSession, getCountSession, listInvBins, recordCountEntry, resolveScanBarcode, saveInvBin } from '@main/modules/inventory/inv2PartB'
 import { getInv2ReportData, getInvDashboardWidgets, getStockCard } from '@main/modules/inventory/inv2Reports'
 import { exportBarcodeLabelsPdf, exportInv2ReportFile } from '@main/services/inv2PrintExport'
@@ -41,8 +41,14 @@ const Inv2ItemAvailabilityInput =   z
   .object({ itemId: z.number().int().positive(), locationId: z.number().int().positive().optional(), ownerType: z.enum(['own', 'customer']).optional() })
 
 /** مخطط تحقق لأمر Inv2CreatePoInput */
-const Inv2CreatePoInput =   z
-  .object({ supplierId: z.number().int().positive().nullable().optional(), itemId: z.number().int().positive(), orderedQtyBase: z.number().positive() })
+const Inv2CreatePoInput = z.object({
+  supplierId: z.number().int().positive().nullable().optional(),
+  itemId: z.number().int().positive(),
+  orderedQtyBase: z.number().positive(),
+  unitPriceEgp: z.number().min(0).optional(),
+  expectedDate: z.string().optional(),
+  notes: z.string().max(500).optional()
+})
 
 /** مخطط تحقق لأمر Inv2ListBinsInput */
 const Inv2ListBinsInput = z.object({ locationId: z.number().int().positive().optional() })
@@ -116,6 +122,32 @@ export function inv2Handlers(): IpcHandlerDef[] {
         const parsed = input
         return saveInvCategory(ctx.sqlite, parsed)
       }
+    }),
+    query({
+      channel: 'inv2:list-purchase-orders',
+      handler: ({ ctx, session }) => listPurchaseOrders(ctx.sqlite, session.role)
+    }),
+    command({
+      channel: 'inv2:update-purchase-order',
+      input: z.object({
+        id: z.number().int().positive(),
+        supplierId: z.number().int().positive().nullable().optional(),
+        orderedQtyBase: z.number().positive().optional(),
+        unitPriceEgp: z.number().min(0).optional(),
+        expectedDate: z.string().optional(),
+        notes: z.string().optional()
+      }),
+      handler: ({ ctx, session, input }) => updatePurchaseOrder(ctx.sqlite, session.userId, input)
+    }),
+    command({
+      channel: 'inv2:approve-purchase-order',
+      input: z.object({ id: z.number().int().positive() }),
+      handler: ({ ctx, session, input }) => approvePurchaseOrder(ctx.sqlite, session.userId, input.id)
+    }),
+    command({
+      channel: 'inv2:cancel-purchase-order',
+      input: z.object({ id: z.number().int().positive() }),
+      handler: ({ ctx, session, input }) => cancelPurchaseOrder(ctx.sqlite, session.userId, input.id)
     }),
     query({
       channel: 'inv2:list-items',

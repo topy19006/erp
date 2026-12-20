@@ -2466,7 +2466,28 @@ export function ensureSchemaAndIndexes(sqlite: Database.Database): void {
       status TEXT NOT NULL DEFAULT 'open',
       created_at TEXT NOT NULL
     );
+
   `)
+
+  // أمر الشراء الكامل: سعر الوحدة وتاريخ التوريد المتوقع واعتماد المسؤول.
+  // بنضيف الأعمدة لو مش موجودة (قواعد قديمة) عشان الترقية تبقى آمنة.
+  {
+    const poCols = sqlite.prepare(`PRAGMA table_info(inv_purchase_orders)`).all() as Array<{ name: string }>
+    const poAdd: Array<[string, string]> = [
+      ['unit_price_int', 'INTEGER NOT NULL DEFAULT 0'],
+      ['expected_date', `TEXT NOT NULL DEFAULT ''`],
+      ['notes', `TEXT NOT NULL DEFAULT ''`],
+      ['approved_by', 'INTEGER'],
+      ['approved_at', `TEXT NOT NULL DEFAULT ''`],
+      ['cancelled_at', `TEXT NOT NULL DEFAULT ''`]
+    ]
+    for (const [col, ddl] of poAdd) {
+      if (!poCols.some((c) => c.name === col)) {
+        sqlite.prepare(`ALTER TABLE inv_purchase_orders ADD COLUMN ${col} ${ddl}`).run()
+      }
+    }
+    sqlite.prepare(`UPDATE inv_purchase_orders SET status = 'approved' WHERE status = 'open'`).run()
+  }
 
   const qExists = sqlite.prepare(`SELECT id FROM stock_locations WHERE code = 'QUARANTINE'`).get()
   if (!qExists) {
