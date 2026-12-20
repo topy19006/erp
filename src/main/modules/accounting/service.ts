@@ -14,6 +14,7 @@ import type {
   TrialBalanceRowDto
 } from '@shared/contracts'
 import { MONEY_SCALE, formatMoney, formatQty, fromMoneyInt, toMoneyInt, toQtyInt } from '@shared/money'
+import { grossLineTotals } from '@shared/invoiceLineTotals'
 import { writeAuditLog } from '@main/services/audit'
 import { nextDocumentNumber } from './documents'
 import { MISSING_COMPANY_NAME } from '@main/services/printShell'
@@ -964,11 +965,8 @@ export async function printInvoiceToPdf(
                 return `<tr><td>${line.lineNo}</td><td>${escapeHtml(line.description)}${line.itemCode ? ` <span class="muted">(${escapeHtml(line.itemCode)})</span>` : ''}</td><td>${formatQty(line.qtyX1000)}</td><td>${escapeHtml(line.unit || '—')}</td><td>${formatMoney(line.unitPriceInt)}</td><td>${formatMoney(line.discountInt)}</td><td>${formatMoney(line.vatInt)}</td><td>${formatMoney(line.totalInt)}</td></tr>`
               }
               // الوضع التاني: إجمالي السطر من غير نصيبه من خصم الفاتورة والإضافات
-              const baseInt = Math.round(
-                (line.qtyX1000 / 1000) * line.unitPriceInt - line.discountInt
-              )
-              const vatInt = Math.round((baseInt * line.vatRatePctInt) / 100 / MONEY_SCALE) * MONEY_SCALE
-              return `<tr><td>${line.lineNo}</td><td>${escapeHtml(line.description)}${line.itemCode ? ` <span class="muted">(${escapeHtml(line.itemCode)})</span>` : ''}</td><td>${formatQty(line.qtyX1000)}</td><td>${escapeHtml(line.unit || '—')}</td><td>${formatMoney(line.unitPriceInt)}</td><td>${formatMoney(line.discountInt)}</td><td>${formatMoney(vatInt)}</td><td>${formatMoney(baseInt + vatInt)}</td></tr>`
+              const { vatInt, totalInt } = grossLineTotals(line)
+              return `<tr><td>${line.lineNo}</td><td>${escapeHtml(line.description)}${line.itemCode ? ` <span class="muted">(${escapeHtml(line.itemCode)})</span>` : ''}</td><td>${formatQty(line.qtyX1000)}</td><td>${escapeHtml(line.unit || '—')}</td><td>${formatMoney(line.unitPriceInt)}</td><td>${formatMoney(line.discountInt)}</td><td>${formatMoney(vatInt)}</td><td>${formatMoney(totalInt)}</td></tr>`
             })()
         )
         .join('')}</tbody></table>`
