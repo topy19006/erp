@@ -3,7 +3,12 @@ import type { IpcHandlerDef } from '../registry'
 import { command, publicCommand, publicQuery, query } from '../registry'
 import { dialog, app } from 'electron'
 import { z } from 'zod'
-import { ActivateLicenseSchema, OfflineUpdateSchema, RestoreBackupSchema } from '@shared/contracts'
+import {
+  ActivateLicenseCodeSchema,
+  ActivateLicenseSchema,
+  OfflineUpdateSchema,
+  RestoreBackupSchema
+} from '@shared/contracts'
 import { APP_VERSION, ROLES } from '@shared/constants'
 import { listRolePermissions, saveRolePermission } from '@main/modules/auth/service'
 import { exportAuditLogsExcel, exportBackupToPath, getCompanyBranding, getLoginHistory, getSystemHealth, listIntegrityChecks, queryAuditLogs, runDatabaseMaintenance, runIntegrityCheck } from '@main/modules/system/service'
@@ -11,6 +16,11 @@ import { listDeletedRecords, restoreDeletedRecord } from '@main/modules/system/r
 import { createDatabaseBackup, getBackupDirectory, getBackupHealth, getBackupKeyFile, listBackups, restoreDatabaseBackup } from '@main/services/backup'
 import { ensureBackupKey } from '@main/services/backupCrypto'
 import { loadLicenseOrStartTrial, saveAndVerifyLicenseFile } from '@main/services/license'
+import {
+  activateWithCode,
+  detachCloudLicense,
+  resolveCloudLicenseStatus
+} from '@main/services/cloudLicense'
 import { applyOfflineUpdate, loadUpdatePackageFromFile } from '@main/services/updater'
 import { writeAuditLog } from '@main/services/audit'
 import { dirname, join } from 'path'
@@ -261,9 +271,16 @@ export function systemHandlers(): IpcHandlerDef[] {
     }),
     publicQuery({
       channel: 'license:status',
-      handler: ({ ctx }) => {
+      handler: async ({ ctx }) => {
         const graceDays = getGraceDaysFromSettings(ctx.sqlite)
         const trialDays = getTrialDaysFromSettings(ctx.sqlite)
+        // ترخيص سحابي متفعّل؟ القرار بيتاخد من السيرفر (نبضة كل ٧ أيام) + الملف الموقّع محليًا.
+        const cloud = await resolveCloudLicenseStatus({
+          licensePath: ctx.licensePath,
+          graceDays,
+          appVersion: APP_VERSION
+        })
+        if (cloud) return cloud
         return loadLicenseOrStartTrial(
           ctx.licensePath,
           join(dirname(ctx.licensePath), 'trial.json'),
@@ -273,11 +290,32 @@ export function systemHandlers(): IpcHandlerDef[] {
       }
     }),
     publicCommand({
+      channel: 'license:activate-code',
+      input: ActivateLicenseCodeSchema,
+      handler: async ({ ctx, input }) => {
+        const result = await activateWithCode({
+          licensePath: ctx.licensePath,
+          code: input.code,
+          appVersion: APP_VERSION
+        })
+        writeAuditLog(ctx.sqlite, {
+          userId: ctx.getSession()?.userId ?? null,
+          action: 'ACTIVATE_LICENSE_CODE',
+          tableName: 'license',
+          recordId: result.status?.machineFingerprint ?? '',
+          newValue: { ok: result.ok, error: result.error ?? null }
+        })
+        return result
+      }
+    }),
+    publicCommand({
       channel: 'license:activate',
       input: ActivateLicenseSchema,
       handler: ({ ctx, input }) => {
         const parsed = input
         const graceDays = getGraceDaysFromSettings(ctx.sqlite)
+        // ملف أوفلاين جديد بيلغي أي ربط سحابي قديم عشان المسارين ما يتلخبطوش.
+        detachCloudLicense(ctx.licensePath)
         const status = saveAndVerifyLicenseFile(ctx.licensePath, parsed.licenseJson, graceDays)
         writeAuditLog(ctx.sqlite, {
           userId: ctx.getSession()?.userId ?? null,
@@ -301,6 +339,7 @@ export function systemHandlers(): IpcHandlerDef[] {
         if (openResult.canceled || !openResult.filePaths[0]) return null
         const raw = readFileSync(openResult.filePaths[0], 'utf8')
         const graceDays = getGraceDaysFromSettings(ctx.sqlite)
+        detachCloudLicense(ctx.licensePath)
         return saveAndVerifyLicenseFile(ctx.licensePath, raw, graceDays)
       }
     }),

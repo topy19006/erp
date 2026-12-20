@@ -1,0 +1,38 @@
+# سيرفر تراخيص ALLAM — Cloudflare Workers + D1
+#
+# التشغيل المحلي (من غير أي حساب):
+#   npx wrangler d1 execute allam-license --local --file=migrations/0001_init.sql
+#   npx wrangler dev --local
+#
+# النشر لاحقًا (بعد ما يبقى فيه حساب):
+#   npx wrangler d1 create allam-license        # بيرجّع database_id تحطه تحت
+#   npx wrangler d1 execute allam-license --remote --file=migrations/0001_init.sql
+#   npx wrangler secret put API_KEY
+#   npx wrangler secret put ADMIN_PASSWORD_HASH
+#   npx wrangler secret put SESSION_SECRET
+#   npx wrangler secret put LICENSE_PRIVATE_KEY
+#   npx wrangler deploy
+
+name = "allam-license"
+main = "src/index.ts"
+compatibility_date = "2024-11-01"
+
+# لوحة الإدارة بتتقرأ كنص من ملف HTML واحد — مفيش خطوة بناء.
+[[rules]]
+globs = ["**/*.html"]
+type = "Text"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "allam-license"
+database_id = "REPLACE_WITH_D1_DATABASE_ID"
+migrations_dir = "migrations"
+
+[vars]
+ENVIRONMENT = "production"
+
+# الأسرار مش هنا — بتتحط بـ `wrangler secret put`:
+#   API_KEY               مفتاح البرنامج (العميل) — مش سر حقيقي، بيتبعت من التطبيق
+#   ADMIN_PASSWORD_HASH   salt:sha256(salt:password) لكلمة سر لوحة الإدارة
+#   SESSION_SECRET        مفتاح توقيع كوكي جلسة اللوحة
+#   LICENSE_PRIVATE_KEY   مفتاح Ed25519 الخاص (PKCS#8 PEM) — سر حقيقي، ميتحطش في الريبو
