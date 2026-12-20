@@ -34,6 +34,21 @@ const UNIT_LABELS: Record<string, string> = {
   hour: 'ساعة'
 }
 
+function round6(n: number): string {
+  return String(Number(n.toFixed(6)))
+}
+
+/**
+ * المعامل مكتوب بشكل مفهوم بالعربي: «1 كجم = 1000 جم» — بأرقام غربية وأسماء وحدات
+ * عربية زي باقي الشاشة، بدل أكواد إنجليزية (kg/g) كانت بتتقص في العرض.
+ */
+function previewFor(row: UnitConversionRow): string {
+  if (!row.factor) return '—'
+  const from = UNIT_LABELS[row.materialUnit] ?? row.materialUnit
+  const to = UNIT_LABELS[row.recipeUnit] ?? row.recipeUnit
+  return `1 ${from} = ${round6(1 / row.factor)} ${to}`
+}
+
 export function UnitsPage(): JSX.Element {
   const { t } = useTranslation()
   const qc = useQueryClient()
@@ -106,7 +121,7 @@ export function UnitsPage(): JSX.Element {
                   key={row.id}
                   className="grid grid-cols-1 gap-2 rounded-[10px] border border-border bg-surface px-3 py-2 md:grid-cols-12 md:items-end"
                 >
-                  <div className="md:col-span-4 text-[12px] text-text">
+                  <div className="md:col-span-3 text-[12px] text-text">
                     {t('units.toUnit', { unit: UNIT_LABELS[row.recipeUnit] ?? row.recipeUnit })}
                   </div>
                   <label className="space-y-1 md:col-span-3">
@@ -118,7 +133,9 @@ export function UnitsPage(): JSX.Element {
                       onChange={(e) => setEditing((prev) => ({ ...prev, [row.id]: e.target.value }))}
                     />
                   </label>
-                  <div className="md:col-span-3 text-[11.5px] text-text-subtle tabular-nums">{row.preview}</div>
+                  <div className="md:col-span-4 text-[11.5px] text-text-subtle tabular-nums leading-5">
+                    {previewFor(row)}
+                  </div>
                   <div className="md:col-span-2 flex justify-end gap-1">
                     <Button variant="ghost" onClick={() => deleteMut.mutate(row.id)} disabled={deleteMut.isPending}>
                       <Trash2 size={14} />
