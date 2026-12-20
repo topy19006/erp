@@ -10,10 +10,10 @@ import { exportAuditLogsExcel, exportBackupToPath, getCompanyBranding, getLoginH
 import { listDeletedRecords, restoreDeletedRecord } from '@main/modules/system/recycleBin'
 import { createDatabaseBackup, getBackupDirectory, getBackupHealth, getBackupKeyFile, listBackups, restoreDatabaseBackup } from '@main/services/backup'
 import { ensureBackupKey } from '@main/services/backupCrypto'
-import { loadLicenseFromFile, saveAndVerifyLicenseFile } from '@main/services/license'
+import { loadLicenseOrStartTrial, saveAndVerifyLicenseFile } from '@main/services/license'
 import { applyOfflineUpdate, loadUpdatePackageFromFile } from '@main/services/updater'
 import { writeAuditLog } from '@main/services/audit'
-import { join } from 'path'
+import { dirname, join } from 'path'
 import { readFileSync, writeFileSync } from 'fs'
 
 /** مخطط تحقق لأمر SystemAuditLogsInput */
@@ -78,6 +78,15 @@ function getGraceDaysFromSettings(sqlite: Database.Database): number {
     .get() as { value: string } | undefined
   const parsed = row ? Number(row.value) : 7
   return Number.isFinite(parsed) && parsed > 0 ? parsed : 7
+}
+
+/** أيام النسخة التجريبية على الجهاز (0 = مفيش تجربة، لازم ملف ترخيص). */
+function getTrialDaysFromSettings(sqlite: Database.Database): number {
+  const row = sqlite
+    .prepare(`SELECT value FROM app_settings WHERE key = 'license_trial_days'`)
+    .get() as { value: string } | undefined
+  const parsed = row ? Number(row.value) : 30
+  return Number.isFinite(parsed) && parsed >= 0 ? parsed : 30
 }
 
 /** أوامر system. الصلاحية والتحقق مفروضان مركزياً من السجل. */
@@ -254,7 +263,13 @@ export function systemHandlers(): IpcHandlerDef[] {
       channel: 'license:status',
       handler: ({ ctx }) => {
         const graceDays = getGraceDaysFromSettings(ctx.sqlite)
-        return loadLicenseFromFile(ctx.licensePath, graceDays)
+        const trialDays = getTrialDaysFromSettings(ctx.sqlite)
+        return loadLicenseOrStartTrial(
+          ctx.licensePath,
+          join(dirname(ctx.licensePath), 'trial.json'),
+          trialDays,
+          graceDays
+        )
       }
     }),
     publicCommand({
