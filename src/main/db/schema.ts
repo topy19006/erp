@@ -972,6 +972,26 @@ export const silkMachineStops = sqliteTable('silk_machine_stops', {
   createdAt: text('created_at').notNull()
 })
 
+/**
+ * شكاوى وإعادة تشغيل السلك سكرين (حل 27). كل صف تكلفة حقيقية على أمر:
+ * إما الورشة بتحملها (بتتضاف على التكلفة الفعلية) أو العميل (بتتحصّل معاه).
+ */
+export const silkQualityIssues = sqliteTable('silk_quality_issues', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  productionOrderId: integer('production_order_id')
+    .notNull()
+    .references(() => productionOrders.id),
+  kind: text('kind').notNull().default('rework'), // rework | complaint
+  issueDate: text('issue_date').notNull(),
+  reason: text('reason').notNull().default(''),
+  qty: integer('qty').notNull().default(0),
+  costInt: integer('cost_int').notNull().default(0),
+  chargedTo: text('charged_to').notNull().default('shop'), // shop | customer
+  note: text('note').notNull().default(''),
+  createdByUserId: integer('created_by_user_id').references(() => users.id),
+  createdAt: text('created_at').notNull()
+})
+
 export const silkInkBatches = sqliteTable('silk_ink_batches', {
   id: integer('id').primaryKey({ autoIncrement: true }),
   productionOrderId: integer('production_order_id')

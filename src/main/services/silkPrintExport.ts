@@ -1,4 +1,4 @@
-import { PRINT_PAGE_CSS } from './printShell'
+import { PRINT_PAGE_CSS, type PrintCompany } from './printShell'
 import { PRINT_LOGO_CSS, PRINT_LOGO_HTML } from '../brand/printLogo'
 import type Database from 'better-sqlite3'
 import {
@@ -17,6 +17,11 @@ import { writeFile } from 'fs/promises'
 import type { SilkTechnicianPrintSheetDto } from '@shared/contracts'
 import { writeAuditLog } from '@main/services/audit'
 import { buildTechnicianPrintSheetData } from '@main/modules/silkscreen/printSheet'
+import {
+  buildDailyWorkPlan,
+  renderDailyWorkPlanHtml,
+  type SilkDailyPlanDto
+} from '@main/modules/silkscreen/dailyPlan'
 
 function esc(raw: string): string {
   return String(raw)
@@ -539,4 +544,64 @@ export async function printPaymentReceiptToPdf(
   })
 
   return receipt
+}
+
+/**
+ * خطة التشغيل اليومية (حل 22): ورقة واحدة لكل أوامر النهاردة، بتتحفظ PDF A4.
+ * نفس محرّك الطباعة المستخدم في كارت الأمر — هوامش ورأس الشركة زي باقي الورق.
+ */
+export async function printDailyPlanToPdf(
+  sqlite: Database.Database,
+  actorUserId: number,
+  workDate: string,
+  filePath: string,
+  company: PrintCompany
+): Promise<SilkDailyPlanDto> {
+  const plan = buildDailyWorkPlan(sqlite, workDate)
+  const html = renderDailyWorkPlanHtml(plan, company)
+
+  const { BrowserWindow } = await import('electron')
+  const win = new BrowserWindow({
+    show: false,
+    webPreferences: {
+      sandbox: true,
+      contextIsolation: true,
+      nodeIntegration: false
+    }
+  })
+
+  try {
+    await win.loadURL(`data:text/html;charset=utf-8,${encodeURIComponent(html)}`)
+    const printedAt = new Date().toLocaleString('ar-EG')
+    const pdfBuffer = await win.webContents.printToPDF({
+      pageSize: 'A4',
+      landscape: false,
+      printBackground: true,
+      displayHeaderFooter: true,
+      headerTemplate: '<div></div>',
+      footerTemplate: `<div style="width:100%;font-size:8px;color:#475569;padding:0 10mm;display:flex;justify-content:space-between;direction:rtl;font-family:Tahoma,Arial,sans-serif;">
+        <span>خطة تشغيل السلك سكرين — ${workDate}</span>
+        <span>طُبع: ${printedAt}</span>
+        <span>صفحة <span class="pageNumber"></span> من <span class="totalPages"></span></span>
+      </div>`
+    })
+    await writeFile(filePath, pdfBuffer)
+  } finally {
+    win.destroy()
+  }
+
+  writeAuditLog(sqlite, {
+    userId: actorUserId,
+    action: 'PRINT_DAILY_PLAN',
+    tableName: 'production_orders',
+    recordId: workDate,
+    newValue: {
+      workDate,
+      orders: plan.totals.orders,
+      remainingQty: plan.totals.remainingQty,
+      printedAt: new Date().toISOString()
+    }
+  })
+
+  return plan
 }

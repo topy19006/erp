@@ -2494,6 +2494,29 @@ export interface IpcApi {
   issueSilkMaterial: (input: z.infer<typeof IssueSilkMaterialSchema>) => Promise<void>
   getSilkOrderVariance: (orderId: number) => Promise<SilkVarianceRowDto[]>
   getSilkShopFloorSnapshot: (orderId: number) => Promise<SilkShopFloorSnapshotDto>
+  getSilkDailyPlan: (input: {
+    workDate: string
+  }) => Promise<import('@main/modules/silkscreen/dailyPlan').SilkDailyPlanDto>
+  printSilkDailyPlan: (input: {
+    workDate: string
+  }) => Promise<{ canceled: boolean; filePath?: string; orders?: number }>
+  recordSilkQualityIssue: (input: {
+    productionOrderId: number
+    kind: 'rework' | 'complaint'
+    issueDate: string
+    reason?: string
+    qty: number
+    costInt: number
+    chargedTo: 'shop' | 'customer'
+    note?: string
+  }) => Promise<{ id: number; orderActualCostInt: number }>
+  listSilkQualityIssues: (
+    orderId: number
+  ) => Promise<import('@main/modules/silkscreen/quality').SilkQualityIssueDto[]>
+  getSilkQualitySummary: (input: {
+    fromDate: string
+    toDate: string
+  }) => Promise<import('@main/modules/silkscreen/quality').SilkQualitySummaryDto>
   recordSilkStageLog: (
     input: z.infer<typeof RecordSilkStageLogSchema>
   ) => Promise<{ id: number; shiftWarning: string | null }>

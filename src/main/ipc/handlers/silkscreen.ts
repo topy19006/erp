@@ -19,7 +19,14 @@ import { attachDesignCopyToOrder, verifyOrderDesignCopy } from '@main/modules/si
 import { storeDesignCopy } from '@main/services/designStore'
 import { SaveSilkDefectReasonSchema, SilkOrderIdOnlySchema } from '@shared/contracts'
 import { buildTechnicianPrintSheetData } from '@main/modules/silkscreen/printSheet'
+import { buildDailyWorkPlan } from '@main/modules/silkscreen/dailyPlan'
 import {
+  getSilkQualitySummary,
+  listSilkQualityIssues,
+  recordSilkQualityIssue
+} from '@main/modules/silkscreen/quality'
+import {
+  printDailyPlanToPdf,
   printPaymentReceiptToPdf,
   printTechnicianSheetToPdf,
   renderTechnicianPrintSheetHtml
@@ -519,6 +526,75 @@ export function silkscreenHandlers(): IpcHandlerDef[] {
           { orderId: input.orderId, kind: input.kind, note: input.note }
         )
       }
+    })
+    ,
+    command({
+      channel: 'silkscreen:daily-plan',
+      input: z.object({ workDate: z.string().min(1) }),
+      handler: ({ ctx, input }) => buildDailyWorkPlan(ctx.sqlite, input.workDate)
+    }),
+    command({
+      channel: 'silkscreen:print-daily-plan',
+      input: z.object({ workDate: z.string().min(1) }),
+      handler: async ({ ctx, session, input }) => {
+        const win = ctx.getMainWindow()
+        const res = await dialog.showSaveDialog(win!, {
+          title: 'حفظ خطة التشغيل اليومية (PDF A4)',
+          defaultPath: `silk-daily-plan-${input.workDate}.pdf`,
+          filters: [{ name: 'PDF', extensions: ['pdf'] }]
+        })
+        if (res.canceled || !res.filePath) return { canceled: true }
+        const branding = getCompanyBranding(ctx.sqlite)
+        const plan = await printDailyPlanToPdf(
+          ctx.sqlite,
+          session.userId,
+          input.workDate,
+          res.filePath,
+          {
+            name: branding.companyName,
+            address: branding.companyAddress,
+            phone: branding.companyPhone,
+            footerNote: branding.printFooterNote,
+            logoDataUrl: branding.logoDataUrl
+          }
+        )
+        return { canceled: false, filePath: res.filePath, orders: plan.totals.orders }
+      }
+    }),
+    command({
+      channel: 'silkscreen:record-quality-issue',
+      input: z.object({
+        productionOrderId: z.number().int().positive(),
+        kind: z.enum(['rework', 'complaint']),
+        issueDate: z.string().min(1),
+        reason: z.string().max(300).optional(),
+        qty: z.number().int().min(0),
+        costInt: z.number().int().min(0),
+        chargedTo: z.enum(['shop', 'customer']),
+        note: z.string().max(500).optional()
+      }),
+      handler: ({ ctx, session, input }) =>
+        recordSilkQualityIssue(ctx.sqlite, session.userId, {
+          productionOrderId: input.productionOrderId,
+          kind: input.kind,
+          issueDate: input.issueDate,
+          reason: input.reason ?? '',
+          qty: input.qty,
+          costInt: input.costInt,
+          chargedTo: input.chargedTo,
+          note: input.note ?? ''
+        })
+    }),
+    command({
+      channel: 'silkscreen:list-quality-issues',
+      input: z.object({ orderId: z.number().int().positive() }),
+      handler: ({ ctx, input }) => listSilkQualityIssues(ctx.sqlite, input.orderId)
+    }),
+    command({
+      channel: 'silkscreen:quality-summary',
+      input: z.object({ fromDate: z.string().min(1), toDate: z.string().min(1) }),
+      handler: ({ ctx, input }) =>
+        getSilkQualitySummary(ctx.sqlite, { fromDate: input.fromDate, toDate: input.toDate })
     })
 
   ]
