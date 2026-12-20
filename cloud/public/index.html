@@ -64,7 +64,9 @@
       header.top .spacer { flex: 1; }
       header.top .who { color: var(--muted); font-size: 12px; }
       main { padding: 20px 22px 60px; max-width: 1240px; margin: 0 auto; }
-      .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; margin-bottom: 18px; }
+      .stats { display: grid; grid-template-columns: repeat(6, 1fr); gap: 12px; margin-bottom: 18px; }
+      @media (max-width: 1100px) { .stats { grid-template-columns: repeat(3, 1fr); } }
+      @media (max-width: 620px) { .stats { grid-template-columns: repeat(2, 1fr); } }
       .stat { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); padding: 14px 16px; }
       .stat .label { color: var(--muted); font-size: 12px; }
       .stat .value { font-size: 26px; font-weight: 700; margin-top: 4px; font-variant-numeric: tabular-nums; }
@@ -189,6 +191,21 @@
 
     <script>
       const KIND_LABEL = { trial: 'تجريبي', annual: 'سنوي', perpetual: 'دائم' }
+      const PLAN_LABEL = {
+        daily: 'يومي',
+        monthly: 'شهري (٣٠ يوم)',
+        quarterly: 'ربع سنوي (٩٠ يوم)',
+        annual: 'سنوي (٣٦٥ يوم)',
+        perpetual: 'دائم'
+      }
+      const PLAN_DAYS = { daily: 1, monthly: 30, quarterly: 90, annual: 365, perpetual: 0 }
+      // أسعار مبدئية لكل خطة — مش متفعّلة لحد ما محمد يوافق على الجدول.
+      // لما يوافق: خلي USE_DEFAULT_PRICES = true وهتتملا خانة السعر تلقائيًا (ويقدر يعدّلها).
+      const USE_DEFAULT_PRICES = false
+      const DEFAULT_PRICES = { daily: 60, monthly: 600, quarterly: 1500, annual: 4800, perpetual: 12000 }
+      function planLabel(item) {
+        return PLAN_LABEL[item.plan] || (item.kind === 'perpetual' ? 'دائم' : (item.kind === 'trial' ? 'تجريبي' : '—'))
+      }
       const STATUS_LABEL = { active: 'نشط', suspended: 'موقوف', revoked: 'ملغي' }
       const STATUS_CLASS = { active: 'ok', suspended: 'warn', revoked: 'danger' }
 
@@ -275,12 +292,20 @@
           card('تنتهي خلال ٣٠ يوم', s.expiring_30, 'warn') +
           card('موقوفة', s.suspended, '') +
           card('أجهزة مفعّلة', s.devices_active, '') +
-          card('إجمالي التراخيص', s.total, '')
+          card('إجمالي التراخيص', s.total, '') +
+          card(
+            'إجمالي المدفوع',
+            Number(s.revenue_egp || 0).toLocaleString('ar-EG') + ' ج.م',
+            'ok',
+            (s.paid_licenses || 0) + ' ترخيص مدفوع'
+          )
       }
 
-      function card(label, value, cls) {
+      function card(label, value, cls, sub) {
         return '<div class="stat ' + cls + '"><div class="label">' + label +
-          '</div><div class="value">' + value + '</div></div>'
+          '</div><div class="value">' + value + '</div>' +
+          (sub ? '<div class="label" style="margin-top:2px">' + sub + '</div>' : '') +
+          '</div>'
       }
 
       async function loadLicenses() {
@@ -313,9 +338,12 @@
               '<tr>' +
               '<td><strong>' + escapeHtml(item.customerName) + '</strong>' +
               (item.contact ? '<div class="muted" style="font-size:11px">' + escapeHtml(item.contact) + '</div>' : '') +
+              (item.expectedFingerprint
+                ? '<div class="muted" style="font-size:11px;font-family:monospace" dir="ltr">🔒 ' + escapeHtml(item.expectedFingerprint) + '</div>'
+                : '') +
               '</td>' +
               '<td class="code">' + item.code + '</td>' +
-              '<td>' + (KIND_LABEL[item.kind] || item.kind) + '</td>' +
+              '<td>' + planLabel(item) + '</td>' +
               '<td class="num">' + (item.kind === 'perpetual' ? '—' : item.expiresAt || '—') + '</td>' +
               '<td><span class="pill ' + (STATUS_CLASS[item.status] || 'muted') + '">' +
               (STATUS_LABEL[item.status] || item.status) + '</span></td>' +
@@ -377,13 +405,18 @@
           '<div class="grid2">' +
           '<div class="field"><label>اسم العميل *</label><input name="customerName" required maxlength="120" /></div>' +
           '<div class="field"><label>رقم التواصل</label><input name="contact" maxlength="120" /></div>' +
-          '<div class="field"><label>نوع الترخيص</label><select name="kind">' +
-          '<option value="annual">سنوي</option><option value="perpetual">دائم</option><option value="trial">تجريبي</option>' +
+          '<div class="field"><label>الخطة</label><select name="plan">' +
+          '<option value="daily">يومي</option><option value="monthly">شهري (٣٠ يوم)</option>' +
+          '<option value="quarterly">ربع سنوي (٩٠ يوم)</option><option value="annual" selected>سنوي (٣٦٥ يوم)</option>' +
+          '<option value="perpetual">دائم</option>' +
           '</select></div>' +
-          '<div class="field"><label>المدة بالأيام</label><input name="days" type="number" min="1" max="3650" value="365" /></div>' +
+          '<div class="field"><label>السعر (جنيه — اختياري)</label><input name="priceEgp" type="number" min="0" step="0.01" placeholder="مثال: 5000" /></div>' +
           '<div class="field"><label>عدد الأجهزة المسموح</label><input name="maxDevices" type="number" min="1" max="20" value="1" /></div>' +
+          '<div class="field"><label>بصمة الجهاز (اختياري)</label><input name="expectedFingerprint" dir="ltr" placeholder="ALLAM-XXXX-XXXX-XXXX-XXXX" maxlength="32" /></div>' +
           '<div class="field"><label>ملاحظات</label><input name="note" maxlength="500" /></div>' +
           '</div>' +
+          '<p class="hint" id="expiry-preview"></p>' +
+          '<p class="hint">لو حطيت بصمة الجهاز، الكود بيتقفل عليها من الأول ومش هيشتغل على أي جهاز تاني — أبصم عند العميل من شاشة التفعيل (زر «نسخ البصمة») والصقها هنا.</p>' +
           '<p class="hint">الترخيص الدائم مش محتاج مراجعة دورية ومش بيقف لو النت قطع. السنوي بيتجدد من نفس الشاشة.</p>' +
           '<div class="modal-actions"><button class="btn btn-primary" type="submit">إنشاء كود التفعيل</button>' +
           '<button class="btn" type="button" id="cancel-btn">إلغاء</button></div>' +
@@ -391,19 +424,45 @@
         )
         el('cancel-btn').addEventListener('click', closeModal)
         const form = el('create-form')
-        form.kind.addEventListener('change', () => {
-          form.days.value = form.kind.value === 'trial' ? 30 : form.kind.value === 'annual' ? 365 : 0
-          form.days.disabled = form.kind.value === 'perpetual'
+        function previewExpiry() {
+          const plan = form.plan.value
+          const days = PLAN_DAYS[plan]
+          const box = el('expiry-preview')
+          if (plan === 'perpetual') {
+            box.textContent = 'دائم — مفيش تاريخ انتهاء.'
+            return
+          }
+          const d = new Date()
+          d.setDate(d.getDate() + days)
+          box.textContent = 'تاريخ الانتهاء: ' + d.toISOString().slice(0, 10) + ' (بعد ' + days + ' يوم من النهارده)'
+        }
+        function fillDefaultPrice() {
+          if (!USE_DEFAULT_PRICES) return
+          const price = DEFAULT_PRICES[form.plan.value]
+          form.priceEgp.value = price == null ? '' : String(price)
+        }
+        form.plan.addEventListener('change', () => {
+          previewExpiry()
+          fillDefaultPrice()
         })
+        previewExpiry()
+        fillDefaultPrice()
         form.addEventListener('submit', async (event) => {
           event.preventDefault()
+          const fingerprint = form.expectedFingerprint.value.trim().toUpperCase().replace(/\s+/g, '')
+          if (fingerprint && !/^ALLAM(-?[0-9A-F]{4}){4}$/.test(fingerprint)) {
+            toast('بصمة الجهاز لازم تكون بالشكل ده: ALLAM-XXXX-XXXX-XXXX-XXXX (أربع مجموعات، كل واحدة ٤ حروف أو أرقام)')
+            return
+          }
           const body = {
             customerName: form.customerName.value.trim(),
             contact: form.contact.value.trim() || null,
             note: form.note.value.trim() || null,
-            kind: form.kind.value,
-            days: form.kind.value === 'perpetual' ? 0 : Number(form.days.value),
-            maxDevices: Number(form.maxDevices.value)
+            plan: form.plan.value,
+            kind: form.plan.value === 'perpetual' ? 'perpetual' : 'annual',
+            priceEgp: form.priceEgp.value.trim() === '' ? null : Number(form.priceEgp.value),
+            maxDevices: Number(form.maxDevices.value),
+            expectedFingerprint: fingerprint || null
           }
           try {
             const data = await api('/licenses', { method: 'POST', body })
@@ -437,19 +496,22 @@
           '<h2>تمديد الترخيص</h2>' +
           '<p class="hint">' + escapeHtml(license ? license.customerName : '') +
           ' — الانتهاء الحالي: ' + (license && license.expiresAt ? license.expiresAt : '—') + '</p>' +
-          '<form id="extend-form"><div class="field"><label>عدد الأيام المضافة</label>' +
-          '<input name="days" type="number" min="1" max="3650" value="365" required /></div>' +
+          '<form id="extend-form"><div class="field"><label>الخطة المضافة</label>' +
+          '<select name="plan"><option value="monthly">شهري (٣٠ يوم)</option>' +
+          '<option value="quarterly">ربع سنوي (٩٠ يوم)</option>' +
+          '<option value="annual" selected>سنوي (٣٦٥ يوم)</option>' +
+          '<option value="daily">يومي</option></select></div>' +
           '<div class="modal-actions"><button class="btn btn-primary" type="submit">تمديد</button>' +
           '<button class="btn" type="button" id="cancel-btn">إلغاء</button></div></form>'
         )
         el('cancel-btn').addEventListener('click', closeModal)
         el('extend-form').addEventListener('submit', async (event) => {
           event.preventDefault()
-          const days = Number(el('extend-form').days.value)
+          const plan = el('extend-form').plan.value
           try {
             const data = await api('/licenses/' + encodeURIComponent(id) + '/extend', {
               method: 'POST',
-              body: { days }
+              body: { plan }
             })
             toast('الانتهاء الجديد: ' + data.expiresAt)
             closeModal()
@@ -478,8 +540,10 @@
         const log = (data.log || [])
           .map(
             (entry) =>
-              '<tr><td class="num">' + entry.ts.slice(0, 16).replace('T', ' ') + '</td>' +
+              '<tr' + (entry.reason === 'fingerprint_mismatch' ? ' style="background:#fff4e5"' : '') + '>' +
+              '<td class="num">' + entry.ts.slice(0, 16).replace('T', ' ') + '</td>' +
               '<td>' + entry.endpoint + '</td><td>' + entry.status + '</td>' +
+              '<td class="code" style="font-size:11px" dir="ltr">' + escapeHtml(entry.fingerprint || '—') + '</td>' +
               '<td class="muted">' + escapeHtml(entry.reason || '') + '</td></tr>'
           )
           .join('')
@@ -487,24 +551,71 @@
           '<h2>' + escapeHtml(license.customerName) + '</h2>' +
           '<div class="kv">' +
           '<div class="k">كود التفعيل</div><div class="code">' + license.code + '</div>' +
-          '<div class="k">النوع</div><div>' + (KIND_LABEL[license.kind] || license.kind) + '</div>' +
+          '<div class="k">الخطة</div><div>' + planLabel(license) + '</div>' +
+          '<div class="k">السعر</div><div>' + (license.priceEgp != null ? Number(license.priceEgp).toLocaleString('ar-EG') + ' ج.م' : '—') + '</div>' +
           '<div class="k">الحالة</div><div><span class="pill ' + (STATUS_CLASS[license.status] || 'muted') + '">' +
           (STATUS_LABEL[license.status] || license.status) + '</span></div>' +
           '<div class="k">الانتهاء</div><div>' + (license.kind === 'perpetual' ? 'دائم' : license.expiresAt) + '</div>' +
           '<div class="k">الأجهزة المسموحة</div><div>' + license.maxDevices + '</div>' +
           '<div class="k">رقم التواصل</div><div>' + escapeHtml(license.contact || '—') + '</div>' +
+          '<div class="k">بصمة الجهاز المقفول عليها</div><div>' +
+          (license.expectedFingerprint
+            ? '<span class="code" dir="ltr">' + escapeHtml(license.expectedFingerprint) + '</span>'
+            : '<span class="muted">مش مقفولة — بيتقفل على أول جهاز يفعّل</span>') +
+          '</div>' +
           '<div class="k">ملاحظات</div><div>' + escapeHtml(license.note || '—') + '</div>' +
           '</div>' +
+          '<form id="fp-form" style="display:flex;gap:8px;align-items:center;margin:8px 0 4px">' +
+          '<input name="fp" dir="ltr" placeholder="ALLAM-XXXX-XXXX-XXXX-XXXX" maxlength="32" value="' +
+          escapeHtml(license.expectedFingerprint || '') +
+          '" style="flex:1;padding:8px;border:1px solid var(--border,#ddd);border-radius:8px" />' +
+          '<button class="btn btn-sm btn-primary" type="submit">حفظ البصمة</button>' +
+          '<button class="btn btn-sm" type="button" id="fp-clear">فكّ القفل</button>' +
+          '</form>' +
+          '<p class="hint">لو العميل غيّر جهازه: الزق البصمة الجديدة هنا واحفظ — الكود هيتقفل عليها فورًا.</p>' +
           '<div class="section-title">الأجهزة</div>' +
           '<table class="small-table"><thead><tr><th>البصمة</th><th>الجهاز</th><th>آخر اتصال</th><th></th></tr></thead>' +
           '<tbody>' + (devices || '<tr><td colspan="4" class="muted">مفيش أجهزة مفعّلة</td></tr>') + '</tbody></table>' +
           '<div class="section-title">آخر الطلبات</div>' +
-          '<table class="small-table"><thead><tr><th>الوقت</th><th>النوع</th><th>الحالة</th><th>السبب</th></tr></thead>' +
-          '<tbody>' + (log || '<tr><td colspan="4" class="muted">مفيش طلبات</td></tr>') + '</tbody></table>' +
+          '<table class="small-table"><thead><tr><th>الوقت</th><th>النوع</th><th>الحالة</th><th>البصمة</th><th>السبب</th></tr></thead>' +
+          '<tbody>' + (log || '<tr><td colspan="5" class="muted">مفيش طلبات</td></tr>') + '</tbody></table>' +
           '<div class="modal-actions"><button class="btn" id="close-btn">إغلاق</button></div>',
           true
         )
         el('close-btn').addEventListener('click', closeModal)
+        el('fp-form').addEventListener('submit', async (event) => {
+          event.preventDefault()
+          const raw = el('fp-form').fp.value.trim().toUpperCase().replace(/\s+/g, '')
+          if (raw && !/^ALLAM(-?[0-9A-F]{4}){4}$/.test(raw)) {
+            toast('بصمة الجهاز لازم تكون بالشكل ده: ALLAM-XXXX-XXXX-XXXX-XXXX')
+            return
+          }
+          try {
+            await api('/licenses/' + encodeURIComponent(id) + '/fingerprint', {
+              method: 'POST',
+              body: { expectedFingerprint: raw || null }
+            })
+            toast('تم حفظ البصمة')
+            await openDetail(id)
+            await loadAll()
+          } catch (error) {
+            toast(error.message)
+          }
+        })
+        el('fp-clear').addEventListener('click', async () => {
+          if (!confirm('فكّ قفل البصمة؟ الكود هيشتغل على أي جهاز تاني.')) return
+          try {
+            await api('/licenses/' + encodeURIComponent(id) + '/fingerprint', {
+              method: 'POST',
+              body: { expectedFingerprint: null }
+            })
+            toast('تم فكّ القفل')
+            await openDetail(id)
+            await loadAll()
+          } catch (error) {
+            toast(error.message)
+          }
+        })
         el('modal-card').querySelectorAll('[data-device]').forEach((button) => {
           button.addEventListener('click', async () => {
             if (!confirm('فكّ ربط الجهاز ده؟ هيتحرر مكان لجهاز جديد.')) return

@@ -7,6 +7,7 @@ import {
   adminListLicenses,
   adminLogin,
   adminLog,
+  adminSetFingerprint,
   adminSetStatus,
   adminStats
 } from './admin'
@@ -254,15 +255,21 @@ export function createApp(options: AppOptions): App {
       return json(result.body, result.status)
     }
 
-    const actionMatch = /^licenses\/([^/]+)\/(extend|status)$/.exec(route)
+    const actionMatch = /^licenses\/([^/]+)\/(extend|status|fingerprint)$/.exec(route)
     if (actionMatch && request.method === 'POST') {
       const id = decodeURIComponent(actionMatch[1] as string)
       const body = await readJson(request)
       if (!body) return json({ ok: false, error: 'bad_request', message: 'صيغة الطلب غير صحيحة' }, 400)
       const result =
         actionMatch[2] === 'extend'
-          ? await adminExtend(env, { id, days: body.days }, meta)
-          : await adminSetStatus(env, { id, status: body.status }, meta)
+          ? await adminExtend(env, { id, days: body.days, plan: body.plan }, meta)
+          : actionMatch[2] === 'fingerprint'
+            ? await adminSetFingerprint(
+                env,
+                { id, expectedFingerprint: body.expectedFingerprint },
+                meta
+              )
+            : await adminSetStatus(env, { id, status: body.status }, meta)
       return json(result.body, result.status)
     }
 

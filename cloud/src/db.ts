@@ -38,6 +38,12 @@ export interface LicenseRow {
   expires_at: string | null
   grace_days: number
   max_devices: number
+  /** لو متحددة، الكود مقفول على البصمة دي ومرفوض على أي جهاز تاني. */
+  expected_fingerprint?: string | null
+  /** خطة المدة التجارية: daily / monthly / quarterly / annual / perpetual. */
+  plan?: string | null
+  /** السعر بالجنيه — null يعني مش مسجّل. */
+  price_egp?: number | null
   created_at: string
   updated_at: string
 }
@@ -119,8 +125,8 @@ export async function insertLicense(db: D1Database, row: LicenseRow): Promise<vo
   await db
     .prepare(
       `INSERT INTO licenses
-        (id, code, customer_name, contact, note, edition, kind, status, issued_at, expires_at, grace_days, max_devices, created_at, updated_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
+        (id, code, customer_name, contact, note, edition, kind, status, issued_at, expires_at, grace_days, max_devices, expected_fingerprint, plan, price_egp, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`
     )
     .bind(
       row.id,
@@ -135,6 +141,9 @@ export async function insertLicense(db: D1Database, row: LicenseRow): Promise<vo
       row.expires_at,
       row.grace_days,
       row.max_devices,
+      row.expected_fingerprint ?? null,
+      row.plan ?? null,
+      row.price_egp ?? null,
       row.created_at,
       row.updated_at
     )
@@ -144,7 +153,21 @@ export async function insertLicense(db: D1Database, row: LicenseRow): Promise<vo
 export async function updateLicense(
   db: D1Database,
   id: string,
-  fields: Partial<Pick<LicenseRow, 'status' | 'expires_at' | 'max_devices' | 'note' | 'customer_name' | 'contact' | 'updated_at'>>
+  fields: Partial<
+    Pick<
+      LicenseRow,
+      | 'status'
+      | 'expires_at'
+      | 'max_devices'
+      | 'note'
+      | 'customer_name'
+      | 'contact'
+      | 'expected_fingerprint'
+      | 'plan'
+      | 'price_egp'
+      | 'updated_at'
+    >
+  >
 ): Promise<void> {
   const keys = Object.keys(fields) as (keyof typeof fields)[]
   if (keys.length === 0) return
@@ -307,6 +330,10 @@ export interface StatsRow {
   revoked: number
   expiring_30: number
   devices_active: number
+  /** إجمالي اللي دخل بالجنيه (مجموع الأسعار المسجّلة). */
+  revenue_egp: number
+  /** عدد التراخيص اللي ليها سعر مسجّل. */
+  paid_licenses: number
 }
 
 export async function getStats(
@@ -320,7 +347,9 @@ export async function getStats(
               SUM(CASE WHEN status = 'active' THEN 1 ELSE 0 END) AS active,
               SUM(CASE WHEN status = 'suspended' THEN 1 ELSE 0 END) AS suspended,
               SUM(CASE WHEN status = 'revoked' THEN 1 ELSE 0 END) AS revoked,
-              SUM(CASE WHEN status = 'active' AND expires_at IS NOT NULL AND expires_at >= ? AND expires_at <= ? THEN 1 ELSE 0 END) AS expiring_30
+              SUM(CASE WHEN status = 'active' AND expires_at IS NOT NULL AND expires_at >= ? AND expires_at <= ? THEN 1 ELSE 0 END) AS expiring_30,
+              COALESCE(SUM(CASE WHEN price_egp IS NOT NULL AND price_egp > 0 THEN price_egp ELSE 0 END), 0) AS revenue_egp,
+              SUM(CASE WHEN price_egp IS NOT NULL AND price_egp > 0 THEN 1 ELSE 0 END) AS paid_licenses
          FROM licenses`
     )
     .bind(todayIso, in30DaysIso)
@@ -334,7 +363,9 @@ export async function getStats(
     suspended: Number(licenses?.suspended ?? 0),
     revoked: Number(licenses?.revoked ?? 0),
     expiring_30: Number(licenses?.expiring_30 ?? 0),
-    devices_active: Number(devices?.c ?? 0)
+    devices_active: Number(devices?.c ?? 0),
+    revenue_egp: Number(licenses?.revenue_egp ?? 0),
+    paid_licenses: Number(licenses?.paid_licenses ?? 0)
   }
 }
 

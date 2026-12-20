@@ -1135,6 +1135,8 @@ export interface LicenseStatus {
 export type LicenseActivationError =
   | 'invalid_code'
   | 'device_limit'
+  /** الكود مقفول على بصمة جهاز تانية. */
+  | 'fingerprint_mismatch'
   | 'suspended'
   | 'revoked'
   | 'expired'
