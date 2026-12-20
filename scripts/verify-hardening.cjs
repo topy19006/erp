@@ -17,6 +17,7 @@ const { createHash } = require('crypto')
 const { existsSync, readdirSync, readFileSync, statSync } = require('fs')
 const path = require('path')
 const { getCurrentFuseWire } = require('@electron/fuses')
+const asar = require('@electron/asar')
 const { REQUIRED_FUSES, FUSE_LABELS } = require('./fuse-config.cjs')
 const { fuseOn } = require('./fuse-state.cjs')
 
@@ -71,14 +72,14 @@ function resolveTargets(input) {
   throw new Error(`مفيش app.asar في ${absolute} — المسار مش نسخة متغلّفة؟`)
 }
 
-/** قراءة هيدر asar من غير أي مكتبة: [حجم][حجم الهيدر][طول النص][JSON][الملفات]. */
+/**
+ * قراءة هيدر asar بمكتبة @electron/asar نفسها اللي electron-builder بيستخدمها.
+ * (القراءة اليدوية للبايتات اتكسرت مع شكل الهيدر الجديد وطلعت JSON غير صالح.)
+ */
 function readAsarHeader(asarPath) {
   const buffer = readFileSync(asarPath)
-  const headerSize = buffer.readUInt32LE(4)
-  const headerBuffer = buffer.subarray(8, 8 + headerSize)
-  const stringLength = headerBuffer.readUInt32LE(0)
-  const header = JSON.parse(headerBuffer.subarray(4, 4 + stringLength).toString('utf8'))
-  return { buffer, header, dataStart: 8 + headerSize }
+  const raw = asar.getRawHeader(asarPath)
+  return { buffer, header: raw.header, dataStart: 8 + raw.headerSize }
 }
 
 function findNode(root, segments) {
