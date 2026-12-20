@@ -556,6 +556,19 @@ const BASE_DEFS: SettingDef[] = [
   }
 ]
 
+/** المفاتيح اللي بتتظبط من تابات تانية (هوية المنشأة / النسخ / المستندات). */
+export const SETTINGS_OWNED_ELSEWHERE = new Set([
+  'company_name',
+  'company_address',
+  'company_phone',
+  'company_tax_id',
+  'company_commercial_reg',
+  'print_footer_note',
+  'company_logo_data_url',
+  'backup_folder',
+  'document_hidden_sections'
+])
+
 /** كل الإعدادات: العامة + إعدادات الأقسام. */
 export const SETTING_DEFS: SettingDef[] = [...BASE_DEFS, ...DEPARTMENT_DEFS]
 

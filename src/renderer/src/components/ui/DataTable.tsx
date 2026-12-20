@@ -186,8 +186,8 @@ export function DataTable<T>({
   return (
     <div className="sys-card overflow-hidden flex flex-col">
       {(!hideSearch || extra || exportSlot || hideableColumns.length > 0) && (
-        <div className="no-print p-space-md border-b border-border flex flex-wrap items-center justify-between gap-space-sm bg-surface">
-          <div className="flex flex-wrap items-center gap-space-sm flex-1 min-w-0">
+        <div className="no-print sys-toolbar">
+          <div className="sys-toolbar-group flex-1">
             {!hideSearch && (
               <div className="relative w-72 max-w-full">
                 <Icon

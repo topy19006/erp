@@ -370,6 +370,63 @@ input[type='radio'] {
   background: color-mix(in srgb, var(--primary) 8%, var(--surface));
 }
 
+/* In-card toolbar: search + filters + actions, same padding and rhythm everywhere. */
+.sys-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  padding: 10px 14px;
+  border-bottom: 1px solid var(--border);
+  background: var(--surface);
+}
+
+.sys-toolbar-group {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+/* Empty / error / loading blocks share one frame so a page never jumps between states. */
+.sys-state {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 40px var(--card-p);
+  text-align: center;
+  border-radius: var(--radius-card);
+  border: 1px dashed var(--border-strong);
+  background: var(--surface);
+}
+
+.sys-state-icon {
+  width: 40px;
+  height: 40px;
+  border-radius: var(--radius-pill);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--surface-muted);
+  color: var(--text-subtle);
+}
+
+.sys-state-title {
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text);
+}
+
+.sys-state-hint {
+  font-size: 12px;
+  line-height: 1.6;
+  color: var(--text-subtle);
+  max-width: 28rem;
+}
+
 .sys-hero-label {
   color: var(--hero-fg-muted);
 }
