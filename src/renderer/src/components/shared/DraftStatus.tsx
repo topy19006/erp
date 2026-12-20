@@ -31,13 +31,13 @@ export function DraftStatus({
       {restoredAt && (
         <span className="flex items-center gap-1 text-amber-600">
           <RotateCcw className="h-3.5 w-3.5" />
-          رجّعتلك مسودة محفوظة الساعة {formatDraftSavedAt(restoredAt)}
+          تم استرجاع مسودة محفوظة الساعة {formatDraftSavedAt(restoredAt)}
           <button
             type="button"
             className="mr-1 underline decoration-dotted"
             onClick={onDismissRestored}
           >
-            تمام
+            استخدام المسودة
           </button>
         </span>
       )}
@@ -45,23 +45,23 @@ export function DraftStatus({
       {savedAt && state !== 'error' && (
         <span className="flex items-center gap-1 text-emerald-600">
           <CheckCircle2 className="h-3.5 w-3.5" />
-          مسودة محفوظة تلقائيًا {formatDraftSavedAt(savedAt)}
+          تم حفظ المسودة تلقائيًا الساعة {formatDraftSavedAt(savedAt)}
         </span>
       )}
 
-      {state === 'saving' && <span>بيحفظ المسودة…</span>}
+      {state === 'saving' && <span>جارٍ حفظ المسودة…</span>}
 
       {state === 'error' && (
         <span className="flex items-center gap-1 text-red-600">
           <AlertTriangle className="h-3.5 w-3.5" />
-          الحفظ التلقائي مش شغال — اكتب الشغل في مكان تاني لحد ما نحلّها
+          الحفظ التلقائي لا يعمل — احفظ نسخة من بياناتك في مكان آخر حتى تُحل المشكلة
         </span>
       )}
 
       {(savedAt || restoredAt) && (
         <Button type="button" size="sm" variant="ghost" onClick={onClear}>
           <Eraser className="ml-1 h-3.5 w-3.5" />
-          مسح المسودة
+          حذف المسودة
         </Button>
       )}
     </div>

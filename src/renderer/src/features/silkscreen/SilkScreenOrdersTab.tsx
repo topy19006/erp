@@ -227,7 +227,7 @@ export function SilkScreenOrdersTab() {
     try {
       const res = await window.api.attachSilkDesignCopy(selectedId)
       if (res.canceled || !res.copy) return
-      pushToast('success', `اتنسخت نسخة التصميم جوّه البرنامج — بصمة ${res.copy.hash.slice(0, 8)}`)
+      pushToast('success', `تم نسخ نسخة التصميم داخل البرنامج — البصمة ${res.copy.hash.slice(0, 8)}`)
       await qc.invalidateQueries({ queryKey: ['silk-design-copy', selectedId] })
       await qc.invalidateQueries({ queryKey: ['silk-order-detail', selectedId] })
     } catch (err) {
@@ -302,7 +302,7 @@ export function SilkScreenOrdersTab() {
                     setDesignImageBytes(picked.bytes)
                     pushToast(
                       'success',
-                      `التصميم اتنسخ جوّه البرنامج — ${picked.fileName} (بصمة ${picked.hash.slice(0, 8)})`
+                      `تم نسخ التصميم داخل البرنامج — ${picked.fileName} (البصمة ${picked.hash.slice(0, 8)})`
                     )
                   }
                 } catch (err) {
@@ -316,7 +316,7 @@ export function SilkScreenOrdersTab() {
           </div>
           {designImageHash && (
             <p className="col-span-full text-[11px] text-emerald-700">
-              نسخة التصميم محفوظة جوّه البرنامج — بصمة <span className="font-mono">{designImageHash.slice(0, 12)}</span>
+              نسخة التصميم محفوظة داخل البرنامج — البصمة <span className="font-mono">{designImageHash.slice(0, 12)}</span>
               {designImageBytes > 0 && ` — ${(designImageBytes / 1024).toFixed(0)} كيلوبايت`}
             </p>
           )}
@@ -464,14 +464,14 @@ export function SilkScreenOrdersTab() {
           <div className="mb-3 flex flex-wrap items-center gap-2 text-[11.5px]">
             {designCopyStatus === 'ok' && (
               <Badge tone="success">
-                نسخة التصميم جوّه البرنامج سليمة (بصمة {(designCopyQ.data?.expectedHash ?? '').slice(0, 8)})
+                نسخة التصميم داخل البرنامج سليمة (البصمة {(designCopyQ.data?.expectedHash ?? '').slice(0, 8)})
               </Badge>
             )}
             {designCopyStatus === 'missing' && (
-              <Badge tone="danger">ملف التصميم مش موجود — النسخة الأصلية اتحركت أو اتشالت</Badge>
+              <Badge tone="danger">ملف التصميم غير موجود — النسخة الأصلية نُقلت أو حُذفت</Badge>
             )}
             {designCopyStatus === 'changed' && (
-              <Badge tone="warning">ملف التصميم اتغيّر بعد ما اتسجل — راجع إن ده نفس التصميم المعتمد</Badge>
+              <Badge tone="warning">ملف التصميم تغيّر بعد التسجيل — تأكد أنه نفس التصميم المعتمد</Badge>
             )}
             <Button size="sm" variant="outline" type="button" onClick={handleAttachDesignCopy}>
               اربط / حدّث نسخة التصميم
