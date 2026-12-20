@@ -11,6 +11,8 @@ import {
   type SilkScreenEngineOutput
 } from './costEngine'
 import { postSilkCompletion, postSilkMaterialIssueToWip } from './postings'
+import { screenCostForDesign } from './screenCost'
+import { computeProfitAndMargin } from '@main/modules/production/core'
 
 export type SilkOrderStatus =
   | 'draft'
@@ -151,6 +153,15 @@ export function createSilkOrderV2(
   })
   const calc = calculateSilkScreenCost(engineInput)
 
+  // حل 15: شبلونات التصميم بتدخل تكلفة الأمر تلقائيًا من مكتبة الشبلونات.
+  // مفيش شبلونة مرتبطة بالتصميم ⇒ صفر، والتكلفة والهامش زي ما المحرك طلعهم.
+  const screenCost = screenCostForDesign(sqlite, input.designName, totalQty)
+  const estimatedCostInt = calc.estimatedCostInt + screenCost.totalInt
+  const { profitInt, profitMarginPctInt } =
+    screenCost.totalInt > 0
+      ? computeProfitAndMargin(calc.sellingPriceInt, estimatedCostInt)
+      : { profitInt: calc.profitInt, profitMarginPctInt: calc.profitMarginPctInt }
+
   const tx = sqlite.transaction(() => {
     const orderNumber = nextSilkOrderNumber(sqlite, Number(input.startDate.slice(0, 4)))
     const status: SilkOrderStatus = input.approveImmediately ? 'approved' : 'draft'
@@ -170,15 +181,37 @@ export function createSilkOrderV2(
         input.startDate,
         input.dueDate,
         totalQty,
-        calc.estimatedCostInt,
+        estimatedCostInt,
         calc.sellingPriceInt,
-        calc.profitInt,
-        calc.profitMarginPctInt,
+        profitInt,
+        profitMarginPctInt,
         now
       )
     const orderId = Number(poInfo.lastInsertRowid)
 
-    const snapshotJson = input.approveImmediately ? JSON.stringify(calc) : '{}'
+    if (screenCost.totalInt > 0) {
+      sqlite
+        .prepare(
+          `INSERT INTO order_cost_lines (production_order_id, category, description, estimated_int, actual_int)
+           VALUES (?, 'screen', ?, ?, ?)`
+        )
+        .run(
+          orderId,
+          `شبلونات ${screenCost.lines.map((line) => line.code).join(' + ')}`,
+          screenCost.totalInt,
+          screenCost.totalInt
+        )
+    }
+
+    const snapshotJson = input.approveImmediately
+      ? JSON.stringify({
+          ...calc,
+          estimatedCostInt,
+          profitInt,
+          profitMarginPctInt,
+          screenCostInt: screenCost.totalInt
+        })
+      : '{}'
 
     sqlite
       .prepare(

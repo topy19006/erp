@@ -76,6 +76,14 @@ export const IPC_ACCESS: Record<string, IpcAccess> = {
   'settings:set-logo': { kind: 'roles', roles: ['admin', 'manager'] },
   'settings:mark-reviewed': { kind: 'roles', roles: ['admin'] },
   'settings:pick-backup-folder': { kind: 'roles', roles: ['admin'] },
+  // حدود الموافقة على الخصم (حل 30): القراءة للإدارة، والتحديد للمالك بس
+  'settings:approval-limits': { kind: 'roles', roles: ['admin', 'manager'] },
+  'settings:set-approval-limit': { kind: 'roles', roles: ['admin'] },
+  'settings:check-discount': { kind: 'roles', roles: ['admin', 'manager', 'accountant'] },
+  // Tech Pack (حل 18): القراءة والرفع لفريق الإنتاج، والموافقة بيفحصها الخدمة بالدور
+  'silkscreen:tech-pack-approvals': { kind: 'roles', roles: ['admin', 'manager', 'accountant', 'operator'] },
+  'silkscreen:attach-tech-pack': { kind: 'roles', roles: ['admin', 'manager', 'operator'] },
+  'silkscreen:approve-tech-pack': { kind: 'roles', roles: ['admin', 'manager', 'operator'] },
 
   // النسخ الاحتياطي
   'backup:list': { kind: 'roles', roles: ['admin'] },

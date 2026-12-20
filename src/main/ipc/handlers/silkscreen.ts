@@ -6,6 +6,7 @@ import { getCompanyBranding } from '@main/modules/system/service'
 import { loadPrintSectionOptions } from '@main/services/printSections'
 import { ApplySilkCalibrationSchema, CloseSilkInkBatchSchema, CreateSilkOrderV2Schema, CreateSilkScreenOrderSchema, IssueSilkMaterialSchema, RecordSilkInkBatchSchema, RecordSilkStageLogSchema, SaveSilkColorRecipeSchema, SaveSilkInkDepositSchema, SaveSilkInkTypeSchema, SaveSilkPressRateSchema, SaveSilkScreenSchema, SilkCalculatorPreviewSchema, SilkScreenCostingInputSchema, TransitionSilkOrderSchema } from '@shared/contracts'
 import { canViewCostAndProfit } from '@shared/constants'
+import { attachTechPack, listTechPackApprovals, recordTechPackApproval } from '@main/modules/silkscreen/techPack'
 import { redactCostLines } from '@main/modules/production/core'
 import { getSilkOrderSettlementSummary, recordSilkOrderPayment } from '@main/modules/silkscreen/postings'
 import { createSilkScreenOrder, SilkScreenCostingStrategy } from '@main/modules/silkscreen/strategy'
@@ -406,5 +407,51 @@ export function silkscreenHandlers(): IpcHandlerDef[] {
         return recordSilkOrderPayment(ctx.sqlite, session.userId, session.role, parsed)
       }
     }),
+    command({
+      channel: 'silkscreen:tech-pack-approvals',
+      input: z.object({ orderId: z.number().int().positive() }),
+      handler: ({ ctx, input }) => listTechPackApprovals(ctx.sqlite, input.orderId)
+    }),
+    command({
+      channel: 'silkscreen:attach-tech-pack',
+      input: z.object({ orderId: z.number().int().positive() }),
+      handler: async ({ ctx, session, input }) => {
+        const win = ctx.getMainWindow()
+        const res = await dialog.showOpenDialog(win!, {
+          title: 'اختيار ملف Tech Pack',
+          properties: ['openFile'],
+          filters: [{ name: 'Tech Pack', extensions: ['pdf', 'png', 'jpg', 'jpeg', 'ai', 'svg', 'zip'] }]
+        })
+        if (res.canceled || res.filePaths.length === 0) return { canceled: true }
+        const stored = await attachTechPack(ctx.sqlite, session.userId, {
+          orderId: input.orderId,
+          sourcePath: res.filePaths[0]!
+        })
+        return { canceled: false, filePath: stored.storedPath, hash: stored.hash }
+      }
+    }),
+    command({
+      channel: 'silkscreen:approve-tech-pack',
+      input: z.object({
+        orderId: z.number().int().positive(),
+        kind: z.enum(['customer', 'production']),
+        note: z.string().max(500).optional()
+      }),
+      handler: async ({ ctx, session, input }) => {
+        const user = ctx.sqlite
+          .prepare(`SELECT username, full_name AS fullName FROM users WHERE id = ?`)
+          .get(session.userId) as { username: string; fullName: string | null } | undefined
+        return recordTechPackApproval(
+          ctx.sqlite,
+          {
+            userId: session.userId,
+            name: user?.fullName || user?.username || '',
+            role: session.role
+          },
+          { orderId: input.orderId, kind: input.kind, note: input.note }
+        )
+      }
+    })
+
   ]
 }

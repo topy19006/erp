@@ -154,6 +154,42 @@ export const STARTUP_MIGRATIONS: StartupMigration[] = [
     }
   },
   {
+    // Tech Pack (حل 18): سجل موافقات على ملف التصميم — مين وافق وامتى وعلى أي
+    // نسخة (بصمة الملف). موافقة العميل وموافقة الإنتاج منفصلتين.
+    id: '011_tech_pack_approvals',
+    apply: (sqlite) => {
+      sqlite.exec(`
+        CREATE TABLE IF NOT EXISTS tech_pack_approvals (
+          id INTEGER PRIMARY KEY AUTOINCREMENT,
+          production_order_id INTEGER NOT NULL REFERENCES production_orders(id),
+          kind TEXT NOT NULL,
+          file_path TEXT NOT NULL,
+          file_hash TEXT NOT NULL,
+          approved_by INTEGER REFERENCES users(id),
+          approved_by_name TEXT NOT NULL DEFAULT '',
+          approved_at TEXT NOT NULL,
+          note TEXT NOT NULL DEFAULT ''
+        );
+        CREATE INDEX IF NOT EXISTS idx_tech_pack_order ON tech_pack_approvals(production_order_id, kind);
+      `)
+    }
+  },
+  {
+    // حدود الموافقة (حل 30): لكل دور حد أقصى للخصم بالمبلغ وبالنسبة.
+    // القيم الافتراضية صفر = مفيش حد متاح، لحد ما المالك يحددها من الشاشة.
+    id: '010_approval_limits',
+    apply: (sqlite) => {
+      sqlite.exec(`
+        CREATE TABLE IF NOT EXISTS approval_limits (
+          role TEXT PRIMARY KEY,
+          max_discount_amount_int INTEGER NOT NULL DEFAULT 0,
+          max_discount_pct_bp INTEGER NOT NULL DEFAULT 0,
+          updated_at TEXT NOT NULL
+        )
+      `)
+    }
+  },
+  {
     // أرض الورشة (حل 19): سجل انتقالات حالة أمر التشغيل — مين حرّك الأمر وامتى وليه.
     // جدول جديد بس، مفيش أي تغيير على بيانات موجودة.
     id: '020_production_status_events',

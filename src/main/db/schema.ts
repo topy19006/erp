@@ -2512,3 +2512,28 @@ export const productionTimeTickets = sqliteTable(
     dateIdx: index('idx_prod_time_tickets_date').on(table.workDate)
   })
 )
+
+// ===== حدود الموافقة و Tech Pack (حلول 30 و18) =====
+
+/** حدود الموافقة لكل دور: أقصى خصم مبلغًا ونسبةً. */
+export const approvalLimits = sqliteTable('approval_limits', {
+  role: text('role').primaryKey(),
+  maxDiscountAmountInt: integer('max_discount_amount_int').notNull().default(0),
+  maxDiscountPctBp: integer('max_discount_pct_bp').notNull().default(0),
+  updatedAt: text('updated_at').notNull()
+})
+
+/** موافقة مسجّلة على نسخة Tech Pack: النوع، البصمة، مين وامتى. */
+export const techPackApprovals = sqliteTable('tech_pack_approvals', {
+  id: integer('id').primaryKey({ autoIncrement: true }),
+  productionOrderId: integer('production_order_id')
+    .notNull()
+    .references(() => productionOrders.id),
+  kind: text('kind').notNull(),
+  filePath: text('file_path').notNull().default(''),
+  fileHash: text('file_hash').notNull().default(''),
+  approvedBy: integer('approved_by').references(() => users.id),
+  approvedByName: text('approved_by_name').notNull().default(''),
+  approvedAt: text('approved_at').notNull(),
+  note: text('note').notNull().default('')
+})
