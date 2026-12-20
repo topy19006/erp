@@ -1,0 +1,384 @@
+import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'fs'
+import { dirname, join } from 'path'
+import os from 'os'
+import type {
+  LicenseActivationError,
+  LicenseActivationResult,
+  LicenseStatus
+} from '@shared/contracts'
+import {
+  ACTIVATION_TIMEOUT_MS,
+  EARLY_REFRESH_DAYS,
+  HEARTBEAT_INTERVAL_DAYS,
+  HEARTBEAT_TIMEOUT_MS,
+  LICENSE_API_BASE,
+  LICENSE_CLIENT_KEY,
+  OFFLINE_GRACE_DAYS,
+  SUSPENSION_GRACE_DAYS
+} from '@shared/licenseConfig'
+import { APP_VERSION } from '@shared/constants'
+import { getMachineFingerprint, loadLicenseFromFile, saveAndVerifyLicenseFile } from './license'
+
+const DAY_MS = 24 * 60 * 60 * 1000
+
+export type CloudLicenseKind = 'trial' | 'annual' | 'perpetual'
+export type CloudServerStatus = 'active' | 'suspended' | 'revoked'
+
+export interface CloudLicenseState {
+  licenseId: string
+  kind: CloudLicenseKind
+  apiBase: string
+  activatedAt: string
+  /** آخر اتصال ناجح بالسيرفر — الأساس اللي بنحسب عليه مهلة الأوفلاين. */
+  lastContactAt: string | null
+  serverStatus: CloudServerStatus
+  statusChangedAt: string | null
+}
+
+export function cloudStatePath(licensePath: string): string {
+  return join(dirname(licensePath), 'cloud-license.json')
+}
+
+export function readCloudState(licensePath: string): CloudLicenseState | null {
+  const path = cloudStatePath(licensePath)
+  if (!existsSync(path)) return null
+  try {
+    const parsed = JSON.parse(readFileSync(path, 'utf8')) as Partial<CloudLicenseState>
+    if (!parsed || typeof parsed.licenseId !== 'string' || !parsed.licenseId) return null
+    const kind: CloudLicenseKind =
+      parsed.kind === 'trial' || parsed.kind === 'perpetual' ? parsed.kind : 'annual'
+    const serverStatus: CloudServerStatus =
+      parsed.serverStatus === 'suspended' || parsed.serverStatus === 'revoked'
+        ? parsed.serverStatus
+        : 'active'
+    return {
+      licenseId: parsed.licenseId,
+      kind,
+      apiBase:
+        typeof parsed.apiBase === 'string' && parsed.apiBase ? parsed.apiBase : LICENSE_API_BASE,
+      activatedAt:
+        typeof parsed.activatedAt === 'string' ? parsed.activatedAt : new Date().toISOString(),
+      lastContactAt: typeof parsed.lastContactAt === 'string' ? parsed.lastContactAt : null,
+      serverStatus,
+      statusChangedAt: typeof parsed.statusChangedAt === 'string' ? parsed.statusChangedAt : null
+    }
+  } catch {
+    return null
+  }
+}
+
+export function writeCloudState(licensePath: string, state: CloudLicenseState): void {
+  const path = cloudStatePath(licensePath)
+  mkdirSync(dirname(path), { recursive: true })
+  writeFileSync(path, JSON.stringify(state, null, 2), 'utf8')
+}
+
+export function clearCloudState(licensePath: string): void {
+  const path = cloudStatePath(licensePath)
+  if (existsSync(path)) rmSync(path, { force: true })
+}
+
+function resolveApiBase(state?: CloudLicenseState | null): string {
+  const fromEnv = process.env.ALLAM_LICENSE_API
+  const base = fromEnv || state?.apiBase || LICENSE_API_BASE
+  return base.replace(/\/+$/, '')
+}
+
+interface JsonResponse {
+  status: number
+  data: Record<string, unknown> | null
+  network: boolean
+}
+
+async function postJson(
+  apiBase: string,
+  path: string,
+  body: Record<string, unknown>,
+  timeoutMs: number
+): Promise<JsonResponse> {
+  try {
+    const response = await fetch(`${apiBase}${path}`, {
+      method: 'POST',
+      headers: {
+        'content-type': 'application/json',
+        'x-api-key': LICENSE_CLIENT_KEY
+      },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(timeoutMs)
+    })
+    let data: Record<string, unknown> | null = null
+    try {
+      data = (await response.json()) as Record<string, unknown>
+    } catch {
+      data = null
+    }
+    return { status: response.status, data, network: false }
+  } catch {
+    return { status: 0, data: null, network: true }
+  }
+}
+
+const ACTIVATION_ERRORS: Record<string, LicenseActivationError> = {
+  invalid_code: 'invalid_code',
+  device_limit: 'device_limit',
+  suspended: 'suspended',
+  revoked: 'revoked',
+  expired: 'expired',
+  rate_limited: 'rate_limited'
+}
+
+/**
+ * تفعيل بكود: بيسأل السيرفر، والسيرفر بيرد بترخيص موقّع مربوط ببصمة الجهاز.
+ * الترخيص بيتحقق محليًا بنفس الكود القديم قبل ما يتخزن — يعني حتى لو الرد
+ * اتلعب فيه في الطريق، الملف مش هيتقبل.
+ */
+export async function activateWithCode(options: {
+  licensePath: string
+  code: string
+  apiBase?: string
+  appVersion?: string
+}): Promise<LicenseActivationResult> {
+  const apiBase = resolveApiBase(options.apiBase ? { apiBase: options.apiBase } as CloudLicenseState : null)
+  if (!apiBase) {
+    return { ok: false, error: 'not_configured' }
+  }
+
+  const fingerprint = getMachineFingerprint()
+  const response = await postJson(
+    apiBase,
+    '/v1/activate',
+    {
+      code: options.code.trim(),
+      fingerprint,
+      machineName: os.hostname(),
+      appVersion: options.appVersion ?? APP_VERSION
+    },
+    ACTIVATION_TIMEOUT_MS
+  )
+
+  if (response.network) return { ok: false, error: 'network' }
+  if (response.status === 401) return { ok: false, error: 'server_error' }
+  if (response.status === 429) return { ok: false, error: 'rate_limited' }
+
+  const data = response.data
+  if (!data || data.ok !== true) {
+    const code = typeof data?.error === 'string' ? data.error : ''
+    return { ok: false, error: ACTIVATION_ERRORS[code] ?? 'server_error' }
+  }
+
+  const licenseId = typeof data.licenseId === 'string' ? data.licenseId : ''
+  const kind: CloudLicenseKind =
+    data.kind === 'trial' || data.kind === 'perpetual' ? data.kind : 'annual'
+  const licenseJson = JSON.stringify(data.license ?? null)
+
+  const status = saveAndVerifyLicenseFile(options.licensePath, licenseJson)
+  if (!status.allowed) {
+    return { ok: false, error: 'malformed_response', status }
+  }
+
+  const nowIso = new Date().toISOString()
+  writeCloudState(options.licensePath, {
+    licenseId,
+    kind,
+    apiBase,
+    activatedAt: nowIso,
+    lastContactAt: nowIso,
+    serverStatus: 'active',
+    statusChangedAt: null
+  })
+
+  return { ok: true, status }
+}
+
+type HeartbeatOutcome = 'active' | 'suspended' | 'revoked' | 'network' | 'unknown'
+
+async function heartbeatOnce(
+  licensePath: string,
+  state: CloudLicenseState,
+  appVersion: string,
+  now: Date = new Date()
+): Promise<HeartbeatOutcome> {
+  const apiBase = resolveApiBase(state)
+  const response = await postJson(
+    apiBase,
+    '/v1/heartbeat',
+    {
+      licenseId: state.licenseId,
+      fingerprint: getMachineFingerprint(),
+      appVersion
+    },
+    HEARTBEAT_TIMEOUT_MS
+  )
+
+  if (response.network) return 'network'
+  const nowIso = now.toISOString()
+
+  // السيرفر مش عارف الترخيص: منقفلش العميل بسبب ده — الترخيص المحلي سليم
+  // ومتوقّع، والإيقاف الحقيقي بيتم بحالة suspended مش بالحذف.
+  if (response.status === 404) return 'unknown'
+
+  if (response.status === 409) {
+    writeCloudState(licensePath, {
+      ...state,
+      serverStatus: 'suspended',
+      statusChangedAt: nowIso,
+      lastContactAt: nowIso
+    })
+    return 'suspended'
+  }
+
+  const data = response.data
+  if (!data || data.ok !== true) return 'network'
+
+  const serverStatus =
+    data.status === 'suspended' ? 'suspended' : data.status === 'revoked' ? 'revoked' : 'active'
+
+  if (serverStatus !== 'active') {
+    writeCloudState(licensePath, {
+      ...state,
+      serverStatus,
+      statusChangedAt:
+        state.serverStatus === serverStatus ? state.statusChangedAt ?? nowIso : nowIso,
+      lastContactAt: nowIso
+    })
+    return serverStatus
+  }
+
+  if (data.license && typeof data.license === 'object') {
+    saveAndVerifyLicenseFile(licensePath, JSON.stringify(data.license))
+  }
+
+  const kind: CloudLicenseKind =
+    data.kind === 'trial' || data.kind === 'perpetual' ? data.kind : state.kind
+
+  writeCloudState(licensePath, {
+    ...state,
+    kind,
+    serverStatus: 'active',
+    statusChangedAt: null,
+    lastContactAt: nowIso
+  })
+  return 'active'
+}
+
+function shouldHeartbeat(
+  state: CloudLicenseState,
+  local: LicenseStatus,
+  now: Date
+): boolean {
+  if (!state.lastContactAt) return true
+  const last = Date.parse(state.lastContactAt)
+  if (!Number.isFinite(last)) return true
+  if (now.getTime() - last >= HEARTBEAT_INTERVAL_DAYS * DAY_MS) return true
+  if (local.expiresAt) {
+    const expiry = Date.parse(`${local.expiresAt}T23:59:59.999Z`)
+    if (Number.isFinite(expiry) && expiry - now.getTime() <= EARLY_REFRESH_DAYS * DAY_MS) {
+      return true
+    }
+  }
+  return false
+}
+
+function withCloudState(
+  base: LicenseStatus,
+  overrides: Partial<LicenseStatus>
+): LicenseStatus {
+  return {
+    machineFingerprint: base.machineFingerprint,
+    customerName: base.customerName,
+    expiresAt: base.expiresAt,
+    ...overrides
+  } as LicenseStatus
+}
+
+function buildStatus(
+  state: CloudLicenseState,
+  local: LicenseStatus,
+  now: Date
+): LicenseStatus {
+  if (state.serverStatus === 'revoked') {
+    return withCloudState(local, {
+      status: 'suspended',
+      allowed: false,
+      messageKey: 'license.status.revoked'
+    })
+  }
+
+  if (state.serverStatus === 'suspended') {
+    const since = Date.parse(state.statusChangedAt ?? '')
+    const graceEnd = (Number.isFinite(since) ? since : now.getTime()) + SUSPENSION_GRACE_DAYS * DAY_MS
+    if (now.getTime() <= graceEnd) {
+      return withCloudState(local, {
+        status: 'suspended_grace',
+        allowed: true,
+        graceDaysRemaining: Math.max(1, Math.ceil((graceEnd - now.getTime()) / DAY_MS)),
+        messageKey: 'license.status.suspendedGrace'
+      })
+    }
+    return withCloudState(local, {
+      status: 'suspended',
+      allowed: false,
+      messageKey: 'license.status.suspended'
+    })
+  }
+
+  if (!local.allowed) return local
+
+  // الدائم بيتحقق محليًا للأبد — مهلة الأوفلاين مش بتخصه.
+  if (state.kind === 'perpetual') return local
+
+  const last = state.lastContactAt ? Date.parse(state.lastContactAt) : NaN
+  if (Number.isFinite(last) && now.getTime() - last > OFFLINE_GRACE_DAYS * DAY_MS) {
+    return withCloudState(local, {
+      status: 'offline_expired',
+      allowed: false,
+      messageKey: 'license.status.offlineExpired'
+    })
+  }
+
+  return local
+}
+
+/**
+ * حالة الترخيص لما يكون فيه ترخيص سحابي متفعّل.
+ *
+ * بيرجّع null لو مفيش ترخيص سحابي على الجهاز — ساعتها البرنامج بيرجع للمسار
+ * القديم بالحرف (ملف ترخيص أوفلاين أو النسخة التجريبية).
+ */
+export async function resolveCloudLicenseStatus(options: {
+  licensePath: string
+  graceDays: number
+  appVersion?: string
+  now?: Date
+}): Promise<LicenseStatus | null> {
+  const now = options.now ?? new Date()
+  let state = readCloudState(options.licensePath)
+  if (!state) return null
+
+  let local = loadLicenseFromFile(options.licensePath, options.graceDays)
+
+  // الترخيص الدائم بيتحقق محليًا للأبد ومش محتاج نت.
+  if (state.kind === 'perpetual') {
+    return buildStatus(state, local, now)
+  }
+
+  if (shouldHeartbeat(state, local, now)) {
+    const outcome = await heartbeatOnce(
+      options.licensePath,
+      state,
+      options.appVersion ?? APP_VERSION,
+      now
+    )
+    if (outcome !== 'network' && outcome !== 'unknown') {
+      state = readCloudState(options.licensePath) ?? state
+      local = loadLicenseFromFile(options.licensePath, options.graceDays)
+    }
+  }
+
+  return buildStatus(state, local, now)
+}
+
+/** تفعيل ترخيص أوفلاين (ملف) بيلغي حالة السحابة القديمة عشان مساراته ما تتداخلش. */
+export function detachCloudLicense(licensePath: string): void {
+  clearCloudState(licensePath)
+}

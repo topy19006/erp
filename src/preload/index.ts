@@ -501,6 +501,7 @@ const api: IpcApi = {
   getLicenseStatus: () => invoke('license:status'),
   activateLicense: (licenseJson: string) =>
     invoke('license:activate', { licenseJson }),
+  activateLicenseCode: (code: string) => invoke('license:activate-code', { code }),
   selectLicenseFile: () => invoke('license:select-file'),
   runOfflineUpdate: (packagePath?: string) =>
     invoke('updater:run', { packagePath })

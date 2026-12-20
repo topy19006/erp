@@ -10,7 +10,7 @@ import { DEFAULT_GRACE_PERIOD_DAYS } from '@shared/constants'
  * Corresponding private key is NEVER shipped in the application.
  */
 export const EMBEDDED_PUBLIC_KEY_PEM = `-----BEGIN PUBLIC KEY-----
-MCowBQYDK2VwAyEAEz8qABdXbIb0SgPjC7wgmC1JJ4LVnCtML752SrY0JdM=
+MCowBQYDK2VwAyEAZ/5nt/Phf9e2hZ2CEQu6GqhyBWg5+AlraFY0a05wJyU=
 -----END PUBLIC KEY-----`
 
 export interface LicensePayload {

@@ -77,6 +77,10 @@ export const ActivateLicenseSchema = z.object({
   licenseJson: z.string().min(10).max(16384)
 })
 
+export const ActivateLicenseCodeSchema = z.object({
+  code: z.string().trim().min(4).max(64)
+})
+
 export const OfflineUpdateSchema = z.object({
   packagePath: z.string().min(1).max(1024).optional()
 })
@@ -1108,6 +1112,12 @@ export type LicenseStatusCode =
   | 'invalid_signature'
   | 'hardware_mismatch'
   | 'malformed'
+  /** السيرفر قال إن الترخيص موقوف — البرنامج شغال في مهلة السماح. */
+  | 'suspended_grace'
+  /** انتهت مهلة السماح بعد الإيقاف — البرنامج بيقفل. */
+  | 'suspended'
+  /** عدّى ١٤ يوم من غير اتصال بالسيرفر. */
+  | 'offline_expired'
 
 export interface LicenseStatus {
   status: LicenseStatusCode
@@ -1119,6 +1129,25 @@ export interface LicenseStatus {
   /** أيام النسخة التجريبية الباقية (لما status = trial). */
   trialDaysRemaining?: number
   messageKey: string
+}
+
+/** أسباب فشل التفعيل بكود — الواجهة بتترجمها لرسالة عربية. */
+export type LicenseActivationError =
+  | 'invalid_code'
+  | 'device_limit'
+  | 'suspended'
+  | 'revoked'
+  | 'expired'
+  | 'rate_limited'
+  | 'network'
+  | 'server_error'
+  | 'not_configured'
+  | 'malformed_response'
+
+export interface LicenseActivationResult {
+  ok: boolean
+  status?: LicenseStatus
+  error?: LicenseActivationError
 }
 
 export interface UpdateResult {
@@ -2981,6 +3010,7 @@ export interface IpcApi {
   exportReport: (req: ExportReportRequest) => Promise<ExportResult>
   getLicenseStatus: () => Promise<LicenseStatus>
   activateLicense: (licenseJson: string) => Promise<LicenseStatus>
+  activateLicenseCode: (code: string) => Promise<LicenseActivationResult>
   selectLicenseFile: () => Promise<LicenseStatus | null>
   runOfflineUpdate: (packagePath?: string) => Promise<UpdateResult>
   listPartyMaster: () => Promise<Array<Record<string, unknown>>>

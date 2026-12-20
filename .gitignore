@@ -23,3 +23,8 @@ coverage/
 .DS_Store
 Thumbs.db
 screens/
+
+# cloud licensing server
+cloud/.dev.vars
+cloud/node_modules/
+cloud/.wrangler/
